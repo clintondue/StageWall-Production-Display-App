@@ -322,7 +322,7 @@ function syncVideos(){
 let actx=null,lastAuSeek=0;
 function getActx(){if(actx)return actx;try{const AC=window.AudioContext||window.webkitAudioContext;if(AC)actx=new AC()}catch(e){}return actx}
 function routeAudio(au){const c=getActx();if(!c||au.gain)return;try{const src=c.createMediaElementSource(au.el),g=c.createGain();src.connect(g);g.connect(c.destination);au.gain=g}catch(e){}}
-function setVol(au,v){if(!au)return;v=Math.max(0,Math.min(1,v));if(au.gain){au.gain.gain.value=v;au.el.muted=false}else{au.el.volume=v;au.el.muted=v===0}}
+function setVol(au,v){if(!au)return;v=Math.max(0,Math.min(1,v*(NETP&&NET.vol!=null?NET.vol:1)));if(au.gain){au.gain.gain.value=v;au.el.muted=false}else{au.el.volume=v;au.el.muted=v===0}}
 function unlockAudio(){
   const c=getActx();if(c&&c.state!=='running')c.resume().catch(()=>{});
   for(const au of new Set(audioMap.values())){
@@ -2199,10 +2199,16 @@ function netAudioMap(){try{return JSON.parse(localStorage.getItem('ledviz-netaud
 function netAudioOn(id){const m=netAudioMap();return m[id]!==false}
 function netSendAudio(id){NET.audAt=NET.audAt||{};NET.audAt[id]=Date.now();NET.api.send({t:'audio',on:netAudioOn(id),to:id})}
 function netToggleAudio(id){const m=netAudioMap();m[id]=!netAudioOn(id);try{localStorage.setItem('ledviz-netaudio',JSON.stringify(m))}catch(e){}netSendAudio(id);netRender(true)}
+// volume of each display computer (0–100 %, kept on this Mac; default 100 %)
+function netVolMap(){try{return JSON.parse(localStorage.getItem('ledviz-netvol')||'{}')||{}}catch(e){return {}}}
+function netVol(id){const v=netVolMap()[id];return v==null||!isFinite(v)?100:Math.max(0,Math.min(100,Math.round(v)))}
+function netSendVol(id){NET.volAt=NET.volAt||{};NET.volAt[id]=Date.now();NET.api.send({t:'vol',v:netVol(id)/100,to:id})}
+function netSetVol(id,v){const m=netVolMap();m[id]=Math.max(0,Math.min(100,Math.round(+v||0)));try{localStorage.setItem('ledviz-netvol',JSON.stringify(m))}catch(e){}netSendVol(id)}
 function netSendNum(id){const n=netNum(id,true);NET.numAt=NET.numAt||{};NET.numAt[id]=Date.now();NET.api.send({t:'num',n,to:id})}
 // a display whose status shows a missing or wrong number gets it again (the first message can be lost in a reconnect)
 function netCheckNums(){NET.numAt=NET.numAt||{};NET.audAt=NET.audAt||{};for(const p of netPlayersOnline()){const s=p.status||{};if(s.id&&+s.num!==netNum(p.id,true)&&Date.now()-(NET.numAt[p.id]||0)>2500)netSendNum(p.id);
-  if(s.id&&s.audio!==undefined&&!!s.audio!==netAudioOn(p.id)&&Date.now()-(NET.audAt[p.id]||0)>2500)netSendAudio(p.id)}}
+  if(s.id&&s.audio!==undefined&&!!s.audio!==netAudioOn(p.id)&&Date.now()-(NET.audAt[p.id]||0)>2500)netSendAudio(p.id);
+  NET.volAt=NET.volAt||{};if(s.id&&s.vol!==undefined&&Math.abs(s.vol*100-netVol(p.id))>.5&&Date.now()-(NET.volAt[p.id]||0)>2500)netSendVol(p.id)}}
 // displays this Director added (kept on this Mac); they're added again by themselves after a restart
 function netAdopted(){try{const a=JSON.parse(localStorage.getItem('ledviz-netadopt')||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
 function netSaveAdopted(a){try{localStorage.setItem('ledviz-netadopt',JSON.stringify([...new Set(a)]))}catch(e){}}
@@ -2234,6 +2240,7 @@ function netBuildPanel(){
 #netp .pbar{height:6px;border-radius:3px;background:#232836;margin-top:6px;overflow:hidden}#netp .pbar i{display:block;height:100%;background:linear-gradient(90deg,#4f7bff,#21c7a8);transition:width .4s}
 #netp .lim{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mu);margin:4px 0 8px}#netp .lim select{min-height:28px;font-size:12.5px}
 #netp .pc .pw button.on{background:#163f37;border-color:#21c7a8;color:#3fe0bf}
+#netp .pc .vol{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--mu)}#netp .pc .vol input{flex:1;accent-color:#21c7a8;min-width:80px}#netp .pc .vol output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums;color:var(--tx,#e8ebf2)}#netp .pc .vol.off{opacity:.45}
 #netp .pc .pw{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#netp .pc .pw button{min-height:26px;font-size:12px;padding:0 8px}
 #netp .pc ul{margin:6px 0 0;padding:0;list-style:none;font-size:12.5px}#netp .pc li{display:flex;gap:6px;padding:2px 0}#netp .pc li span{color:var(--mu)}
 #netp button{min-height:28px;padding:0 9px;font-size:12.5px}
@@ -2254,12 +2261,16 @@ function netBuildPanel(){
       NET.api.power(b.dataset.id,a).then(r=>toast(r.ok?({relaunch:'Relaunching StageWall Display on ',restart:'Restarting ',shutdown:'Shutting down '})[a]+nm:(r.error||'That didn\'t work')))}
     if(b.id==='netp-om'){netPanel(false);aoOpen()}});
   d.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')netPanel(false)});
+  d.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='vol'){netSetVol(t.dataset.id,t.value);const o=t.parentNode.querySelector('output');if(o)o.textContent=t.value+'%'}});
+  d.addEventListener('pointerdown',e=>{if(e.target.dataset&&e.target.dataset.a==='vol')NET.volDrag=true});
+  addEventListener('pointerup',()=>{if(NET.volDrag){NET.volDrag=false;netRender()}});
   d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-opt')netSetOpt(e.target.checked)});
 }
 function netPanel(on){netBuildPanel();const d=$('netp'),o=on??d.hidden;d.hidden=!o;$('b-net').classList.toggle('on',o);if(o)netRender(true)}
 function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().length;b.title=n?n+' display computer'+(n>1?'s':'')+' connected':'Display computers on the network';b.innerHTML='Display computers'+(n?`<span class="cnt">${n}</span>`:'')}
 function netRender(force){
   netBtn();const d=$('netp');if(!d||d.hidden)return;const I=NET.info||{};
+  if(NET.volDrag&&!force)return; // don't rebuild the panel under a volume slider being dragged
   const rk=JSON.stringify([NET.opt,NET.optAvail,NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips]);if(!force&&rk===NET.rk)return;NET.rk=rk;
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
   d.innerHTML=`<div class="wh"><b>Display computers</b><button id="netp-x" aria-label="Close">✕</button></div>
@@ -2277,7 +2288,8 @@ function netRender(force){
       ${p.online?`<button data-id="${esc(p.id)}" data-a="ident" title="Show this computer's name on its displays">Identify</button>`:''}<button data-id="${esc(p.id)}" data-a="remove" title="Let this computer go; its outputs are switched off">Remove</button></div>
       <small>${esc([p.info&&p.info.os||f&&f.os,p.ip||f&&f.host].filter(Boolean).join(' · '))} · ${esc(line)}</small>
       ${dl?`<div class="pbar"><i style="width:${netPct(dl)}%"></i></div>`:''}
-      ${p.online?`<div class="pw"><button data-id="${esc(p.id)}" data-a="audio" class="${netAudioOn(p.id)?'on':''}" title="Play the show's audio on this computer">${netAudioOn(p.id)?'Audio on':'Audio off'}</button><button data-id="${esc(p.id)}" data-a="remote" title="See this computer's screens and use its mouse and keyboard">Remote control</button><button data-id="${esc(p.id)}" data-a="relaunch" title="Quit and reopen StageWall Display on that computer">Relaunch app</button><button data-id="${esc(p.id)}" data-a="restart" title="Restart that computer">Restart computer</button><button data-id="${esc(p.id)}" data-a="shutdown" title="Shut down that computer">Shut down</button></div>`:''}
+      ${p.online?`<div class="pw"><button data-id="${esc(p.id)}" data-a="audio" class="${netAudioOn(p.id)?'on':''}" title="Play the show's audio on this computer">${netAudioOn(p.id)?'Audio on':'Audio off'}</button><button data-id="${esc(p.id)}" data-a="remote" title="See this computer's screens and use its mouse and keyboard">Remote control</button><button data-id="${esc(p.id)}" data-a="relaunch" title="Quit and reopen StageWall Display on that computer">Relaunch app</button><button data-id="${esc(p.id)}" data-a="restart" title="Restart that computer">Restart computer</button><button data-id="${esc(p.id)}" data-a="shutdown" title="Shut down that computer">Shut down</button></div>
+      <label class="vol${netAudioOn(p.id)?'':' off'}" title="Volume of the show's audio on this computer">Volume<input type="range" min="0" max="100" step="1" value="${netVol(p.id)}" data-id="${esc(p.id)}" data-a="vol" aria-label="Volume of ${esc(p.info&&p.info.name||'this display computer')}"><output>${netVol(p.id)}%</output></label>`:''}
       ${p.online?`<ul>${ds.length?ds.map(x=>{const o=outs.find(([,v])=>String(v.display)===String(x.id));return `<li>${esc(x.label||'Display')} <span>${netRes(x,1)}${x.hz?' · '+x.hz+' Hz':''}${x.bpc?' · '+x.bpc+'-bit':''}</span><span style="margin-left:auto">${o?'→ '+esc(outName(o[0])):'not used'}</span></li>`}).join(''):'<li><span>No displays reported yet</span></li>'}</ul>`:''}</div>`}).join(''):''})()}
   ${(()=>{const ad=new Set(netAdopted()),on=new Set(netPlayersOnline().map(p=>p.id)),A=NET.found.filter(f=>!ad.has(f.id)&&!on.has(f.id));
     return A.length?A.map(f=>{const other=f.dir&&f.dir!==(NET.info&&NET.info.id);return `<div class="pc"><div class="t"><span class="ndot ${other?'warn':'on'}"></span><b>${esc(f.name)}</b><button data-id="${esc(f.id)}" data-a="add"${other?` data-other="${esc(f.dirName||'another Director')}"`:''}>${other?'Take over':'Add'}</button></div>
@@ -2416,6 +2428,7 @@ async function netMsg(m){
   if(m.t==='go'){if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id))goScn(m.id);return}
   if(m.t==='clock'){NET.clock=m;netApplyClock();return}
   if(m.t==='audio'){if(NET.audioOn!==!!m.on)netSetAudio(!!m.on);return}
+  if(m.t==='vol'){netSetDispVol(m.v);return}
   if(m.t==='num'){NET.num=+m.n||0;try{localStorage.setItem('ledviz-netnum',NET.num)}catch(e){}netScreen();return}
   if(m.t==='identify'){AO.identUntil=performance.now()+(m.until||3000);AO.identScr=m.scr||'*';NET.identName=true;return}
 }
@@ -2466,6 +2479,9 @@ function netAudioEl(f){
   const au={el,name:f.name,file:null,peaks:null};el.onloadedmetadata=()=>{if(curAudio()===au)seekAll(T)};routeAudio(au);return au;
 }
 // switch this display's audio on or off (set by the Director)
+// this display's volume, set by the Director; it scales the show's own volume
+function netSetDispVol(v){v=Math.max(0,Math.min(1,+v));if(!isFinite(v))return;NET.vol=v;try{localStorage.setItem('ledviz-netvol',String(v))}catch(e){}
+  for(const au of new Set(audioMap.values()))setVol(au,state.amute?0:(state.avol??1));netStatusPost()}
 function netSetAudio(on){NET.audioOn=!!on;try{localStorage.setItem('ledviz-netaudio',on?'1':'0')}catch(e){}
   if(!on){for(const au of new Set(audioMap.values()))au.el.pause();audioMap.clear()}else{NET.aus=new Map()}
   netEnsureMedia(true);netStatusPost()}
@@ -2505,7 +2521,7 @@ async function netApplyAssign(){
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
-  const body={id:I.id,name:I.name,os:I.os,num:NET.num||0,audio:NET.audioOn!==false,rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
+  const body={id:I.id,name:I.name,os:I.os,num:NET.num||0,audio:NET.audioOn!==false,vol:NET.vol??1,rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){}
@@ -2521,6 +2537,7 @@ function netMeasureHz(){return new Promise(res=>{const t=[];let last=0;const f=n
 function netFillHz(){if(!NET.hzMeasured)return;const d=OUT.displays.find(x=>x.primary)||OUT.displays[0];if(d&&!d.hz){d.hz=NET.hzMeasured;d.hzEst=true}}
 async function netDisplayBoot(){
   try{NET.audioOn=localStorage.getItem('ledviz-netaudio')!=='0'}catch(e){NET.audioOn=true}
+  try{const v=localStorage.getItem('ledviz-netvol');NET.vol=v==null?1:Math.max(0,Math.min(1,+v||0))}catch(e){NET.vol=1}
   netStatusScreen();
   NET.info=await NET.api.info();if(NET.info.locked&&NET.info.appName)document.title=NET.info.appName;await outLoadDisplays();netScreen();
   netMeasureHz().then(h=>{NET.hzMeasured=h;netFillHz();netScreen();netStatusPost()});
@@ -2552,7 +2569,7 @@ async function netBoot(){
   const b=$('b-net');if(b){b.hidden=false;b.onclick=()=>netPanel();netBtn()}
   NET.api.onError(m=>{NET.err=m;netRender()});
   NET.api.onPlayers(l=>{const had=netPlayersOnline().map(p=>p.id).join();NET.players=l||[];{const a=netAdopted(),n=netPlayersOnline().map(p=>p.id).filter(id=>!a.includes(id));if(n.length)netSaveAdopted(a.concat(n))}const now=netPlayersOnline().map(p=>p.id).join();
-    if(now&&now!==had){if(!NET.rev||netMediaKey()!==NET.mediaKey)netPublishShow();else{netState();netClockNow()}netAssignAll();netPlayersOnline().forEach(p=>{netSendNum(p.id);netSendAudio(p.id)})}
+    if(now&&now!==had){if(!NET.rev||netMediaKey()!==NET.mediaKey)netPublishShow();else{netState();netClockNow()}netAssignAll();netPlayersOnline().forEach(p=>{netSendNum(p.id);netSendAudio(p.id);netSendVol(p.id)})}
     netRender();netCheckNums();
     // Output Mapping only needs redrawing when a computer comes, goes, is renamed or changes displays
     const k=JSON.stringify(NET.players.map(p=>[p.id,p.online,p.info&&p.info.name,(p.status&&p.status.displays||[]).map(d=>[d.id,d.label,d.width,d.height])]));
