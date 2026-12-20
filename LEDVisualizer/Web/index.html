@@ -2463,7 +2463,10 @@ async function netMsg(m){
   if(m.t==='num'){NET.num=+m.n||0;try{localStorage.setItem('ledviz-netnum',NET.num)}catch(e){}netScreen();return}
   if(m.t==='identify'){AO.identUntil=performance.now()+(m.until||3000);AO.identScr=m.scr||'*';NET.identName=true;return}
 }
-function netApplyState(st){const j=JSON.stringify(st);if(j===NET.stateJ)return;NET.stateJ=j;load(st);netApplyAssign();netScreen();clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),600)}
+// the timeline's volume and mute are for the Production computer only: a display computer plays at full
+// show level, scaled only by its own Volume (set in Production → Display computers)
+function netOwnVolume(st){if(!st)return st;st.avol=1;st.amute=false;for(const c of st.scenarios||[])if(c&&c.snap){c.snap.avol=1;c.snap.amute=false}return st}
+function netApplyState(st){const j=JSON.stringify(st);if(j===NET.stateJ)return;NET.stateJ=j;load(netOwnVolume(st));netApplyAssign();netScreen();clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),600)}
 function netApplyClock(){const m=NET.clock;if(!m||!NET.loadedRev||NET.loading)return;
   if(m.active&&m.active!==state.active&&state.scenarios.some(c=>c.id===m.active))switchScn(m.active);
   const now=Date.now()+NET.off,tgt=m.T+(m.playing?(now-m.at)/1000:0);
