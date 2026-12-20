@@ -1,0 +1,31 @@
+// Gives the page the computer's displays (Output Mapping "Device" menu) and the Director / display-computer link.
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+contextBridge.exposeInMainWorld('stagewall', {
+  displays: () => ipcRenderer.invoke('displays'),
+  onDisplaysChanged: (cb) => { ipcRenderer.on('displays-changed', () => cb()); },
+  // the file on disk behind a loaded media file, so the Director can serve it without copying
+  filePath: (f) => { try { return webUtils.getPathForFile(f) || ''; } catch (e) { return ''; } },
+  // Director and display computers (net.js)
+  net: {
+    info: () => ipcRenderer.invoke('net-info'),
+    set: (o) => ipcRenderer.invoke('net-set', o),
+    mode: (m) => ipcRenderer.invoke('net-mode', m),
+    show: (p) => ipcRenderer.invoke('dir-show', p),
+    send: (m) => ipcRenderer.send('dir-send', m),
+    players: () => ipcRenderer.invoke('dir-players'),
+    forget: (id) => ipcRenderer.send('dir-forget', id),
+    onPlayers: (cb) => { ipcRenderer.on('dir-players', (_e, l) => cb(l)); },
+    found: () => ipcRenderer.invoke('dir-found'),
+    onFound: (cb) => { ipcRenderer.on('dir-found', (_e, l) => cb(l)); },
+    adopt: (id) => ipcRenderer.invoke('dir-adopt', id),
+    release: (id) => ipcRenderer.invoke('dir-release', id),
+    power: (id, action) => ipcRenderer.invoke('dir-power', id, action),
+    onPower: (cb) => { ipcRenderer.on('disp-power', (_e, a) => cb(a)); },
+    onConnect: (cb) => { ipcRenderer.on('disp-connect', (_e, d) => cb(d)); },
+    onRelease: (cb) => { ipcRenderer.on('disp-release', (_e, d) => cb(d)); },
+    state: (st) => ipcRenderer.send('disp-state', st),
+    onError: (cb) => { ipcRenderer.on('dir-error', (_e, m) => cb(m)); ipcRenderer.on('disp-error', (_e, m) => cb(m)); },
+    directors: () => ipcRenderer.invoke('disp-directors'),
+    onDirectors: (cb) => { ipcRenderer.on('disp-directors', (_e, l) => cb(l)); }
+  }
+});

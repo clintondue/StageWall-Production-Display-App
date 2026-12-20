@@ -1,0 +1,8 @@
+{
+  "name": "stagewall-display",
+  "productName": "StageWall Display",
+  "version": "1.0.0",
+  "description": "Display computer for StageWall Production",
+  "main": "main.js",
+  "stagewallRole": "display"
+}

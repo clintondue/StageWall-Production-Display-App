@@ -1,0 +1,221 @@
+#!/bin/bash
+# Builds StageWall Production and its two installers:
+#
+#   build/StageWall Production.app          the app itself
+#   build/StageWall-Production-<ver>.dmg    disk image: drag the app to Applications
+#   build/StageWall-Production-<ver>.pkg    installer: step-by-step, installs into /Applications
+#
+# Needs only Apple's Command Line Tools (xcode-select --install), not the full Xcode.
+#
+# ROLE=display ./build.sh builds StageWall Display instead: the display-computer app (always
+# Chromium), into build-display/, with its own name and bundle ID so it can sit next to Production.
+#
+# ENGINE=chromium ./build.sh builds the same app on Chromium (Electron) instead of
+# Apple's WebKit, for Macs where WebKit's 3D graphics (WebGL) doesn't start.
+# It downloads Electron (about 100 MB, once) and doesn't need the Command Line Tools.
+#
+# Optional, to hand the installer to other Macs without security warnings
+# (needs a paid Apple Developer account):
+#   export DEV_ID_APP="Developer ID Application: Your Name (TEAMID)"
+#   export DEV_ID_INSTALLER="Developer ID Installer: Your Name (TEAMID)"
+#   export NOTARY_PROFILE="ledviz"   # made once with: xcrun notarytool store-credentials ledviz
+set -euo pipefail
+cd "$(dirname "$0")"
+
+ROLE="${ROLE:-production}"
+NAME="StageWall Production"
+BUNDLE_ID="com.clintondue.LEDVisualizer"
+SRC="LEDVisualizer"
+OUT="build"
+INST="installer"
+FILEBASE="StageWall-Production"
+if [ "$ROLE" = display ]; then
+  NAME="StageWall Display"; BUNDLE_ID="com.clintondue.StageWallDisplay"; OUT="build-display"; INST="installer/display"; FILEBASE="StageWall-Display"; ENGINE=chromium
+fi
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$SRC/Info.plist")"
+FILE="$FILEBASE-$VERSION"
+APP="$OUT/$NAME.app"
+DMG="$OUT/$FILE.dmg"
+PKG="$OUT/$FILE.pkg"
+DEV_ID_APP="${DEV_ID_APP:-}"
+DEV_ID_INSTALLER="${DEV_ID_INSTALLER:-}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-}"
+ENGINE="${ENGINE:-native}"
+ELECTRON_VERSION="33.2.1"
+
+step(){ printf '\n\033[1;34m▸ %s\033[0m\n' "$1"; }
+notarize(){ # notarize a .zip/.dmg/.pkg and staple the ticket when possible
+  [ -n "$NOTARY_PROFILE" ] || return 0
+  echo "  notarizing $(basename "$1") (this takes a few minutes)…"
+  xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait
+}
+
+rm -rf "$OUT"
+mkdir -p "$OUT"
+
+# ---------------------------------------------------------------- app
+build_native(){
+  if ! xcrun --find swiftc >/dev/null 2>&1; then
+    echo "Apple's Command Line Tools are missing. Install them with:  xcode-select --install"
+    echo "(Or build the Chromium version, which doesn't need them:  ENGINE=chromium ./build.sh)"
+    exit 1
+  fi
+  local SDK; SDK="$(xcrun --show-sdk-path --sdk macosx)"
+  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+  step "Compiling for Apple silicon and Intel"
+  for ARCH in arm64 x86_64; do
+    xcrun swiftc -O -swift-version 5 -sdk "$SDK" -target "$ARCH-apple-macos12.0" \
+      -module-name LEDVisualizer "$SRC"/*.swift -o "$OUT/bin-$ARCH"
+  done
+  lipo -create -output "$APP/Contents/MacOS/$NAME" "$OUT/bin-arm64" "$OUT/bin-x86_64"
+  rm "$OUT"/bin-*
+  step "Assembling the app"
+  sed -e "s/\$(EXECUTABLE_NAME)/$NAME/" -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$BUNDLE_ID/" \
+    "$SRC/Info.plist" > "$APP/Contents/Info.plist"
+  printf 'APPL????' > "$APP/Contents/PkgInfo"
+  cp -R "$SRC/Web" "$APP/Contents/Resources/Web"
+  cp "$SRC/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+}
+
+build_chromium(){
+  local ARCH SUM ZIP URL
+  # ELECTRON_ARCH=x64 builds the Intel version (it also runs on Apple silicon, through Rosetta)
+  case "${ELECTRON_ARCH:-$(uname -m)}" in
+    arm64) ARCH=arm64; SUM=15615ce68c1a31b0db186af8607c00a30e3f64e63642aab735b4997d0fab7631;;
+    *)     ARCH=x64;   SUM=d4ba6779efea1034b98d6ad3aef5388c16a4fe2f8938cbeb6a6547ebfe4c7bda;;
+  esac
+  ZIP=".electron-cache/electron-v$ELECTRON_VERSION-darwin-$ARCH.zip"
+  URL="https://github.com/electron/electron/releases/download/v$ELECTRON_VERSION/electron-v$ELECTRON_VERSION-darwin-$ARCH.zip"
+  mkdir -p .electron-cache
+  if [ ! -f "$ZIP" ] || [ "$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" != "$SUM" ]; then
+    step "Downloading the Chromium engine (Electron $ELECTRON_VERSION, $ARCH, about 100 MB, only once)"
+    curl -fL --progress-bar -o "$ZIP.part" "$URL"
+    if [ "$(shasum -a 256 "$ZIP.part" | cut -d' ' -f1)" != "$SUM" ]; then
+      echo "The download is damaged (checksum mismatch). Please run again."; rm -f "$ZIP.part"; exit 1
+    fi
+    mv "$ZIP.part" "$ZIP"
+  fi
+  step "Assembling the app (Chromium engine)"
+  ditto -x -k "$ZIP" "$OUT/electron"
+  mv "$OUT/electron/Electron.app" "$APP"; rm -rf "$OUT/electron"
+  local RES="$APP/Contents/Resources" PL="$APP/Contents/Info.plist"
+  rm -f "$RES/default_app.asar"
+  mkdir -p "$RES/app"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js "$RES/app/"
+  if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
+  cp -R "$SRC/Web" "$RES/app/web"
+  cp "$SRC/AppIcon.icns" "$RES/electron.icns"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" -c "Set :CFBundleIdentifier $BUNDLE_ID" \
+    -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$PL"
+  /usr/libexec/PlistBuddy -c "Delete :CFBundleDisplayName" "$PL" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $NAME" "$PL"
+  # Director / display computers talk over the local network; macOS asks once, with this text
+  /usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" "$PL" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string $NAME finds and talks to its Director and display computers on your local network." "$PL"
+  # the Director can restart or shut down a display Mac (through System Events); macOS asks once
+  /usr/libexec/PlistBuddy -c "Delete :NSAppleEventsUsageDescription" "$PL" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string $NAME restarts or shuts down this Mac when its Director asks." "$PL"
+}
+
+if [ "$ENGINE" = chromium ]; then build_chromium; else build_native; fi
+xattr -cr "$APP" 2>/dev/null || true
+
+step "Signing the app"
+if [ "$ENGINE" = chromium ]; then ENT="chromium/entitlements.plist"; else ENT="$SRC/LEDVisualizer.entitlements"; fi
+if [ -n "$DEV_ID_APP" ]; then
+  codesign --force --deep --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$APP"
+  if [ -n "$NOTARY_PROFILE" ]; then
+    ditto -c -k --keepParent "$APP" "$OUT/app.zip"; notarize "$OUT/app.zip"; rm "$OUT/app.zip"
+    xcrun stapler staple "$APP"
+  fi
+elif [ "$ENGINE" = chromium ]; then
+  codesign --force --deep --sign - "$APP"
+  echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
+else
+  codesign --force --sign - --entitlements "$ENT" "$APP"
+  echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
+fi
+codesign --verify --deep --strict "$APP"
+
+# ---------------------------------------------------------------- .dmg
+step "Making the disk image"
+STAGE="$OUT/dmg-stage"; RW="$OUT/rw.dmg"
+mkdir -p "$STAGE/.background"
+cp -R "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+tiffutil -cathidpicheck "$INST/dmg-background.png" "$INST/dmg-background@2x.png" \
+  -out "$STAGE/.background/background.tiff" >/dev/null 2>&1 \
+  || cp "$INST/dmg-background.png" "$STAGE/.background/background.tiff"
+cp "$SRC/AppIcon.icns" "$STAGE/.VolumeIcon.icns"
+
+# a volume with this name may still be mounted from an earlier build
+[ -d "/Volumes/$NAME" ] && hdiutil detach "/Volumes/$NAME" -force >/dev/null 2>&1 || true
+hdiutil create -quiet -srcfolder "$STAGE" -volname "$NAME" -fs HFS+ -format UDRW -ov "$RW"
+MNT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\//{print $NF; exit}')"
+command -v SetFile >/dev/null 2>&1 && SetFile -a C "$MNT" || true
+
+# Finder window layout: background, icon size and positions. If Finder can't be
+# scripted (first run asks for permission, or a headless build machine), the
+# disk image still works, just with a plain window.
+cat > "$OUT/layout.applescript" <<APPLESCRIPT
+tell application "Finder"
+  tell disk "$(basename "$MNT")"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set the bounds of container window to {200, 120, 860, 542}
+    set opts to the icon view options of container window
+    set arrangement of opts to not arranged
+    set icon size of opts to 128
+    set text size of opts to 13
+    set background picture of opts to file ".background:background.tiff"
+    set position of item "$NAME.app" of container window to {165, 200}
+    set position of item "Applications" of container window to {495, 200}
+    close
+    open
+    update without registering applications
+    delay 2
+    close
+  end tell
+end tell
+APPLESCRIPT
+osascript "$OUT/layout.applescript" >/dev/null 2>&1 &
+LAYOUT_PID=$!
+for _ in $(seq 1 60); do kill -0 "$LAYOUT_PID" 2>/dev/null || break; sleep 1; done
+if kill -0 "$LAYOUT_PID" 2>/dev/null; then kill "$LAYOUT_PID" 2>/dev/null || true; echo "  (window layout skipped)"
+elif wait "$LAYOUT_PID"; then echo "  window layout applied"; else echo "  (window layout skipped: Finder couldn't be scripted)"; fi
+rm -f "$OUT/layout.applescript"
+
+chmod -Rf go-w "$MNT" 2>/dev/null || true
+sync
+hdiutil detach "$MNT" -quiet || hdiutil detach "$MNT" -force -quiet
+hdiutil convert "$RW" -quiet -format UDZO -imagekey zlib-level=9 -o "$DMG"
+rm -rf "$RW" "$STAGE"
+if [ -n "$DEV_ID_APP" ]; then
+  codesign --force --timestamp --sign "$DEV_ID_APP" "$DMG"
+  notarize "$DMG" && [ -n "$NOTARY_PROFILE" ] && xcrun stapler staple "$DMG"
+fi
+
+# ---------------------------------------------------------------- .pkg
+step "Making the installer package"
+ROOT="$OUT/pkg-root"; mkdir -p "$ROOT"
+cp -R "$APP" "$ROOT/"
+pkgbuild --analyze --root "$ROOT" "$OUT/component.plist" >/dev/null
+# always install into /Applications, even if a copy of the app exists somewhere else
+plutil -replace 0.BundleIsRelocatable -bool NO "$OUT/component.plist"
+pkgbuild --quiet --root "$ROOT" --component-plist "$OUT/component.plist" \
+  --identifier "$BUNDLE_ID.pkg" --version "$VERSION" \
+  --install-location /Applications "$OUT/component.pkg"
+sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUNDLE_ID__/$BUNDLE_ID/g" -e "s/StageWall Production/$NAME/g" \
+  installer/distribution.xml > "$OUT/distribution.xml"
+SIGN_PKG=(); [ -n "$DEV_ID_INSTALLER" ] && SIGN_PKG=(--sign "$DEV_ID_INSTALLER" --timestamp)
+productbuild --quiet --distribution "$OUT/distribution.xml" --resources "$INST/resources" \
+  --package-path "$OUT" ${SIGN_PKG[@]+"${SIGN_PKG[@]}"} "$PKG"
+rm -rf "$ROOT" "$OUT/component.pkg" "$OUT/component.plist" "$OUT/distribution.xml"
+if [ -n "$DEV_ID_INSTALLER" ]; then notarize "$PKG" && [ -n "$NOTARY_PROFILE" ] && xcrun stapler staple "$PKG"; fi
+
+# ---------------------------------------------------------------- done
+step "Done"
+ls -lh "$DMG" "$PKG" | awk '{print "  "$5"  "$NF}'
+echo "  $APP"

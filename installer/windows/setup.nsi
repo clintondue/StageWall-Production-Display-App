@@ -1,0 +1,105 @@
+; Windows installer for StageWall Production / StageWall Display (built by build-windows.sh with makensis).
+; makensis -DNAME="StageWall Display" -DSRC=<app folder> -DOUTFILE=<setup.exe> -DVERSION=1.0.0 [-DDISPLAY] setup.nsi
+Unicode true
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+
+Name "${NAME}"
+OutFile "${OUTFILE}"
+InstallDir "$PROGRAMFILES64\${NAME}"
+InstallDirRegKey HKLM "Software\${NAME}" "InstallDir"
+RequestExecutionLevel admin
+SetCompressor /SOLID lzma
+BrandingText "${NAME} ${VERSION}"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "${NAME}"
+VIAddVersionKey "FileDescription" "${NAME} Setup"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "clintondue"
+
+!define MUI_ICON "StageWall.ico"
+!define MUI_UNICON "StageWall.ico"
+!define MUI_ABORTWARNING
+!ifdef DISPLAY
+  !define MUI_WELCOMEPAGE_TEXT "This installs ${NAME}, the display-computer app for StageWall Production.$\r$\n$\r$\nIt finds the StageWall Production Director on your network, downloads the show and shows the output screens the Director assigns to this PC's displays, in sync.$\r$\n$\r$\nClick Next to continue."
+!else
+  !define MUI_WELCOMEPAGE_TEXT "This installs ${NAME}, the LED screen previsualization and output mapping app.$\r$\n$\r$\nClick Next to continue."
+!endif
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${NAME}.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Start ${NAME} now"
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+Section "${NAME} (required)" SecApp
+  SectionIn RO
+  ; close a running copy so its files can be replaced
+  nsExec::Exec 'taskkill /F /IM "${NAME}.exe"'
+  Sleep 500
+  SetOutPath "$INSTDIR"
+  File /r "${SRC}\*.*"
+  File "StageWall.ico"
+  WriteRegStr HKLM "Software\${NAME}" "InstallDir" "$INSTDIR"
+  WriteUninstaller "$INSTDIR\Uninstall ${NAME}.exe"
+  CreateDirectory "$SMPROGRAMS\${NAME}"
+  CreateShortcut "$SMPROGRAMS\${NAME}\${NAME}.lnk" "$INSTDIR\${NAME}.exe" "" "$INSTDIR\StageWall.ico"
+  CreateShortcut "$SMPROGRAMS\${NAME}\Uninstall ${NAME}.lnk" "$INSTDIR\Uninstall ${NAME}.exe"
+  ; Windows Firewall: let it talk on private networks (finding the Director, the show, the clock)
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="${NAME}"'
+  nsExec::Exec 'netsh advfirewall firewall add rule name="${NAME}" dir=in action=allow program="$INSTDIR\${NAME}.exe" enable=yes profile=private,domain'
+  ; Add/Remove Programs
+  !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
+  WriteRegStr HKLM "${UNINST}" "DisplayName" "${NAME}"
+  WriteRegStr HKLM "${UNINST}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKLM "${UNINST}" "Publisher" "clintondue"
+  WriteRegStr HKLM "${UNINST}" "DisplayIcon" "$INSTDIR\StageWall.ico"
+  WriteRegStr HKLM "${UNINST}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKLM "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall ${NAME}.exe"'
+  WriteRegDWORD HKLM "${UNINST}" "NoModify" 1
+  WriteRegDWORD HKLM "${UNINST}" "NoRepair" 1
+  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
+  WriteRegDWORD HKLM "${UNINST}" "EstimatedSize" $0
+SectionEnd
+
+Section "Desktop shortcut" SecDesk
+  CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${NAME}.exe" "" "$INSTDIR\StageWall.ico"
+SectionEnd
+
+!ifdef DISPLAY
+Section "Start automatically when Windows starts" SecStart
+  SetShellVarContext all
+  CreateShortcut "$SMSTARTUP\${NAME}.lnk" "$INSTDIR\${NAME}.exe" "" "$INSTDIR\StageWall.ico"
+  SetShellVarContext current
+SectionEnd
+!endif
+
+Section "Uninstall"
+  nsExec::Exec 'taskkill /F /IM "${NAME}.exe"'
+  Sleep 500
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="${NAME}"'
+  Delete "$DESKTOP\${NAME}.lnk"
+  SetShellVarContext all
+  Delete "$SMSTARTUP\${NAME}.lnk"
+  SetShellVarContext current
+  RMDir /r "$SMPROGRAMS\${NAME}"
+  RMDir /r "$INSTDIR"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
+  DeleteRegKey HKLM "Software\${NAME}"
+SectionEnd
+
+LangString DESC_App ${LANG_ENGLISH} "The app itself."
+LangString DESC_Desk ${LANG_ENGLISH} "A shortcut on the desktop."
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} $(DESC_App)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesk} $(DESC_Desk)
+!ifdef DISPLAY
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecStart} "Opens ${NAME} when this PC starts, so it's ready for the Director without anyone touching it."
+!endif
+!insertmacro MUI_FUNCTION_DESCRIPTION_END

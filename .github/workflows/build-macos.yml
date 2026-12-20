@@ -1,0 +1,47 @@
+# Builds every installer on GitHub's own Macs, so you don't need a Mac build yourself:
+#   StageWall Production (Mac .pkg/.dmg), StageWall Display (Mac .pkg/.dmg) and both Windows Setup.exe.
+#  • Every push to main: Actions tab ▸ latest run ▸ "Artifacts" ▸ StageWall-installers
+#  • Push a tag such as v1.0 to also publish a Release with all installers attached
+#  • Or run it by hand: Actions ▸ Build installers ▸ Run workflow
+# The Mac apps are built for Intel (ELECTRON_ARCH=x64), which also run on Apple silicon Macs.
+name: Build installers
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: StageWall Production for Mac
+        run: ENGINE=chromium ELECTRON_ARCH=x64 ./build.sh
+      - name: StageWall Display for Mac
+        run: ROLE=display ELECTRON_ARCH=x64 ./build.sh
+      - name: Windows installers
+        run: |
+          brew install makensis
+          ./build-windows.sh
+          ROLE=display ./build-windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StageWall-installers
+          path: |
+            build/*.pkg
+            build/*.dmg
+            build-display/*.pkg
+            build-display/*.dmg
+            build-windows/*Setup.exe
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/*.pkg
+            build/*.dmg
+            build-display/*.pkg
+            build-display/*.dmg
+            build-windows/*Setup.exe
