@@ -53,8 +53,25 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
   const udp = () => { const u = dgram.createSocket({ type: 'udp4', reuseAddr: true }); u.on('error', () => {}); return u; };
   const beaconTo = (sock, obj) => { const b = Buffer.from(JSON.stringify(obj)); for (const a of bcasts()) sock.send(b, BEACON_PORT, a, () => {}); };
 
+  // SHA-256 of a file, streamed (media is identified by its content, so nothing is sent twice)
+  const hashFile = (file) => new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256'); fs.createReadStream(file, { highWaterMark: 1 << 20 })
+      .on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject); });
+
   /* ---------- Director ---------- */
   if (cfg.mode === 'director') {
+    // bandwidth limit for media sent to display computers (all of them together), in Mbit/s; 0 = no limit
+    let limitMbit = 0, tokens = 0;
+    setInterval(() => { if (limitMbit > 0) tokens = Math.min(tokens + limitMbit * 125000 / 20, limitMbit * 125000 / 4); }, 50);
+    const acquire = async (n) => { if (!(limitMbit > 0)) return; while (tokens < Math.min(n, limitMbit * 125000 / 4)) { await new Promise((r) => setTimeout(r, 20)); if (!(limitMbit > 0)) return; } tokens -= n; };
+    const pump = async (file, res, start, end) => {
+      const rs = fs.createReadStream(file, { highWaterMark: 64 * 1024, start, end });
+      res.on('close', () => rs.destroy());
+      try { for await (const chunk of rs) { await acquire(chunk.length); if (res.destroyed) break; if (!res.write(chunk)) await new Promise((r) => res.once('drain', r)); } res.end(); }
+      catch (e) { try { res.destroy(); } catch (_) {} }
+    };
+    ipcMain.on('dir-limit', (_e, v) => { limitMbit = Math.max(0, +v || 0); tokens = 0; });
+    const hashCache = new Map(); // path|size|mtime → hash
     const clients = new Map();          // player id → {res, info, status, ip, seen}
     let show = { rev: 0, manifest: null, files: [] }, lastState = null, lastClock = null, assigns = {};
     const tmpDir = path.join(app.getPath('temp'), 'stagewall-director');
@@ -94,6 +111,17 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         return;
       }
       if (u.pathname === '/manifest') return show.manifest ? json(res, 200, show.manifest) : json(res, 404, { error: 'no show yet' });
+      const hm = u.pathname.match(/^\/blob\/([0-9a-f]{64})$/);
+      if (hm) {
+        const f = show.files.find((x) => x && x.h === hm[1]);
+        if (!f || !f.file) { res.writeHead(404, cors); res.end(); return; }
+        fs.stat(f.file, (err, st) => {
+          if (err) { res.writeHead(404, cors); res.end(); return; }
+          res.writeHead(200, Object.assign({ 'Content-Type': f.type || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store' }, cors));
+          pump(f.file, res);
+        });
+        return;
+      }
       const m = u.pathname.match(/^\/media\/(\d+)\/(\d+)$/);
       if (m) {
         const f = +m[1] === show.rev && show.files[+m[2]];
@@ -101,7 +129,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         fs.stat(f.file, (err, st) => {
           if (err) { res.writeHead(404, cors); res.end(); return; }
           res.writeHead(200, Object.assign({ 'Content-Type': f.type || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store' }, cors));
-          fs.createReadStream(f.file).pipe(res);
+          pump(f.file, res);
         });
         return;
       }
@@ -155,11 +183,15 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       for (const f of p.files || []) {
         let file = f.path && fs.existsSync(f.path) ? f.path : null;
         if (!file && f.buf) { file = path.join(tmpDir, rev + '_' + f.i); fs.writeFileSync(file, Buffer.from(f.buf)); }
-        files[f.i] = { file, type: f.type, name: f.name, size: f.size };
+        let h = null;
+        if (file) { try { const st = fs.statSync(file), k = file + '|' + st.size + '|' + st.mtimeMs; h = hashCache.get(k) || await hashFile(file); hashCache.set(k, h); } catch (e) {} }
+        files[f.i] = { file, type: f.type, name: f.name, size: f.size, h };
       }
       // remove media copies of older revisions
       try { for (const n of fs.readdirSync(tmpDir)) if (!n.startsWith(rev + '_')) fs.unlinkSync(path.join(tmpDir, n)); } catch (e) {}
-      show = { rev, files, manifest: Object.assign({}, p.manifest, { rev }) };
+      const manifest = Object.assign({}, p.manifest, { rev });
+      if (manifest.man && Array.isArray(manifest.man.files)) manifest.man.files = manifest.man.files.map((x) => Object.assign({}, x, { h: files[x.i] && files[x.i].h }));
+      show = { rev, files, manifest };
       all({ t: 'show', rev }); return rev;
     });
     ipcMain.on('dir-send', (_e, msg) => {
@@ -193,6 +225,35 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     setInterval(() => { let ch = false; for (const [k, d] of found) if (Date.now() - d.seen > 6000) { found.delete(k); ch = true; } if (ch) send('disp-directors', [...found.values()]); }, 2000);
     ipcMain.handle('disp-directors', () => [...found.values()]);
     ipcMain.on('disp-state', (_e, st) => { mine = { id: String(st && st.id || ''), name: String(st && st.name || '') }; });
+
+    // media cache on disk, by content hash: a file downloads once and stays across restarts
+    const cacheDir = path.join(app.getPath('userData'), 'media-cache');
+    try { fs.mkdirSync(cacheDir, { recursive: true }); } catch (e) {}
+    const cached = (h) => /^[0-9a-f]{64}$/.test(h) && fs.existsSync(path.join(cacheDir, h)) ? path.join(cacheDir, h) : null;
+    let job = 0;
+    // download the files missing from the cache, 3 at a time, reporting progress; returns what's ready
+    ipcMain.handle('disp-fetch', async (_e, p) => {
+      const my = ++job, base = String(p && p.base || ''), list = (Array.isArray(p && p.files) ? p.files : []).filter((f) => /^[0-9a-f]{64}$/.test(f.h));
+      if (!/^http:\/\/[^/]+$/.test(base)) return { ok: false, error: 'bad request' };
+      const need = list.filter((f) => !cached(f.h)), total = need.reduce((a, f) => a + (+f.size || 0), 0);
+      let got = 0, done = 0, failed = [], t0 = Date.now(), lastT = t0, lastB = 0, speed = 0;
+      const report = (force) => { const now = Date.now(); if (!force && now - lastT < 400) return; speed = (got - lastB) / Math.max(.001, (now - lastT) / 1000); lastT = now; lastB = got;
+        send('disp-progress', { job: my, files: need.length, done, bytes: got, total, speed: Math.round(speed), name: '' }); };
+      const one = (f) => new Promise((resolve) => {
+        const tmp = path.join(cacheDir, f.h + '.part'), out = fs.createWriteStream(tmp), h = crypto.createHash('sha256');
+        const r = http.get(base + '/blob/' + f.h, { timeout: 30000 }, (res) => {
+          if (res.statusCode !== 200) { res.resume(); out.destroy(); fs.rm(tmp, () => {}); failed.push(f.name); resolve(); return; }
+          res.on('data', (d) => { got += d.length; h.update(d); report(); });
+          res.pipe(out);
+          out.on('finish', () => { if (h.digest('hex') === f.h) fs.renameSync(tmp, path.join(cacheDir, f.h)); else { fs.rm(tmp, () => {}); failed.push(f.name); } done++; report(true); resolve(); });
+        });
+        r.on('timeout', () => r.destroy(new Error('timeout')));
+        r.on('error', () => { out.destroy(); fs.rm(tmp, () => {}); failed.push(f.name); resolve(); });
+      });
+      const queue = need.slice(); const workers = Array.from({ length: Math.min(3, queue.length) }, async () => { while (queue.length && my === job) await one(queue.shift()); });
+      report(true); await Promise.all(workers); report(true);
+      return { ok: !failed.length, failed, ready: list.filter((f) => cached(f.h)).map((f) => f.h), downloaded: need.length - failed.length, bytes: got, seconds: (Date.now() - t0) / 1000 };
+    });
     // remote desktop: only the Director this display is connected to may watch or control it
     // while the Director has remote control, the StageWall Display screen gets out of the way (minimized),
     // and comes back full screen a few seconds after the remote-control window closes
@@ -214,6 +275,16 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (!isLocal(ip)) { res.writeHead(403); res.end(); return; }
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
       const u = new URL(req.url, 'http://x');
+      const cm = req.method === 'GET' && u.pathname.match(/^\/cache\/([0-9a-f]{64})$/);
+      if (cm) { // this computer's own page reads cached media here (videos stream from disk)
+        if (ip !== '127.0.0.1' && ip !== '::1') { res.writeHead(403); res.end(); return; }
+        const f = cached(cm[1]); if (!f) { res.writeHead(404, cors); res.end(); return; }
+        const size = fs.statSync(f).size, type = String(u.searchParams.get('type') || 'application/octet-stream').replace(/[^\w/.+-]/g, ''), rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+        if (rg) { const a = rg[1] ? +rg[1] : 0, b = rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
+          res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); fs.createReadStream(f, { start: a, end: b }).pipe(res); }
+        else { res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); fs.createReadStream(f).pipe(res); }
+        return;
+      }
       if (req.method === 'GET' && u.pathname === '/screen.mjpg') { remote.stream(req, res, u.searchParams); return; }
       if (req.method === 'GET' && u.pathname === '/displays') {
         if (!mine.id || u.searchParams.get('dir') !== mine.id) { res.writeHead(403, cors); res.end(); return; }
