@@ -77,6 +77,26 @@ build_native(){
   cp "$SRC/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 }
 
+# Production converts videos for display computers (Optimize) with ffmpeg; the build bundles a
+# static ffmpeg 6.0 (from the ffmpeg-static project, LGPL/GPL builds), checked against its checksum
+bundle_ffmpeg(){
+  local A="$1" DEST="$2" FSUM GZ
+  case "$A" in
+    arm64) FSUM=6be74d6f449889c2e87a75873894f8520cad56c08ac76f2a628d85b0519daaca;;
+    *)     FSUM=a12354fce7eb62361473bbe10d53a1893695babd35869ec8e92e5dfea8d0440b;;
+  esac
+  GZ=".electron-cache/ffmpeg-6.0-darwin-$A.gz"
+  if [ ! -f "$GZ" ] || [ "$(shasum -a 256 "$GZ" | cut -d' ' -f1)" != "$FSUM" ]; then
+    step "Downloading the ffmpeg video converter ($A, about 20 MB, only once)"
+    curl -fL --progress-bar -o "$GZ.part" "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-darwin-$A.gz"
+    if [ "$(shasum -a 256 "$GZ.part" | cut -d' ' -f1)" != "$FSUM" ]; then
+      echo "The ffmpeg download is damaged (checksum mismatch). Please run again."; rm -f "$GZ.part"; exit 1
+    fi
+    mv "$GZ.part" "$GZ"
+  fi
+  mkdir -p "$DEST"; gunzip -c "$GZ" > "$DEST/ffmpeg"; chmod 755 "$DEST/ffmpeg"
+}
+
 build_chromium(){
   local ARCH SUM ZIP URL
   # ELECTRON_ARCH=x64 builds the Intel version (it also runs on Apple silicon, through Rosetta)
@@ -104,6 +124,7 @@ build_chromium(){
   cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
+  [ "$ROLE" = display ] || bundle_ffmpeg "$ARCH" "$RES/app/bin"
   cp "$SRC/AppIcon.icns" "$RES/electron.icns"
   /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" -c "Set :CFBundleIdentifier $BUNDLE_ID" \
     -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$PL"
@@ -123,12 +144,14 @@ xattr -cr "$APP" 2>/dev/null || true
 step "Signing the app"
 if [ "$ENGINE" = chromium ]; then ENT="chromium/entitlements.plist"; else ENT="$SRC/LEDVisualizer.entitlements"; fi
 if [ -n "$DEV_ID_APP" ]; then
+  FF="$APP/Contents/Resources/app/bin/ffmpeg"; [ -f "$FF" ] && codesign --force --options runtime --timestamp --sign "$DEV_ID_APP" "$FF"
   codesign --force --deep --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$APP"
   if [ -n "$NOTARY_PROFILE" ]; then
     ditto -c -k --keepParent "$APP" "$OUT/app.zip"; notarize "$OUT/app.zip"; rm "$OUT/app.zip"
     xcrun stapler staple "$APP"
   fi
 elif [ "$ENGINE" = chromium ]; then
+  FF="$APP/Contents/Resources/app/bin/ffmpeg"; [ -f "$FF" ] && codesign --force --sign - "$FF"
   codesign --force --deep --sign - "$APP"
   echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
 else

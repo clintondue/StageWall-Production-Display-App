@@ -18,6 +18,8 @@ let win = null;
 // Director (editing) or display computer (shows its outputs for a Director on the network); see net.js
 const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED });
 const DISPLAY = NET.mode === 'display';
+// a display computer plays the show's sound without anyone clicking first
+if (DISPLAY) app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 function createWindow() {
   win = new BrowserWindow({

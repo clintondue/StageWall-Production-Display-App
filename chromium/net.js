@@ -72,6 +72,28 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     };
     ipcMain.on('dir-limit', (_e, v) => { limitMbit = Math.max(0, +v || 0); tokens = 0; });
     const hashCache = new Map(); // path|size|mtime → hash
+    const hashOf = async (file) => { const st = fs.statSync(file), k = file + '|' + st.size + '|' + st.mtimeMs; const h = hashCache.get(k) || await hashFile(file); hashCache.set(k, h); return h; };
+    // Optimize: videos re-encoded to H.264 at exactly the size their LED screen needs (never larger than
+    // the source), keyframe every second, no audio track; done once per source and size, then reused
+    const ffmpeg = (() => { const p = path.join(__dirname, 'bin', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'); return fs.existsSync(p) ? p : null; })();
+    const optDir = path.join(app.getPath('userData'), 'optimized');
+    try { fs.mkdirSync(optDir, { recursive: true }); } catch (e) {}
+    const optimize = (src, srcHash, w, h, onPct) => new Promise((resolve) => {
+      const key = crypto.createHash('sha256').update(srcHash + '|' + w + 'x' + h + '|h264-1').digest('hex').slice(0, 40), out = path.join(optDir, key + '.mp4');
+      if (fs.existsSync(out)) { resolve(out); return; }
+      const tmp = out + '.part.mp4';
+      const args = ['-hide_banner', '-nostdin', '-y', '-i', src, '-an', '-sn', '-dn', '-vf', `scale=w=trunc(min(${w}\\,iw)/2)*2:h=trunc(min(${h}\\,ih)/2)*2:flags=lanczos,setsar=1`,
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-force_key_frames', 'expr:gte(t,n_forced*1)',
+        '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', tmp];
+      const ff = execFile(ffmpeg, args, { maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err) => {
+        if (err) { fs.rm(tmp, () => {}); resolve(null); return; }
+        try { fs.renameSync(tmp, out); resolve(out); } catch (e) { resolve(null); }
+      });
+      let dur = 0;
+      ff.stderr.on('data', (d) => { const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(String(d)); if (m && !dur) dur = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]); });
+      ff.stdout.on('data', (d) => { const m = /out_time_(?:ms|us)=(\d+)/.exec(String(d)); if (m && dur) onPct(Math.min(99, Math.round(+m[1] / 1e6 / dur * 100))); });
+    });
+    let publishing = Promise.resolve(); // one publish at a time, in order
     const clients = new Map();          // player id → {res, info, status, ip, seen}
     let show = { rev: 0, manifest: null, files: [] }, lastState = null, lastClock = null, assigns = {};
     const tmpDir = path.join(app.getPath('temp'), 'stagewall-director');
@@ -178,22 +200,37 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     });
 
     // the page publishes the show (state + media), live state, the clock and assignments
-    ipcMain.handle('dir-show', async (_e, p) => {
+    ipcMain.handle('dir-show', (_e, p) => (publishing = publishing.then(() => publishShow(p)).catch(() => show.rev)));
+    async function publishShow(p) {
       const rev = show.rev + 1, files = [];
+      const vids = (p.files || []).filter((f) => p.optimize && ffmpeg && f.opt && /^video\//.test(f.type || ''));
+      let vi = 0;
       for (const f of p.files || []) {
         let file = f.path && fs.existsSync(f.path) ? f.path : null;
         if (!file && f.buf) { file = path.join(tmpDir, rev + '_' + f.i); fs.writeFileSync(file, Buffer.from(f.buf)); }
-        let h = null;
-        if (file) { try { const st = fs.statSync(file), k = file + '|' + st.size + '|' + st.mtimeMs; h = hashCache.get(k) || await hashFile(file); hashCache.set(k, h); } catch (e) {} }
-        files[f.i] = { file, type: f.type, name: f.name, size: f.size, h };
+        let h = null, type = f.type, size = f.size, optimized = false;
+        if (file && vids.includes(f)) {
+          vi++;
+          try {
+            const srcHash = await hashOf(file), w = Math.max(16, (f.opt.w | 0) & ~1), hh = Math.max(16, (f.opt.h | 0) & ~1);
+            send('dir-opt', { i: vi, n: vids.length, name: f.name, pct: 0 });
+            const out = await optimize(file, srcHash, w, hh, (pct) => send('dir-opt', { i: vi, n: vids.length, name: f.name, pct }));
+            if (out) { file = out; type = 'video/mp4'; size = fs.statSync(out).size; optimized = { w, h: hh }; }
+            else send('dir-opt-error', f.name);
+          } catch (e) { send('dir-opt-error', f.name); }
+        }
+        if (file) { try { h = await hashOf(file); } catch (e) {} }
+        files[f.i] = { file, type, name: f.name, size, h, optimized };
       }
+      if (vids.length) send('dir-opt', null);
       // remove media copies of older revisions
       try { for (const n of fs.readdirSync(tmpDir)) if (!n.startsWith(rev + '_')) fs.unlinkSync(path.join(tmpDir, n)); } catch (e) {}
       const manifest = Object.assign({}, p.manifest, { rev });
-      if (manifest.man && Array.isArray(manifest.man.files)) manifest.man.files = manifest.man.files.map((x) => Object.assign({}, x, { h: files[x.i] && files[x.i].h }));
+      if (manifest.man && Array.isArray(manifest.man.files)) manifest.man.files = manifest.man.files.map((x) => { const f = files[x.i] || {}; return Object.assign({}, x, { h: f.h, type: f.type || x.type, size: f.size || x.size, optimized: f.optimized || false }); });
       show = { rev, files, manifest };
       all({ t: 'show', rev }); return rev;
-    });
+    }
+    ipcMain.handle('dir-opt-available', () => !!ffmpeg);
     ipcMain.on('dir-send', (_e, msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'state') lastState = msg;
