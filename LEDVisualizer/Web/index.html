@@ -352,7 +352,7 @@ function makeRenderer(){
   for(const [kind,aa] of tries){
     try{
       const c=document.createElement('canvas');
-      const gl=c.getContext(kind,{alpha:false,antialias:aa,depth:true,stencil:true,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'default',failIfMajorPerformanceCaveat:false});
+      const gl=c.getContext(kind,{alpha:false,antialias:aa,depth:true,stencil:true,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:false});
       if(!gl){why.push(kind+': not available');continue}
       if(gl.isContextLost()||!gl.getShaderPrecisionFormat(gl.VERTEX_SHADER,gl.HIGH_FLOAT)){why.push(kind+(aa?'':' (no antialias)')+': context lost');continue}
       return new THREE.WebGLRenderer({canvas:c,context:gl,antialias:aa});
@@ -365,6 +365,12 @@ function makeRenderer(){
   throw new Error('WebGL unavailable');
 }
 const renderer=makeRenderer();
+// which graphics chip draws the 3D view; warn when there is no graphics acceleration at all
+const GPU_NAME=(()=>{try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''}catch(e){return ''}})();
+setTimeout(()=>{if(NETP||!/SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(GPU_NAME))return;const b=document.createElement('div');b.id='gpu-warn';
+  b.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:9999;max-width:620px;background:#3a1e12;border:1px solid #c8642a;color:#ffd9c2;padding:10px 38px 10px 14px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
+  b.innerHTML='<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
+  b.querySelector('button').onclick=()=>b.remove();document.body.appendChild(b)},1500);
 if(/glretry=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
 renderer.domElement.addEventListener('webglcontextlost',e=>e.preventDefault());
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -2158,6 +2164,31 @@ function netMediaKey(){const {files,man}=collectMedia();return JSON.stringify([f
 // size of the largest LED screen it plays on (never larger than the original)
 const netOptOn=()=>{try{return localStorage.getItem('ledviz-netopt')!=='0'}catch(e){return true}};
 const netOptUse=()=>!!NET.optAvail&&netOptOn();
+// Optimize on this computer too: Production's own outputs and 3D view play LED-screen videos from the
+// converted copy (same element, its source swapped; the original file stays attached for saving and sending)
+function netOptLocalCheck(){if(!netOn()||NETP||!NET.optAvail)return;clearTimeout(NET.olT);NET.olT=setTimeout(netOptLocalRun,1200)}
+async function netOptLocalRun(){
+  if(NET.olBusy){NET.olAgain=true;return}NET.olBusy=true;
+  try{
+    const {files,man}=collectMedia(),want=netOptUse()?netOptSizes(man,files):{},els=new Set();
+    for(const m of screenMedia.values())if(m&&m.el&&m.el.tagName==='VIDEO'&&m.el._file)els.add(m.el);
+    for(const el of els){
+      const i=files.indexOf(el._file),t=want[i],key=t?t.w+'x'+t.h:'';
+      if((el._optKey||'')===key)continue;
+      if(!t){if(el._orig){netSwapSrc(el,el._orig);el._optKey=''}continue}
+      const f=el._file,p=window.stagewall.filePath?window.stagewall.filePath(f):'';
+      const url=await NET.api.optLocal(p?{path:p,name:f.name,w:t.w,h:t.h}:{buf:await f.arrayBuffer(),name:f.name,w:t.w,h:t.h});
+      if(url&&el._file===f&&netOptUse()){if(!el._orig)el._orig=el.src;netSwapSrc(el,url);el._optKey=key}
+    }
+  }catch(e){}
+  NET.olBusy=false;if(NET.olAgain){NET.olAgain=false;netOptLocalRun()}
+}
+function netSwapSrc(el,url){
+  const t=el.currentTime||0,go=!el.paused;
+  el.onerror=()=>{if(el._orig&&el.src!==el._orig){el.onerror=null;el._optKey='';netSwapSrc(el,el._orig)}}; // fall back to the original
+  if(/^http/.test(url))el.crossOrigin='anonymous';
+  el.src=url;el.addEventListener('loadedmetadata',()=>{try{el.currentTime=Math.min(t,(el.duration||t+1)-.05)}catch(e){}if(go||playing)el.play().catch(()=>{});dirty=true},{once:true});el.load();
+}
 function netSetOpt(on){try{localStorage.setItem('ledviz-netopt',on?'1':'0')}catch(e){}netState()}
 function netOptSizes(man,files){
   const L=aoCompLayout(),best={},show=new Set(Object.values(man.show||{}));
@@ -2177,7 +2208,7 @@ async function netPublishShow(){
   NET.mediaKey=netMediaKey();NET.rev=await NET.api.show({manifest,files:list,optimize:netOptUse()});netClockNow();
 }
 // every edit: send the state; if the media changed, publish the show again
-function netState(){if(!netOn()||NETP||!netPlayersOnline().length)return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
+function netState(){netOptLocalCheck();if(!netOn()||NETP||!netPlayersOnline().length)return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
   if(netMediaKey()!==NET.mediaKey||!NET.rev){netPublishShow();return}
   const a=act();if(a)a.snap=snap();NET.api.send({t:'state',state:JSON.parse(JSON.stringify(state))})},150)}
 function netClockNow(){if(!netOn()||NETP)return;const m={t:'clock',T,playing,active:state.active,at:Date.now()};NET.api.send(m)}
@@ -2276,7 +2307,7 @@ function netRender(force){
   d.innerHTML=`<div class="wh"><b>Display computers</b><button id="netp-x" aria-label="Close">✕</button></div>
   <div class="note">This Mac is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Output Mapping</b> → screen → <b>Device</b>.</div>
   <label class="lim">Media download limit<select id="netp-lim">${[0,50,100,250,500,1000].map(v=>`<option value="${v}"${netLimit()===v?' selected':''}>${v?v+' Mbit/s':'No limit'}</option>`).join('')}</select></label>
-  ${NET.optAvail?`<label class="lim opt" title="Production converts each video to H.264 at the size of the LED screen it plays on, so weaker display computers play it more easily. Each video is converted once; later sends reuse it."><input type="checkbox" id="netp-opt"${netOptOn()?' checked':''}> Optimize videos for display computers</label>`:''}
+  ${NET.optAvail?`<label class="lim opt" title="Production converts each video to H.264 at the size of the LED screen it plays on, and plays that lighter copy itself (its own outputs and 3D view) and on display computers. Each video is converted once; later sends reuse it."><input type="checkbox" id="netp-opt"${netOptOn()?' checked':''}> Optimize videos (H.264 at each LED screen's size, here and on display computers)</label>`:''}
   ${NET.opt?`<div class="note optp">Optimizing video ${NET.opt.i} of ${NET.opt.n} · ${esc(NET.opt.name||'')} · ${NET.opt.pct|0}%<div class="pbar"><i style="width:${NET.opt.pct|0}%"></i></div></div>`:''}
   ${NET.err?`<div class="err">${esc(NET.err)}</div>`:''}
   ${(()=>{const ad=new Set(netAdopted());NET.players.forEach(p=>{if(p.online)ad.add(p.id)});const L=[...ad].map(id=>NET.players.find(p=>p.id===id)||{id,online:false,info:{name:(NET.found.find(f=>f.id===id)||{}).name||'Display computer'},status:{}});
@@ -2575,7 +2606,7 @@ async function netBoot(){
     const k=JSON.stringify(NET.players.map(p=>[p.id,p.online,p.info&&p.info.name,(p.status&&p.status.displays||[]).map(d=>[d.id,d.label,d.width,d.height])]));
     if(k!==NET.pk){NET.pk=k;if(AO.open){aoSide();aoTree()}}});
   NET.api.limit(netLimit());
-  if(NET.api.optAvailable){NET.optAvail=await NET.api.optAvailable();NET.api.onOpt(o=>{if(o&&o.error){toast(`Couldn't optimize ${o.error}; the original is sent instead`);return}NET.opt=o;netRender()})}
+  if(NET.api.optAvailable){NET.optAvail=await NET.api.optAvailable();NET.api.onOpt(o=>{if(o&&o.error){toast(`Couldn't optimize ${o.error}; the original is sent instead`);return}NET.opt=o;if(o&&o.local)toast(`Optimizing ${o.name||'video'} for playback · ${o.pct|0}%`);netRender()});netOptLocalCheck()}
   NET.api.onFound(l=>{NET.found=l||[];netReadopt();netRender();if(AO.open){aoSide();aoTree()}});
   NET.found=await NET.api.found()||[];
   NET.api.players();

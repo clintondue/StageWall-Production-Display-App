@@ -109,6 +109,16 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       const u = new URL(req.url, 'http://x');
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
       if (u.pathname === '/time') return json(res, 200, { now: Date.now() });
+      const om = req.method === 'GET' && u.pathname.match(/^\/opt\/([0-9a-f]{40})\.mp4$/);
+      if (om) { // this Mac's own page plays its optimized videos from here (this computer only)
+        if (ip !== '127.0.0.1' && ip !== '::1') { res.writeHead(403); res.end(); return; }
+        const f = path.join(optDir, om[1] + '.mp4'); if (!fs.existsSync(f)) { res.writeHead(404, cors); res.end(); return; }
+        const size = fs.statSync(f).size, rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+        if (rg) { const a = rg[1] ? +rg[1] : 0, b = rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
+          res.writeHead(206, Object.assign({ 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); fs.createReadStream(f, { start: a, end: b }).pipe(res); }
+        else { res.writeHead(200, Object.assign({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); fs.createReadStream(f).pipe(res); }
+        return;
+      }
       if (u.pathname === '/hello') return json(res, 200, { app: app.getName(), role: 'director', name: cfg.name, rev: show.rev });
       if (u.pathname === '/events') {
         const id = String(u.searchParams.get('id') || '').slice(0, 40);
@@ -231,6 +241,20 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       all({ t: 'show', rev }); return rev;
     }
     ipcMain.handle('dir-opt-available', () => !!ffmpeg);
+    // Production's own outputs (on this computer) play the optimized copy too: convert one video for a
+    // given size and give back the address it plays from; one conversion at a time, shared with sends
+    ipcMain.handle('dir-opt-local', (_e, f) => (publishing = publishing.then(async () => {
+      if (!ffmpeg || !f) return null;
+      let file = f.path && fs.existsSync(f.path) ? f.path : null;
+      if (!file && f.buf) { file = path.join(tmpDir, 'local_' + crypto.randomBytes(6).toString('hex')); fs.writeFileSync(file, Buffer.from(f.buf)); }
+      if (!file) return null;
+      const w = Math.max(16, (f.w | 0) & ~1), h = Math.max(16, (f.h | 0) & ~1);
+      send('dir-opt', { i: 1, n: 1, name: f.name, pct: 0, local: true });
+      const out = await optimize(file, await hashOf(file), w, h, (pct) => send('dir-opt', { i: 1, n: 1, name: f.name, pct, local: true }));
+      send('dir-opt', null);
+      if (!out) { send('dir-opt-error', f.name); return null; }
+      return `http://127.0.0.1:${HTTP_PORT}/opt/${path.basename(out, '.mp4')}.mp4`;
+    })).catch(() => null));
     ipcMain.on('dir-send', (_e, msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'state') lastState = msg;

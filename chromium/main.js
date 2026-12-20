@@ -18,6 +18,10 @@ let win = null;
 // Director (editing) or display computer (shows its outputs for a Director on the network); see net.js
 const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED });
 const DISPLAY = NET.mode === 'display';
+// laptops with two graphics chips (ASUS ROG and other gaming laptops, older MacBook Pros): ask for the
+// fast one, not the built-in chip; and use the graphics card even where Chromium is unsure of its driver
+app.commandLine.appendSwitch('force_high_performance_gpu');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
 // a display computer plays the show's sound without anyone clicking first
 if (DISPLAY) app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -126,7 +130,8 @@ function menu() {
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
       { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' } ] },
     { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) }] }
+    { role: 'help', submenu: [{ label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
+      { label: 'Graphics Info', click: () => { const w = new BrowserWindow({ width: 980, height: 820, title: 'Graphics Info', backgroundColor: '#ffffff' }); w.setMenuBarVisibility(false); w.loadURL('chrome://gpu'); } }] }
   ]);
 }
 

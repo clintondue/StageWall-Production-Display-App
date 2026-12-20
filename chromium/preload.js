@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('stagewall', {
     onProgress: (cb) => { ipcRenderer.on('disp-progress', (_e, d) => cb(d)); },
     limit: (mbit) => ipcRenderer.send('dir-limit', mbit),
     optAvailable: () => ipcRenderer.invoke('dir-opt-available'),
+    optLocal: (f) => ipcRenderer.invoke('dir-opt-local', f),
     onOpt: (cb) => { ipcRenderer.on('dir-opt', (_e, d) => cb(d)); ipcRenderer.on('dir-opt-error', (_e, n) => cb({ error: n })); },
     onError: (cb) => { ipcRenderer.on('dir-error', (_e, m) => cb(m)); ipcRenderer.on('disp-error', (_e, m) => cb(m)); },
     directors: () => ipcRenderer.invoke('disp-directors'),

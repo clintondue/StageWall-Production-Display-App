@@ -161,3 +161,12 @@ LEDVisualizer/
   AppIcon.icns
   Web/                       The visualizer (index.html + vendored three.js and fonts)
 ```
+
+## If playback is slow on Windows
+
+StageWall asks for the fast graphics card on laptops with two graphics chips (ASUS ROG and other gaming laptops). If it's still slow:
+
+- In **Windows Settings → System → Display → Graphics**, add StageWall Production (and StageWall Display) and choose **High performance** (your NVIDIA card).
+- On an ASUS ROG laptop, set **GPU Mode** in Armoury Crate to **Standard** or **Ultimate**, not Eco, and run on the charger: on battery Windows slows the graphics card down.
+- Update the graphics driver.
+- **Help → Graphics Info** shows which graphics chip StageWall is using. If it's drawing in software, StageWall shows a warning at the top of the window.
