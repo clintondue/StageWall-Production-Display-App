@@ -95,7 +95,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     });
     let publishing = Promise.resolve(); // one publish at a time, in order
     const clients = new Map();          // player id → {res, info, status, ip, seen}
-    let show = { rev: 0, manifest: null, files: [] }, lastState = null, lastClock = null, assigns = {};
+    let show = { rev: 0, manifest: null, files: [] }, lastState = null, lastClock = null, assigns = {}, assignsKnown = false;
     const tmpDir = path.join(app.getPath('temp'), 'stagewall-director');
     try { fs.mkdirSync(tmpDir, { recursive: true }); } catch (e) {}
     const playersOut = () => send('dir-players', [...clients.values()].map((c) => ({ id: c.id, ip: c.ip, online: !!c.res, info: c.info, status: c.status, seen: c.seen })));
@@ -129,9 +129,10 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         const c = Object.assign(old || { id, status: {} }, { res, ip, seen: Date.now(), info: { name: String(u.searchParams.get('name') || 'Display computer').slice(0, 60), os: String(u.searchParams.get('os') || '').slice(0, 20) } });
         clients.set(id, c);
         sse(c, { t: 'hello', name: cfg.name, id: cfg.id });
-        if (show.rev) sse(c, { t: 'show', rev: show.rev });
+        if (show.rev) sse(c, { t: 'show', rev: show.rev, mh: (show.manifest && show.manifest.mh) || '' });
         if (lastState) sse(c, lastState);
-        sse(c, { t: 'assign', map: assigns[id] || {} });
+        // a display keeps its outputs until this Production has said what goes where
+        if (assignsKnown) sse(c, { t: 'assign', map: assigns[id] || {} });
         if (lastClock) sse(c, lastClock);
         const ka = setInterval(() => { try { res.write(': k\n\n'); } catch (e) {} }, 15000);
         req.on('close', () => { clearInterval(ka); if (c.res === res) { c.res = null; c.seen = Date.now(); playersOut(); } });
@@ -237,8 +238,11 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       try { for (const n of fs.readdirSync(tmpDir)) if (!n.startsWith(rev + '_')) fs.unlinkSync(path.join(tmpDir, n)); } catch (e) {}
       const manifest = Object.assign({}, p.manifest, { rev });
       if (manifest.man && Array.isArray(manifest.man.files)) manifest.man.files = manifest.man.files.map((x) => { const f = files[x.i] || {}; return Object.assign({}, x, { h: f.h, type: f.type || x.type, size: f.size || x.size, optimized: f.optimized || false }); });
+      // the media fingerprint: a display that already has exactly this media keeps playing instead of
+      // reloading (e.g. after Production restarts and publishes the same show again)
+      if (manifest.man) { const m = manifest.man; manifest.mh = crypto.createHash('sha256').update(JSON.stringify([(m.files || []).map((f) => [f.h || null, f.type || '', f.optimized || false]), m.show || {}, m.screens || {}, m.audio || {}])).digest('hex').slice(0, 32); }
       show = { rev, files, manifest };
-      all({ t: 'show', rev }); return rev;
+      all({ t: 'show', rev, mh: manifest.mh || '' }); return rev;
     }
     ipcMain.handle('dir-opt-available', () => !!ffmpeg);
     // Production's own outputs (on this computer) play the optimized copy too: convert one video for a
@@ -259,7 +263,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'state') lastState = msg;
       if (msg.t === 'clock') lastClock = msg;
-      if (msg.t === 'assign') { assigns = msg.all || {}; for (const c of clients.values()) sse(c, { t: 'assign', map: assigns[c.id] || {} }); return; }
+      if (msg.t === 'assign') { assigns = msg.all || {}; assignsKnown = true; for (const c of clients.values()) sse(c, { t: 'assign', map: assigns[c.id] || {} }); return; }
       if (msg.to) { const c = clients.get(msg.to); if (c) sse(c, msg); return; }
       all(msg);
     });

@@ -105,6 +105,8 @@ A screen's **Curve** can be a **Single curve** (one angle across the whole scree
 ## Production and Display computers
 StageWall Production can drive other computers on the network. The editing Mac is the **Production**. Other Macs and Windows PCs run StageWall Production as **display computers**: they show the output screens you send them, in sync with the Director. This needs the Chromium build on the Mac.
 
+**If StageWall Production goes off**, display computers keep playing: the same scenario keeps running on its own clock, loops or moves to the next scenario at its out point as set, with its outputs and sound. When Production starts again (with the same project) it follows them: it opens the scenario they are playing, at the same point in time, playing or paused, and keeps which output goes to which display. Displays whose media hasn't changed don't reload it, and their outputs stay open. Production follows only right after it starts, before you use it; after that, it is in charge again.
+
 **System refresh rate** (top of Display computers, 60 Hz by default): choosing a rate, or **Check displays**, reads the refresh rate of every display in the system, Production's own and every connected display computer's. Displays at a different rate are listed in a pop-up with their current rate; tick the ones to switch and press **Change**, and Production switches them to the system rate (on Windows through the display settings, on Mac through the display modes, on Linux with xrandr) and shows the new rate. A rate a display doesn't offer at its current resolution is shown but can't be ticked, with the rates it does offer. The change stays after a restart.
 
 **Set up a display computer: StageWall Display**
