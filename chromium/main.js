@@ -24,6 +24,12 @@ const PRJ = LOCKED ? null : require('./project.js')({ app, ipcMain });
 // fast one, not the built-in chip; and use the graphics card even where Chromium is unsure of its driver
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+// keep drawing and playing when a window is covered (a display computer's own window sits behind its
+// full-screen outputs): no occlusion detection, no backgrounding of covered windows or their timers
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
 // a display computer plays the show's sound without anyone clicking first
 if (DISPLAY) app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 

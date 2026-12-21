@@ -102,7 +102,7 @@ A screen's **Curve** can be a **Single curve** (one angle across the whole scree
 - While you edit, the **play button** pauses and resumes the playing scenario, and **Go** on any other scenario puts that one on the outputs instead; you keep editing.
 - **Clicking the playing scenario's name** brings you back to it, still running from where it is.
 - Switching to another scenario during editing cuts straight to it (no crossfade).
-- **Screens are shared by all scenarios.** Adding, duplicating or deleting a screen, or changing its size (panels, panel size, pixel pitch, curve), applies to every scenario. Each scenario keeps its own position, rotation, content and media for each screen.
+- **Screens are shared by all scenarios.** Adding, duplicating or deleting a screen, changing its size (panels, panel size, pixel pitch, curve), or moving or turning it (X, Y, Z, tilt, yaw, roll) applies to every scenario: a screen you add is in every scenario at the same place. Each scenario keeps its own content and media for each screen.
 
 ## Production and Display computers
 StageWall Production can drive other computers on the network. The editing Mac is the **Production**. Other Macs and Windows PCs run StageWall Production as **display computers**: they show the output screens you send them, in sync with the Director. This needs the Chromium build on the Mac.

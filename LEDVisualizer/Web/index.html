@@ -153,7 +153,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     </div>
     <div class="scrow"><button id="sc-add">Add</button><button id="sc-del" class="danger">Delete</button></div>
     <label class="rng" style="margin-top:12px">Crossfade on Go <b id="sc-fv" style="color:var(--ink);font-weight:600"></b><input id="sc-fade" type="range" min="0" max="5" step="0.1" aria-label="Crossfade time in seconds"></label>
-    <p class="note">Screens and their sizes are shared by all scenarios; each scenario keeps its own positions, content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
+    <p class="note">Screens, their sizes and their positions are shared by all scenarios; each scenario keeps its own content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
     <hr>
     <h2>Inspector</h2>
     <div id="props"></div>
@@ -1406,8 +1406,8 @@ function dlFrame(){
 /* history & persistence */
 let hist=[],hi=-1;
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
-function commit(){if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save();netState()}
-function load(st){queueMicrotask(lvAfterLoad);
+function commit(){scrPosSync();if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save();netState()}
+function load(st){queueMicrotask(lvAfterLoad);POSB=null;
   const base=sample();
   st=Object.assign(base,st||{});
   st.out={w:+st.out?.w||3840,h:+st.out?.h||2160};
@@ -1728,6 +1728,22 @@ function calcInstall(W){
     if(e.key==='Enter'){e.preventDefault();if(plain.test(el.value)){fire(el);return}try{apply(el,calc(el.value));el._calcing=1;fire(el);el.select()}catch(_){bad(el)}finally{el._calcing=0}}
     else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();let v;try{v=calc(el.value)}catch(_){v=parseFloat(el.value)||0}const st=(parseFloat(el.step)||1)*(e.shiftKey?10:1);apply(el,+(v+(e.key==='ArrowUp'?st:-st)).toFixed(4));el._calcing=1;fire(el);el._calcing=0}
   },true);
+}
+
+/* ---------- Screen positions are shared by all scenarios ----------
+   Moving or turning a screen (X, Y, Z, tilt, yaw, roll) applies to that screen in every scenario, as
+   sizes do (the web version's shareSize). A screen added in one scenario is placed the same in all.
+   Checked at every commit, so it covers typing, dragging on the stage and nudging. */
+const POSK=['x','y','z','rx','ry','rz'];
+var POSB=null; // the edited scenario's screen positions at the last commit
+function scrPosSync(){
+  if(!state||!Array.isArray(state.screens))return;
+  if(POSB&&POSB.active===state.active){
+    for(const s of state.screens){const was=POSB.map.get(s.id);if(!was||POSK.every((k,i)=>was[i]===s[k]))continue;
+      for(const c of state.scenarios){if(c.id===state.active||!c.snap||!Array.isArray(c.snap.screens))continue;
+        const o=c.snap.screens.find(x=>x.id===s.id);if(o)POSK.forEach(k=>{o[k]=s[k]})}}
+  }
+  POSB={active:state.active,map:new Map(state.screens.map(s=>[s.id,POSK.map(k=>s[k])]))};
 }
 
 /* ---------- Edit while live ----------
