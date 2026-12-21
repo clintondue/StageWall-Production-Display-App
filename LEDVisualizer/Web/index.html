@@ -153,7 +153,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     </div>
     <div class="scrow"><button id="sc-add">Add</button><button id="sc-del" class="danger">Delete</button></div>
     <label class="rng" style="margin-top:12px">Crossfade on Go <b id="sc-fv" style="color:var(--ink);font-weight:600"></b><input id="sc-fade" type="range" min="0" max="5" step="0.1" aria-label="Crossfade time in seconds"></label>
-    <p class="note">Screen sizes are shared by all scenarios; each scenario keeps its own positions, content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
+    <p class="note">Screens and their sizes are shared by all scenarios; each scenario keeps its own positions, content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
     <hr>
     <h2>Inspector</h2>
     <div id="props"></div>
@@ -1209,10 +1209,22 @@ document.querySelector('.add').addEventListener('click',e=>{
   const t=e.target.dataset.add;if(!t)return;
   const s=mk(Object.assign({},PRESETS[t]));
   const n=state.screens.filter(o=>o.name.startsWith(s.name)).length;if(n)s.name+=' '+(n+1);
-  state.screens.push(s);state.sel=s.id;renderAll();commit();
+  state.screens.push(s);addToAll(s);state.sel=s.id;renderAll();commit();
 });
-function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));c.x+=1;state.screens.push(c);state.sel=c.id;renderAll();commit()}
-function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));state.screens=state.screens.filter(o=>o!==s);if(state.ao&&!state.scenarios.some(c=>c.id!==state.active&&c.snap?.screens?.some(o=>o.id===s.id)))state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
+// adding or deleting a screen applies to every scenario
+function addToAll(s){
+  for(const c of state.scenarios){if(c.id===state.active||!c.snap)continue;
+    if(c.snap.screens.some(x=>x.id===s.id))continue;
+    const o=JSON.parse(JSON.stringify(s));if(o.src==='media')o.src='';c.snap.screens.push(o);
+  }
+}
+function removeFromAll(id){
+  for(const c of state.scenarios){screenMedia.delete(c.id+':'+id);if(c.id===state.active||!c.snap)continue;
+    c.snap.screens=c.snap.screens.filter(x=>x.id!==id);if(c.snap.sel===id)c.snap.sel=c.snap.screens[0]?.id||null;
+  }
+}
+function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));c.x+=1;state.screens.push(c);addToAll(c);state.sel=c.id;renderAll();commit()}
+function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));removeFromAll(s.id);state.screens=state.screens.filter(o=>o!==s);if(state.ao)state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
 
 $('v-led').onchange=e=>{state.led=e.target.checked;syncScreens();commit()};
 $('v-ppl').onchange=e=>{state.people=e.target.checked;$('v-aud').disabled=!state.people;renderSeats();syncScreens();commit()};

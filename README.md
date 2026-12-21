@@ -68,7 +68,7 @@ Media is loaded per screen, the same as the web version: select a screen and use
 A show saved in the web version (a `.json`, or a `.zip` with its media) opens in the Mac app, and a show saved in the Mac app opens in the web version. Both use the same file format.
 - Screens, scenarios, media, models, timeline and audio come through both ways.
 - The web version has no Output Mapping, but it keeps the mapping in the file. A show you mapped in the Mac app keeps its screens, slices and devices after you open and save it on the web.
-- A screen added or duplicated on the web gets its own slice when the show opens in the Mac app. A screen deleted on the web loses its slice, unless another scenario still has that screen.
+- A screen added or duplicated on the web gets its own slice when the show opens in the Mac app. A screen deleted on the web loses its slice.
 
 ## Projects
 StageWall Production keeps every show in its own project folder in **Documents/StageWall**:
@@ -88,11 +88,8 @@ Documents/StageWall/Gala Night/
 - **File → Show Project Folder** opens the current project's folder.
 - The web version still saves and opens single .json/.zip files, and project .json files open there too (without the media).
 
-## Screen size is shared by all scenarios
-Changing a screen's size (panels wide and high, panel size, pixel pitch, or its curve) changes it in every scenario. Each scenario keeps its own position, rotation and content for the screen.
-
-## Calculations in number boxes
-Any number box, in the main window and in Output Mapping, takes a calculation: `18*0.5`, `3840/128`, `(6+4)*2`, `3x500`, `2^3`. A calculation is worked out when you press Enter or leave the box; one that can't be worked out is outlined in red and not applied. The arrow keys step the number (Shift for 10 steps). The same as the web version.
+## Number boxes
+Every number box takes a calculation as well as a number, for example `18*0.5`, `3840/128` or `(6+4)*2` (`x`, `×` and `÷` work too). Press **Enter** or leave the box to apply it; a calculation that can't be worked out flashes the box red. **↑ / ↓** step the value, with Shift for steps 10× larger. This works in the main window and in Output Mapping.
 
 ## Curved screens
 A screen's **Curve** can be a **Single curve** (one angle across the whole screen) or **Multiple points**: the screen is split into sections, each with its own number of panels and its own angle, so the curvature can change along the screen (for example flat in the middle and curved at the ends). Panels wide follows the sections. Positive angles wrap toward the audience, negative away. Shows with curve points open the same way in the web version.
@@ -103,11 +100,12 @@ A screen's **Curve** can be a **Single curve** (one angle across the whole scree
 - While you edit, the **play button** pauses and resumes the playing scenario, and **Go** on any other scenario puts that one on the outputs instead; you keep editing.
 - **Clicking the playing scenario's name** brings you back to it, still running from where it is.
 - Switching to another scenario during editing cuts straight to it (no crossfade).
+- **Screens are shared by all scenarios.** Adding, duplicating or deleting a screen, or changing its size (panels, panel size, pixel pitch, curve), applies to every scenario. Each scenario keeps its own position, rotation, content and media for each screen.
 
 ## Production and Display computers
+StageWall Production can drive other computers on the network. The editing Mac is the **Production**. Other Macs and Windows PCs run StageWall Production as **display computers**: they show the output screens you send them, in sync with the Director. This needs the Chromium build on the Mac.
 
 **System refresh rate** (top of Display computers, 60 Hz by default): choosing a rate, or **Check displays**, reads the refresh rate of every display in the system, Production's own and every connected display computer's. Displays at a different rate are listed in a pop-up with their current rate; tick the ones to switch and press **Change**, and Production switches them to the system rate (on Windows through the display settings, on Mac through the display modes, on Linux with xrandr) and shows the new rate. A rate a display doesn't offer at its current resolution is shown but can't be ticked, with the rates it does offer. The change stays after a restart.
-StageWall Production can drive other computers on the network. The editing Mac is the **Production**. Other Macs and Windows PCs run StageWall Production as **display computers**: they show the output screens you send them, in sync with the Director. This needs the Chromium build on the Mac.
 
 **Set up a display computer: StageWall Display**
 StageWall Display is the display-computer app: the same app, always in display mode, with its own name so it can sit next to StageWall Production.
@@ -154,7 +152,7 @@ Output mapping is always on in the Mac app. The **3D stage shows the Composition
 - **LED screens:** each LED screen reads its pixels from a screen's output at its pixel map, placed automatically without overlaps; a new LED screen gets its own slice automatically.
 - **Each tab shows only its own settings:** the Composition tab shows a slice's *Slice selection* (composition px), and the Output Transformation tab shows its *Output transformation* (output px). Soft edge, Mask and Colour show on both.
 - **Keys** (click the canvas first): arrows nudge the selected slice by 1 px, Shift+arrows by 10 px; Cmd+D duplicates it; Delete removes it; Cmd+Z / Shift+Cmd+Z undo and redo.
-- **Deleting an LED screen** also deletes the slice that was made for it, unless another scenario still has that screen.
+- **Deleting an LED screen** removes it from every scenario and also deletes the slice that was made for it.
 - To save work on slower Macs, the outputs are only drawn while the Output Mapping window or an output window is open. The 3D view always shows the Composition.
 - **Presets:** save the whole output setup by name and load it later, or reset to the default (one screen, one slice per LED screen).
 - The outputs show exactly what Output Transformation shows: only the slices. An LED screen's own media reaches it through the Composition and the slices that cover it.
