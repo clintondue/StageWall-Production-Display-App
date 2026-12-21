@@ -195,6 +195,12 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 #credit{flex-basis:100%;font-size:12px;color:var(--mu);margin-top:-2px}
 #credit b{color:var(--ink);font-weight:600}
 #tc.low{color:var(--pink)}
+.lyr{border:1px solid var(--ln);border-radius:8px;padding:8px;margin-bottom:8px;background:#0f1218}
+.lyh{display:flex;align-items:center;gap:4px;margin-bottom:6px}.lyh b{font-size:13px}.lyh .sp{flex:1}
+.lyh button{min-height:28px;padding:0 8px}.lyh button:disabled{opacity:.35}.lyh label.chk{min-height:28px;font-size:12px;margin-right:4px}
+.lyr select{width:100%}
+.tll.lyl{padding-left:14px;color:var(--mu)}.tll.lyl span{font-size:11px}
+.ly-plus{margin-left:auto;min-height:20px!important;height:20px;width:22px;padding:0!important;font-size:13px!important;line-height:1;flex:none}
 .cvr{display:grid;grid-template-columns:16px minmax(0,1fr) minmax(0,1fr) 34px;gap:6px;align-items:end;margin-bottom:6px}
 .cvr>span{color:var(--mu);font-size:12px;padding-bottom:9px}
 .cvr>button{min-height:34px;padding:0}
@@ -312,8 +318,8 @@ const curAudio=()=>audioMap.get(state.active)||null;
 const mk2=id=>state.active+':'+id;
 function inUse(el){return [...screenMedia.values()].some(m=>m.el===el)||[...showMedia.values()].some(m=>m===el)}
 function syncVideos(){if(LV){lvSyncVideos();return}
-  const live=new Set([state.content==='media'?media:null,...state.screens.map(s=>s.src==='media'?screenMedia.get(mk2(s.id))?.el:null)]);
-  if(prev&&!prev.hold){if(prev.snap.content==='media')live.add(prev.media);prev.snap.screens.forEach(s=>{if(s.src==='media')live.add(screenMedia.get(prev.active+':'+s.id)?.el)})}
+  const live=new Set([state.content==='media'?media:null,...state.screens.map(s=>s.src==='media'?screenMedia.get(mk2(s.id))?.el:null),...state.screens.flatMap(s=>layerEls(s))]);
+  if(prev&&!prev.hold){if(prev.snap.content==='media')live.add(prev.media);prev.snap.screens.forEach(s=>{if(s.src==='media')live.add(screenMedia.get(prev.active+':'+s.id)?.el);layerEls(s,prev.active).forEach(e=>live.add(e))})}
   for(const v of [...showMedia.values(),...[...screenMedia.values()].map(m=>m.el)])if(v&&v.tagName==='VIDEO'){const once=onceMode()&&live.has(v)&&!(prev&&prev.media===v);if(live.has(v))v.loop=!once;(playing&&live.has(v)&&!(once&&isFinite(v.duration)&&T>=v.duration-.05))?v.play().catch(()=>{}):v.pause()}
   const ca=curAudio(),pa=prev&&audioMap.get(prev.active);
   for(const au of new Set(audioMap.values())){
@@ -608,7 +614,7 @@ const FX={
   bars(x,y,w,h){const c=['#c0c0c0','#c0c000','#00c0c0','#00c000','#c000c0','#c00000','#0000c0'];c.forEach((k,i)=>{cx.fillStyle=k;cx.fillRect(x+i*w/7,y,w/7+1,h*.72)});const g=cx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#000');g.addColorStop(1,'#fff');cx.fillStyle=g;cx.fillRect(x,y+h*.72,w,h*.28)},
   sweep(x,y,w,h,t){const g=cx.createLinearGradient(x,0,x+w,0);for(let i=0;i<=6;i++)g.addColorStop(i/6,`hsl(${(i*60+t*40)%360},90%,55%)`);cx.fillStyle=g;cx.fillRect(x,y,w,h);const bx=x+((t*.25)%1)*w*1.4-w*.2,bw=w*.08,b=cx.createLinearGradient(bx-bw,0,bx+bw,0);b.addColorStop(0,'rgba(255,255,255,0)');b.addColorStop(.5,'rgba(255,255,255,.9)');b.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=b;cx.fillRect(bx-bw,y,bw*2,h)},
   rings(x,y,w,h,t){cx.fillStyle='#050816';cx.fillRect(x,y,w,h);const ox=x+w/2,oy=y+h/2,R=Math.hypot(w,h)/2,st=R/9,off=(t*st*.8)%st;for(let k=0;k<11;k++){const r=k*st+off;if(r<=0)continue;cx.strokeStyle=`hsl(${(k*28-t*30+720)%360},85%,58%)`;cx.lineWidth=st*.45;cx.beginPath();cx.arc(ox,oy,r,0,7);cx.stroke()}},
-  crawl(x,y,w,h,t){const g=cx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#0a1238');g.addColorStop(1,'#000');cx.fillStyle=g;cx.fillRect(x,y,w,h);const txt=(state.text||' ').toUpperCase(),fs=h*.5;cx.font=`700 ${fs}px 'Space Grotesk',sans-serif`;cx.textBaseline='middle';const tw=cx.measureText(txt).width,p=x+w-((t*w*.2)%(w+tw));const tg=cx.createLinearGradient(p,0,p+tw,0);tg.addColorStop(0,'#4f7bff');tg.addColorStop(.5,'#ffffff');tg.addColorStop(1,'#ff5c8a');cx.fillStyle=tg;cx.fillText(txt,p,y+h/2)},
+  crawl(x,y,w,h,t,txt0){/* transparent background: only the text is drawn */const txt=((txt0??state.text)||' ').toUpperCase(),fs=h*.5;cx.font=`700 ${fs}px 'Space Grotesk',sans-serif`;cx.textBaseline='middle';const tw=cx.measureText(txt).width,p=x+w-((t*w*.2)%(w+tw));const tg=cx.createLinearGradient(p,0,p+tw,0);tg.addColorStop(0,'#4f7bff');tg.addColorStop(.5,'#ffffff');tg.addColorStop(1,'#ff5c8a');cx.fillStyle=tg;cx.fillText(txt,p,y+h/2)},
   media(x,y,w,h,t,el=media,fit='cover'){if(!el){cx.fillStyle='#111';cx.fillRect(x,y,w,h);cx.fillStyle='#8a93a6';cx.font=`600 ${Math.min(h*.12,w*.05)}px Inter,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText('Load or drop an image or video',x+w/2,y+h/2);cx.textAlign='left';return}const iw=el.videoWidth||el.naturalWidth,ih=el.videoHeight||el.naturalHeight;if(!iw)return;if(fit==='stretch'){cx.drawImage(el,x,y,w,h);return}const sc=fit==='contain'?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih);cx.drawImage(el,x+(w-iw*sc)/2,y+(h-ih*sc)/2,iw*sc,ih*sc)},
   black(){}
 };
@@ -658,8 +664,20 @@ function drawInto(){
     cx.save();cx.beginPath();cx.rect(x,y,w,h);cx.clip();cx.fillStyle='#000';cx.fillRect(x,y,w,h);
     if(s.src==='test')testCard(s,i);
     else if(s.src==='media')FX.media(x,y,w,h,T,screenMedia.get(mk2(s.id))?.el,s.fit);
-    else (FX[s.src]||FX.black)(x,y,w,h,T);
+    else (FX[s.src]||FX.black)(x,y,w,h,T,s.text);
     cx.restore();
+  });
+  L.forEach((s,i)=>{
+    if(!s.layers||!s.layers.length||adv())return;const {x,y,w,h}=atlas.get(s.id);
+    for(const l of s.layers){
+      if(l.hide)continue;
+      cx.save();cx.beginPath();cx.rect(x,y,w,h);cx.clip();
+      if(l.src==='media'){const el=screenMedia.get(lkey(s,l))?.el;if(el)FX.media(x,y,w,h,T,el,l.fit||'contain')}
+      else if(l.src==='test')testCard(s,i);
+      else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(x,y,w,h)}
+      else (FX[l.src]||FX.black)(x,y,w,h,T,l.text);
+      cx.restore();
+    }
   });
 }
 
@@ -860,7 +878,15 @@ function drawComp(){
       // floors and ceilings get the whole picture, as in Span across screens
       fl.forEach(s=>{const b=fb.get(s.id);cx.save();cx.beginPath();cx.rect(b.x,b.y,b.w,b.h);cx.clip();fn(b.x,b.y,b.w,b.h,T);cx.restore()})}
     L.forEach(s=>{if(!s.src)return;const b=fb.get(s.id);cx.save();cx.beginPath();cx.rect(b.x,b.y,b.w,b.h);cx.clip();cx.fillStyle='#000';cx.fillRect(b.x,b.y,b.w,b.h);
-      if(s.src==='test')compCard(s,b);else if(s.src==='media')FX.media(b.x,b.y,b.w,b.h,T,screenMedia.get(mk2(s.id))?.el,s.fit);else (FX[s.src]||FX.black)(b.x,b.y,b.w,b.h,T);cx.restore()});
+      if(s.src==='test')compCard(s,b);else if(s.src==='media')FX.media(b.x,b.y,b.w,b.h,T,screenMedia.get(mk2(s.id))?.el,s.fit);else (FX[s.src]||FX.black)(b.x,b.y,b.w,b.h,T,s.text);cx.restore()});
+    // layers, drawn on top of each screen's content (from the web version: s.layers)
+    L.forEach(s=>{if(!s.layers||!s.layers.length)return;const b=fb.get(s.id);
+      for(const l of s.layers){if(l.hide)continue;cx.save();cx.beginPath();cx.rect(b.x,b.y,b.w,b.h);cx.clip();
+        if(l.src==='media'){const el=screenMedia.get(lkey(s,l))?.el;if(el)FX.media(b.x,b.y,b.w,b.h,T,el,l.fit||'contain')}
+        else if(l.src==='test')compCard(s,b);
+        else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(b.x,b.y,b.w,b.h)}
+        else (FX[l.src]||FX.black)(b.x,b.y,b.w,b.h,T,l.text);
+        cx.restore()}});
   }finally{cx=kc}
 }
 // a screen's test card in the composition: its colour, panel grid and name
@@ -928,7 +954,7 @@ function advDraw(L){
 }
 
 const ANIM=['sweep','rings','crawl'];
-const animated=()=>ANIM.includes(state.content)||(state.content==='media'&&media&&media.tagName==='VIDEO')||state.screens.some(s=>ANIM.includes(s.src)||(s.src==='media'&&screenMedia.get(mk2(s.id))?.el.tagName==='VIDEO'));
+const animated=()=>ANIM.includes(state.content)||(state.content==='media'&&media&&media.tagName==='VIDEO')||state.screens.some(s=>ANIM.includes(s.src)||(s.src==='media'&&screenMedia.get(mk2(s.id))?.el.tagName==='VIDEO')||(s.layers||[]).some(l=>!l.hide&&ANIM.includes(l.src))||layerEls(s).some(e=>e.tagName==='VIDEO'));
 
 /* ---------- feed checks & stats ---------- */
 const fmt=n=>n.toLocaleString('en-US');
@@ -947,6 +973,7 @@ function renderList(){
 const F=(k,l,st=.1,ex='')=>`<label>${l}<input id="p-${k}" data-k="${k}" type="number" step="${st}" ${ex}></label>`;
 function renderProps(){
   const s=cur(),R=$('props'),md=modelById(state.sel);
+  if(s&&s.src==='crawl'&&s.text==null)s.text=state.text||'Live tonight';
   if(md){renderModelProps(md,R);return}
   if(inspAudio&&curAudio()){renderAudioProps(R);return}
   if(!s){R.innerHTML='<p class="hint">Select a screen on the stage or in the list to edit it.</p>';return}
@@ -958,9 +985,20 @@ function renderProps(){
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
   <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="black">Black</option></select>
+  ${s.src==='crawl'?`<label style="margin-top:8px">Crawl text<input id="p-text" data-k="text" type="text" placeholder="Type the text to scroll"></label>`:''}
   <span class="file" style="display:flex;margin-top:8px"><button tabindex="-1" style="width:100%">Load media for this screen</button><input id="p-file" type="file" accept="image/*,video/*" aria-label="Load media for this screen"></span>
   <label style="margin-top:8px">Fit media<select id="p-fit" data-k="fit"><option value="cover">Fill (crop)</option><option value="contain">Fit (letterbox)</option><option value="stretch">Stretch</option></select></label>
   <p id="p-mname" class="note" style="margin-top:6px"></p>
+  <h3>Layers <span class="hint" style="font-weight:400">· drawn on top of the content above</span></h3>
+  <div id="lyrs">${(s.layers||[]).map((l,i)=>{const m=screenMedia.get(lkey(s,l));return `<div class="lyr" data-li="${i}">
+    <div class="lyh"><b>Layer ${i+2}</b><span class="sp"></span><label class="chk" title="Show this layer"><input type="checkbox" data-lf="show" ${l.hide?'':'checked'}>On</label><button data-lm="-1" aria-label="Move layer down" ${i===0?'disabled':''}>↓</button><button data-lm="1" aria-label="Move layer up" ${i===s.layers.length-1?'disabled':''}>↑</button><button data-lx aria-label="Remove layer ${i+2}">✕</button></div>
+    <select data-lf="src" aria-label="Layer ${i+2} content">${LSRC.map(([v,t])=>`<option value="${v}" ${l.src===v?'selected':''}>${t}</option>`).join('')}</select>
+    ${l.src==='crawl'?`<label style="margin-top:6px">Crawl text<input type="text" data-lf="text" value="${esc(l.text??'Live tonight')}" placeholder="Type the text to scroll" aria-label="Layer ${i+2} crawl text"></label>`:''}
+    ${l.src==='media'?`<span class="file" style="display:flex;margin-top:6px"><button tabindex="-1" style="width:100%">${m?'Replace media':'Load media'}</button><input type="file" accept="image/*,video/*" data-lfile aria-label="Load media for layer ${i+2}"></span>
+    <label style="margin-top:6px">Fit<select data-lf="fit"><option value="contain" ${l.fit!=='cover'&&l.fit!=='stretch'?'selected':''}>Fit (letterbox)</option><option value="cover" ${l.fit==='cover'?'selected':''}>Fill (crop)</option><option value="stretch" ${l.fit==='stretch'?'selected':''}>Stretch</option></select></label>
+    <p class="note" style="margin-top:4px">${m?'Loaded: '+esc(m.name):'No media loaded. Transparent PNGs and letterboxed media let the layers below show through.'}</p>`:''}
+  </div>`}).join('')}</div>
+  <button id="ly-add" style="width:100%">+ Add layer</button>
   <h3>Download</h3>
   <div style="display:flex;flex-direction:column;gap:6px"><button id="b-dlm"></button><button id="b-dlf"></button></div>
   <p id="p-dlmsg" class="note" style="margin-top:6px"></p>
@@ -977,6 +1015,7 @@ function renderProps(){
   const sm=screenMedia.get(mk2(s.id));
   $('p-mname').textContent=sm?'Loaded: '+sm.name:'No media loaded for this screen. Media stays for this session only.';
   $('p-file').onchange=e=>{loadScreenMedia(s,e.target.files[0]);e.target.value=''};
+  wireLayers(s);
   const f=screenFile(s);
   $('b-dlm').hidden=!f;if(f)$('b-dlm').textContent=isMov(f)&&!standalone?'Download media as MP4 ('+mp4Name(f)+')':'Download media ('+f.name+')';
   $('b-dlf').textContent=`Download frame as PNG (${resW(s)}×${resH(s)})`;
@@ -1049,6 +1088,23 @@ function wireCurve(s){
   rows.onclick=e=>{const b=e.target.closest('[data-cx]');if(!b||s.curves.length<2)return;s.curves.splice(+b.dataset.cx,1);upd();renderProps();commit()};
   $('cv-add').onclick=()=>{s.curves.push({p:4,a:0});upd();renderProps();commit()};
   curveSum(s);
+}
+function wireLayers(s){
+  $('ly-add').onclick=()=>addLayer(s);
+  const box=$('lyrs');if(!box)return;
+  const L=e=>{const d=e.target.closest('[data-li]');return d?s.layers[+d.dataset.li]:null};
+  box.onchange=e=>{const l=L(e);if(!l)return;const t=e.target;
+    if(t.matches('[data-lfile]')){loadLayerMedia(s,l,t.files[0]);t.value='';return}
+    const f=t.dataset.lf;if(!f)return;
+    if(f==='text'){l.text=t.value;dirty=true;commit();renderTracks();return}
+    if(f==='show')l.hide=!t.checked;else l[f]=t.value;
+    if(f==='src'&&t.value!=='media')dropLayerMedia(s,l);
+    syncVideos();dirty=true;renderProps();renderTracks();commit()};
+  box.oninput=e=>{const t=e.target;if(t.dataset.lf!=='text')return;const l=L(e);if(l){l.text=t.value;dirty=true}};
+  box.onclick=e=>{const b=e.target.closest('button[data-lm],button[data-lx]');if(!b)return;const i=+b.closest('[data-li]').dataset.li,l=s.layers[i];
+    if(b.dataset.lx!==undefined){dropLayerMedia(s,l);s.layers.splice(i,1)}
+    else{const j=i+ +b.dataset.lm;if(j<0||j>=s.layers.length)return;[s.layers[i],s.layers[j]]=[s.layers[j],s.layers[i]]}
+    syncVideos();dirty=true;renderProps();renderTracks();commit()};
 }
 function renderCalc(){
   const s=cur(),c=$('calc');if(!s||!c)return;
@@ -1219,11 +1275,12 @@ function addToAll(s){
   }
 }
 function removeFromAll(id){
+  for(const k of [...screenMedia.keys()])if(k.includes(':'+id+'#'))screenMedia.delete(k);
   for(const c of state.scenarios){screenMedia.delete(c.id+':'+id);if(c.id===state.active||!c.snap)continue;
     c.snap.screens=c.snap.screens.filter(x=>x.id!==id);if(c.snap.sel===id)c.snap.sel=c.snap.screens[0]?.id||null;
   }
 }
-function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));c.x+=1;state.screens.push(c);addToAll(c);state.sel=c.id;renderAll();commit()}
+function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));if(Array.isArray(s.layers)){c.layers=s.layers.map(l=>({...l}));for(const l of s.layers){const m=screenMedia.get(lkey(s,l));if(m)screenMedia.set(lkey(c,l),m)}}c.x+=1;state.screens.push(c);addToAll(c);state.sel=c.id;renderAll();commit()}
 function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));removeFromAll(s.id);state.screens=state.screens.filter(o=>o!==s);if(state.ao)state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
 
 $('v-led').onchange=e=>{state.led=e.target.checked;syncScreens();commit()};
@@ -1255,6 +1312,22 @@ function loadMedia(file){
   if(old&&!inUse(old)){old.pause?.();URL.revokeObjectURL(old.src)}
   media=mediaEl(file);showMedia.set(state.active,media);
   state.content='media';renderGlobals();renderProps();dirty=true;
+}
+/* layers: a screen's base content is layer 1; s.layers holds the layers stacked above it.
+   Each layer has its own content; a layer's media is stored per scenario under "scenario:screen#layer". */
+const lkey=(s,l)=>mk2(s.id)+'#'+l.id;
+const LSRC=[['media','Media'],['test','Test pattern'],['bars','Colour bars'],['sweep','Hue sweep'],['rings','Rings'],['crawl','Text crawl'],['black','Black']];
+function layerEls(s,pre){const k=(pre||state.active)+':'+s.id+'#';return (s.layers||[]).filter(l=>l.src==='media').map(l=>screenMedia.get(k+l.id)?.el).filter(Boolean)}
+function addLayer(s){
+  s.layers=Array.isArray(s.layers)?s.layers:[];
+  let n=1;while(s.layers.some(l=>l.id==='L'+n))n++;
+  s.layers.push({id:'L'+n,src:'media',fit:'contain'});
+  dirty=true;renderProps();renderTracks();commit();
+}
+function dropLayerMedia(s,l){const k=lkey(s,l),old=screenMedia.get(k);screenMedia.delete(k);if(old&&!inUse(old.el)){old.el.pause?.();URL.revokeObjectURL(old.el.src)}}
+function loadLayerMedia(s,l,file){
+  if(!file||!s||!l)return;dropLayerMedia(s,l);
+  screenMedia.set(lkey(s,l),{el:mediaEl(file),name:file.name});l.src='media';syncVideos();dirty=true;renderProps();renderTracks();commit();
 }
 function loadScreenMedia(s,file){
   if(!file||!s)return;
@@ -1614,13 +1687,16 @@ function prjNewDialog(){
 }
 function prjNewHint(){const n=cleanName($('pjn-n').value)||'<name>';
   $('pjn-msg').textContent=`Creates Documents/StageWall/${n} with video, audio and obj folders. The show and its media are saved there automatically.`+(PRJ?` ${PRJ.name} stays saved in its own folder.`:'')}
+var PRJREADY=false; // the last project has been reopened (or there was none)
 async function prjBoot(){
-  if(!PRJAPI)return;
-  const last=await PRJAPI.last();if(!last)return;
-  const r=await PRJAPI.read(last);if(!r||r.error)return;
-  try{const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing`:''))}catch(e){}
+  try{
+    if(!PRJAPI)return;
+    const last=await PRJAPI.last();if(!last)return;
+    const r=await PRJAPI.read(last);if(!r||r.error)return;
+    try{const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing`:''))}catch(e){}
+  }finally{PRJREADY=true}
 }
-setTimeout(()=>{if(typeof NETP!=='undefined'&&NETP)return;PRJAPI=window.stagewall&&window.stagewall.prj||null;if(!PRJAPI)return;
+setTimeout(()=>{if(typeof NETP!=='undefined'&&NETP)return;PRJAPI=window.stagewall&&window.stagewall.prj||null;if(!PRJAPI){PRJREADY=true;return}
   $('b-new').onclick=prjNewDialog;$('b-new').title='New project: asks for a name and makes its folder in Documents/StageWall';prjBoot()},0);
 
 /* ---------- System refresh rate (StageWall Production) ----------
@@ -1804,6 +1880,8 @@ function lvPlay(){
 // the live clock, and what happens at the live scenario's out point
 function lvTick(dt){
   if(!LV||!LV.playing)return;LV.T+=dt;
+  // the live clock follows the live scenario's running video, like the main clock does
+  {let t=null;withLive(()=>{netFollowMedia();t=T});if(t!=null)LV.T=t}
   let out=0,tin=0,c=null;withLive(()=>{out=tOut();tin=state.tin||0;c=act()});
   if(LV.T<tin-.05){LV.T=tin;lvSeek();return}
   if(LV.T<out)return;
@@ -2413,8 +2491,12 @@ function outDevName(id){const d=OUT.devs[id];if(!d||d.kind==='off')return '';if(
 function aoDevFill(sc,again){
   const sel=aoQ('aos-dev');if(!sel)return;const cur=OUT.devs[sc.id];
   const used=new Map(Object.entries(OUT.devs).filter(([k,d])=>k!==sc.id&&d&&d.kind==='display').map(([k,d])=>[String(d.id),aoScr(k)?.name||'another screen']));
-  const opts=[['off','Disabled'],['win','Window']].concat(OUT.displays.map((d,i)=>['d:'+d.id,`${d.label||'Display '+(i+1)} · ${netRes(d,1)}${d.hz?' · '+d.hz+' Hz':''}${d.bpc?' · '+d.bpc+'-bit':''}${d.primary?' (main)':''}${used.has(String(d.id))?' · used by '+used.get(String(d.id)):''}`]));
-  if(cur&&cur.kind==='display'&&!opts.some(o=>o[0]===devVal(cur)))opts.push([devVal(cur),'Display (not connected)']);
+  // Device offers Disabled and the display computers' displays (this computer's own screens are there too,
+  // through StageWall Display running in the background). A screen already set to one of this computer's
+  // windows or displays keeps showing that choice, so nothing changes by itself.
+  const opts=[['off','Disabled']];
+  if(cur&&cur.kind==='window')opts.push(['win','Window on this computer (older setting)']);
+  if(cur&&cur.kind==='display'){const d=OUT.displays.find(x=>'d:'+x.id===devVal(cur));opts.push([devVal(cur),(d?(d.label||'Display')+' · '+netRes(d,1):'Display')+' on this computer (older setting)'])}
   // displays of the display computers on the network (Director / display computers)
   const usedR=new Map(Object.entries(OUT.devs).filter(([k,d])=>k!==sc.id&&d&&d.kind==='remote').map(([k,d])=>[d.player+':'+d.display,aoScr(k)?.name||'another screen']));
   let grp=netOn()&&!NETP?netRemoteDisplays().filter(({p,ds})=>p.online&&ds.length).map(({p,ds})=>`<optgroup label="${netNum(p.id)?'Display '+netNum(p.id)+' · ':''}${esc(p.info.name)}">`+ds.map(d=>{const k=p.id+':'+d.id;return `<option value="r:${esc(k)}">${esc(`${p.info.name} · ${d.label||'Display'} · ${netRes(d,1)}${d.hz?' · '+d.hz+' Hz':''}${d.bpc?' · '+d.bpc+'-bit':''}${usedR.has(k)?' · used by '+usedR.get(k):''}`)}</option>`}).join('')+'</optgroup>').join(''):'';
@@ -2557,13 +2639,14 @@ function netSwapSrc(el,url){
   const t=el.currentTime||0,go=!el.paused;
   el.onerror=()=>{if(el._orig&&el.src!==el._orig){el.onerror=null;el._optKey='';netSwapSrc(el,el._orig)}}; // fall back to the original
   if(/^http/.test(url))el.crossOrigin='anonymous';
-  el.src=url;el.addEventListener('loadedmetadata',()=>{try{el.currentTime=Math.min(t,(el.duration||t+1)-.05)}catch(e){}if(go||playing)el.play().catch(()=>{});dirty=true},{once:true});el.load();
+  // the copy resumes where the show is once it has loaded, not where it was when the swap began
+  el.src=url;el.addEventListener('loadedmetadata',()=>{try{const want=playing||go?vt(el,T):t;el.currentTime=Math.min(want,(el.duration||want+1)-.05)}catch(e){}if(go||playing)el.play().catch(()=>{});dirty=true},{once:true});el.load();
 }
 function netSetOpt(on){try{localStorage.setItem('ledviz-netopt',on?'1':'0')}catch(e){}netState()}
 function netOptSizes(man,files){
   const L=aoCompLayout(),best={},show=new Set(Object.values(man.show||{}));
   for(const [k,i] of Object.entries(man.screens||{})){const f=files[i];if(!f||show.has(i)||!(f.type||guessType(f.name||'')).startsWith('video'))continue;
-    const id=k.slice(k.indexOf(':')+1),b=L.boxes.get(id)||L.boxes.get(+id);if(!b||!(b.w>0&&b.h>0))continue;
+    const id=k.slice(k.indexOf(':')+1).split('#')[0],b=L.boxes.get(id)||L.boxes.get(+id);  // a layer's key is scenario:screen#layerif(!b||!(b.w>0&&b.h>0))continue;
     if(!best[i]||b.w*b.h>best[i].w*best[i].h)best[i]={w:Math.round(b.w),h:Math.round(b.h)}}
   return best;
 }
@@ -2578,14 +2661,14 @@ async function netPublishShow(){
   NET.mediaKey=netMediaKey();NET.rev=await NET.api.show({manifest,files:list,optimize:netOptUse()});netClockNow();
 }
 // every edit: send the state; if the media changed, publish the show again
-function netState(){netOptLocalCheck();prjAutosave();if(!netOn()||NETP||!netPlayersOnline().length)return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
+function netState(){netOptLocalCheck();prjAutosave();if(!netOn()||NETP||!netPlayersOnline().length||netHolding())return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
   if(netMediaKey()!==NET.mediaKey||!NET.rev){netPublishShow();return}
   NET.api.send({t:'state',state:netShowState()})},150)}
 // the show as display computers get it: while another scenario is being edited, as the live scenario
 function netShowState(){const a=act();if(a)a.snap=snap();const P=JSON.parse(JSON.stringify(state));
   if(LV){const c=P.scenarios.find(x=>x.id===LV.id);if(c&&c.snap){Object.assign(P,JSON.parse(JSON.stringify(c.snap)));P.active=LV.id}}
   return P}
-function netClockNow(){if(!netOn()||NETP)return;const m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now()}:{t:'clock',T,playing,active:state.active,at:Date.now()};NET.api.send(m)}
+function netClockNow(){if(!netOn()||NETP||netHolding())return;const m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now()}:{t:'clock',T,playing,active:state.active,at:Date.now()};NET.api.send(m)}
 function netClockSoon(){if(!netOn()||NETP)return;clearTimeout(NET.clT);NET.clT=setTimeout(netClockNow,30)}
 function netGo(id){if(!netOn()||NETP)return;NET.api.send({t:'go',id,at:Date.now()});netClockNow()}
 // Output Mapping: output screens shown on display computers
@@ -2609,11 +2692,34 @@ function netVolMap(){try{return JSON.parse(localStorage.getItem('ledviz-netvol')
 function netVol(id){const v=netVolMap()[id];return v==null||!isFinite(v)?100:Math.max(0,Math.min(100,Math.round(v)))}
 function netSendVol(id){NET.volAt=NET.volAt||{};NET.volAt[id]=Date.now();NET.api.send({t:'vol',v:netVol(id)/100,to:id})}
 function netSetVol(id,v){const m=netVolMap();m[id]=Math.max(0,Math.min(100,Math.round(+v||0)));try{localStorage.setItem('ledviz-netvol',JSON.stringify(m))}catch(e){}netSendVol(id)}
+// a display computer's storage: the drive its media is kept on, and how much of it StageWall's media takes
+function netStorage(p){
+  const c=p.status&&p.status.cache;if(!c||!c.disk||!c.disk.size)return `<div class="stor"><span>Storage: checking…</span></div>`;
+  const D=c.disk,used=Math.max(0,D.size-D.free),pu=Math.min(100,used/D.size*100),pm=Math.min(pu,c.total/D.size*100),low=D.free<5e9||D.free/D.size<.1;
+  return `<div class="stor${low?' low':''}" title="The drive StageWall Display keeps its media on"><div class="sbar"><i style="width:${pu.toFixed(1)}%"></i><b style="width:${pm.toFixed(1)}%"></b></div>
+    <span>${low?'Low on space · ':''}${netBytes(D.free)} free of ${netBytes(D.size)} · StageWall media ${netBytes(c.total)}${c.unused?` (${netBytes(c.unused)} unused)`:''}</span></div>`;
+}
+const netBytes=n=>n>=1e9?(n/1e9).toFixed(n>=1e10?0:1)+' GB':n>=1e6?Math.round(n/1e6)+' MB':Math.max(0,Math.round(n/1e3))+' kB';
+// Clear unused media: the display deletes the media files the current show doesn't use (any scenario's
+// media stays; a file deleted now is downloaded again if a later show needs it)
+async function netClean(id,nm){
+  const p=netPlayer(id),c=p&&p.status&&p.status.cache;
+  nm=p&&p.info&&p.info.name||nm;
+  if(!confirm(`Delete ${c&&c.n?`${c.n} unused media file${c.n>1?'s':''} (${netBytes(c.unused)})`:'the unused media files'} from ${nm}? The media of the current show stays.`))return;
+  NET.cleanReq=(NET.cleanReq||0)+1;const req=NET.cleanReq;NET.cleanWait=NET.cleanWait||new Map();
+  NET.api.send({t:'clean',to:id,req});toast('Clearing unused media on '+nm+'…');
+  const r=await new Promise(res=>{const t=setTimeout(()=>{NET.cleanWait.delete(req);res(null)},20000);NET.cleanWait.set(req,v=>{clearTimeout(t);res(v)})});
+  toast(!r?`${nm} did not answer`:r.error?`${nm}: ${r.error}`:r.n?`Cleared ${r.n} unused media file${r.n>1?'s':''} (${netBytes(r.bytes)}) on ${nm}`:`${nm} had no unused media`);
+  netRender(true);
+}
 function netOnlineNow(){if(!NET.rev||netMediaKey()!==NET.mediaKey)netPublishShow();else{netState();netClockNow()}netAssignAll();netPlayersOnline().forEach(p=>{netSendNum(p.id);netSendAudio(p.id);netSendVol(p.id)})}
 // Production just started (and nobody has touched it yet): display computers that kept playing while
 // it was off are followed, not reset: same scenario, same point in time, playing or paused
 NET.bootAt=Date.now();
 function netFresh(){return !NET.touched&&Date.now()-NET.bootAt<30000}
+// a starting Production holds back its own clock and show until it has followed the display computers
+NET.hold=true;
+function netHolding(){if(NET.hold&&!netFresh())NET.hold=false;return NET.hold}
 addEventListener('pointerdown',()=>{if(Date.now()-NET.bootAt>1500)NET.touched=true},true);
 addEventListener('keydown',()=>{if(Date.now()-NET.bootAt>1500)NET.touched=true},true);
 function netAdoptOutputs(){
@@ -2622,6 +2728,14 @@ function netAdoptOutputs(){
     for(const [sid,did] of Object.entries(a))if(aoScr(sid)&&!OUT.devs[sid]){OUT.devs[sid]={kind:'remote',player:p.id,display:String(did)};n++}}
   if(n){try{localStorage.setItem('ledviz-outdevs',JSON.stringify(OUT.devs))}catch(e){}}
   return n;
+}
+// follow the displays: once the last project is open, ask each display where it is right now, then follow
+async function netAdoptStart(){
+  for(let k=0;k<40&&!PRJREADY;k++)await new Promise(r=>setTimeout(r,250));
+  const want=netPlayersOnline().map(p=>p.id),t0=Date.now();
+  want.forEach(id=>NET.api.send({t:'status-now',to:id}));
+  for(let k=0;k<12;k++){await new Promise(r=>setTimeout(r,100));if(netPlayersOnline().every(p=>!want.includes(p.id)||(p.seen||0)>=t0))break}
+  try{netAdopt()}finally{NET.hold=false;netOnlineNow()}
 }
 function netAdopt(){
   if(!netFresh()||NETP)return;NET.touched=true;netAdoptOutputs();
@@ -2632,7 +2746,10 @@ function netAdopt(){
   const {p,l}=c[0],age=Math.max(0,(Date.now()-(p.seen||Date.now()))/1000),sc=state.scenarios.find(s=>s.id===l.active);
   if(typeof LV!=='undefined')LV=null;prev=null;
   if(state.active!==l.active)switchScn(l.active);
-  playing=!!l.playing;T=Math.max(0,(+l.T||0)+(playing?age:0));$('b-play').textContent=playing?'❚❚':'▶';
+  playing=!!l.playing;
+  // the running video's position is the truth (it keeps going even when a busy display draws few frames)
+  const base=l.vT!=null&&isFinite(l.vT)?+l.vT:(+l.T||0);
+  T=Math.max(0,base+(playing?age:0));if(l.vD&&isFinite(l.vD)&&T>=l.vD)T-=l.vD;$('b-play').textContent=playing?'❚❚':'▶';
   seekAll(T);syncVideos();dirty=true;if(typeof lvMark==='function')lvMark();
   NET.followed=`Following ${p.info&&p.info.name||'the display computer'}: ${sc.name} ${playing?'playing':'paused'} at ${fmtT(T)}`;toast(NET.followed);
 }
@@ -2644,15 +2761,21 @@ function netCheckNums(){NET.numAt=NET.numAt||{};NET.audAt=NET.audAt||{};for(cons
 // displays this Director added (kept on this Mac); they're added again by themselves after a restart
 function netAdopted(){try{const a=JSON.parse(localStorage.getItem('ledviz-netadopt')||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
 function netSaveAdopted(a){try{localStorage.setItem('ledviz-netadopt',JSON.stringify([...new Set(a)]))}catch(e){}}
-async function netAdd(id,quiet){
+async function netAdd(id,quiet){if(!quiet){const no=netNoAuto().filter(x=>x!==id);try{localStorage.setItem('ledviz-netnoauto',JSON.stringify(no))}catch(e){}}
   const a=netAdopted();if(!a.includes(id)){a.push(id);netSaveAdopted(a)}NET.tries[id]=Date.now();
   const r=await NET.api.adopt(id);if(!r.ok&&!quiet)toast(r.error||'The display computer could not be added');netRender(true);return r.ok}
-async function netRemove(id){
+async function netRemove(id){{const no=netNoAuto();if(!no.includes(id)){no.push(id);try{localStorage.setItem('ledviz-netnoauto',JSON.stringify(no))}catch(e){}}}
   netSaveAdopted(netAdopted().filter(x=>x!==id));{const o=netNums();delete o[id];try{localStorage.setItem('ledviz-netnums',JSON.stringify(o))}catch(e){}}
   let ch=false;for(const [sid,d] of Object.entries(OUT.devs))if(d&&d.kind==='remote'&&d.player===id){OUT.devs[sid]={kind:'off'};ch=true}if(ch){outSaveDevs();if(AO.open){aoSide();aoTree()}}
   await NET.api.release(id);netRender(true)}
 // displays this Director added but that aren't connected (restarted, or new address): add them again
-function netReadopt(){const mine=NET.info&&NET.info.id,on=new Set(netPlayersOnline().map(p=>p.id));
+// StageWall Display on this same computer (started by Production in the background) is added by itself,
+// unless it was removed by hand or another Production has it
+function netNoAuto(){try{return JSON.parse(localStorage.getItem('ledviz-netnoauto')||'[]')}catch(e){return []}}
+function netAutoLocal(){if(NETP)return;const mine=NET.info&&NET.info.id,on=new Set(netPlayersOnline().map(p=>p.id)),no=netNoAuto();
+  for(const f of NET.found){if(!f.here||on.has(f.id)||no.includes(f.id)||(f.dir&&f.dir!==mine)||netAdopted().includes(f.id))continue;
+    if(Date.now()-(NET.tries[f.id]||0)>5000){netAdd(f.id,true);netSaveAdopted(netAdopted().concat(f.id))}}}
+function netReadopt(){netAutoLocal();const mine=NET.info&&NET.info.id,on=new Set(netPlayersOnline().map(p=>p.id));
   for(const id of netAdopted()){const f=NET.found.find(x=>x.id===id);if(!f||on.has(id)||(f.dir&&f.dir!==mine))continue;
     if(Date.now()-(NET.tries[id]||0)>5000)netAdd(id,true)}}
 function netRemoteDisplays(){return NET.players.map(p=>({p,ds:(p.status&&Array.isArray(p.status.displays)?p.status.displays:[])}))}
@@ -2672,6 +2795,9 @@ function netBuildPanel(){
 #netp .pbar{height:6px;border-radius:3px;background:#232836;margin-top:6px;overflow:hidden}#netp .pbar i{display:block;height:100%;background:linear-gradient(90deg,#4f7bff,#21c7a8);transition:width .4s}
 #netp .lim{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mu);margin:4px 0 8px}#netp .lim select{min-height:28px;font-size:12.5px}
 #netp .pc .pw button.on{background:#163f37;border-color:#21c7a8;color:#3fe0bf}
+#netp .pc .stor{margin-top:8px;font-size:12px;color:var(--mu)}#netp .pc .stor .sbar{position:relative;height:6px;border-radius:3px;background:#262c3a;overflow:hidden;margin-bottom:4px}
+#netp .pc .stor .sbar i{position:absolute;left:0;top:0;bottom:0;background:#4a5470}#netp .pc .stor .sbar b{position:absolute;left:0;top:0;bottom:0;background:#21c7a8}
+#netp .pc .stor.low{color:#ff8a7a}#netp .pc .stor.low .sbar i{background:#c0453a}
 #netp .pc .vol{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--mu)}#netp .pc .vol input{flex:1;accent-color:#21c7a8;min-width:80px}#netp .pc .vol output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums;color:var(--tx,#e8ebf2)}#netp .pc .vol.off{opacity:.45}
 #netp .pc .pw{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#netp .pc .pw button{min-height:26px;font-size:12px;padding:0 8px}
 #netp .pc ul{margin:6px 0 0;padding:0;list-style:none;font-size:12.5px}#netp .pc li{display:flex;gap:6px;padding:2px 0}#netp .pc li span{color:var(--mu)}
@@ -2689,6 +2815,7 @@ function netBuildPanel(){
     if(b.dataset.id&&b.dataset.a==='remove'){netRemove(b.dataset.id)}
     if(b.dataset.id&&b.dataset.a==='remote'){netRemote(b.dataset.id)}
     if(b.dataset.id&&b.dataset.a==='audio'){netToggleAudio(b.dataset.id)}
+    if(b.dataset.id&&b.dataset.a==='clean'){netClean(b.dataset.id,b.closest('.pc').querySelector('b').textContent);return}
     if(b.dataset.id&&['relaunch','restart','shutdown'].includes(b.dataset.a)){const a=b.dataset.a,nm=b.closest('.pc').querySelector('b').textContent;
       if(a!=='relaunch'&&!confirm(a==='restart'?`Restart ${nm}? Its outputs go dark until it's back and reconnected.`:`Shut down ${nm}? It has to be switched on again by hand.`))return;
       NET.api.power(b.dataset.id,a).then(r=>toast(r.ok?({relaunch:'Relaunching StageWall Display on ',restart:'Restarting ',shutdown:'Shutting down '})[a]+nm:(r.error||'That didn\'t work')))}
@@ -2708,8 +2835,8 @@ function netRender(force){
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
   d.innerHTML=`<div class="wh"><b>Display computers</b><button id="netp-x" aria-label="Close">✕</button></div>
   <div class="note">This Mac is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Output Mapping</b> → screen → <b>Device</b>.</div>
-  <label class="lim">Media download limit<select id="netp-lim">${[0,50,100,250,500,1000].map(v=>`<option value="${v}"${netLimit()===v?' selected':''}>${v?v+' Mbit/s':'No limit'}</option>`).join('')}</select></label>
-  ${NET.optAvail?`<label class="lim opt" title="Production converts each video to H.264 at the size of the LED screen it plays on, and plays that lighter copy itself (its own outputs and 3D view) and on display computers. Each video is converted once; later sends reuse it."><input type="checkbox" id="netp-opt"${netOptOn()?' checked':''}> Optimize videos (H.264 at each LED screen's size, here and on display computers)</label>`:''}
+  
+
   ${srControls()}
   ${NET.opt?`<div class="note optp">Optimizing video ${NET.opt.i} of ${NET.opt.n} · ${esc(NET.opt.name||'')} · ${NET.opt.pct|0}%<div class="pbar"><i style="width:${NET.opt.pct|0}%"></i></div></div>`:''}
   ${NET.err?`<div class="err">${esc(NET.err)}</div>`:''}
@@ -2722,8 +2849,9 @@ function netRender(force){
       ${p.online?`<button data-id="${esc(p.id)}" data-a="ident" title="Show this computer's name on its displays">Identify</button>`:''}<button data-id="${esc(p.id)}" data-a="remove" title="Let this computer go; its outputs are switched off">Remove</button></div>
       <small>${esc([p.info&&p.info.os||f&&f.os,p.ip||f&&f.host].filter(Boolean).join(' · '))} · ${esc(line)}</small>
       ${dl?`<div class="pbar"><i style="width:${netPct(dl)}%"></i></div>`:''}
-      ${p.online?`<div class="pw"><button data-id="${esc(p.id)}" data-a="audio" class="${netAudioOn(p.id)?'on':''}" title="Play the show's audio on this computer">${netAudioOn(p.id)?'Audio on':'Audio off'}</button><button data-id="${esc(p.id)}" data-a="remote" title="See this computer's screens and use its mouse and keyboard">Remote control</button><button data-id="${esc(p.id)}" data-a="relaunch" title="Quit and reopen StageWall Display on that computer">Relaunch app</button><button data-id="${esc(p.id)}" data-a="restart" title="Restart that computer">Restart computer</button><button data-id="${esc(p.id)}" data-a="shutdown" title="Shut down that computer">Shut down</button></div>
+      ${p.online?`<div class="pw"><button data-id="${esc(p.id)}" data-a="audio" class="${netAudioOn(p.id)?'on':''}" title="Play the show's audio on this computer">${netAudioOn(p.id)?'Audio on':'Audio off'}</button><button data-id="${esc(p.id)}" data-a="remote" title="See this computer's screens and use its mouse and keyboard">Remote control</button>${(()=>{const c=p.status&&p.status.cache;return `<button data-id="${esc(p.id)}" data-a="clean"${c&&!c.n?' disabled':''} title="Delete the media files on that computer that the current show doesn't use${c?` (media kept there: ${netBytes(c.total)})`:''}">Clear unused media${c&&c.n?' · '+netBytes(c.unused):''}</button>`})()}<button data-id="${esc(p.id)}" data-a="relaunch" title="Quit and reopen StageWall Display on that computer">Relaunch app</button><button data-id="${esc(p.id)}" data-a="restart" title="Restart that computer">Restart computer</button><button data-id="${esc(p.id)}" data-a="shutdown" title="Shut down that computer">Shut down</button></div>
       <label class="vol${netAudioOn(p.id)?'':' off'}" title="Volume of the show's audio on this computer">Volume<input type="range" min="0" max="100" step="1" value="${netVol(p.id)}" data-id="${esc(p.id)}" data-a="vol" aria-label="Volume of ${esc(p.info&&p.info.name||'this display computer')}"><output>${netVol(p.id)}%</output></label>`:''}
+      ${p.online?netStorage(p):''}
       ${p.online?`<ul>${ds.length?ds.map(x=>{const o=outs.find(([,v])=>String(v.display)===String(x.id));return `<li>${esc(x.label||'Display')} <span>${netRes(x,1)}${x.hz?' · '+x.hz+' Hz':''}${x.bpc?' · '+x.bpc+'-bit':''}</span><span style="margin-left:auto">${o?'→ '+esc(outName(o[0])):'not used'}</span></li>`}).join(''):'<li><span>No displays reported yet</span></li>'}</ul>`:''}</div>`}).join(''):''})()}
   ${(()=>{const ad=new Set(netAdopted()),on=new Set(netPlayersOnline().map(p=>p.id)),A=NET.found.filter(f=>!ad.has(f.id)&&!on.has(f.id));
     return A.length?A.map(f=>{const other=f.dir&&f.dir!==(NET.info&&NET.info.id);return `<div class="pc"><div class="t"><span class="ndot ${other?'warn':'on'}"></span><b>${esc(f.name)}</b><button data-id="${esc(f.id)}" data-a="add"${other?` data-other="${esc(f.dirName||'another Director')}"`:''}>${other?'Take over':'Add'}</button></div>
@@ -2846,7 +2974,8 @@ function netConnect(base,name){
   const I=NET.info||{};
   const es=new EventSource(`${base}/events?id=${encodeURIComponent(I.id)}&name=${encodeURIComponent(I.name||'')}&os=${encodeURIComponent(I.os||'')}`);NET.es=es;
   es.onopen=()=>{NET.conn='on';NET.err='';netTimeSync();netStatusPost();netScreen()};
-  es.onerror=()=>{if(NET.es!==es)return;NET.conn=NET.conn==='on'||NET.conn==='lost'?'lost':'wait';netScreen()};
+  // losing Production: forget its last clock, so a reconnect doesn't jump to where that clock would be now
+  es.onerror=()=>{if(NET.es!==es)return;NET.clock=null;NET.conn=NET.conn==='on'||NET.conn==='lost'?'lost':'wait';netScreen()};
   es.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}netMsg(m)};
 }
 async function netTimeSync(){
@@ -2855,7 +2984,7 @@ async function netTimeSync(){
   NET.rtt*=1.2; // let a slower network win again later
 }
 async function netMsg(m){
-  if(m.t==='hello'){NET.dirName=m.name||NET.dirName;NET.dirId=m.id||'';NET.api.state({id:NET.dirId,name:NET.dirName});try{localStorage.setItem('ledviz-netdir',NET.dirId)}catch(e){}netScreen();return}
+  if(m.t==='hello'){NET.clock=null;NET.dirName=m.name||NET.dirName;NET.dirId=m.id||'';NET.api.state({id:NET.dirId,name:NET.dirName});try{localStorage.setItem('ledviz-netdir',NET.dirId)}catch(e){}netScreen();return}
   if(m.t==='show'){if(m.mh&&m.mh===NET.loadedMh&&NET.loadedRev&&!NET.loading){NET.loadedRev=m.rev;netStatusPost();return}if(m.rev!==NET.loadedRev)netLoadShow(m.rev);return}
   if(m.t==='state'){if(!NET.loadedRev||NET.loading){NET.pendingState=m.state;return}netApplyState(m.state);return}
   if(m.t==='assign'){NET.assign=m.map||{};if(NET.loadedRev&&!NET.loading)netApplyAssign();return}
@@ -2864,11 +2993,39 @@ async function netMsg(m){
   if(m.t==='audio'){if(NET.audioOn!==!!m.on)netSetAudio(!!m.on);return}
   if(m.t==='vol'){netSetDispVol(m.v);return}
   if(m.t==='hz'){netHzSet(m);return}
+  if(m.t==='status-now'){netStatusPost();return}
+  if(m.t==='clean'){netDoClean(m);return}
   if(m.t==='num'){NET.num=+m.n||0;try{localStorage.setItem('ledviz-netnum',NET.num)}catch(e){}netScreen();return}
   if(m.t==='identify'){AO.identUntil=performance.now()+(m.until||3000);AO.identScr=m.scr||'*';NET.identName=true;return}
 }
 // the timeline's volume and mute are for the Production computer only: a display computer plays at full
 // show level, scaled only by its own Volume (set in Production → Display computers)
+const netKeep=()=>((NET.man&&NET.man.man&&NET.man.man.files)||[]).map(f=>f.h).filter(Boolean);
+async function netMediaUsage(){if(!NETP||!NET.api||!NET.api.mediaUsage||!NET.loadedRev||NET.loading)return;try{NET.cache=await NET.api.mediaUsage(netKeep())}catch(e){}}
+async function netDoClean(m){
+  let r;
+  if(!NET.loadedRev||NET.loading||NET.fetching)r={error:'busy loading the show, try again in a moment'};
+  else{try{const c=await NET.api.clean(netKeep());NET.cache=c.usage;r={n:c.deleted,bytes:c.bytes}}catch(e){r={error:'could not clear its media'}}}
+  NET.cleanRes=Object.assign({req:m.req},r);netStatusPost();
+}
+// what this display is playing right now: scenario, time, and the running video's own position
+function netLiveNow(){
+  const v=liveVids().filter(x=>isFinite(x.duration)&&x.readyState>=2).sort((a,b)=>b.duration-a.duration)[0];
+  return {active:state.active,T,playing,show:NET.showName||'',vT:v?v.currentTime:null,vD:v?v.duration:null};
+}
+// while playing, the clock follows the longest running video (or the sound), so the clock and the picture
+// can't drift apart on a computer that draws few frames: on Production, and on a display that is on its
+// own (a connected display follows Production's clock)
+function netFollowMedia(){
+  const L=liveVids().concat(curAudio()?[curAudio().el]:[]).filter(x=>isFinite(x.duration)&&x.duration>0&&!x.paused&&!x.seeking&&x.readyState>=2).sort((a,b)=>b.duration-a.duration);
+  const m=L[0];if(!m)return;const t=m.currentTime;if(t+0.05<(state.tin||0))return;
+  if(Math.abs(t-T)>0.02)T=t;
+}
+// jump only the videos (and sound) that are really off; one already at the right frame keeps playing untouched
+function netSeekIfOff(t){
+  for(const v of liveVids()){if(!isFinite(v.duration))continue;const want=vt(v,t);if(Math.abs(v.currentTime-want)>0.12&&Math.abs(Math.abs(v.currentTime-want)-v.duration)>0.12){try{v.currentTime=want}catch(e){}}}
+  const a=curAudio()?.el;if(a&&isFinite(a.duration)){const want=vt(a,t);if(Math.abs(a.currentTime-want)>0.12){try{a.currentTime=want}catch(e){}}}
+}
 function netOwnVolume(st){if(!st)return st;st.avol=1;st.amute=false;for(const c of st.scenarios||[])if(c&&c.snap){c.snap.avol=1;c.snap.amute=false}return st}
 function netApplyState(st){const j=JSON.stringify(st);if(j===NET.stateJ)return;NET.stateJ=j;load(netOwnVolume(st));netApplyAssign();netScreen();clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),600)}
 function netApplyClock(){const m=NET.clock;if(!m||!NET.loadedRev||NET.loading)return;
@@ -2876,7 +3033,7 @@ function netApplyClock(){const m=NET.clock;if(!m||!NET.loadedRev||NET.loading)re
   const now=Date.now()+NET.off,tgt=m.T+(m.playing?(now-m.at)/1000:0);
   if(playing!==m.playing){playing=m.playing;$('b-play').textContent=playing?'❚❚':'▶';syncVideos()}
   const err=T-tgt;NET.serr=err;
-  if(Math.abs(err)>.25){T=tgt;seekAll(T);dirty=true}else if(Math.abs(err)>.004)T=tgt;
+  if(Math.abs(err)>.25){T=tgt;netSeekIfOff(T);dirty=true}else if(Math.abs(err)>.004)T=tgt;
   netVideoSync();
 }
 // load a show: first the show itself (state), then only the media this computer's outputs need,
@@ -2902,7 +3059,7 @@ function netNeeded(){
   for(const sc of outs)for(const sl of sc.slices||[]){if(sl.on===false||!(sl.iw>0))continue;
     for(const [id,b] of L.boxes)if(sl.ix<b.x+b.w&&sl.ix+sl.iw>b.x&&sl.iy<b.y+b.h&&sl.iy+sl.ih>b.y)led.add(String(id))}
   if(!led.size)return out;
-  for(const [k,i] of Object.entries(M.screens||{}))if(led.has(k.slice(k.indexOf(':')+1)))out.add(i);
+  for(const [k,i] of Object.entries(M.screens||{}))if(led.has(k.slice(k.indexOf(':')+1).split('#')[0]))out.add(i);  // layers too
   for(const i of Object.values(M.show||{}))out.add(i);
   return out;
 }
@@ -2960,7 +3117,7 @@ async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
   const body={id:I.id,name:I.name,os:I.os,num:NET.num||0,audio:NET.audioOn!==false,vol:NET.vol??1,rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
-    hzRes:NET.hzRes||null,live:NET.loadedRev&&state?{active:state.active,T,playing,show:NET.showName||''}:null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
+    hzRes:NET.hzRes||null,cache:NET.cache||null,cleanRes:NET.cleanRes||null,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){}
 }
@@ -2997,7 +3154,7 @@ async function netDisplayBoot(){
   if(NET.info.director)netConnect('http://'+(NET.info.director.includes(':')?NET.info.director:NET.info.director+':47810'),NET.info.director);else pick();
   // fps, status and clock-keeping
   let fr=0,ft=performance.now();(function f(){fr++;const n=performance.now();if(n-ft>=1000){NET.fps=Math.round(fr*1000/(n-ft));fr=0;ft=n}requestAnimationFrame(f)})();
-  setInterval(netStatusPost,2000);setInterval(()=>{if(NET.conn==='on')netTimeSync()},10000);setInterval(()=>{if(NET.conn==='on'){netApplyClock();netScreen()}},1000);
+  setInterval(netStatusPost,2000);setInterval(netMediaUsage,10000);setTimeout(netMediaUsage,3000);setInterval(()=>{if(NET.conn==='on')netTimeSync()},10000);setInterval(()=>{if(NET.conn==='on'){netApplyClock();netScreen()}},1000);
 }
 /* ---------- start ---------- */
 async function netBoot(){
@@ -3006,8 +3163,8 @@ async function netBoot(){
   NET.info=await NET.api.info();
   const b=$('b-net');if(b){b.hidden=false;b.onclick=()=>netPanel();netBtn()}
   NET.api.onError(m=>{NET.err=m;netRender()});
-  NET.api.onPlayers(l=>{(l||[]).forEach(srStatus);const had=netPlayersOnline().map(p=>p.id).join();NET.players=l||[];{const a=netAdopted(),n=netPlayersOnline().map(p=>p.id).filter(id=>!a.includes(id));if(n.length)netSaveAdopted(a.concat(n))}const now=netPlayersOnline().map(p=>p.id).join();
-    if(now&&now!==had){if(netFresh()){clearTimeout(NET.adoptT);NET.adoptT=setTimeout(()=>{netAdopt();netOnlineNow()},1800)}else netOnlineNow()}
+  NET.api.onPlayers(l=>{(l||[]).forEach(srStatus);(l||[]).forEach(p=>{const c=p.status&&p.status.cleanRes;if(c&&NET.cleanWait&&NET.cleanWait.has(c.req)){const f=NET.cleanWait.get(c.req);NET.cleanWait.delete(c.req);f(c)}});const had=netPlayersOnline().map(p=>p.id).join();NET.players=l||[];{const a=netAdopted(),n=netPlayersOnline().map(p=>p.id).filter(id=>!a.includes(id));if(n.length)netSaveAdopted(a.concat(n))}const now=netPlayersOnline().map(p=>p.id).join();
+    if(now&&now!==had){if(netFresh()){clearTimeout(NET.adoptT);NET.adoptT=setTimeout(netAdoptStart,1200)}else{NET.hold=false;netOnlineNow()}}
     netRender();netCheckNums();
     // Output Mapping only needs redrawing when a computer comes, goes, is renamed or changes displays
     const k=JSON.stringify(NET.players.map(p=>[p.id,p.online,p.info&&p.info.name,(p.status&&p.status.displays||[]).map(d=>[d.id,d.label,d.width,d.height])]));
@@ -3032,7 +3189,7 @@ const onceMode=()=>{const e=act()?.end;return e==='once'||e==='jump'};
 const vt=(v,t)=>isFinite(v.duration)&&v.duration>0?(onceMode()?Math.min(t,Math.max(0,v.duration-.04)):t%v.duration):t;
 function liveVids(){
   const L=[];if(state.content==='media'&&media)L.push(media);
-  state.screens.forEach(s=>{if(s.src==='media'){const e=screenMedia.get(mk2(s.id))?.el;if(e)L.push(e)}});
+  state.screens.forEach(s=>{if(s.src==='media'){const e=screenMedia.get(mk2(s.id))?.el;if(e)L.push(e)}L.push(...layerEls(s))});
   return [...new Set(L)].filter(v=>v.tagName==='VIDEO');
 }
 function tLen(){let m=0;liveVids().forEach(v=>{if(isFinite(v.duration))m=Math.max(m,v.duration)});const a=curAudio()?.el;if(a&&isFinite(a.duration))m=Math.max(m,a.duration);return m>0?m:30}
@@ -3042,7 +3199,7 @@ const fmtT=t=>{const m=Math.floor(t/60),s=t%60;return `${String(m).padStart(2,'0
 let tickL=0,lastSig='';
 function drawTl(){
   const L=tLen(),i=Math.min(state.tin||0,L),o=tOut(),p=x=>(Math.max(0,Math.min(1,x/L))*100)+'%';
-  const sg=L+'|'+onceMode()+'|'+state.sel+'|'+state.content+'|'+state.amute+'|'+(curAudio()?.name||'')+(curAudio()?.el.duration||0)+'|'+state.screens.map(s=>s.id+s.vis+s.name+clipFor(s).label).join(',');
+  const sg=L+'|'+onceMode()+'|'+state.sel+'|'+state.content+'|'+state.amute+'|'+(curAudio()?.name||'')+(curAudio()?.el.duration||0)+'|'+state.screens.map(s=>s.id+s.vis+s.name+clipFor(s).label+(s.layers||[]).map(l=>l.id+l.src+!!l.hide+layerClip(s,l).label).join('/')).join(',');
   if(sg!==lastSig){lastSig=sg;renderTracks()}
   if(L!==tickL){tickL=L;const st=[1,2,5,10,15,30,60,120,300,600].find(s=>L/s<=8)||1200;let h='';for(let t=0;t<=L+1e-6;t+=st)h+=`<i style="left:${t/L*100}%"></i><b style="left:${t/L*100}%;${t/L>.95?'transform:translateX(calc(-100% - 3px))':''}">${t>=60?Math.floor(t/60)+':'+String(Math.round(t%60)).padStart(2,'0'):Math.round(t)+'s'}</b>`;$('tl-ticks').innerHTML=h}
   $('tl-range').style.left=p(i);$('tl-range').style.width=(Math.max(0,o-i)/L*100)+'%';
@@ -3079,9 +3236,22 @@ const SRC={test:'Test pattern',bars:'Colour bars',sweep:'Hue sweep',rings:'Rings
 function clipFor(s){
   // returns {label, el, pat}
   if(s.src==='media'){const m=screenMedia.get(mk2(s.id));return m?{label:m.name,el:m.el}:{label:'No media loaded',pat:1}}
+  if(s.src==='crawl')return {label:'Text crawl · '+(s.text??state.text??''),pat:1};
   if(s.src)return {label:SRC[s.src]||s.src,pat:1};
   if(state.content==='media')return media?{label:'Default · '+(media._file?.name||'media'),el:media}:{label:'Default · no media',pat:1};
   return {label:'Default · '+(SRC[state.content]||state.content),pat:1};
+}
+function layerClip(s,l){
+  if(l.src==='media'){const m=screenMedia.get(lkey(s,l));return m?{label:m.name,el:m.el}:{label:'Empty layer · load media in the inspector',pat:1}}
+  if(l.src==='crawl')return {label:'Text crawl · '+(l.text??'Live tonight'),pat:1};
+  return {label:(LSRC.find(x=>x[0]===l.src)||[,'Layer'])[1],pat:1};
+}
+function laneClips(c,col,L,w,top){
+  const d=c.el&&c.el.tagName==='VIDEO'&&isFinite(c.el.duration)?c.el.duration:0,bg=top?col+'cc':col;let h='';
+  if(d>0&&onceMode())h=`<div class="clip" style="left:0;width:${w(Math.min(d,L))};background:${bg}">${esc(c.label)}</div>`+(d<L-1e-3?`<div class="clip pat" style="left:${w(d)};width:${w(L-d)};background:${col}55">⏸ hold last frame</div>`:'');
+  else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${bg}${k?'':''}">${k?'↻ loop':esc(c.label)}</div>`}
+  else h=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'44':'cc'}">${esc(c.label)}</div>`;
+  return h;
 }
 function renderTracks(){
   const L=tLen(),w=t=>(t/L*100)+'%';
@@ -3091,7 +3261,8 @@ function renderTracks(){
     if(d>0&&onceMode()){clips=`<div class="clip" style="left:0;width:${w(Math.min(d,L))};background:${col}">${esc(c.label)}</div>`+(d<L-1e-3?`<div class="clip pat" style="left:${w(d)};width:${w(L-d)};background:${col}55">⏸ hold last frame</div>`:'')}
     else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)clips+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${col}${k?'b0':''}">${k?'↻ loop':esc(c.label)}</div>`}
     else clips=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'55':''}">${esc(c.label)}</div>`;
-    return `<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}"><i style="background:${col}"></i><span>${esc(s.name)}</span></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`;
+    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l);return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)} · layer ${j+2}"><span>↳ Layer ${j+2}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${laneClips(lc,col,L,w,true)}</div>`}).reverse().join('');
+    return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`;
   }).join('');
   const au=curAudio();
   const ar=`<div class="tll trk aud ${inspAudio?'on':''}" title="Show audio details"><span>♪ Audio</span><span class="au">${au?`<button id="au-m" title="Mute">${state.amute?'Unmute':'Mute'}</button><input id="au-v" type="range" min="0" max="1" step="0.05" value="${state.avol}" aria-label="Audio volume"><button id="au-x" title="Remove audio">✕</button>`:`<button id="au-add">+ Add audio</button>`}</span></div>
@@ -3129,6 +3300,7 @@ $('au-file').addEventListener('change',e=>{
   setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps();netState();
 });
 $('tl-tracks').addEventListener('click',e=>{
+  const ab=e.target.closest('[data-addl]');if(ab){const sc=byId(ab.dataset.addl);if(sc){select(sc.id);addLayer(sc)}return}
   if(e.target.closest('button,input'))return;
   if(e.target.closest('.aud,#au-lane')&&curAudio()){inspAudio=true;renderProps();renderTracks();return}
   const t=e.target.closest('[data-sid]');if(t)select(t.dataset.sid)});
@@ -3272,7 +3444,7 @@ function calc(src){
 function loop(now){
   requestAnimationFrame(loop);lastLoopT=performance.now();
   const dt=Math.min(NETP?5:.1,(now-last)/1000);last=now;
-  if(playing){T+=dt;const o=tOut();if(T>=o){if(NETP&&NET.conn==='on')T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
+  if(playing){T+=dt;if(!(NETP&&NET.conn==='on')&&!LV&&!prev)netFollowMedia();const o=tOut();if(T>=o){if(NETP&&NET.conn==='on')T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
   if(LV)lvTick(dt);
   if(dirty||(playing&&animated())){drawContent();dirty=false}
   if(LV&&(AO.open||OUT.wins.size)&&(LV.playing||LV.dirty))lvDraw();

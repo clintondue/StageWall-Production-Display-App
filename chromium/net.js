@@ -178,7 +178,8 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     beacon.on('message', (buf, rinfo) => {
       try { const m = JSON.parse(buf.toString()); if (m.sw !== 'stagewall' || m.role !== 'display' || !/^[\w-]{4,40}$/.test(String(m.id))) return;
         if (!isLocal(rinfo.address)) return;
-        const o = found.get(m.id), n = { id: m.id, name: String(m.name || 'Display computer').slice(0, 60), os: String(m.os || '').slice(0, 20), host: rinfo.address, port: +m.port || DISPLAY_PORT, dir: m.dir || '', dirName: String(m.dirName || '').slice(0, 60), app: String(m.app || '').slice(0, 40), seen: Date.now() };
+        const o = found.get(m.id), n = { id: m.id, name: String(m.name || 'Display computer').slice(0, 60), os: String(m.os || '').slice(0, 20), host: rinfo.address, port: +m.port || DISPLAY_PORT, dir: m.dir || '', dirName: String(m.dirName || '').slice(0, 60), app: String(m.app || '').slice(0, 40),
+          here: m.hn === os.hostname() || rinfo.address === '127.0.0.1' || Object.values(os.networkInterfaces()).flat().some((i) => i && i.address === rinfo.address), seen: Date.now() };
         found.set(m.id, n);
         if (!o || o.name !== n.name || o.dir !== n.dir || o.host !== n.host) foundOut();
       } catch (e) {}
@@ -286,7 +287,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     });
     sock.bind(BEACON_PORT, () => { try { sock.setBroadcast(true); } catch (e) {} });
     // announce this display once a second, so every StageWall Production on the network lists it
-    setInterval(() => beaconTo(sock, { sw: 'stagewall', role: 'display', id: cfg.id, name: cfg.name, os: info().os, port: DISPLAY_PORT, dir: mine.id, dirName: mine.name, app: app.getName() }), 1000);
+    setInterval(() => beaconTo(sock, { sw: 'stagewall', role: 'display', id: cfg.id, name: cfg.name, os: info().os, port: DISPLAY_PORT, dir: mine.id, dirName: mine.name, app: app.getName(), hn: os.hostname() }), 1000);
     setInterval(() => { let ch = false; for (const [k, d] of found) if (Date.now() - d.seen > 6000) { found.delete(k); ch = true; } if (ch) send('disp-directors', [...found.values()]); }, 2000);
     ipcMain.handle('disp-directors', () => [...found.values()]);
     ipcMain.on('disp-state', (_e, st) => { mine = { id: String(st && st.id || ''), name: String(st && st.name || '') }; });
@@ -297,6 +298,22 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     const cached = (h) => /^[0-9a-f]{64}$/.test(h) && fs.existsSync(path.join(cacheDir, h)) ? path.join(cacheDir, h) : null;
     let job = 0;
     // download the files missing from the cache, 3 at a time, reporting progress; returns what's ready
+    // media kept on this display: how much the current show doesn't use, and clearing it (Production's
+    // "Clear unused media"); keep = the content hashes of the show's files. Files still downloading stay.
+    const mediaUsage = (keep) => {
+      const K = new Set(keep || []); let total = 0, unused = 0, n = 0;
+      try { for (const f of fs.readdirSync(cacheDir)) { if (!/^[0-9a-f]{64}$/.test(f)) continue; const sz = fs.statSync(path.join(cacheDir, f)).size; total += sz; if (!K.has(f)) { unused += sz; n++; } } } catch (e) {}
+      // the drive the media is kept on: free and total space
+      let disk = null;
+      try { const st = fs.statfsSync(cacheDir); disk = { free: st.bavail * st.bsize, size: st.blocks * st.bsize }; } catch (e) {}
+      return { total, unused, n, disk };
+    };
+    ipcMain.handle('disp-media-usage', (_e, keep) => mediaUsage(keep));
+    ipcMain.handle('disp-clean', (_e, keep) => {
+      const K = new Set(keep || []); let n = 0, bytes = 0;
+      try { for (const f of fs.readdirSync(cacheDir)) { if (!/^[0-9a-f]{64}$/.test(f) || K.has(f)) continue; const p = path.join(cacheDir, f), sz = fs.statSync(p).size; try { fs.unlinkSync(p); n++; bytes += sz; } catch (e) {} } } catch (e) {}
+      return { deleted: n, bytes, usage: mediaUsage(keep) };
+    });
     ipcMain.handle('disp-fetch', async (_e, p) => {
       const my = ++job, base = String(p && p.base || ''), list = (Array.isArray(p && p.files) ? p.files : []).filter((f) => /^[0-9a-f]{64}$/.test(f.h));
       if (!/^http:\/\/[^/]+$/.test(base)) return { ok: false, error: 'bad request' };

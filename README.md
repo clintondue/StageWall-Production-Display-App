@@ -93,6 +93,9 @@ Documents/StageWall/Gala Night/
 ## Number boxes
 Every number box takes a calculation as well as a number, for example `18*0.5`, `3840/128` or `(6+4)*2` (`x`, `×` and `÷` work too). Press **Enter** or leave the box to apply it; a calculation that can't be worked out flashes the box red. **↑ / ↓** step the value, with Shift for steps 10× larger. This works in the main window and in Output Mapping.
 
+## Layers and crawl text
+Each screen can stack any number of **layers** on top of its content (Inspector → Layers → **+ Add layer**): media, test pattern, colour bars, hue sweep, rings, text crawl or black, each with its own fit, shown or hidden, and moved up or down. Layers appear as their own rows on the timeline, are drawn in the Composition (so they reach the 3D view, the outputs and the display computers), and their media is sent to display computers like any other. A **text crawl** has its own text per screen and per layer, on a transparent background. The same as the web version.
+
 ## Curved screens
 A screen's **Curve** can be a **Single curve** (one angle across the whole screen) or **Multiple points**: the screen is split into sections, each with its own number of panels and its own angle, so the curvature can change along the screen (for example flat in the middle and curved at the ends). Panels wide follows the sections. Positive angles wrap toward the audience, negative away. Shows with curve points open the same way in the web version.
 
@@ -106,6 +109,12 @@ A screen's **Curve** can be a **Single curve** (one angle across the whole scree
 
 ## Production and Display computers
 StageWall Production can drive other computers on the network. The editing Mac is the **Production**. Other Macs and Windows PCs run StageWall Production as **display computers**: they show the output screens you send them, in sync with the Director. This needs the Chromium build on the Mac.
+
+**StageWall Display runs in the background on the Production computer too.** When StageWall Production opens, it starts StageWall Display on the same computer (if it's installed and not already running) with its own black screen hidden, and adds it to Display computers by itself. This computer's screens are then used through it like any display computer, and keep playing if Production closes. Opening StageWall Display by hand shows its screen. File → **Start StageWall Display with Production** switches this off. Removing it from Display computers stops it being added again until you Add it.
+
+**Output Mapping → screen → Device** offers **Disabled** and the displays of the display computers (this computer's own screens are among them, through StageWall Display). An output screen set to one of this computer's windows or displays in an older show keeps that setting.
+
+**Storage and Clear unused media:** each display computer's card shows the drive its media is kept on (free space and total, a bar, and a warning when space runs low) and how much StageWall's media takes, with how much the current show doesn't use. **Clear unused media** deletes those unused files from that computer, after asking; the current show's media, in every scenario, stays, and a file is simply downloaded again if a later show needs it. The media download limit and the Optimize setting are no longer shown in the panel; they keep their current values (no limit, Optimize on, unless changed before).
 
 **If StageWall Production goes off**, display computers keep playing: the same scenario keeps running on its own clock, loops or moves to the next scenario at its out point as set, with its outputs and sound. When Production starts again (with the same project) it follows them: it opens the scenario they are playing, at the same point in time, playing or paused, and keeps which output goes to which display. Displays whose media hasn't changed don't reload it, and their outputs stay open. Production follows only right after it starts, before you use it; after that, it is in charge again.
 

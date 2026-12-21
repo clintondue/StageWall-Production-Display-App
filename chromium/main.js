@@ -40,7 +40,8 @@ function createWindow() {
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false,
       preload: path.join(__dirname, 'preload.js') }
   });
-  win.once('ready-to-show', () => { win.show(); if (LOCKED) win.setFullScreen(true); });
+  // in the background (started by Production) its own black screen stays hidden; its outputs still open
+  win.once('ready-to-show', () => { if (BG && !shownByUser) return; win.show(); if (LOCKED) win.setFullScreen(true); });
   // StageWall Display fills its main screen (black, logo, display number); Esc leaves full screen
   if (LOCKED) win.webContents.on('before-input-event', (e, input) => { if (input.type === 'keyDown' && input.key === 'Escape' && win.isFullScreen()) { e.preventDefault(); win.setFullScreen(false); } });
   win.loadFile(path.join(__dirname, 'web', 'index.html'), DISPLAY ? { query: { display: '1' } } : undefined);
@@ -135,6 +136,8 @@ function menu() {
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { label: 'File', submenu: [
       ...(DISPLAY ? [] : [{ label: 'Save Show…', click: run("document.getElementById('b-save')?.click()") },
+        ...(LOCKED ? [] : [{ label: 'Start StageWall Display with Production', type: 'checkbox', checked: startLocalDisplay(),
+          click: (mi) => { try { fs.writeFileSync(localPrefFile(), JSON.stringify({ start: mi.checked })); } catch (e) {} if (mi.checked) launchLocalDisplay(); } }]),
         ...(PRJ ? [{ label: 'Show Project Folder', click: () => { const d = PRJ.current() || PRJ.root(); try { require('fs').mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }] : []),
         { type: 'separator' }]),
       ...(LOCKED ? [] : [{ label: 'Director Mode (edit the show)', type: 'radio', checked: !DISPLAY, click: () => { if (DISPLAY) setMode('director'); } },
@@ -151,8 +154,48 @@ function menu() {
   ]);
 }
 
+// StageWall Display in the background: Production starts it on this computer when it opens (unless it is
+// already running), so this computer's own outputs can run in Display and keep playing if Production closes
+const fs = require('fs');
+const BG = LOCKED && process.argv.includes('--background');
+let shownByUser = false;
+// one StageWall Display per computer: opening it again (e.g. by hand while it runs in the background) shows it
+const ONLY = !LOCKED || app.requestSingleInstanceLock();
+if (LOCKED) {
+  if (!ONLY) app.quit();
+  else app.on('second-instance', () => { shownByUser = true; if (app.dock) app.dock.show(); if (win) { win.show(); win.setFullScreen(true); win.focus(); } });
+}
+const localPrefFile = () => path.join(app.getPath('userData'), 'local-display.json');
+const startLocalDisplay = () => { try { return JSON.parse(fs.readFileSync(localPrefFile(), 'utf8')).start !== false; } catch (e) { return true; } };
+function launchLocalDisplay() {
+  if (LOCKED || DISPLAY || !startLocalDisplay()) return;
+  const http = require('http'), { execFile, spawn } = require('child_process');
+  const go = () => {
+    try {
+      if (process.env.STAGEWALL_DISPLAY_CMD) { spawn(process.env.STAGEWALL_DISPLAY_CMD, ['--background'], { detached: true, stdio: 'ignore' }).unref(); return; }
+      if (process.platform === 'darwin') {
+        const a = ['/Applications/StageWall Display.app', path.join(app.getPath('home'), 'Applications', 'StageWall Display.app')].find((p) => fs.existsSync(p));
+        if (a) execFile('open', ['-g', '-a', a, '--args', '--background'], () => {});
+      } else if (process.platform === 'win32') {
+        execFile('reg', ['query', 'HKLM\\Software\\StageWall Display', '/v', 'InstallDir'], { windowsHide: true }, (err, out) => {
+          const m = !err && /InstallDir\s+REG_\w+\s+(.+)/.exec(String(out));
+          const dirs = [m && m[1].trim(), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'StageWall Display')].filter(Boolean);
+          const exe = dirs.map((d) => path.join(d, 'StageWall Display.exe')).find((p) => fs.existsSync(p));
+          if (exe) spawn(exe, ['--background'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        });
+      }
+    } catch (e) {}
+  };
+  // already running? (its control port answers)
+  const rq = http.get({ host: '127.0.0.1', port: 47812, path: '/displays', timeout: 1500 }, (res) => { res.resume(); });
+  rq.on('error', go); rq.on('timeout', () => { rq.destroy(); });
+}
+
 app.whenReady().then(() => {
+  if (!ONLY) return;
   HZ = require('./hz.js')({ screen });
+  launchLocalDisplay();
+  if (BG && app.dock) app.dock.hide();
   Menu.setApplicationMenu(menu()); createWindow();
   const changed = () => { HZ.refresh().then(() => { if (win) win.webContents.send('displays-changed'); }); };
   screen.on('display-added', changed); screen.on('display-removed', changed); screen.on('display-metrics-changed', changed);
