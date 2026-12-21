@@ -129,7 +129,7 @@ build_chromium(){
   mkdir -p "$RES/app/bin"
   if command -v swiftc >/dev/null 2>&1; then
     case "$ARCH" in arm64) ST=arm64-apple-macos11;; *) ST=x86_64-apple-macos10.15;; esac
-    swiftc -O -target "$ST" -o "$RES/app/bin/swhz" chromium/native/swhz.swift 2>/dev/null || echo "  (the refresh-rate helper didn't build; System refresh rate can read rates but not change them)"
+    swiftc -O -target "$ST" -o "$RES/app/bin/swhz" chromium/native/swhz.swift || echo "  (the refresh-rate helper didn't build; System refresh rate can read rates but not change them)"
   else echo "  (Swift isn't installed: System refresh rate can read rates but not change them)"; fi
   cp "$SRC/AppIcon.icns" "$RES/electron.icns"
   /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" -c "Set :CFBundleIdentifier $BUNDLE_ID" \

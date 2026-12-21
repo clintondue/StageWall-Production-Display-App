@@ -40,6 +40,11 @@ public class SWHz{
 
 // Windows reports 59.94 Hz and friends as whole numbers (59): give them their real value
 const ntsc = (n) => [23, 29, 47, 59, 71, 119, 143].includes(n) ? Math.round((n + 1) / 1.001 * 1000) / 1000 : n;
+const ps = (script) => ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')];
+// like run, but also gives back what went wrong (shown in the pop-up)
+const runE = (cmd, args) => new Promise((resolve) => {
+  execFile(cmd, args, { windowsHide: true, timeout: 20000, maxBuffer: 4 << 20 }, (err, out, errOut) => resolve({ out: String(out || ''), err: err ? (String(errOut || '').trim().split(/\r?\n/).find((l) => l.trim()) || err.message || 'failed').slice(0, 160) : '' }));
+});
 const run = (cmd, args, input) => new Promise((resolve) => {
   const p = execFile(cmd, args, { windowsHide: true, timeout: 20000, maxBuffer: 4 << 20 }, (err, out) => resolve(err ? null : String(out)));
   if (input != null) { p.stdin.end(input); }
@@ -47,11 +52,13 @@ const run = (cmd, args, input) => new Promise((resolve) => {
 
 module.exports = ({ screen }) => {
   const swhz = path.join(__dirname, 'bin', 'swhz');
+  let lastErr = '';
   async function osList() {
     try {
       if (process.platform === 'win32') {
-        const ps = `Add-Type -TypeDefinition @'\n${WIN_CS}\n'@\n[SWHz]::List()`;
-        const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], ps);
+        const script = `Add-Type -TypeDefinition @'\n${WIN_CS}\n'@\n[SWHz]::List()`;
+        const r = await runE('powershell.exe', ps(script)); lastErr = r.err ? 'Windows: ' + r.err : '';
+        const out = r.err ? null : r.out;
         return out ? JSON.parse(out.trim()).map((d) => Object.assign(d, { hz: ntsc(d.hz), rates: d.rates.map(ntsc) })) : null;
       }
       if (process.platform === 'darwin') {
@@ -96,17 +103,18 @@ module.exports = ({ screen }) => {
   const canSet = () => process.platform === 'win32' || (process.platform === 'darwin' && fs.existsSync(swhz)) || process.platform === 'linux';
   async function set(id, rate) {
     rate = +rate; await refresh();
-    const c = cache.get(+id); if (!c) return { ok: false, error: "This display's refresh rate can't be read" };
+    const c = cache.get(+id);
+    if (!c) return { ok: false, error: process.platform === 'darwin' && !fs.existsSync(swhz) ? "This Mac's build can't change refresh rates (its helper is missing)" : "This display's refresh rates can't be read" + (lastErr ? ' (' + lastErr + ')' : '') };
     const pick = (c.rates || []).filter((r) => Math.abs(r - rate) < 0.5).sort((a, b) => Math.abs(a - rate) - Math.abs(b - rate))[0];
     if (pick == null) return { ok: false, error: `${rate} Hz isn't offered by this display at its resolution` + (c.rates && c.rates.length ? ` (it offers ${c.rates.join(', ')} Hz)` : '') };
     let res = null;
     if (process.platform === 'win32') {
-      const ps = `Add-Type -TypeDefinition @'\n${WIN_CS}\n'@\n[SWHz]::Set('${String(c.key).replace(/'/g, "''")}',${Math.floor(pick)})`;
-      const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], ps);
-      try { res = JSON.parse(out.trim()); } catch (e) { res = { ok: false, error: 'Windows did not answer' }; }
+      const script = `Add-Type -TypeDefinition @'\n${WIN_CS}\n'@\n[SWHz]::Set('${String(c.key).replace(/'/g, "''")}',${Math.floor(pick)})`;
+      const r = await runE('powershell.exe', ps(script));
+      try { res = JSON.parse(r.out.trim()); } catch (e) { res = { ok: false, error: 'Windows: ' + (r.err || 'no answer from PowerShell') }; }
     } else if (process.platform === 'darwin') {
-      const out = await run(swhz, ['set', String(c.key), String(pick)]);
-      try { res = JSON.parse(out.trim()); } catch (e) { res = { ok: false, error: 'macOS did not answer' }; }
+      const r = await runE(swhz, ['set', String(c.key), String(pick)]);
+      try { res = JSON.parse(r.out.trim()); } catch (e) { res = { ok: false, error: 'macOS: ' + (r.err || 'no answer from the helper') }; }
     } else {
       const out = await run('xrandr', ['--output', String(c.key), '--rate', String(pick)]);
       res = out == null ? { ok: false, error: 'xrandr refused the change' } : { ok: true };
