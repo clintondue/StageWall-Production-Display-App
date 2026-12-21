@@ -192,7 +192,13 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 .tlh::after{content:'';position:absolute;left:5px;top:8px;bottom:8px;width:4px;border-radius:2px;background:var(--acc)}
 #tl-info{font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums}
 #tl button{min-height:30px;padding:0 10px;font-size:12px}
+#credit{flex-basis:100%;font-size:12px;color:var(--mu);margin-top:-2px}
+#credit b{color:var(--ink);font-weight:600}
 #tc.low{color:var(--pink)}
+.cvr{display:grid;grid-template-columns:16px minmax(0,1fr) minmax(0,1fr) 34px;gap:6px;align-items:end;margin-bottom:6px}
+.cvr>span{color:var(--mu);font-size:12px;padding-bottom:9px}
+.cvr>button{min-height:34px;padding:0}
+.cvr>button:disabled{opacity:.35}
 #tc{font:500 14px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--mu);width:74px}
 .file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
@@ -225,6 +231,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
   <span id="tc" title="Time left until the end of this scenario (out point)">-00:00.0</span>
   <span class="sp"></span>
   <div id="stats"></div>
+  <div id="credit"><b>StageWall Production</b> by Clinton Due</div>
 </footer>
 
 <style>
@@ -530,7 +537,22 @@ void main(){
 }`;
 const makeMat=()=>new THREE.ShaderMaterial({uniforms:{map:{value:tex},pmap:{value:prevTex},prect:{value:new THREE.Vector4()},fade:{value:1},rect:{value:new THREE.Vector4()},res:{value:new THREE.Vector2(1,1)},panels:{value:new THREE.Vector2(1,1)},bright:{value:1},led:{value:1}},vertexShader:VS,fragmentShader:FS,side:THREE.DoubleSide,extensions:{derivatives:true}});
 
+// multi-point curve: each section has its own panel count and angle, so curvature changes along the screen
+function buildMultiGeo(s){
+  const W=mW(s),H=mH(s),pm=s.panW/1000,seg=Math.max(8,s.pw*4),g=new THREE.PlaneGeometry(W,H,seg,1);
+  const B=[];let acc=0;
+  for(const c of s.curves){const L=Math.max(1,Math.round(c.p))*pm;B.push({s1:acc+L,k:rad(Math.max(-180,Math.min(180,+c.a||0)))/L});acc+=L}
+  const kAt=t=>{for(const b of B)if(t<b.s1)return b.k;return B[B.length-1].k};
+  const N=Math.max(200,s.pw*20),ds=W/N,P=[[0,0,0]];let x=0,z=0,th=0;
+  for(let i=1;i<=N;i++){const k=kAt((i-.5)*ds),tm=th+k*ds/2;x+=Math.cos(tm)*ds;z+=Math.sin(tm)*ds;th+=k*ds;P.push([x,z,th])}
+  const at=t=>{const f=Math.max(0,Math.min(N,t/ds)),i=Math.min(N-1,Math.floor(f)),u=f-i,a=P[i],b=P[i+1];return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u]};
+  const m=at(W/2),c=Math.cos(-m[2]),sn=Math.sin(-m[2]),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const q=at(p.getX(i)+W/2),dx=q[0]-m[0],dz=q[1]-m[1];p.setX(i,dx*c-dz*sn);p.setZ(i,dx*sn+dz*c)}
+  g.computeVertexNormals();return g;
+}
+const multiCurve=s=>s.curveMode==='multi'&&Array.isArray(s.curves)&&s.curves.length>0;
 function buildGeo(s){
+  if(multiCurve(s))return buildMultiGeo(s);
   const W=mW(s),H=mH(s),a=rad(s.curve),seg=Math.abs(a)>1e-4?Math.max(8,s.pw*3):1;
   const g=new THREE.PlaneGeometry(W,H,seg,1);
   if(seg>1){const R=W/a,p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i);p.setX(i,R*Math.sin(x/R));p.setZ(i,R*(1-Math.cos(x/R)))}if(Math.abs(s.curve)>=360)g.translate(0,0,-R);g.computeVertexNormals()}
@@ -564,7 +586,7 @@ function syncScreens(){
   for(const s of state.screens){
     let m=meshes.get(s.id);
     if(!m){m=new THREE.Mesh(new THREE.BufferGeometry(),makeMat());m.userData.id=s.id;m.rotation.order='YXZ';screenGroup.add(m);meshes.set(s.id,m)}
-    const key=[s.pw,s.ph,s.panW,s.panH,s.curve].join();
+    const key=[s.pw,s.ph,s.panW,s.panH,s.curve,multiCurve(s)?JSON.stringify(s.curves):''].join();
     if(m.userData.key!==key){m.geometry.dispose();m.geometry=buildGeo(s);m.userData.key=key}
     m.position.set(s.x,s.y,s.z);m.rotation.set(rad(s.rx),rad(s.ry),rad(s.rz));m.visible=s.vis;
     const u=m.material.uniforms;
@@ -926,7 +948,9 @@ function renderProps(){
   if(inspAudio&&curAudio()){renderAudioProps(R);return}
   if(!s){R.innerHTML='<p class="hint">Select a screen on the stage or in the list to edit it.</p>';return}
   R.innerHTML=`<div class="ph"><input id="p-name" data-k="name" type="text" aria-label="Screen name"><label class="chk"><input id="p-vis" data-k="vis" type="checkbox">On</label></div>
-  <h3>Panels</h3><div class="g2">${F('pw','Panels wide',1,'min=1')}${F('ph','Panels high',1,'min=1')}${F('panW','Panel width mm',1,'min=50')}${F('panH','Panel height mm',1,'min=50')}<label>Pixel pitch<select id="p-pitchsel" aria-label="Pixel pitch">${PITCHES.map(p=>`<option value="${p}">${PITCH_NAME[p]||'P'+p} · ${p} mm</option>`).join('')}<option value="custom">Custom…</option></select><input id="p-pitch" data-k="pitch" type="number" step="0.01" min="0.5" aria-label="Custom pitch in mm" placeholder="mm" style="margin-top:4px"></label>${F('curve','Curve °',1)}</div>
+  <h3>Panels</h3><div class="g2">${F('pw','Panels wide',1,'min=1')}${F('ph','Panels high',1,'min=1')}${F('panW','Panel width mm',1,'min=50')}${F('panH','Panel height mm',1,'min=50')}<label>Pixel pitch<select id="p-pitchsel" aria-label="Pixel pitch">${PITCHES.map(p=>`<option value="${p}">${PITCH_NAME[p]||'P'+p} · ${p} mm</option>`).join('')}<option value="custom">Custom…</option></select><input id="p-pitch" data-k="pitch" type="number" step="0.01" min="0.5" aria-label="Custom pitch in mm" placeholder="mm" style="margin-top:4px"></label></div>
+  <h3>Curve</h3><div class="seg" style="margin-bottom:8px"><button id="cv-one" class="${multiCurve(s)?'':'on'}">Single curve</button><button id="cv-multi" class="${multiCurve(s)?'on':''}">Multiple points</button></div>
+  ${multiCurve(s)?`<div id="cv-rows">${s.curves.map((c,i)=>`<div class="cvr"><span>${i+1}</span><label>Panels<input type="number" min="1" step="1" data-cp="${i}" data-cf="p" value="${c.p}"></label><label>Curve °<input type="number" min="-180" max="180" step="1" data-cp="${i}" data-cf="a" value="${c.a}"></label><button data-cx="${i}" aria-label="Remove curve point ${i+1}" ${s.curves.length<2?'disabled':''}>✕</button></div>`).join('')}</div><button id="cv-add" style="width:100%">+ Add curve point</button><p class="note" id="cv-sum"></p>`:`<div class="g2">${F('curve','Curve °',1)}</div>`}
   <h3>Position, metres</h3><div class="g3">${F('x','X')}${F('y','Y')}${F('z','Z')}</div>
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
@@ -942,6 +966,7 @@ function renderProps(){
   <div class="row"><button id="b-dup">Duplicate</button><button id="b-del" class="danger">Delete</button></div>`;
   for(const el of R.querySelectorAll('[data-k]')){const k=el.dataset.k;if(el.type==='checkbox')el.checked=s[k];else el.value=s[k]}
   $('b-dup').onclick=dup;$('b-del').onclick=del;
+  wireCurve(s);
   {const ps=$('p-pitchsel'),pi=$('p-pitch'),known=PITCHES.includes(+s.pitch);
    ps.value=known?String(+s.pitch):'custom';pi.hidden=known;
    ps.onchange=()=>{if(ps.value==='custom'){pi.hidden=false;pi.focus();pi.select();return}
@@ -997,6 +1022,21 @@ function removeModel(m){
 function loadObj(file){
   if(!file)return;const msg=$('mmsg');msg.textContent='Reading '+file.name+'…';
   file.text().then(t=>{const m=addModel(file.name,t);m.file=file;msg.textContent='Models are included when you save the show.'}).catch(()=>{msg.textContent='Could not read '+file.name+' as an OBJ model.'});
+}
+function curveSum(s){const n=s.curves.reduce((a,c)=>a+c.p,0),d=s.curves.reduce((a,c)=>a+(+c.a||0),0);$('cv-sum')&&($('cv-sum').textContent=`${s.curves.length} sections · ${n} panels wide · ${d}° total turn. Positive curves wrap toward the audience, negative away.`)}
+function wireCurve(s){
+  const upd=()=>{s.pw=s.curves.reduce((a,c)=>a+c.p,0);const pw=$('p-pw');if(pw)pw.value=s.pw;syncScreens();dirty=true;renderCalc();renderList();renderStats();curveSum(s)};
+  $('cv-one').onclick=()=>{if(!multiCurve(s))return;s.curve=Math.max(-360,Math.min(360,s.curves.reduce((a,c)=>a+(+c.a||0),0)));s.curveMode='single';syncScreens();renderProps();renderList();renderStats();commit()};
+  $('cv-multi').onclick=()=>{if(multiCurve(s))return;
+    if(!Array.isArray(s.curves)||!s.curves.length){const n=Math.max(1,Math.min(3,s.pw)),b=Math.floor(s.pw/n),a=Math.abs(s.curve)>=360?0:+(s.curve/n).toFixed(1);s.curves=[...Array(n)].map((_,i)=>({p:i<n-1?b:s.pw-b*(n-1),a}))}
+    s.curveMode='multi';upd();renderProps();commit()};
+  const rows=$('cv-rows');if(!rows)return;
+  $('p-pw').disabled=true;$('p-pw').title='Set by the curve sections below';
+  rows.oninput=e=>{const el=e.target,i=+el.dataset.cp,f=el.dataset.cf;if(!f)return;let v=parseFloat(el.value);if(!isFinite(v))return;
+    v=f==='p'?Math.max(1,Math.min(200,Math.round(v))):Math.max(-180,Math.min(180,v));s.curves[i][f]=v;upd()};
+  rows.onclick=e=>{const b=e.target.closest('[data-cx]');if(!b||s.curves.length<2)return;s.curves.splice(+b.dataset.cx,1);upd();renderProps();commit()};
+  $('cv-add').onclick=()=>{s.curves.push({p:4,a:0});upd();renderProps();commit()};
+  curveSum(s);
 }
 function renderCalc(){
   const s=cur(),c=$('calc');if(!s||!c)return;
@@ -1159,7 +1199,7 @@ document.querySelector('.add').addEventListener('click',e=>{
   const n=state.screens.filter(o=>o.name.startsWith(s.name)).length;if(n)s.name+=' '+(n+1);
   state.screens.push(s);state.sel=s.id;renderAll();commit();
 });
-function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));c.x+=1;state.screens.push(c);state.sel=c.id;renderAll();commit()}
+function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));c.x+=1;state.screens.push(c);state.sel=c.id;renderAll();commit()}
 function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));state.screens=state.screens.filter(o=>o!==s);if(state.ao&&!state.scenarios.some(c=>c.id!==state.active&&c.snap?.screens?.some(o=>o.id===s.id)))state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
 
 $('v-led').onchange=e=>{state.led=e.target.checked;syncScreens();commit()};

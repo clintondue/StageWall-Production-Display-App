@@ -70,6 +70,9 @@ A show saved in the web version (a `.json`, or a `.zip` with its media) opens in
 - The web version has no Output Mapping, but it keeps the mapping in the file. A show you mapped in the Mac app keeps its screens, slices and devices after you open and save it on the web.
 - A screen added or duplicated on the web gets its own slice when the show opens in the Mac app. A screen deleted on the web loses its slice, unless another scenario still has that screen.
 
+## Curved screens
+A screen's **Curve** can be a **Single curve** (one angle across the whole screen) or **Multiple points**: the screen is split into sections, each with its own number of panels and its own angle, so the curvature can change along the screen (for example flat in the middle and curved at the ends). Panels wide follows the sections. Positive angles wrap toward the audience, negative away. Shows with curve points open the same way in the web version.
+
 ## Scenarios
 - **Go** (or a scenario's number key, 1–9) plays a scenario from its start on everything: the outputs, display computers and Production's own view. The playing scenario is shown as a solid blue row with ▶ in the scenario list.
 - **Clicking another scenario's name** opens it for editing while the show keeps running: Production's 3D view and timeline show the clicked scenario, stopped at its start, while the outputs (output windows and Output Mapping) and display computers keep playing the scenario you pressed Go on, with its video and sound, on its own clock. Your edits don't reach the outputs until you press Go on that scenario.
