@@ -1057,7 +1057,10 @@ function switchScn(id){
   if(id===state.active)return;const b=state.scenarios.find(c=>c.id===id);if(!b)return;
   const a=act();if(a)a.snap=snap();applySnap(b);
 }
-$('scn').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){goScn(g.dataset.go);return}const b=e.target.closest('[data-c]');if(b)switchScn(b.dataset.c)});
+$('scn').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){goScn(g.dataset.go);return}const b=e.target.closest('[data-c]');if(b)cueScn(b.dataset.c)});
+// clicking a scenario's name only selects it: playback stops at its start, ready for GO
+function cueScn(id){if(id===state.active||!state.scenarios.some(c=>c.id===id))return;prev=null;meshes.forEach(m=>m.material.uniforms.fade.value=1);
+  switchScn(id);playing=false;holdNext=false;T=state.tin||0;$('b-play').textContent='▶';seekAll(T);syncVideos();dirty=true;netClockNow()}
 // Go: cue a scenario and play everything from the start
 // crossfade: keep drawing the outgoing scenario into its own texture and blend it out
 function capturePrev(){
