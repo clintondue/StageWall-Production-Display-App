@@ -71,7 +71,11 @@ A show saved in the web version (a `.json`, or a `.zip` with its media) opens in
 - A screen added or duplicated on the web gets its own slice when the show opens in the Mac app. A screen deleted on the web loses its slice, unless another scenario still has that screen.
 
 ## Scenarios
-Click a scenario's name to select it and edit it: playback stops at the start of that scenario, and nothing plays until you press its **Go** button (or its number key, 1–9). Display computers follow: they show the selected scenario, stopped, until Go.
+- **Go** (or a scenario's number key, 1–9) plays a scenario from its start on everything: the outputs, display computers and Production's own view. The playing scenario is shown as a solid blue row with ▶ in the scenario list.
+- **Clicking another scenario's name** opens it for editing while the show keeps running: Production's 3D view and timeline show the clicked scenario, stopped at its start, while the outputs (output windows and Output Mapping) and display computers keep playing the scenario you pressed Go on, with its video and sound, on its own clock. Your edits don't reach the outputs until you press Go on that scenario.
+- While you edit, the **play button** pauses and resumes the playing scenario, and **Go** on any other scenario puts that one on the outputs instead; you keep editing.
+- **Clicking the playing scenario's name** brings you back to it, still running from where it is.
+- Switching to another scenario during editing cuts straight to it (no crossfade).
 
 ## Production and Display computers
 StageWall Production can drive other computers on the network. The editing Mac is the **Production**. Other Macs and Windows PCs run StageWall Production as **display computers**: they show the output screens you send them, in sync with the Director. This needs the Chromium build on the Mac.

@@ -304,7 +304,7 @@ const screenMedia=new Map(),showMedia=new Map(),audioMap=new Map();
 const curAudio=()=>audioMap.get(state.active)||null;
 const mk2=id=>state.active+':'+id;
 function inUse(el){return [...screenMedia.values()].some(m=>m.el===el)||[...showMedia.values()].some(m=>m===el)}
-function syncVideos(){
+function syncVideos(){if(LV){lvSyncVideos();return}
   const live=new Set([state.content==='media'?media:null,...state.screens.map(s=>s.src==='media'?screenMedia.get(mk2(s.id))?.el:null)]);
   if(prev&&!prev.hold){if(prev.snap.content==='media')live.add(prev.media);prev.snap.screens.forEach(s=>{if(s.src==='media')live.add(screenMedia.get(prev.active+':'+s.id)?.el)})}
   for(const v of [...showMedia.values(),...[...screenMedia.values()].map(m=>m.el)])if(v&&v.tagName==='VIDEO'){const once=onceMode()&&live.has(v)&&!(prev&&prev.media===v);if(live.has(v))v.loop=!once;(playing&&live.has(v)&&!(once&&isFinite(v.duration)&&T>=v.duration-.05))?v.play().catch(()=>{}):v.pause()}
@@ -899,7 +899,7 @@ function advDraw(L){
   if(aoAllSlices().some(([sl])=>!(sl.iw>0)))aoAutoInput(false);
   drawComp();
   const C=state.comp;cx.drawImage(cmp,0,0,cmp.width,cmp.height,0,0,C.w,C.h); // the 3D view: the composition
-  if(live&&(AO.open||OUT.wins.size)){aoRenderOutputs(ocx,null);AO.stale=false}else if(live)AO.stale=true; // the outputs: only while something shows them
+  if(live&&(AO.open||OUT.wins.size)&&!LV){aoRenderOutputs(ocx,null);AO.stale=false}else if(live&&LV)LV.dirty=true;else if(live)AO.stale=true; // the outputs: only while something shows them
 }
 
 const ANIM=['sweep','rings','crawl'];
@@ -1044,7 +1044,7 @@ function endReached(o){
     T=o;playing=false;$('b-play').textContent='▶';seekAll(T);syncVideos();dirty=true;toast(c.name+' finished');return}
   T=state.tin||0;seekAll(T);dirty=true;
 }
-function renderScn(){renderFade();state.scenarios.forEach(ensureNext);queueMicrotask(renderEnd);
+function renderScn(){queueMicrotask(lvMark);renderFade();state.scenarios.forEach(ensureNext);queueMicrotask(renderEnd);
   $('scn').innerHTML=state.scenarios.map((c,i)=>`<div class="srow" data-row="${esc(c.id)}"><button data-c="${esc(c.id)}" class="${c.id===state.active?'on':''}" title="Double-click to rename"><i style="background:${c.id===state.active?'var(--acc)':'#3a4254'}"></i><span>${esc(c.name)}</span><em>${c.end==='once'?(c.next?'→ '+esc(state.scenarios.find(x=>x.id===c.next)?.name||''):'1× stop'):'↻ loop'}</em><small>${i+1}</small></button><button class="go" data-go="${esc(c.id)}" aria-label="Go to ${esc(c.name)} from the start">Go</button></div>`).join('');
   $('sc-del').disabled=state.scenarios.length<2;
 }
@@ -1058,9 +1058,6 @@ function switchScn(id){
   const a=act();if(a)a.snap=snap();applySnap(b);
 }
 $('scn').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){goScn(g.dataset.go);return}const b=e.target.closest('[data-c]');if(b)cueScn(b.dataset.c)});
-// clicking a scenario's name only selects it: playback stops at its start, ready for GO
-function cueScn(id){if(id===state.active||!state.scenarios.some(c=>c.id===id))return;prev=null;meshes.forEach(m=>m.material.uniforms.fade.value=1);
-  switchScn(id);playing=false;holdNext=false;T=state.tin||0;$('b-play').textContent='▶';seekAll(T);syncVideos();dirty=true;netClockNow()}
 // Go: cue a scenario and play everything from the start
 // crossfade: keep drawing the outgoing scenario into its own texture and blend it out
 function capturePrev(){
@@ -1089,14 +1086,14 @@ function fadeTick(now){
 }
 function goScn(id){
   const c=state.scenarios.find(x=>x.id===id);if(!c)return;
-  capturePrev();holdNext=false;
+  if(LV&&id!==state.active){lvGo(id);return}const wasLV=!!LV;LV=null;if(!wasLV)capturePrev();holdNext=false;
   if(id!==state.active)switchScn(id);
   T=state.tin||0;playing=true;$('b-play').textContent='❚❚';
   const vids=new Set([media,...state.screens.map(s=>screenMedia.get(mk2(s.id))?.el)].filter(v=>v&&v.tagName==='VIDEO'));
   vids.forEach(v=>{try{v.currentTime=vt(v,T)}catch(e){}});seekAll(T);
   syncVideos();dirty=true;
   const row=document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`);if(row){row.classList.remove('fired');void row.offsetWidth;row.classList.add('fired')}
-  toast('Go: '+c.name);netGo(id);
+  toast('Go: '+c.name);netGo(id);lvMark();
 }
 $('scn').addEventListener('dblclick',e=>{const b=e.target.closest('[data-c]');if(b)startRename(b.dataset.c)});
 function startRename(id){
@@ -1181,7 +1178,7 @@ for(const [id,k] of [['v-rows','seatRows'],['v-cols','seatCols']]){
   $(id).addEventListener('input',e=>{const v=parseInt(e.target.value);if(!isFinite(v)||v<1)return;state[k]=Math.min(+e.target.max,v);renderSeats();syncScreens()});
   $(id).addEventListener('change',e=>{e.target.value=k==='seatRows'?seatRows():seatCols();renderSeats();commit()});
 }
-$('b-play').onclick=()=>{if(!playing&&T>=tOut()-.05){T=state.tin||0;seekAll(T);dirty=true}playing=!playing;$('b-play').textContent=playing?'❚❚':'▶';syncVideos();netClockNow()};
+$('b-play').onclick=()=>{if(LV){lvPlay();return}if(!playing&&T>=tOut()-.05){T=state.tin||0;seekAll(T);dirty=true}playing=!playing;$('b-play').textContent=playing?'❚❚':'▶';syncVideos();netClockNow();lvMark()};
 
 function mediaEl(file){
   const url=URL.createObjectURL(file);
@@ -1346,7 +1343,7 @@ function dlFrame(){
 let hist=[],hi=-1;
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
 function commit(){const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save();netState()}
-function load(st){
+function load(st){queueMicrotask(lvAfterLoad);
   const base=sample();
   st=Object.assign(base,st||{});
   st.out={w:+st.out?.w||3840,h:+st.out?.h||2160};
@@ -1462,6 +1459,88 @@ $('io-close').onclick=()=>io.close();
 $('io-copy').onclick=()=>{const t=$('io-t');navigator.clipboard.writeText(t.value).then(()=>$('io-msg').textContent='Copied to the clipboard.').catch(()=>{t.select();$('io-msg').textContent='Press Ctrl+C or Cmd+C to copy the selected text.'})};
 $('io-load').onclick=()=>{try{const st=JSON.parse($('io-t').value);if(!Array.isArray(st.screens))throw 0;load(st);commit();$('io-msg').textContent='Show loaded.';setTimeout(()=>io.close(),500)}catch(e){$('io-msg').textContent='That is not a valid show file.'}};
 $('io-reset').onclick=()=>{load(sample());commit();io.close()};
+/* ---------- Edit while live ----------
+   Go puts a scenario on the outputs. Clicking another scenario's name opens it here for editing while
+   the outputs (output windows, Output Mapping, display computers) keep playing the Go scenario on its own
+   clock. LV is that live scenario while another one is being edited (null when they are the same). */
+var LV=null,LVPASS=false,LVNONE=new Set();
+function lvState(){
+  const c=state.scenarios.find(x=>x.id===LV.id);if(!c)return null;
+  if(LV.src!==c.snap||!LV.st){LV.src=c.snap;
+    const d=c.snap?JSON.parse(JSON.stringify(c.snap)):{};if(Array.isArray(d.screens))d.screens=d.screens.map(o=>Object.assign(mk({}),o));
+    d.tin=d.tin||0;d.tout=d.tout??null;d.avol=d.avol??1;d.amute=!!d.amute;LV.st=d}
+  return Object.assign({},state,LV.st,{active:LV.id});
+}
+// run fn as if the live scenario were the current one
+function withLive(fn){
+  if(!LV)return;const st=lvState();if(!st)return;
+  const k={state,media,T,playing};state=st;media=showMedia.get(LV.id)||null;T=LV.T;playing=LV.playing;LVPASS=true;
+  try{return fn()}finally{state=k.state;media=k.media;T=k.T;playing=k.playing;LVPASS=false}
+}
+// the live scenario's videos and audio, which edits and seeks of the edited scenario must leave alone
+function lvSkip(){if(!LV||LVPASS)return LVNONE;const s=new Set();withLive(()=>{liveVids().forEach(v=>s.add(v));const a=curAudio();if(a)s.add(a.el)});return s}
+function lvSyncVideos(){
+  const L=new Set();let la=null,once=false,vol=1;
+  withLive(()=>{liveVids().forEach(v=>L.add(v));la=curAudio();once=onceMode();vol=state.amute?0:(state.avol??1)});
+  for(const v of [...showMedia.values(),...[...screenMedia.values()].map(m=>m.el)])if(v&&v.tagName==='VIDEO'){
+    if(L.has(v)){v.loop=!once;LV.playing?v.play().catch(()=>{}):v.pause()}else v.pause()}
+  for(const au of new Set(audioMap.values())){if(au===la){au.el.loop=!once;setVol(au,vol);LV.playing?au.el.play().catch(()=>{}):au.el.pause()}else au.el.pause()}
+  if(actx&&actx.state!=='running'&&LV.playing&&audioMap.size)actx.resume().catch(()=>{});
+}
+function lvSeek(){withLive(()=>seekAll(T))}
+function lvBtn(){$('b-play').textContent=(LV?LV.playing:playing)?'❚❚':'▶'}
+// the playing scenario is shown in blue in the scenario list
+function lvMark(){const id=LV?LV.id:(playing?state.active:null);
+  document.querySelectorAll('#scn .srow').forEach(r=>{const on=r.dataset.row===id;r.classList.toggle('live',on);
+    const b=r.querySelector('[data-c]');if(b)b.title=on&&LV?'Playing on the outputs · double-click to rename':'Double-click to rename'})}
+// leave edit-while-live: the scenario being edited is the live one again
+function lvJoin(){if(!LV)return;const t=LV.T,p=LV.playing;LV=null;T=t;playing=p;lvBtn();syncVideos();dirty=true;lvMark()}
+// clicking a scenario's name: edit it; the outputs keep playing what Go started
+function cueScn(id){
+  if(id===state.active||!state.scenarios.some(c=>c.id===id))return;
+  if(LV&&id===LV.id){switchScn(id);lvJoin();netState();netClockNow();return}
+  if(!LV){prev=null;meshes.forEach(m=>m.material.uniforms.fade.value=1);LV={id:state.active,T,playing}}
+  switchScn(id);playing=false;holdNext=false;T=state.tin||0;seekAll(T);syncVideos();lvBtn();dirty=true;LV.dirty=true;lvMark();netState();netClockNow();
+}
+// Go on a scenario other than the one being edited: it goes live; editing carries on
+function lvGo(id){
+  const c=state.scenarios.find(x=>x.id===id);if(!c)return;
+  LV.id=id;LV.st=null;LV.T=(lvState()||{}).tin||0;LV.playing=true;LV.dirty=true;lvSeek();syncVideos();lvBtn();lvMark();
+  const row=document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`);if(row){row.classList.remove('fired');void row.offsetWidth;row.classList.add('fired')}
+  toast('Go: '+c.name);netGo(id);netState();
+}
+function lvPlay(){
+  let out=0;withLive(()=>{out=tOut()});
+  LV.playing=!LV.playing;if(LV.playing&&LV.T>=out-.05){LV.T=(lvState()||{}).tin||0;lvSeek()}
+  lvBtn();syncVideos();lvMark();netClockNow();
+}
+// the live clock, and what happens at the live scenario's out point
+function lvTick(dt){
+  if(!LV||!LV.playing)return;LV.T+=dt;
+  let out=0,tin=0,c=null;withLive(()=>{out=tOut();tin=state.tin||0;c=act()});
+  if(LV.T<tin-.05){LV.T=tin;lvSeek();return}
+  if(LV.T<out)return;
+  const m=c?.end||'loop';
+  if(m==='once'||m==='jump'){
+    const n=state.scenarios.find(x=>x.id===c.next&&x.id!==c.id);
+    if(n){if(n.id===state.active){LV=null;goScn(n.id)}else lvGo(n.id);return}
+    LV.T=out;LV.playing=false;lvSeek();syncVideos();lvBtn();lvMark();netClockNow();toast(c.name+' finished');return}
+  LV.T=tin;lvSeek();
+}
+// draw the live scenario into the outputs
+function lvDraw(){
+  if(!LV||!adv())return;
+  const kcl=aoCL;aoCL=null;
+  try{withLive(()=>{const kc=cx;try{drawComp();if(AO.open||OUT.wins.size){aoRenderOutputs(ocx,null);AO.stale=false}}finally{cx=kc}})}finally{aoCL=kcl}
+  LV.dirty=false;
+}
+// after a show opens or an undo, keep the live scenario if it still exists
+function lvAfterLoad(){if(!LV)return;if(!state.scenarios.some(c=>c.id===LV.id)){LV=null;lvBtn();return}if(LV.id===state.active)lvJoin();else{LV.st=null;LV.dirty=true}}
+{const st=document.createElement('style');st.textContent=`
+#scn .srow.live [data-c]{background:#1f5fd1;border-color:#3d7dff;color:#fff;box-shadow:0 0 0 1px #3d7dff,0 0 14px rgba(47,128,255,.45)}
+#scn .srow.live [data-c] em,#scn .srow.live [data-c] small{color:rgba(255,255,255,.85)}
+#scn .srow.live [data-c] i{background:transparent!important;width:0;height:0;border-radius:0;border-style:solid;border-width:6px 0 6px 10px;border-color:transparent transparent transparent #fff}`;document.head.appendChild(st)}
+
 
 /* ---------- Output Mapping window (laid out like Resolume Arena's Advanced Output) ---------- */
 // top: presets and the Composition / Output Transformation tabs; left: screens and their
@@ -2207,14 +2286,18 @@ async function netPublishShow(){
   for(let i=0;i<files.length;i++){const f=files[i],p=window.stagewall.filePath?window.stagewall.filePath(f):'';
     const e=p?{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,path:p}:{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,buf:await f.arrayBuffer()};
     if(opt[i])e.opt=opt[i];list.push(e)}
-  const manifest={app:'StageWall Production',state:JSON.parse(JSON.stringify(state)),man:Object.assign({},man,{files:files.map((f,i)=>({i,name:f.name||'file',type:f.type||guessType(f.name||''),size:f.size,k:(f.name||'')+'|'+f.size+'|'+(f.lastModified||0)}))})};
+  const manifest={app:'StageWall Production',state:netShowState(),man:Object.assign({},man,{files:files.map((f,i)=>({i,name:f.name||'file',type:f.type||guessType(f.name||''),size:f.size,k:(f.name||'')+'|'+f.size+'|'+(f.lastModified||0)}))})};
   NET.mediaKey=netMediaKey();NET.rev=await NET.api.show({manifest,files:list,optimize:netOptUse()});netClockNow();
 }
 // every edit: send the state; if the media changed, publish the show again
 function netState(){netOptLocalCheck();if(!netOn()||NETP||!netPlayersOnline().length)return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
   if(netMediaKey()!==NET.mediaKey||!NET.rev){netPublishShow();return}
-  const a=act();if(a)a.snap=snap();NET.api.send({t:'state',state:JSON.parse(JSON.stringify(state))})},150)}
-function netClockNow(){if(!netOn()||NETP)return;const m={t:'clock',T,playing,active:state.active,at:Date.now()};NET.api.send(m)}
+  NET.api.send({t:'state',state:netShowState()})},150)}
+// the show as display computers get it: while another scenario is being edited, as the live scenario
+function netShowState(){const a=act();if(a)a.snap=snap();const P=JSON.parse(JSON.stringify(state));
+  if(LV){const c=P.scenarios.find(x=>x.id===LV.id);if(c&&c.snap){Object.assign(P,JSON.parse(JSON.stringify(c.snap)));P.active=LV.id}}
+  return P}
+function netClockNow(){if(!netOn()||NETP)return;const m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now()}:{t:'clock',T,playing,active:state.active,at:Date.now()};NET.api.send(m)}
 function netClockSoon(){if(!netOn()||NETP)return;clearTimeout(NET.clT);NET.clT=setTimeout(netClockNow,30)}
 function netGo(id){if(!netOn()||NETP)return;NET.api.send({t:'go',id,at:Date.now()});netClockNow()}
 // Output Mapping: output screens shown on display computers
@@ -2616,7 +2699,7 @@ async function netBoot(){
   NET.api.onFound(l=>{NET.found=l||[];netReadopt();netRender();if(AO.open){aoSide();aoTree()}});
   NET.found=await NET.api.found()||[];
   NET.api.players();
-  setInterval(()=>{if(netPlayersOnline().length){netClockNow();if(playing)netVideoSync()}},250);
+  setInterval(()=>{if(LV&&LV.playing)withLive(netVideoSync);if(netPlayersOnline().length){netClockNow();if(playing&&!LV)netVideoSync()}},250);
   setInterval(netReadopt,3000);
 }
 
@@ -2636,7 +2719,7 @@ function liveVids(){
 }
 function tLen(){let m=0;liveVids().forEach(v=>{if(isFinite(v.duration))m=Math.max(m,v.duration)});const a=curAudio()?.el;if(a&&isFinite(a.duration))m=Math.max(m,a.duration);return m>0?m:30}
 const tOut=()=>Math.min(tLen(),state.tout??Infinity);
-function seekAll(t){netClockSoon();liveVids().forEach(v=>{try{v.currentTime=vt(v,t)}catch(e){}});const a=curAudio()?.el;if(a&&isFinite(a.duration)){lastAuSeek=performance.now();try{a.currentTime=vt(a,t)}catch(e){}if(playing&&(!onceMode()||t<a.duration))a.play().catch(()=>{});else a.pause()}}
+function seekAll(t){netClockSoon();const sk=lvSkip();liveVids().forEach(v=>{if(sk.has(v))return;try{v.currentTime=vt(v,t)}catch(e){}});const a=curAudio()?.el;if(a&&!sk.has(a)&&isFinite(a.duration)){lastAuSeek=performance.now();try{a.currentTime=vt(a,t)}catch(e){}if(playing&&(!onceMode()||t<a.duration))a.play().catch(()=>{});else a.pause()}}
 const fmtT=t=>{const m=Math.floor(t/60),s=t%60;return `${String(m).padStart(2,'0')}:${s.toFixed(1).padStart(4,'0')}`};
 let tickL=0,lastSig='';
 function drawTl(){
@@ -2844,7 +2927,9 @@ function loop(now){
   requestAnimationFrame(loop);lastLoopT=performance.now();
   const dt=Math.min(.1,(now-last)/1000);last=now;
   if(playing){T+=dt;const o=tOut();if(T>=o){if(NETP)T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
+  if(LV)lvTick(dt);
   if(dirty||(playing&&animated())){drawContent();dirty=false}
+  if(LV&&(AO.open||OUT.wins.size)&&(LV.playing||LV.dirty))lvDraw();
   fadeTick(now);
   if(tw){const k=Math.min(1,(now-tw.s)/700),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;camera.position.lerpVectors(tw.p0,tw.p1,e);orbit.target.lerpVectors(tw.t0,tw.t1,e);if(k>=1)tw=null}
   if(now-lastTc>100){lastTc=now;drawTl();const rem=Math.max(0,tOut()-T),tc=$('tc');tc.textContent='-'+fmtT(Math.ceil(rem*10)/10);tc.classList.toggle('low',playing&&rem<=10)}
