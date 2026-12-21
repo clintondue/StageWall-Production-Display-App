@@ -1,5 +1,7 @@
 # StageWall Production for macOS
 
+**Version 1.2**
+
 StageWall Production is the native Mac app version of [the web app](https://github.com/clintondue/3D-LED-Visualizer-web). It uses the same `index.html`, so the design and features are identical. It runs fully offline (three.js and the Inter / Space Grotesk fonts are bundled), and it works on Apple silicon and Intel Macs running macOS 12 Monterey or later.
 
 ## Build every installer in the cloud
