@@ -70,8 +70,8 @@ A show saved in the web version (a `.json`, or a `.zip` with its media) opens in
 - The web version has no Output Mapping, but it keeps the mapping in the file. A show you mapped in the Mac app keeps its screens, slices and devices after you open and save it on the web.
 - A screen added or duplicated on the web gets its own slice when the show opens in the Mac app. A screen deleted on the web loses its slice, unless another scenario still has that screen.
 
-## Director and display computers (like WATCHOUT's Director and Runners)
-StageWall Production can drive other computers on the network, the way WATCHOUT's Director drives its Runners. The editing Mac is the **Director**. Other Macs and Windows PCs run StageWall Production as **display computers**: they show the output screens you send them, in sync with the Director. This needs the Chromium build on the Mac.
+## Production and Display computers (like WATCHOUT's Director and Runners)
+StageWall Production can drive other computers on the network, the way WATCHOUT's Director drives its Runners. The editing Mac is the **Production**. Other Macs and Windows PCs run StageWall Production as **display computers**: they show the output screens you send them, in sync with the Director. This needs the Chromium build on the Mac.
 
 **Set up a display computer: StageWall Display**
 StageWall Display is the display-computer app: the same app, always in display mode, with its own name so it can sit next to StageWall Production.
