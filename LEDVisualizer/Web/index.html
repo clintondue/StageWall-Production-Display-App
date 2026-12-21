@@ -153,7 +153,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     </div>
     <div class="scrow"><button id="sc-add">Add</button><button id="sc-del" class="danger">Delete</button></div>
     <label class="rng" style="margin-top:12px">Crossfade on Go <b id="sc-fv" style="color:var(--ink);font-weight:600"></b><input id="sc-fade" type="range" min="0" max="5" step="0.1" aria-label="Crossfade time in seconds"></label>
-    <p class="note">Each scenario keeps its own screens, positions, content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
+    <p class="note">Screens and their sizes are shared by all scenarios; each scenario keeps its own positions, content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
     <hr>
     <h2>Inspector</h2>
     <div id="props"></div>
@@ -1026,11 +1026,19 @@ function loadObj(file){
   if(!file)return;const msg=$('mmsg');msg.textContent='Reading '+file.name+'…';
   file.text().then(t=>{const m=addModel(file.name,t);m.file=file;msg.textContent='Models are included when you save the show.'}).catch(()=>{msg.textContent='Could not read '+file.name+' as an OBJ model.'});
 }
+// a screen's physical size is the same in every scenario; position and content stay per scenario
+const SIZEK=['pw','ph','panW','panH','pitch','curve','curveMode','curves'];
+function shareSize(s){
+  for(const c of state.scenarios){if(c.id===state.active||!c.snap)continue;
+    const o=c.snap.screens?.find(x=>x.id===s.id);if(!o)continue;
+    for(const k of SIZEK)o[k]=k==='curves'&&Array.isArray(s.curves)?s.curves.map(x=>({...x})):s[k];
+  }
+}
 function curveSum(s){const n=s.curves.reduce((a,c)=>a+c.p,0),d=s.curves.reduce((a,c)=>a+(+c.a||0),0);$('cv-sum')&&($('cv-sum').textContent=`${s.curves.length} sections · ${n} panels wide · ${d}° total turn. Positive curves wrap toward the audience, negative away.`)}
 function wireCurve(s){
   if(!$('cv-one'))return;
-  const upd=()=>{s.pw=s.curves.reduce((a,c)=>a+c.p,0);const pw=$('p-pw');if(pw)pw.value=s.pw;syncScreens();dirty=true;renderCalc();renderList();renderStats();curveSum(s)};
-  $('cv-one').onclick=()=>{if(!multiCurve(s))return;s.curve=Math.max(-360,Math.min(360,s.curves.reduce((a,c)=>a+(+c.a||0),0)));s.curveMode='single';syncScreens();renderProps();renderList();renderStats();commit()};
+  const upd=()=>{s.pw=s.curves.reduce((a,c)=>a+c.p,0);shareSize(s);const pw=$('p-pw');if(pw)pw.value=s.pw;syncScreens();dirty=true;renderCalc();renderList();renderStats();curveSum(s)};
+  $('cv-one').onclick=()=>{if(!multiCurve(s))return;queueMicrotask(()=>shareSize(s));s.curve=Math.max(-360,Math.min(360,s.curves.reduce((a,c)=>a+(+c.a||0),0)));s.curveMode='single';syncScreens();renderProps();renderList();renderStats();commit()};
   $('cv-multi').onclick=()=>{if(multiCurve(s))return;
     if(!Array.isArray(s.curves)||!s.curves.length){const n=Math.max(1,Math.min(3,s.pw)),b=Math.floor(s.pw/n),a=Math.abs(s.curve)>=360?0:+(s.curve/n).toFixed(1);s.curves=[...Array(n)].map((_,i)=>({p:i<n-1?b:s.pw-b*(n-1),a}))}
     s.curveMode='multi';upd();renderProps();commit()};
@@ -1175,15 +1183,15 @@ $('m-file').onchange=e=>{loadObj(e.target.files[0]);e.target.value=''};
 
 $('props').addEventListener('input',e=>{
   const el=e.target,md=modelById(state.sel);
-  if(md&&el.dataset.mk){const q=el.dataset.mk;let v=el.type==='checkbox'?el.checked:(el.type==='text'||q==='unit')?el.value:parseFloat(el.value);if(typeof v==='number'&&!isFinite(v))return;if(q==='scale')v=Math.max(.001,v);md[q]=v;applyModel(md);renderMCalc(md);renderModels();return}
+  if(md&&el.dataset.mk){const q=el.dataset.mk;let v=el.type==='checkbox'?el.checked:(el.type==='text'&&!el.dataset.calc||q==='unit')?el.value:parseFloat(el.value);if(typeof v==='number'&&!isFinite(v))return;if(q==='scale')v=Math.max(.001,v);md[q]=v;applyModel(md);renderMCalc(md);renderModels();return}
   const k=el.dataset.k,s=cur();if(!s||!k)return;
-  let v=el.type==='checkbox'?el.checked:(el.type==='text'||k==='src'||k==='fit')?el.value:parseFloat(el.value);
+  let v=el.type==='checkbox'?el.checked:(el.type==='text'&&!el.dataset.calc||k==='src'||k==='fit')?el.value:parseFloat(el.value);
   if(typeof v==='number'&&!isFinite(v))return;
   if(k==='pw'||k==='ph')v=Math.max(1,Math.min(200,Math.round(v)));
   if(k==='panW'||k==='panH')v=Math.max(50,Math.min(2000,v));
   if(k==='pitch')v=Math.max(.5,Math.min(40,v));
   if(k==='curve')v=Math.max(-360,Math.min(360,v));
-  s[k]=v;syncScreens();dirty=true;renderCalc();renderList();renderStats();if(k==='src'){renderProps();$('p-src')?.focus()}
+  s[k]=v;if(SIZEK.includes(k))shareSize(s);syncScreens();dirty=true;renderCalc();renderList();renderStats();if(k==='src'){renderProps();$('p-src')?.focus()}
 });
 $('props').addEventListener('change',e=>{commit();const s=cur();if(e.target.id==='p-curve'&&s&&!!$('cv-one')!==canMulti(s)){renderProps();$('p-curve')?.focus()}});
 
@@ -1201,10 +1209,22 @@ document.querySelector('.add').addEventListener('click',e=>{
   const t=e.target.dataset.add;if(!t)return;
   const s=mk(Object.assign({},PRESETS[t]));
   const n=state.screens.filter(o=>o.name.startsWith(s.name)).length;if(n)s.name+=' '+(n+1);
-  state.screens.push(s);state.sel=s.id;renderAll();commit();
+  state.screens.push(s);addToAll(s);state.sel=s.id;renderAll();commit();
 });
-function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));c.x+=1;state.screens.push(c);state.sel=c.id;renderAll();commit()}
-function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));state.screens=state.screens.filter(o=>o!==s);if(state.ao&&!state.scenarios.some(c=>c.id!==state.active&&c.snap?.screens?.some(o=>o.id===s.id)))state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
+// adding or deleting a screen applies to every scenario
+function addToAll(s){
+  for(const c of state.scenarios){if(c.id===state.active||!c.snap)continue;
+    if(c.snap.screens.some(x=>x.id===s.id))continue;
+    const o=JSON.parse(JSON.stringify(s));if(o.src==='media')o.src='';c.snap.screens.push(o);
+  }
+}
+function removeFromAll(id){
+  for(const c of state.scenarios){screenMedia.delete(c.id+':'+id);if(c.id===state.active||!c.snap)continue;
+    c.snap.screens=c.snap.screens.filter(x=>x.id!==id);if(c.snap.sel===id)c.snap.sel=c.snap.screens[0]?.id||null;
+  }
+}
+function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));c.x+=1;state.screens.push(c);addToAll(c);state.sel=c.id;renderAll();commit()}
+function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));removeFromAll(s.id);state.screens=state.screens.filter(o=>o!==s);if(state.ao&&!state.scenarios.some(c=>c.id!==state.active&&c.snap?.screens?.some(o=>o.id===s.id)))state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
 
 $('v-led').onchange=e=>{state.led=e.target.checked;syncScreens();commit()};
 $('v-ppl').onchange=e=>{state.people=e.target.checked;$('v-aud').disabled=!state.people;renderSeats();syncScreens();commit()};
@@ -1785,6 +1805,7 @@ function aoMakeWin(){
   const base=d.createElement('base');base.href=location.href;d.head.appendChild(base);
   document.querySelectorAll('link[rel=stylesheet],style').forEach(n=>d.head.appendChild(d.importNode(n,true)));
   d.body.appendChild(d.adoptNode(aoEl));
+  try{installCalc(w)}catch(e){}
   d.addEventListener('keydown',e=>{
     if(e.target.closest&&e.target.closest('input,textarea,select'))return;const k=e.key.toLowerCase();
     if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo()}
@@ -1982,7 +2003,7 @@ function aoField(el,final){
   if(el.type==='checkbox'){setP(o,f,el.checked);if(f==='mask.on'&&el.checked&&o.mask.pts.length<3)o.mask.pts=aoMaskRect(.1);
     if(f==='mask.on'&&!el.checked)AO.maskEdit=false;
     dirty=true;commit();if(f==='on'||f.startsWith('mask'))aoTree();if(f.startsWith('mask'))aoTools();return}
-  if(el.type==='text'){if(final){const v=el.value.trim();if(v){o.name=v;dirty=true;commit();aoTree();if(!sl)outTitles()}}return}
+  if(el.type==='text'&&!el.dataset.calc){if(final){const v=el.value.trim();if(v){o.name=v;dirty=true;commit();aoTree();if(!sl)outTitles()}}return}
   let v=parseFloat(el.value);if(!isFinite(v))return;
   if(!sl&&(f==='w'||f==='h')){if(!final)return;v=Math.max(16,Math.min(16384,Math.round(v)));setP(o,f,v);AO.view=null;aoChanged(true);aoSide();aoTree();outTitles();return}
   if(f==='rot')v=norm180(v);else if(['iw','ih','w','h'].includes(f))v=Math.max(1,v);else if(f.startsWith('soft.')&&f!=='soft.gam')v=Math.max(0,v);
@@ -3067,6 +3088,36 @@ new ResizeObserver(()=>{const a=curAudio();if(a)drawWave(a)}).observe($('tlg'));
   addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,dialog')||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='[')tog('l');else if(e.key===']')tog('r');else if(e.key==='\\')tog('b')});
   apply();
 }
+/* every number box takes a calculation: 18*0.5, 3840/128, (6+4)*2 … applied on Enter or when leaving the box */
+function calc(src){
+  const t=String(src).replace(/[×xX]/g,'*').replace(/÷/g,'/').replace(/,/g,'.').replace(/\s+/g,'');let i=0;
+  const num=()=>{const m=/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(t.slice(i));if(!m)throw 0;i+=m[0].length;return parseFloat(m[0])};
+  const atom=()=>{if(t[i]==='-'){i++;return -atom()}if(t[i]==='+'){i++;return atom()}if(t[i]==='('){i++;const v=sum();if(t[i++]!==')')throw 0;return v}return num()};
+  const pow=()=>{let v=atom();if(t[i]==='^'){i++;v=Math.pow(v,pow())}return v};
+  const prod=()=>{let v=pow();for(;;){const o=t[i];if(o==='*'){i++;v*=pow()}else if(o==='/'){i++;v/=pow()}else if(o==='%'){i++;v%=pow()}else return v}};
+  const sum=()=>{let v=prod();for(;;){const o=t[i];if(o==='+'){i++;v+=prod()}else if(o==='-'){i++;v-=prod()}else return v}};
+  if(!t)throw 0;const v=sum();if(i!==t.length||!isFinite(v))throw 0;return v;
+}
+function installCalc(W){
+  const D=W.document;if(W.__calc)return;W.__calc=1;
+  const plain=/^\s*[-+]?(\d+\.?\d*|\.\d+)?\s*$/;
+  const upgrade=root=>root.querySelectorAll?.('input[type=number]').forEach(el=>{el.type='text';el.inputMode='decimal';el.autocomplete='off';el.spellcheck=false;el.dataset.calc='1';if(!el.title)el.title='Type a number or a calculation, e.g. 18*0.5'});
+  upgrade(D);
+  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1){if(n.matches?.('input[type=number]'))upgrade(n.parentNode);else upgrade(n)}}))).observe(D.body,{childList:true,subtree:true});
+  const fire=el=>{const E=(el.ownerDocument.defaultView||W).Event;el.dispatchEvent(new E('input',{bubbles:true}));el.dispatchEvent(new E('change',{bubbles:true}))};
+  const apply=(el,v)=>{const mn=parseFloat(el.min),mx=parseFloat(el.max);if(isFinite(mn))v=Math.max(mn,v);if(isFinite(mx))v=Math.min(mx,v);el.value=String(+v.toFixed(4));el.style.outlineColor='';el.removeAttribute('aria-invalid')};
+  const bad=el=>{el.style.outline='2px solid var(--bad)';el.setAttribute('aria-invalid','true');setTimeout(()=>{el.style.outline=''},1600)};
+  // hold back half-typed calculations from the live handlers
+  W.addEventListener('input',e=>{const el=e.target;if(el.dataset?.calc&&!plain.test(el.value))e.stopImmediatePropagation()},true);
+  // on change (leaving the box), work the calculation out first, then let the handlers see the result
+  W.addEventListener('change',e=>{const el=e.target;if(!el.dataset?.calc||el._calcing||plain.test(el.value))return;
+    e.stopImmediatePropagation();try{apply(el,calc(el.value));el._calcing=1;fire(el)}catch(_){bad(el)}finally{el._calcing=0}},true);
+  W.addEventListener('keydown',e=>{const el=e.target;if(!el.dataset?.calc)return;
+    if(e.key==='Enter'){e.preventDefault();if(plain.test(el.value)){fire(el);return}try{apply(el,calc(el.value));el._calcing=1;fire(el);el.select()}catch(_){bad(el)}finally{el._calcing=0}}
+    else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();let v;try{v=calc(el.value)}catch(_){v=parseFloat(el.value)||0}const st=(parseFloat(el.step)||1)*(e.shiftKey?10:1);apply(el,+(v+(e.key==='ArrowUp'?st:-st)).toFixed(4));el._calcing=1;fire(el);el._calcing=0}
+  },true);
+}
+installCalc(window);
 function loop(now){
   requestAnimationFrame(loop);lastLoopT=performance.now();
   const dt=Math.min(.1,(now-last)/1000);last=now;
