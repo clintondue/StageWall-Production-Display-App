@@ -105,7 +105,8 @@ module.exports = ({ screen }) => {
     rate = +rate; await refresh();
     const c = cache.get(+id);
     if (!c) return { ok: false, error: process.platform === 'darwin' && !fs.existsSync(swhz) ? "This Mac's build can't change refresh rates (its helper is missing)" : "This display's refresh rates can't be read" + (lastErr ? ' (' + lastErr + ')' : '') };
-    const pick = (c.rates || []).filter((r) => Math.abs(r - rate) < 0.5).sort((a, b) => Math.abs(a - rate) - Math.abs(b - rate))[0];
+    // the closest rate the display reports; if it reports none, try the rate itself and let the OS decide
+    const pick = (c.rates || []).length ? c.rates.filter((r) => Math.abs(r - rate) < 0.5).sort((a, b) => Math.abs(a - rate) - Math.abs(b - rate))[0] : rate;
     if (pick == null) return { ok: false, error: `${rate} Hz isn't offered by this display at its resolution` + (c.rates && c.rates.length ? ` (it offers ${c.rates.join(', ')} Hz)` : '') };
     let res = null;
     if (process.platform === 'win32') {

@@ -1647,16 +1647,16 @@ async function srDisplays(){
   for(const p of netPlayersOnline()){const s=p.status||{};(s.displays||[]).forEach((d,i)=>L.push({where:'remote',p:p.id,comp:p.info&&p.info.name||'Display computer',num:s.num||0,id:String(d.id),label:d.label||'Display '+(i+1),w:d.width,h:d.height,hz:d.hz,est:!!d.hzEst,rates:d.rates}))}
   return L;
 }
-async function srCheck(quiet){
+async function srCheck(quiet,always){
   if(SR.busy)return;SR.busy=true;
   try{
     const r=srGet(),L=await srDisplays(),bad=L.filter(d=>!srSame(d.hz,r));
-    if(!bad.length){if(!quiet)toast(`All ${L.length} display${L.length>1?'s':''} run at ${srFmt(r)} Hz`);return}
-    srDialog(r,bad,L.length);
+    if(!bad.length&&!always){if(!quiet)toast(`All ${L.length} display${L.length>1?'s':''} run at ${srFmt(r)} Hz`);return}
+    srDialog(r,L,bad.length);
   }finally{SR.busy=false}
 }
 var SR={busy:false,req:0,wait:new Map()};
-function srDialog(r,bad,total){
+function srDialog(r,bad,nBad){const total=bad.length;
   let d=$('srd');
   if(!d){d=document.createElement('dialog');d.id='srd';document.body.appendChild(d);
     const st=document.createElement('style');st.textContent=`#srd{width:min(680px,94vw)}#srd .srl{display:flex;flex-direction:column;gap:6px;margin:10px 0 14px;max-height:52vh;overflow:auto}
@@ -1664,15 +1664,15 @@ function srDialog(r,bad,total){
 #srd .sri b{font-weight:600}#srd .sri small{display:block;color:var(--mu);font-size:12px;margin-top:2px}
 #srd .hz{font:600 14px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:#ffb35c;text-align:right}
 #srd .hz.ok{color:#33d17a}#srd .hz.err{color:#ff6b7a;font:500 12px Inter,sans-serif;max-width:220px}
-#srd .sri.dis{opacity:.6}#srd .sel{display:flex;gap:12px;font-size:12px;color:var(--mu);margin-top:4px}#srd .sel a{color:var(--acc);cursor:pointer}
+#srd .sri.dis{opacity:.75}#srd .sri small.warn{color:#ffb35c}#srd .sel{display:flex;gap:12px;font-size:12px;color:var(--mu);margin-top:4px}#srd .sel a{color:var(--acc);cursor:pointer}
 #netp .sr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#netp .sr button{min-height:30px;padding:0 10px;font-size:12px}`;document.head.appendChild(st)}
   const can=SR.canLocal;
-  d.innerHTML=`<h2>Displays not at ${srFmt(r)} Hz</h2>
-  <p class="hint" style="margin:0">${bad.length} of ${total} display${total>1?'s':''} run${bad.length>1?'':'s'} at a different refresh rate from the system (${srFmt(r)} Hz). Tick the ones to switch to ${srFmt(r)} Hz.</p>
+  d.innerHTML=`<h2>${nBad?`Displays not at ${srFmt(r)} Hz`:`All displays at ${srFmt(r)} Hz`}</h2>
+  <p class="hint" style="margin:0">${nBad?`${nBad} of ${total} display${total>1?'s':''} run${nBad>1?'':'s'} at a different refresh rate from the system (${srFmt(r)} Hz).`:`Every display runs at the system refresh rate.`} Tick the displays to switch to ${srFmt(r)} Hz.</p>
   <div class="sel"><a id="srd-all">Select all</a><a id="srd-none">Select none</a></div>
-  <div class="srl">${bad.map((x,i)=>{const off=srOffers(x,r),dis=off===false||(x.where==='local'&&can===false);
-    const note=off===false?`${srFmt(r)} Hz isn't offered at ${x.w}×${x.h} (offers ${x.rates.map(srFmt).join(', ')} Hz)`:x.where==='local'&&can===false?`This computer can't change refresh rates`:'';
-    return `<label class="sri${dis?' dis':''}"><input type="checkbox" data-i="${i}"${dis?' disabled':' checked'}><span><b>${esc(x.comp)}${x.num?' · Display '+x.num:''}</b> — ${esc(x.label)}${x.w?` · ${x.w}×${x.h}`:''}${x.primary?' · main display':''}<small>${note||(x.where==='local'?'This computer':'Display computer')}</small></span><span class="hz" data-hz="${i}">${x.hz?(x.est?'≈':'')+srFmt(x.hz)+' Hz':'unknown'}</span></label>`}).join('')}</div>
+  <div class="srl">${bad.map((x,i)=>{const at=srSame(x.hz,r),off=srOffers(x,r),warn=!at&&(off===false||(x.where==='local'&&can===false));
+    const note=at?`Already at ${srFmt(r)} Hz`:off===false?`${srFmt(r)} Hz may not be offered at ${x.w}×${x.h} (reported: ${x.rates.map(srFmt).join(', ')} Hz)`:x.where==='local'&&can===false?`This computer may not be able to change refresh rates`:'';
+    return `<label class="sri${at?' dis':''}"><input type="checkbox" data-i="${i}"${at?'':' checked'}><span><b>${esc(x.comp)}${x.num?' · Display '+x.num:''}</b> — ${esc(x.label)}${x.w?` · ${x.w}×${x.h}`:''}${x.primary?' · main display':''}<small${warn?' class="warn"':''}>${note||(x.where==='local'?'This computer':'Display computer')}</small></span><span class="hz${at?' ok':''}" data-hz="${i}">${x.hz?(x.est?'≈':'')+srFmt(x.hz)+' Hz':'unknown'}</span></label>`}).join('')}</div>
   <div class="row"><button id="srd-go" class="on">Change selected to ${srFmt(r)} Hz</button><button id="srd-x">Leave as they are</button></div>`;
   const boxes=()=>[...d.querySelectorAll('input[data-i]')];
   const upd=()=>{const n=boxes().filter(b=>b.checked).length;$('srd-go').disabled=!n;$('srd-go').textContent=n?`Change ${n} display${n>1?'s':''} to ${srFmt(r)} Hz`:`Change selected to ${srFmt(r)} Hz`};
@@ -2683,7 +2683,7 @@ function netBuildPanel(){
   const d=document.createElement('div');d.id='netp';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Display computers');document.body.appendChild(d);
   d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='netp-x'){netPanel(false);return}
-    if(b.id==='netp-srchk'){srCheck();return}
+    if(b.id==='netp-srchk'){srCheck(false,true);return}
     if(b.dataset.id&&b.dataset.a==='ident')netIdentify(b.dataset.id);
     if(b.dataset.id&&b.dataset.a==='add'){if(b.dataset.other&&!confirm(`${b.closest('.pc').querySelector('b').textContent} is used by ${b.dataset.other}. Take it over? It stops showing that Director's outputs.`))return;b.disabled=true;b.textContent='Adding…';netAdd(b.dataset.id)}
     if(b.dataset.id&&b.dataset.a==='remove'){netRemove(b.dataset.id)}
