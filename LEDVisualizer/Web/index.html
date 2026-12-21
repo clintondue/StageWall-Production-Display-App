@@ -294,7 +294,7 @@ const mW=s=>s.pw*s.panW/1000, mH=s=>s.ph*s.panH/1000;
 function sample(){
   uid=1;
   return {out:{w:3840,h:2160},fade:1,tin:0,tout:null,avol:1,amute:false,content:'test',map:'span',text:'Live tonight',speed:1,led:true,people:true,sel:'s1',screens:[
-    mk({name:'Main curve',pw:18,ph:8,curve:24,x:0,y:3.2,z:-3.6,fx:0,fy:0}),
+    mk({name:'Main curve',type:'curve',pw:18,ph:8,curve:24,x:0,y:3.2,z:-3.6,fx:0,fy:0}),
     mk({name:'IMAG left',pw:5,ph:9,x:-9.5,y:5,z:-0.5,ry:18,fx:2304,fy:0}),
     mk({name:'IMAG right',pw:5,ph:9,x:9.5,y:5,z:-0.5,ry:-18,fx:2944,fy:0}),
     mk({name:'Header ribbon',pw:24,ph:1,x:0,y:5.75,z:-3.6,fx:0,fy:1152})
@@ -551,6 +551,9 @@ function buildMultiGeo(s){
   g.computeVertexNormals();return g;
 }
 const multiCurve=s=>s.curveMode==='multi'&&Array.isArray(s.curves)&&s.curves.length>0;
+// curve settings belong to curved screens only; older shows without a type get one from their shape
+const scrType=s=>s.type||(Math.abs(+s.curve||0)>=360?'cylinder':(multiCurve(s)||Math.abs(+s.curve||0)>=.5)?'curve':'flat');
+const canMulti=s=>scrType(s)==='curve';
 function buildGeo(s){
   if(multiCurve(s))return buildMultiGeo(s);
   const W=mW(s),H=mH(s),a=rad(s.curve),seg=Math.abs(a)>1e-4?Math.max(8,s.pw*3):1;
@@ -949,8 +952,8 @@ function renderProps(){
   if(!s){R.innerHTML='<p class="hint">Select a screen on the stage or in the list to edit it.</p>';return}
   R.innerHTML=`<div class="ph"><input id="p-name" data-k="name" type="text" aria-label="Screen name"><label class="chk"><input id="p-vis" data-k="vis" type="checkbox">On</label></div>
   <h3>Panels</h3><div class="g2">${F('pw','Panels wide',1,'min=1')}${F('ph','Panels high',1,'min=1')}${F('panW','Panel width mm',1,'min=50')}${F('panH','Panel height mm',1,'min=50')}<label>Pixel pitch<select id="p-pitchsel" aria-label="Pixel pitch">${PITCHES.map(p=>`<option value="${p}">${PITCH_NAME[p]||'P'+p} · ${p} mm</option>`).join('')}<option value="custom">Custom…</option></select><input id="p-pitch" data-k="pitch" type="number" step="0.01" min="0.5" aria-label="Custom pitch in mm" placeholder="mm" style="margin-top:4px"></label></div>
-  <h3>Curve</h3><div class="seg" style="margin-bottom:8px"><button id="cv-one" class="${multiCurve(s)?'':'on'}">Single curve</button><button id="cv-multi" class="${multiCurve(s)?'on':''}">Multiple points</button></div>
-  ${multiCurve(s)?`<div id="cv-rows">${s.curves.map((c,i)=>`<div class="cvr"><span>${i+1}</span><label>Panels<input type="number" min="1" step="1" data-cp="${i}" data-cf="p" value="${c.p}"></label><label>Curve °<input type="number" min="-180" max="180" step="1" data-cp="${i}" data-cf="a" value="${c.a}"></label><button data-cx="${i}" aria-label="Remove curve point ${i+1}" ${s.curves.length<2?'disabled':''}>✕</button></div>`).join('')}</div><button id="cv-add" style="width:100%">+ Add curve point</button><p class="note" id="cv-sum"></p>`:`<div class="g2">${F('curve','Curve °',1)}</div>`}
+  ${canMulti(s)?`<h3>Curve</h3><div class="seg" style="margin-bottom:8px"><button id="cv-one" class="${multiCurve(s)?'':'on'}">Single curve</button><button id="cv-multi" class="${multiCurve(s)?'on':''}">Multiple points</button></div>`:''}
+  ${!canMulti(s)?'':multiCurve(s)?`<div id="cv-rows">${s.curves.map((c,i)=>`<div class="cvr"><span>${i+1}</span><label>Panels<input type="number" min="1" step="1" data-cp="${i}" data-cf="p" value="${c.p}"></label><label>Curve °<input type="number" min="-180" max="180" step="1" data-cp="${i}" data-cf="a" value="${c.a}"></label><button data-cx="${i}" aria-label="Remove curve point ${i+1}" ${s.curves.length<2?'disabled':''}>✕</button></div>`).join('')}</div><button id="cv-add" style="width:100%">+ Add curve point</button><p class="note" id="cv-sum"></p>`:`<div class="g2">${F('curve','Curve °',1)}</div>`}
   <h3>Position, metres</h3><div class="g3">${F('x','X')}${F('y','Y')}${F('z','Z')}</div>
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
@@ -1025,6 +1028,7 @@ function loadObj(file){
 }
 function curveSum(s){const n=s.curves.reduce((a,c)=>a+c.p,0),d=s.curves.reduce((a,c)=>a+(+c.a||0),0);$('cv-sum')&&($('cv-sum').textContent=`${s.curves.length} sections · ${n} panels wide · ${d}° total turn. Positive curves wrap toward the audience, negative away.`)}
 function wireCurve(s){
+  if(!$('cv-one'))return;
   const upd=()=>{s.pw=s.curves.reduce((a,c)=>a+c.p,0);const pw=$('p-pw');if(pw)pw.value=s.pw;syncScreens();dirty=true;renderCalc();renderList();renderStats();curveSum(s)};
   $('cv-one').onclick=()=>{if(!multiCurve(s))return;s.curve=Math.max(-360,Math.min(360,s.curves.reduce((a,c)=>a+(+c.a||0),0)));s.curveMode='single';syncScreens();renderProps();renderList();renderStats();commit()};
   $('cv-multi').onclick=()=>{if(multiCurve(s))return;
@@ -1181,17 +1185,17 @@ $('props').addEventListener('input',e=>{
   if(k==='curve')v=Math.max(-360,Math.min(360,v));
   s[k]=v;syncScreens();dirty=true;renderCalc();renderList();renderStats();if(k==='src'){renderProps();$('p-src')?.focus()}
 });
-$('props').addEventListener('change',()=>commit());
+$('props').addEventListener('change',e=>{commit();const s=cur();if(e.target.id==='p-curve'&&s&&!!$('cv-one')!==canMulti(s)){renderProps();$('p-curve')?.focus()}});
 
 const PRESETS={
-  flat:{name:'Flat screen',pw:8,ph:5,x:0,y:4,z:-2},
-  curve:{name:'Curved screen',pw:12,ph:5,curve:40,x:0,y:4,z:-2},
-  column:{name:'Column',pw:2,ph:10,x:6,y:3.7,z:-2},
-  floor:{name:'LED floor',pw:16,ph:8,rx:-90,x:0,y:0.02,z:0,panH:500},
-  ribbon:{name:'Ribbon',pw:24,ph:1,x:0,y:8.6,z:-3},
-  arc:{name:'Arc 180°',pw:30,ph:4,curve:180,x:0,y:3.2,z:-6},
-  ceil:{name:'Ceiling',pw:20,ph:12,rx:90,x:0,y:8,z:6},
-  cyl:{name:'Cylinder',pw:24,ph:6,curve:-360,x:0,y:5.5,z:1}
+  flat:{name:'Flat screen',type:'flat',pw:8,ph:5,x:0,y:4,z:-2},
+  curve:{name:'Curved screen',type:'curve',pw:12,ph:5,curve:40,x:0,y:4,z:-2},
+  column:{name:'Column',type:'column',pw:2,ph:10,x:6,y:3.7,z:-2},
+  floor:{name:'LED floor',type:'floor',pw:16,ph:8,rx:-90,x:0,y:0.02,z:0,panH:500},
+  ribbon:{name:'Ribbon',type:'ribbon',pw:24,ph:1,x:0,y:8.6,z:-3},
+  arc:{name:'Arc 180°',type:'curve',pw:30,ph:4,curve:180,x:0,y:3.2,z:-6},
+  ceil:{name:'Ceiling',type:'ceiling',pw:20,ph:12,rx:90,x:0,y:8,z:6},
+  cyl:{name:'Cylinder',type:'cylinder',pw:24,ph:6,curve:-360,x:0,y:5.5,z:1}
 };
 document.querySelector('.add').addEventListener('click',e=>{
   const t=e.target.dataset.add;if(!t)return;
@@ -1221,9 +1225,9 @@ for(const [id,k] of [['v-rows','seatRows'],['v-cols','seatCols']]){
 $('b-play').onclick=()=>{if(LV){lvPlay();return}if(!playing&&T>=tOut()-.05){T=state.tin||0;seekAll(T);dirty=true}playing=!playing;$('b-play').textContent=playing?'❚❚':'▶';syncVideos();netClockNow();lvMark()};
 
 function mediaEl(file){
-  const url=URL.createObjectURL(file);
-  if(file.type.startsWith('video')){const v=document.createElement('video');v.src=url;v.muted=true;v.loop=true;v.playsInline=true;if(playing)v.play().catch(()=>{});v.onloadeddata=()=>dirty=true;v._file=file;return v}
-  const i=new Image();i.onload=()=>dirty=true;i.src=url;i._file=file;return i;
+  const url=file.__url||URL.createObjectURL(file);
+  if(file.type.startsWith('video')){const v=document.createElement('video');if(file.__url)v.crossOrigin='anonymous';v.src=url;v.muted=true;v.loop=true;v.playsInline=true;if(playing)v.play().catch(()=>{});v.onloadeddata=()=>dirty=true;v._file=file;return v}
+  const i=new Image();if(file.__url)i.crossOrigin='anonymous';i.onload=()=>dirty=true;i.src=url;i._file=file;return i;
 }
 function loadMedia(file){
   if(!file)return;
@@ -1426,7 +1430,7 @@ $('b-new').onclick=()=>$('nw').showModal();
 $('nw-x').onclick=()=>$('nw').close();
 $('nw-ok').onclick=()=>{$('nw').close();newProject()};
 $('nw-save').onclick=()=>{$('nw').close();askSave()};
-function askSave(){const sv=$('sv'),n=$('sv-n'),k=collectMedia().files.length;n.value=lastName||showFileName().replace(/\.json$/,'');$('sv-ext').textContent=k?'.zip':'.json';$('sv-msg').textContent=k?`Includes ${k} media file${k>1?'s':''} (videos, images, audio, models), packed into one .zip.`:'';sv.showModal();n.focus();n.select()}
+function askSave(){if(PRJ){prjSave(true);return}const sv=$('sv'),n=$('sv-n'),k=collectMedia().files.length;n.value=lastName||showFileName().replace(/\.json$/,'');$('sv-ext').textContent=k?'.zip':'.json';$('sv-msg').textContent=k?`Includes ${k} media file${k>1?'s':''} (videos, images, audio, models), packed into one .zip.`:'';sv.showModal();n.focus();n.select()}
 $('sv-x').onclick=()=>$('sv').close();
 $('sv-f').addEventListener('submit',e=>{e.preventDefault();const n=cleanName($('sv-n').value);if(!n){$('sv-msg').textContent='Type a file name.';return}lastName=n;$('sv').close();saveShow(n+'.json')});
 // everything loaded (videos, images, audio, OBJ models), each file once, with where it is used
@@ -1488,7 +1492,7 @@ async function openShow(f){
   load(st);commit();
   return n;
 }
-$('b-open').onchange=e=>{
+$('b-open').onchange=e=>{if(PRJAPI){const f=e.target.files[0];e.target.value='';if(f)prjOpenFile(f);return}
   const f=e.target.files[0];e.target.value='';if(!f)return;
   toast('Opening '+f.name+'…');
   openShow(f).then(n=>{lastName=cleanName(f.name.replace(/\.zip$/i,''));toast('Opened '+f.name+(n?' with its media':''))}).catch(()=>toast(f.name+' is not a show file'));
@@ -1499,6 +1503,106 @@ $('io-close').onclick=()=>io.close();
 $('io-copy').onclick=()=>{const t=$('io-t');navigator.clipboard.writeText(t.value).then(()=>$('io-msg').textContent='Copied to the clipboard.').catch(()=>{t.select();$('io-msg').textContent='Press Ctrl+C or Cmd+C to copy the selected text.'})};
 $('io-load').onclick=()=>{try{const st=JSON.parse($('io-t').value);if(!Array.isArray(st.screens))throw 0;load(st);commit();$('io-msg').textContent='Show loaded.';setTimeout(()=>io.close(),500)}catch(e){$('io-msg').textContent='That is not a valid show file.'}};
 $('io-reset').onclick=()=>{load(sample());commit();io.close()};
+/* ---------- Project folders (StageWall Production) ----------
+   New asks for a project name and makes Documents/StageWall/<Name>/ with video/, audio/ and obj/.
+   The show is saved there as <Name>.json, with its media copied into those folders, and saved again
+   by itself a moment after every change. Opening a show from elsewhere makes its own project folder
+   and gathers its media there. At start, Production reopens the last project. */
+var PRJ=null,PRJAPI=null,PRJBUSY=Promise.resolve();
+const prjSub=f=>{const t=f.type||guessType(f.name||'');return /^audio\//.test(t)?'audio':/\.obj$/i.test(f.name||'')?'obj':'video'};
+const prjSafe=n=>(n||'file').replace(/[\\/:*?"<>|#]+/g,'_').replace(/^\.+/,'_');
+function prjTitle(){document.title=PRJ?PRJ.name+' — StageWall Production':'StageWall Production'}
+// a project file stands in for a File: media plays from the project folder through Production
+function prjFile(x,r){const info=r.files[x.path];if(!info)return null;
+  const url=r.base+x.path.split('/').map(encodeURIComponent).join('/');
+  return {name:x.name||x.path.split('/').pop(),type:x.type||guessType(x.name||x.path),size:info.size,lastModified:Math.round(info.mtime||0),
+    __rel:x.path,__url:url,__path:info.path,arrayBuffer(){return fetch(url).then(q=>q.arrayBuffer())},text(){return fetch(url).then(q=>q.text())}}}
+function prjShow(){
+  const a=act();if(a)a.snap=snap();const {files,man}=collectMedia();
+  const used=new Set(files.filter(f=>f.__rel).map(f=>f.__rel.toLowerCase()));
+  const rels=files.map(f=>{if(f.__rel)return f.__rel;const base=prjSub(f)+'/'+prjSafe(f.name);let r=base,k=2;const ext=(base.match(/\.[^./]+$/)||[''])[0];
+    while(used.has(r.toLowerCase()))r=base.slice(0,base.length-ext.length)+' '+(k++)+ext;used.add(r.toLowerCase());return r});
+  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,{project:Object.assign({},man,{files:files.map((f,i)=>({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')}))})});
+  return {files,rels,show};
+}
+// save the project: the show file, plus copies of media that isn't in the project folder yet
+function prjSave(loud){
+  if(!PRJ||!PRJAPI)return Promise.resolve();
+  return PRJBUSY=PRJBUSY.then(async()=>{
+    const {files,rels,show}=prjShow(),media=[];let nw=0;
+    for(let i=0;i<files.length;i++){const f=files[i];
+      if(f.__rel&&f.__prj===PRJ.dir){media.push({rel:f.__rel,keep:true});continue}
+      const src=window.stagewall.filePath?window.stagewall.filePath(f):'';nw++;
+      media.push(src?{rel:rels[i],src,size:f.size}:{rel:rels[i],buf:await f.arrayBuffer(),size:f.size})}
+    if(nw&&loud!==false)toast(`Copying ${nw} media file${nw>1?'s':''} into the project folder…`);
+    const r=await PRJAPI.save({file:PRJ.file,json:JSON.stringify(show),media});
+    if(!r||r.error){toast('The project couldn\'t be saved');return}
+    files.forEach((f,i)=>{if(r.rels[i]){f.__rel=r.rels[i];f.__prj=PRJ.dir}});
+    if(loud)toast('Saved '+PRJ.name+' in Documents/StageWall/'+PRJ.name);
+  }).catch(()=>{if(loud)toast('The project couldn\'t be saved')});
+}
+function prjAutosave(){if(!PRJ)return;clearTimeout(prjAutosave.t);prjAutosave.t=setTimeout(()=>prjSave(false),1500)}
+// open a project's show file, with its media from the project folder
+async function prjOpenRead(r){
+  const st=JSON.parse(r.json),man=st.project;delete st.app;delete st.saved;delete st.project;delete st.packed;
+  clearAllMedia();inspAudio=false;let n=0,miss=0;
+  if(man){
+    const fo=(man.files||[]).map(x=>{const f=prjFile(x,r);if(f)f.__prj=r.dir;else miss++;return f});
+    const vis=new Map(),aus=new Map(),el=i=>{if(!fo[i])return null;if(!vis.has(i))vis.set(i,mediaEl(fo[i]));return vis.get(i)};
+    for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
+    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){screenMedia.set(k,{el:e,name:fo[i].name});n++}}
+    for(const [c,i] of Object.entries(man.audio||{})){if(!fo[i])continue;if(!aus.has(i))aus.set(i,makeAudio(fo[i]));audioMap.set(c,aus.get(i));n++}
+    for(const md of man.models||[]){const fl=fo[md.i];if(!fl)continue;try{const m=addModel(md.name+'.obj',await fl.text());m.file=fl;Object.assign(m,{unit:md.unit,scale:md.scale,x:md.x,y:md.y,z:md.z,rx:md.rx,ry:md.ry,rz:md.rz,vis:md.vis});applyModel(m);n++}catch(e){}}
+  }
+  PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;
+  load(st);commit();clearTimeout(prjAutosave.t);T=state.tin||0;seekAll(T);dirty=true;
+  return {n,miss};
+}
+// Open: a project's own show file opens in place; any other show gets its own project folder
+// before switching to another show: save the current project, then let go of it
+async function prjLeave(){clearTimeout(prjAutosave.t);if(PRJ){await prjSave(false);await PRJBUSY}PRJ=null;prjTitle()}
+async function prjOpenFile(f){
+  toast('Opening '+f.name+'…');const keep=PRJ;
+  try{
+    const p=window.stagewall.filePath?window.stagewall.filePath(f):'';
+    if(p&&/\.json$/i.test(f.name)){let st=null;try{st=JSON.parse(await f.text())}catch(e){}
+      if(st&&st.project&&Array.isArray(st.screens)){await prjLeave();const r=await PRJAPI.read(p);if(r&&!r.error){const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing from the project folder`:''));return}}}
+    await prjLeave();let n;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
+    const r=await PRJAPI.importAs(cleanName(f.name));if(!r||r.error)throw 0;
+    PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;
+    await prjSave(false);
+    toast('Opened '+f.name+(n?' · media copied':'')+' · project folder Documents/StageWall/'+r.name);
+  }catch(e){toast(f.name+' is not a show file')}
+}
+// New: ask for the project name
+function prjNewDialog(){
+  let d=$('pjn');
+  if(!d){d=document.createElement('dialog');d.id='pjn';d.innerHTML=`<form method="dialog" id="pjn-f"><h2>New project</h2>
+    <label style="display:block;margin:6px 0 4px">Project name<input id="pjn-n" type="text" maxlength="80" autocomplete="off" style="width:100%;margin-top:4px" placeholder="Project name"></label>
+    <p class="hint" id="pjn-msg" style="margin:6px 0 10px"></p>
+    <div class="row"><button type="submit" id="pjn-ok" class="on">Create project</button><button type="button" id="pjn-x">Cancel</button></div></form>`;
+    document.body.appendChild(d);
+    $('pjn-x').onclick=()=>d.close();
+    $('pjn-n').oninput=()=>prjNewHint();
+    $('pjn-f').addEventListener('submit',async e=>{e.preventDefault();const name=cleanName($('pjn-n').value);
+      if(!name){$('pjn-msg').textContent='Type a name for the project.';return}
+      const r=await PRJAPI.create(name);
+      if(!r||r.error){$('pjn-msg').textContent=r&&r.error==='exists'?`There is already a project called ${name} in Documents/StageWall. Choose another name.`:'That name can\'t be used for a folder. Choose another name.';return}
+      d.close();await prjLeave();newProject();PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;await prjSave(false);
+      toast('New project '+r.name+' · Documents/StageWall/'+r.name)})}
+  $('pjn-n').value='';prjNewHint();d.showModal();$('pjn-n').focus();
+}
+function prjNewHint(){const n=cleanName($('pjn-n').value)||'<name>';
+  $('pjn-msg').textContent=`Creates Documents/StageWall/${n} with video, audio and obj folders. The show and its media are saved there automatically.`+(PRJ?` ${PRJ.name} stays saved in its own folder.`:'')}
+async function prjBoot(){
+  if(!PRJAPI)return;
+  const last=await PRJAPI.last();if(!last)return;
+  const r=await PRJAPI.read(last);if(!r||r.error)return;
+  try{const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing`:''))}catch(e){}
+}
+setTimeout(()=>{if(typeof NETP!=='undefined'&&NETP)return;PRJAPI=window.stagewall&&window.stagewall.prj||null;if(!PRJAPI)return;
+  $('b-new').onclick=prjNewDialog;$('b-new').title='New project: asks for a name and makes its folder in Documents/StageWall';prjBoot()},0);
+
 /* ---------- Edit while live ----------
    Go puts a scenario on the outputs. Clicking another scenario's name opens it here for editing while
    the outputs (output windows, Output Mapping, display computers) keep playing the Go scenario on its own
@@ -2330,7 +2434,7 @@ async function netPublishShow(){
   NET.mediaKey=netMediaKey();NET.rev=await NET.api.show({manifest,files:list,optimize:netOptUse()});netClockNow();
 }
 // every edit: send the state; if the media changed, publish the show again
-function netState(){netOptLocalCheck();if(!netOn()||NETP||!netPlayersOnline().length)return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
+function netState(){netOptLocalCheck();prjAutosave();if(!netOn()||NETP||!netPlayersOnline().length)return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
   if(netMediaKey()!==NET.mediaKey||!NET.rev){netPublishShow();return}
   NET.api.send({t:'state',state:netShowState()})},150)}
 // the show as display computers get it: while another scenario is being edited, as the live scenario
@@ -2834,7 +2938,7 @@ function drawWave(au){
   for(let x=0;x<W;x++){const p=au.peaks[Math.floor(x/W*n)]||0,h=Math.max(1,p*H*.9);g.fillRect(x,(H-h)/2,1,h)}
 }
 function makeAudio(f){
-  const el=new Audio();el.src=URL.createObjectURL(f);el.preload='auto';el.setAttribute('playsinline','');el.load();
+  const el=new Audio();if(f.__url)el.crossOrigin='anonymous';el.src=f.__url||URL.createObjectURL(f);el.preload='auto';el.setAttribute('playsinline','');el.load();
   const au={el,name:f.name,file:f,peaks:null};
   el.onloadedmetadata=()=>{tickL=0;drawTl();if(curAudio()===au)seekAll(T)};
   f.arrayBuffer().then(b=>{const AC=window.AudioContext||window.webkitAudioContext;const ac=new AC();return new Promise((res,rej)=>{const p=ac.decodeAudioData(b,res,rej);if(p&&p.then)p.then(res,rej)}).finally(()=>ac.close())}).then(buf=>{

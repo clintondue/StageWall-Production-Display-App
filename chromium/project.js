@@ -1,0 +1,102 @@
+// Project folders: Documents/StageWall/<Project>/ holds <Project>.json and the show's media in
+// video/ (videos and pictures), audio/ and obj/. Production reopens the last project at start.
+const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto');
+
+module.exports = ({ app, ipcMain }) => {
+  const ROOT = () => path.join(app.getPath('documents'), 'StageWall');
+  const SUB = ['video', 'audio', 'obj'];
+  const lastFile = () => path.join(app.getPath('userData'), 'last-project.json');
+  const token = crypto.randomBytes(12).toString('hex');
+  let cur = null, port = 0;
+
+  const clean = (n) => String(n || '').replace(/[\\/:*?"<>|#]+/g, '').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').replace(/[. ]+$/, '').slice(0, 80);
+  const make = (d) => { fs.mkdirSync(d, { recursive: true }); SUB.forEach((s) => fs.mkdirSync(path.join(d, s), { recursive: true })); };
+  const inside = (dir, p) => { const r = path.relative(dir, p); return !!r && !r.startsWith('..') && !path.isAbsolute(r); };
+  const remember = (file) => { try { fs.writeFileSync(lastFile(), JSON.stringify({ file })); } catch (e) {} };
+  const base = () => `http://127.0.0.1:${port}/${token}/`;
+  const TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', obj: 'text/plain' };
+
+  // the page plays project media from here (this computer only, the current project folder only)
+  const srv = http.createServer((req, res) => {
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' };
+    try {
+      const u = new URL(req.url, 'http://x'), parts = u.pathname.split('/').filter(Boolean);
+      if (parts.shift() !== token || !cur || req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404, cors); res.end(); return; }
+      const f = path.join(cur, ...parts.map(decodeURIComponent));
+      if (!inside(cur, f) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404, cors); res.end(); return; }
+      const size = fs.statSync(f).size, type = TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
+      const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+      if (rg) {
+        const a = rg[1] ? +rg[1] : Math.max(0, size - (+rg[2] || 0)), b = rg[1] && rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
+        if (a >= size) { res.writeHead(416, Object.assign({ 'Content-Range': `bytes */${size}` }, cors)); res.end(); return; }
+        res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors));
+        if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a, end: b }).pipe(res);
+      } else {
+        res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors));
+        if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f).pipe(res);
+      }
+    } catch (e) { try { res.writeHead(500, cors); res.end(); } catch (x) {} }
+  });
+  const ready = new Promise((r) => srv.listen(0, '127.0.0.1', () => { port = srv.address().port; r(); }));
+
+  const open = (d, n) => { make(d); cur = d; return { dir: d, file: path.join(d, n + '.json'), name: n, root: ROOT() }; };
+
+  ipcMain.handle('prj-root', () => ROOT());
+  // New: a project folder with the given name (refused if one exists)
+  ipcMain.handle('prj-new', (_e, name) => {
+    const n = clean(name); if (!n) return { error: 'name' };
+    const d = path.join(ROOT(), n); if (fs.existsSync(d)) return { error: 'exists', dir: d };
+    return open(d, n);
+  });
+  // Opening a show from elsewhere: a project folder named after it (Name, Name 2, …)
+  ipcMain.handle('prj-import', (_e, name) => {
+    const b = clean(name) || 'Show'; let n = b, i = 2;
+    while (fs.existsSync(path.join(ROOT(), n))) n = b + ' ' + i++;
+    return open(path.join(ROOT(), n), n);
+  });
+  // save: write the show file and copy into the project the media that isn't there yet
+  ipcMain.handle('prj-save', async (_e, p) => {
+    const dir = path.dirname(p.file); if (dir !== cur) return { error: 'not current' };
+    make(dir); const rels = [];
+    for (const m of p.media || []) {
+      let rel = String(m.rel || '').replace(/\\/g, '/'), dest = path.join(dir, ...rel.split('/'));
+      if (!inside(dir, dest)) { rels.push(null); continue; }
+      try {
+        if (m.keep) { rels.push(fs.existsSync(dest) ? rel : null); continue; }
+        // a different file of the same name already there: next free name
+        const ext = path.extname(rel), stem = rel.slice(0, rel.length - ext.length); let k = 2;
+        while (fs.existsSync(dest) && fs.statSync(dest).size !== m.size) { rel = `${stem} ${k++}${ext}`; dest = path.join(dir, ...rel.split('/')); }
+        if (!fs.existsSync(dest)) {
+          const tmp = dest + '.part';
+          if (m.src && fs.existsSync(m.src)) await fs.promises.copyFile(m.src, tmp);
+          else if (m.buf) await fs.promises.writeFile(tmp, Buffer.from(m.buf));
+          else { rels.push(null); continue; }
+          fs.renameSync(tmp, dest);
+        }
+        rels.push(rel);
+      } catch (e) { rels.push(null); }
+    }
+    const show = JSON.parse(p.json);
+    if (show.project && Array.isArray(show.project.files)) show.project.files.forEach((f, i) => { if (rels[i]) f.path = rels[i]; });
+    const tmp = p.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(show, null, 1)); fs.renameSync(tmp, p.file);
+    remember(p.file);
+    return { ok: true, rels };
+  });
+  // open a project's show file; media is served from the project folder
+  ipcMain.handle('prj-read', async (_e, file) => {
+    await ready;
+    try {
+      const json = fs.readFileSync(file, 'utf8'), st = JSON.parse(json), dir = path.dirname(file), files = {};
+      if (!Array.isArray(st.screens)) return { error: 'not a show' };
+      for (const f of (st.project && st.project.files) || []) {
+        const p = path.join(dir, ...String(f.path || '').split('/'));
+        if (inside(dir, p) && fs.existsSync(p)) { const s = fs.statSync(p); files[f.path] = { size: s.size, mtime: s.mtimeMs, path: p }; }
+      }
+      cur = dir; remember(file);
+      return { json, dir, file, name: path.basename(file, '.json'), base: base(), files, root: ROOT() };
+    } catch (e) { return { error: 'unreadable' }; }
+  });
+  ipcMain.handle('prj-last', () => { try { const f = JSON.parse(fs.readFileSync(lastFile(), 'utf8')).file; return f && fs.existsSync(f) ? f : null; } catch (e) { return null; } });
+  ipcMain.handle('prj-close', () => { cur = null; try { fs.unlinkSync(lastFile()); } catch (e) {} });
+  return { current: () => cur, root: ROOT };
+};

@@ -70,6 +70,24 @@ A show saved in the web version (a `.json`, or a `.zip` with its media) opens in
 - The web version has no Output Mapping, but it keeps the mapping in the file. A show you mapped in the Mac app keeps its screens, slices and devices after you open and save it on the web.
 - A screen added or duplicated on the web gets its own slice when the show opens in the Mac app. A screen deleted on the web loses its slice, unless another scenario still has that screen.
 
+## Projects
+StageWall Production keeps every show in its own project folder in **Documents/StageWall**:
+
+```
+Documents/StageWall/Gala Night/
+  Gala Night.json   the show
+  video/            videos and pictures
+  audio/            audio
+  obj/              3D models
+```
+
+- **New** asks for the project name and creates its folder (a name that's already used is refused).
+- Media you load is **copied** into the project's folders; your original files stay where they are. The show saves itself into the project a moment after every change, and **Save** (Ctrl/Cmd+S) saves it right away.
+- **Open** a show from anywhere (a .zip or .json): Production makes a project folder named after it and copies its media into video/, audio/ and obj/. Opening a project's own .json opens it in place.
+- When StageWall Production starts, it reopens the project you were last working on.
+- **File → Show Project Folder** opens the current project's folder.
+- The web version still saves and opens single .json/.zip files, and project .json files open there too (without the media).
+
 ## Curved screens
 A screen's **Curve** can be a **Single curve** (one angle across the whole screen) or **Multiple points**: the screen is split into sections, each with its own number of panels and its own angle, so the curvature can change along the screen (for example flat in the middle and curved at the ends). Panels wide follows the sections. Positive angles wrap toward the audience, negative away. Shows with curve points open the same way in the web version.
 

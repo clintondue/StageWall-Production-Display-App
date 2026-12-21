@@ -4,7 +4,16 @@ contextBridge.exposeInMainWorld('stagewall', {
   displays: () => ipcRenderer.invoke('displays'),
   onDisplaysChanged: (cb) => { ipcRenderer.on('displays-changed', () => cb()); },
   // the file on disk behind a loaded media file, so the Director can serve it without copying
-  filePath: (f) => { try { return webUtils.getPathForFile(f) || ''; } catch (e) { return ''; } },
+  filePath: (f) => { if (f && f.__path) return String(f.__path); try { return webUtils.getPathForFile(f) || ''; } catch (e) { return ''; } },
+  prj: {
+    root: () => ipcRenderer.invoke('prj-root'),
+    create: (name) => ipcRenderer.invoke('prj-new', name),
+    importAs: (name) => ipcRenderer.invoke('prj-import', name),
+    save: (p) => ipcRenderer.invoke('prj-save', p),
+    read: (file) => ipcRenderer.invoke('prj-read', file),
+    last: () => ipcRenderer.invoke('prj-last'),
+    close: () => ipcRenderer.invoke('prj-close'),
+  },
   // Director and display computers (net.js)
   net: {
     info: () => ipcRenderer.invoke('net-info'),
