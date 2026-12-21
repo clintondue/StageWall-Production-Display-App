@@ -91,7 +91,8 @@ function displayList() {
     id: d.id, label: d.label || (d.internal ? 'Built-in display' : 'Display ' + (i + 1)),
     primary: d.id === primary, internal: !!d.internal, bounds: d.bounds, scale: d.scaleFactor,
     width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor),
-    hz: Math.round(d.displayFrequency || 0) || null,
+    hz: (HZ && HZ.info(d.id) && HZ.info(d.id).hz) || Math.round(d.displayFrequency || 0) || null,
+    rates: (HZ && HZ.info(d.id) && HZ.info(d.id).rates) || null,   // rates offered at the current resolution
     bpc: d.depthPerComponent || null, depth: d.colorDepth || null   // colour depth: bits per channel, and per pixel
   }));
 }
@@ -100,6 +101,11 @@ function displayFromFeatures(features) {
   return m ? screen.getAllDisplays().find((d) => String(d.id) === m[1]) : null;
 }
 ipcMain.handle('displays', () => displayList());
+// refresh rates: read them again, and change one display's rate (System refresh rate)
+let HZ = null;
+ipcMain.handle('hz-refresh', async () => { if (HZ) await HZ.refresh(); return displayList(); });
+ipcMain.handle('hz-set', async (_e, id, rate) => { if (!HZ) return { ok: false, error: 'not ready' }; const r = await HZ.set(id, rate); if (win) win.webContents.send('displays-changed'); return r; });
+ipcMain.handle('hz-can', () => !!(HZ && HZ.canSet()));
 
 // Save show / export / WAV / PNG: always ask where to save, starting in Downloads
 app.on('session-created', (s) => s.on('will-download', (_e, item) => {
@@ -140,8 +146,9 @@ function menu() {
 }
 
 app.whenReady().then(() => {
+  HZ = require('./hz.js')({ screen });
   Menu.setApplicationMenu(menu()); createWindow();
-  const changed = () => { if (win) win.webContents.send('displays-changed'); };
+  const changed = () => { HZ.refresh().then(() => { if (win) win.webContents.send('displays-changed'); }); };
   screen.on('display-added', changed); screen.on('display-removed', changed); screen.on('display-metrics-changed', changed);
 });
 app.on('window-all-closed', () => app.quit());

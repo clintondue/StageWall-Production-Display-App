@@ -5,6 +5,11 @@ contextBridge.exposeInMainWorld('stagewall', {
   onDisplaysChanged: (cb) => { ipcRenderer.on('displays-changed', () => cb()); },
   // the file on disk behind a loaded media file, so the Director can serve it without copying
   filePath: (f) => { if (f && f.__path) return String(f.__path); try { return webUtils.getPathForFile(f) || ''; } catch (e) { return ''; } },
+  hz: {
+    refresh: () => ipcRenderer.invoke('hz-refresh'),
+    set: (id, rate) => ipcRenderer.invoke('hz-set', id, rate),
+    can: () => ipcRenderer.invoke('hz-can'),
+  },
   prj: {
     root: () => ipcRenderer.invoke('prj-root'),
     create: (name) => ipcRenderer.invoke('prj-new', name),

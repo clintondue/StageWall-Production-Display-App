@@ -153,7 +153,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     </div>
     <div class="scrow"><button id="sc-add">Add</button><button id="sc-del" class="danger">Delete</button></div>
     <label class="rng" style="margin-top:12px">Crossfade on Go <b id="sc-fv" style="color:var(--ink);font-weight:600"></b><input id="sc-fade" type="range" min="0" max="5" step="0.1" aria-label="Crossfade time in seconds"></label>
-    <p class="note">Screens and their sizes are shared by all scenarios; each scenario keeps its own positions, content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
+    <p class="note">Screen sizes are shared by all scenarios; each scenario keeps its own positions, content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
     <hr>
     <h2>Inspector</h2>
     <div id="props"></div>
@@ -1209,22 +1209,10 @@ document.querySelector('.add').addEventListener('click',e=>{
   const t=e.target.dataset.add;if(!t)return;
   const s=mk(Object.assign({},PRESETS[t]));
   const n=state.screens.filter(o=>o.name.startsWith(s.name)).length;if(n)s.name+=' '+(n+1);
-  state.screens.push(s);addToAll(s);state.sel=s.id;renderAll();commit();
+  state.screens.push(s);state.sel=s.id;renderAll();commit();
 });
-// adding or deleting a screen applies to every scenario
-function addToAll(s){
-  for(const c of state.scenarios){if(c.id===state.active||!c.snap)continue;
-    if(c.snap.screens.some(x=>x.id===s.id))continue;
-    const o=JSON.parse(JSON.stringify(s));if(o.src==='media')o.src='';c.snap.screens.push(o);
-  }
-}
-function removeFromAll(id){
-  for(const c of state.scenarios){screenMedia.delete(c.id+':'+id);if(c.id===state.active||!c.snap)continue;
-    c.snap.screens=c.snap.screens.filter(x=>x.id!==id);if(c.snap.sel===id)c.snap.sel=c.snap.screens[0]?.id||null;
-  }
-}
-function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));c.x+=1;state.screens.push(c);addToAll(c);state.sel=c.id;renderAll();commit()}
-function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));removeFromAll(s.id);state.screens=state.screens.filter(o=>o!==s);if(state.ao&&!state.scenarios.some(c=>c.id!==state.active&&c.snap?.screens?.some(o=>o.id===s.id)))state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
+function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));c.x+=1;state.screens.push(c);state.sel=c.id;renderAll();commit()}
+function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));state.screens=state.screens.filter(o=>o!==s);if(state.ao&&!state.scenarios.some(c=>c.id!==state.active&&c.snap?.screens?.some(o=>o.id===s.id)))state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
 
 $('v-led').onchange=e=>{state.led=e.target.checked;syncScreens();commit()};
 $('v-ppl').onchange=e=>{state.people=e.target.checked;$('v-aud').disabled=!state.people;renderSeats();syncScreens();commit()};
@@ -1406,7 +1394,7 @@ function dlFrame(){
 /* history & persistence */
 let hist=[],hi=-1;
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
-function commit(){const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save();netState()}
+function commit(){if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save();netState()}
 function load(st){queueMicrotask(lvAfterLoad);
   const base=sample();
   st=Object.assign(base,st||{});
@@ -1623,6 +1611,113 @@ async function prjBoot(){
 setTimeout(()=>{if(typeof NETP!=='undefined'&&NETP)return;PRJAPI=window.stagewall&&window.stagewall.prj||null;if(!PRJAPI)return;
   $('b-new').onclick=prjNewDialog;$('b-new').title='New project: asks for a name and makes its folder in Documents/StageWall';prjBoot()},0);
 
+/* ---------- System refresh rate (StageWall Production) ----------
+   One refresh rate for the whole system (default 60 Hz). Choosing it checks every display: this
+   computer's own and every connected display computer's. Displays at another rate are listed in a
+   pop-up, where the ones to change can be ticked; Production then switches them to the system rate. */
+const SR_RATES=[23.976,24,25,29.97,30,47.952,48,50,59.94,60,72,75,90,100,119.88,120,144,240];
+const srFmt=r=>(+r).toFixed(3).replace(/\.?0+$/,'');
+const srGet=()=>{try{const v=+localStorage.getItem('ledviz-sysrate');return v>0?v:60}catch(e){return 60}};
+// same rate: exact to 0.05 Hz; a rate reported as a whole number (59 or 60 for 59.94) only to the nearest Hz
+const srSame=(hz,r)=>hz!=null&&(Math.abs(hz-r)<0.05||Number.isInteger(hz)&&Math.abs(hz-r)<0.5);
+const srOffers=(d,r)=>Array.isArray(d.rates)&&d.rates.length?d.rates.some(x=>Math.abs(x-r)<0.5):null;
+const srLocalName=()=>NET.info&&NET.info.name||'This computer';
+function srSet(v){v=+v;if(!(v>0))return;try{localStorage.setItem('ledviz-sysrate',String(v))}catch(e){}netRender(true);srCheck()}
+function srControls(){
+  const r=srGet(),opts=SR_RATES.includes(r)?SR_RATES:[...SR_RATES,r].sort((a,b)=>a-b);
+  return `<div class="sr"><label class="lim" title="The refresh rate every display in the system should run at">System refresh rate<select id="netp-sr">${opts.map(x=>`<option value="${x}"${Math.abs(x-r)<1e-6?' selected':''}>${srFmt(x)} Hz</option>`).join('')}</select></label><button id="netp-srchk" title="Check that every display runs at the system refresh rate">Check displays</button></div>`;
+}
+// every display in the system: this computer's own, then each online display computer's
+async function srDisplays(){
+  const L=[];let local=[];
+  try{local=await window.stagewall.hz.refresh()}catch(e){local=OUT.displays||[]}
+  local.forEach((d,i)=>L.push({where:'local',comp:srLocalName(),id:String(d.id),label:d.label||'Display '+(i+1),w:d.width,h:d.height,hz:d.hz,rates:d.rates,primary:d.primary}));
+  for(const p of netPlayersOnline()){const s=p.status||{};(s.displays||[]).forEach((d,i)=>L.push({where:'remote',p:p.id,comp:p.info&&p.info.name||'Display computer',num:s.num||0,id:String(d.id),label:d.label||'Display '+(i+1),w:d.width,h:d.height,hz:d.hz,est:!!d.hzEst,rates:d.rates}))}
+  return L;
+}
+async function srCheck(quiet){
+  if(SR.busy)return;SR.busy=true;
+  try{
+    const r=srGet(),L=await srDisplays(),bad=L.filter(d=>!srSame(d.hz,r));
+    if(!bad.length){if(!quiet)toast(`All ${L.length} display${L.length>1?'s':''} run at ${srFmt(r)} Hz`);return}
+    srDialog(r,bad,L.length);
+  }finally{SR.busy=false}
+}
+var SR={busy:false,req:0,wait:new Map()};
+function srDialog(r,bad,total){
+  let d=$('srd');
+  if(!d){d=document.createElement('dialog');d.id='srd';document.body.appendChild(d);
+    const st=document.createElement('style');st.textContent=`#srd{width:min(680px,94vw)}#srd .srl{display:flex;flex-direction:column;gap:6px;margin:10px 0 14px;max-height:52vh;overflow:auto}
+#srd .sri{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:9px 11px;border:1px solid var(--ln);border-radius:9px;background:#141821}
+#srd .sri b{font-weight:600}#srd .sri small{display:block;color:var(--mu);font-size:12px;margin-top:2px}
+#srd .hz{font:600 14px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:#ffb35c;text-align:right}
+#srd .hz.ok{color:#33d17a}#srd .hz.err{color:#ff6b7a;font:500 12px Inter,sans-serif;max-width:220px}
+#srd .sri.dis{opacity:.6}#srd .sel{display:flex;gap:12px;font-size:12px;color:var(--mu);margin-top:4px}#srd .sel a{color:var(--acc);cursor:pointer}
+#netp .sr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#netp .sr button{min-height:30px;padding:0 10px;font-size:12px}`;document.head.appendChild(st)}
+  const can=SR.canLocal;
+  d.innerHTML=`<h2>Displays not at ${srFmt(r)} Hz</h2>
+  <p class="hint" style="margin:0">${bad.length} of ${total} display${total>1?'s':''} run${bad.length>1?'':'s'} at a different refresh rate from the system (${srFmt(r)} Hz). Tick the ones to switch to ${srFmt(r)} Hz.</p>
+  <div class="sel"><a id="srd-all">Select all</a><a id="srd-none">Select none</a></div>
+  <div class="srl">${bad.map((x,i)=>{const off=srOffers(x,r),dis=off===false||(x.where==='local'&&can===false);
+    const note=off===false?`${srFmt(r)} Hz isn't offered at ${x.w}×${x.h} (offers ${x.rates.map(srFmt).join(', ')} Hz)`:x.where==='local'&&can===false?`This computer can't change refresh rates`:'';
+    return `<label class="sri${dis?' dis':''}"><input type="checkbox" data-i="${i}"${dis?' disabled':' checked'}><span><b>${esc(x.comp)}${x.num?' · Display '+x.num:''}</b> — ${esc(x.label)}${x.w?` · ${x.w}×${x.h}`:''}${x.primary?' · main display':''}<small>${note||(x.where==='local'?'This computer':'Display computer')}</small></span><span class="hz" data-hz="${i}">${x.hz?(x.est?'≈':'')+srFmt(x.hz)+' Hz':'unknown'}</span></label>`}).join('')}</div>
+  <div class="row"><button id="srd-go" class="on">Change selected to ${srFmt(r)} Hz</button><button id="srd-x">Leave as they are</button></div>`;
+  const boxes=()=>[...d.querySelectorAll('input[data-i]')];
+  const upd=()=>{const n=boxes().filter(b=>b.checked).length;$('srd-go').disabled=!n;$('srd-go').textContent=n?`Change ${n} display${n>1?'s':''} to ${srFmt(r)} Hz`:`Change selected to ${srFmt(r)} Hz`};
+  d.onchange=upd;upd();
+  $('srd-all').onclick=()=>{boxes().forEach(b=>{if(!b.disabled)b.checked=true});upd()};
+  $('srd-none').onclick=()=>{boxes().forEach(b=>b.checked=false);upd()};
+  $('srd-x').onclick=()=>d.close();
+  $('srd-go').onclick=async()=>{
+    const pick=boxes().filter(b=>b.checked).map(b=>+b.dataset.i);if(!pick.length)return;
+    $('srd-go').disabled=true;$('srd-x').textContent='Close';boxes().forEach(b=>b.disabled=true);
+    let okN=0;
+    await Promise.all(pick.map(async i=>{const x=bad[i],el=d.querySelector(`[data-hz="${i}"]`);el.className='hz';el.textContent='Changing…';
+      const res=await srApply(x,r);
+      if(res&&res.ok&&srSame(res.hz??r,r)){okN++;el.className='hz ok';el.textContent='✓ '+srFmt(res.hz??r)+' Hz'}
+      else{el.className='hz err';el.textContent=(res&&res.error)||'Not changed'}}));
+    $('srd-go').textContent=okN===pick.length?'Done':`${okN} of ${pick.length} changed`;$('srd-go').disabled=false;$('srd-go').onclick=()=>d.close();
+    toast(okN===pick.length?`${okN} display${okN>1?'s':''} now at ${srFmt(r)} Hz`:`${pick.length-okN} display${pick.length-okN>1?'s were':' was'} not changed`);
+    if(!$('netp').hidden)netRender(true);
+  };
+  if(!d.open)d.showModal();
+}
+// change one display: this computer's directly, a display computer's through it
+async function srApply(x,r){
+  if(x.where==='local'){try{return await window.stagewall.hz.set(+x.id,r)}catch(e){return {ok:false,error:'Not changed'}}}
+  const req=++SR.req;NET.api.send({t:'hz',to:x.p,display:x.id,rate:r,req});
+  return await new Promise(res=>{const t=setTimeout(()=>{SR.wait.delete(req);res({ok:false,error:'The display computer did not answer'})},20000);SR.wait.set(req,v=>{clearTimeout(t);res(v)})});
+}
+// answers from display computers arrive in their status
+function srStatus(p){const h=p&&p.status&&p.status.hzRes;if(h&&SR.wait.has(h.req)){const f=SR.wait.get(h.req);SR.wait.delete(h.req);f(h)}}
+// on a display computer: change one of its displays when Production asks
+async function netHzSet(m){
+  let r;try{r=await window.stagewall.hz.set(+m.display,m.rate)}catch(e){r={ok:false,error:'Not changed'}}
+  NET.hzRes=Object.assign({req:m.req},r);await outLoadDisplays();netStatusPost();
+}
+setTimeout(async()=>{if(NETP||!window.stagewall||!window.stagewall.hz)return;try{SR.canLocal=await window.stagewall.hz.can()}catch(e){}},0);
+
+/* ---------- Calculations in the Output Mapping window ----------
+   The main window's number boxes take calculations through the web version's code (calc() and the
+   number-box upgrade). The Output Mapping window is a separate window, so the same handling is
+   installed there too: a calculation is held back while typed and worked out on Enter or leaving. */
+function calcInstall(W){
+  if(!W||W.__calc)return;W.__calc=1;
+  const D=W.document,plain=/^\s*[-+]?(\d+\.?\d*|\.\d+)?\s*$/;
+  const up=root=>root.querySelectorAll?.('input[type=number]').forEach(el=>{el.type='text';el.inputMode='decimal';el.autocomplete='off';el.spellcheck=false;el.dataset.calc='1';if(!el.title)el.title='Type a number or a calculation, e.g. 18*0.5'});
+  up(D);new W.MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1){if(n.matches?.('input[type=number]'))up(n.parentNode);else up(n)}}))).observe(D.body,{childList:true,subtree:true});
+  const fire=el=>{el.dispatchEvent(new W.Event('input',{bubbles:true}));el.dispatchEvent(new W.Event('change',{bubbles:true}))};
+  const apply=(el,v)=>{const mn=parseFloat(el.min),mx=parseFloat(el.max);if(isFinite(mn))v=Math.max(mn,v);if(isFinite(mx))v=Math.min(mx,v);el.value=String(+v.toFixed(4));el.removeAttribute('aria-invalid')};
+  const bad=el=>{el.style.outline='2px solid var(--bad)';el.setAttribute('aria-invalid','true');setTimeout(()=>{el.style.outline=''},1600)};
+  W.addEventListener('input',e=>{const el=e.target;if(el.dataset?.calc&&!plain.test(el.value))e.stopImmediatePropagation()},true);
+  W.addEventListener('change',e=>{const el=e.target;if(!el.dataset?.calc||el._calcing||plain.test(el.value))return;
+    e.stopImmediatePropagation();try{apply(el,calc(el.value));el._calcing=1;fire(el)}catch(_){bad(el)}finally{el._calcing=0}},true);
+  W.addEventListener('keydown',e=>{const el=e.target;if(!el.dataset?.calc)return;
+    if(e.key==='Enter'){e.preventDefault();if(plain.test(el.value)){fire(el);return}try{apply(el,calc(el.value));el._calcing=1;fire(el);el.select()}catch(_){bad(el)}finally{el._calcing=0}}
+    else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();let v;try{v=calc(el.value)}catch(_){v=parseFloat(el.value)||0}const st=(parseFloat(el.step)||1)*(e.shiftKey?10:1);apply(el,+(v+(e.key==='ArrowUp'?st:-st)).toFixed(4));el._calcing=1;fire(el);el._calcing=0}
+  },true);
+}
+
 /* ---------- Edit while live ----------
    Go puts a scenario on the outputs. Clicking another scenario's name opens it here for editing while
    the outputs (output windows, Output Mapping, display computers) keep playing the Go scenario on its own
@@ -1804,8 +1899,8 @@ function aoMakeWin(){
   d.title='Output Mapping · '+(document.title||'StageWall Production');
   const base=d.createElement('base');base.href=location.href;d.head.appendChild(base);
   document.querySelectorAll('link[rel=stylesheet],style').forEach(n=>d.head.appendChild(d.importNode(n,true)));
+  try{calcInstall(w)}catch(e){}
   d.body.appendChild(d.adoptNode(aoEl));
-  try{installCalc(w)}catch(e){}
   d.addEventListener('keydown',e=>{
     if(e.target.closest&&e.target.closest('input,textarea,select'))return;const k=e.key.toLowerCase();
     if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo()}
@@ -2533,6 +2628,7 @@ function netBuildPanel(){
   const d=document.createElement('div');d.id='netp';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Display computers');document.body.appendChild(d);
   d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='netp-x'){netPanel(false);return}
+    if(b.id==='netp-srchk'){srCheck();return}
     if(b.dataset.id&&b.dataset.a==='ident')netIdentify(b.dataset.id);
     if(b.dataset.id&&b.dataset.a==='add'){if(b.dataset.other&&!confirm(`${b.closest('.pc').querySelector('b').textContent} is used by ${b.dataset.other}. Take it over? It stops showing that Director's outputs.`))return;b.disabled=true;b.textContent='Adding…';netAdd(b.dataset.id)}
     if(b.dataset.id&&b.dataset.a==='remove'){netRemove(b.dataset.id)}
@@ -2546,7 +2642,7 @@ function netBuildPanel(){
   d.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='vol'){netSetVol(t.dataset.id,t.value);const o=t.parentNode.querySelector('output');if(o)o.textContent=t.value+'%'}});
   d.addEventListener('pointerdown',e=>{if(e.target.dataset&&e.target.dataset.a==='vol')NET.volDrag=true});
   addEventListener('pointerup',()=>{if(NET.volDrag){NET.volDrag=false;netRender()}});
-  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-opt')netSetOpt(e.target.checked)});
+  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-opt')netSetOpt(e.target.checked);if(e.target.id==='netp-sr')srSet(e.target.value)});
 }
 function netPanel(on){netBuildPanel();const d=$('netp'),o=on??d.hidden;d.hidden=!o;$('b-net').classList.toggle('on',o);if(o)netRender(true)}
 function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().length;b.title=n?n+' display computer'+(n>1?'s':'')+' connected':'Display computers on the network';b.innerHTML='Display computers'+(n?`<span class="cnt">${n}</span>`:'')}
@@ -2559,6 +2655,7 @@ function netRender(force){
   <div class="note">This Mac is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Output Mapping</b> → screen → <b>Device</b>.</div>
   <label class="lim">Media download limit<select id="netp-lim">${[0,50,100,250,500,1000].map(v=>`<option value="${v}"${netLimit()===v?' selected':''}>${v?v+' Mbit/s':'No limit'}</option>`).join('')}</select></label>
   ${NET.optAvail?`<label class="lim opt" title="Production converts each video to H.264 at the size of the LED screen it plays on, and plays that lighter copy itself (its own outputs and 3D view) and on display computers. Each video is converted once; later sends reuse it."><input type="checkbox" id="netp-opt"${netOptOn()?' checked':''}> Optimize videos (H.264 at each LED screen's size, here and on display computers)</label>`:''}
+  ${srControls()}
   ${NET.opt?`<div class="note optp">Optimizing video ${NET.opt.i} of ${NET.opt.n} · ${esc(NET.opt.name||'')} · ${NET.opt.pct|0}%<div class="pbar"><i style="width:${NET.opt.pct|0}%"></i></div></div>`:''}
   ${NET.err?`<div class="err">${esc(NET.err)}</div>`:''}
   ${(()=>{const ad=new Set(netAdopted());NET.players.forEach(p=>{if(p.online)ad.add(p.id)});const L=[...ad].map(id=>NET.players.find(p=>p.id===id)||{id,online:false,info:{name:(NET.found.find(f=>f.id===id)||{}).name||'Display computer'},status:{}});
@@ -2711,6 +2808,7 @@ async function netMsg(m){
   if(m.t==='clock'){NET.clock=m;netApplyClock();return}
   if(m.t==='audio'){if(NET.audioOn!==!!m.on)netSetAudio(!!m.on);return}
   if(m.t==='vol'){netSetDispVol(m.v);return}
+  if(m.t==='hz'){netHzSet(m);return}
   if(m.t==='num'){NET.num=+m.n||0;try{localStorage.setItem('ledviz-netnum',NET.num)}catch(e){}netScreen();return}
   if(m.t==='identify'){AO.identUntil=performance.now()+(m.until||3000);AO.identScr=m.scr||'*';NET.identName=true;return}
 }
@@ -2807,7 +2905,7 @@ async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
   const body={id:I.id,name:I.name,os:I.os,num:NET.num||0,audio:NET.audioOn!==false,vol:NET.vol??1,rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
-    displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
+    hzRes:NET.hzRes||null,displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){}
 }
@@ -2853,7 +2951,7 @@ async function netBoot(){
   NET.info=await NET.api.info();
   const b=$('b-net');if(b){b.hidden=false;b.onclick=()=>netPanel();netBtn()}
   NET.api.onError(m=>{NET.err=m;netRender()});
-  NET.api.onPlayers(l=>{const had=netPlayersOnline().map(p=>p.id).join();NET.players=l||[];{const a=netAdopted(),n=netPlayersOnline().map(p=>p.id).filter(id=>!a.includes(id));if(n.length)netSaveAdopted(a.concat(n))}const now=netPlayersOnline().map(p=>p.id).join();
+  NET.api.onPlayers(l=>{(l||[]).forEach(srStatus);const had=netPlayersOnline().map(p=>p.id).join();NET.players=l||[];{const a=netAdopted(),n=netPlayersOnline().map(p=>p.id).filter(id=>!a.includes(id));if(n.length)netSaveAdopted(a.concat(n))}const now=netPlayersOnline().map(p=>p.id).join();
     if(now&&now!==had){if(!NET.rev||netMediaKey()!==NET.mediaKey)netPublishShow();else{netState();netClockNow()}netAssignAll();netPlayersOnline().forEach(p=>{netSendNum(p.id);netSendAudio(p.id);netSendVol(p.id)})}
     netRender();netCheckNums();
     // Output Mapping only needs redrawing when a computer comes, goes, is renamed or changes displays
@@ -3098,26 +3196,24 @@ function calc(src){
   const sum=()=>{let v=prod();for(;;){const o=t[i];if(o==='+'){i++;v+=prod()}else if(o==='-'){i++;v-=prod()}else return v}};
   if(!t)throw 0;const v=sum();if(i!==t.length||!isFinite(v))throw 0;return v;
 }
-function installCalc(W){
-  const D=W.document;if(W.__calc)return;W.__calc=1;
+{
   const plain=/^\s*[-+]?(\d+\.?\d*|\.\d+)?\s*$/;
   const upgrade=root=>root.querySelectorAll?.('input[type=number]').forEach(el=>{el.type='text';el.inputMode='decimal';el.autocomplete='off';el.spellcheck=false;el.dataset.calc='1';if(!el.title)el.title='Type a number or a calculation, e.g. 18*0.5'});
-  upgrade(D);
-  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1){if(n.matches?.('input[type=number]'))upgrade(n.parentNode);else upgrade(n)}}))).observe(D.body,{childList:true,subtree:true});
-  const fire=el=>{const E=(el.ownerDocument.defaultView||W).Event;el.dispatchEvent(new E('input',{bubbles:true}));el.dispatchEvent(new E('change',{bubbles:true}))};
+  upgrade(document);
+  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1){if(n.matches?.('input[type=number]'))upgrade(n.parentNode);else upgrade(n)}}))).observe(document.body,{childList:true,subtree:true});
+  const fire=el=>{el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
   const apply=(el,v)=>{const mn=parseFloat(el.min),mx=parseFloat(el.max);if(isFinite(mn))v=Math.max(mn,v);if(isFinite(mx))v=Math.min(mx,v);el.value=String(+v.toFixed(4));el.style.outlineColor='';el.removeAttribute('aria-invalid')};
   const bad=el=>{el.style.outline='2px solid var(--bad)';el.setAttribute('aria-invalid','true');setTimeout(()=>{el.style.outline=''},1600)};
   // hold back half-typed calculations from the live handlers
-  W.addEventListener('input',e=>{const el=e.target;if(el.dataset?.calc&&!plain.test(el.value))e.stopImmediatePropagation()},true);
+  addEventListener('input',e=>{const el=e.target;if(el.dataset?.calc&&!plain.test(el.value))e.stopImmediatePropagation()},true);
   // on change (leaving the box), work the calculation out first, then let the handlers see the result
-  W.addEventListener('change',e=>{const el=e.target;if(!el.dataset?.calc||el._calcing||plain.test(el.value))return;
+  addEventListener('change',e=>{const el=e.target;if(!el.dataset?.calc||el._calcing||plain.test(el.value))return;
     e.stopImmediatePropagation();try{apply(el,calc(el.value));el._calcing=1;fire(el)}catch(_){bad(el)}finally{el._calcing=0}},true);
-  W.addEventListener('keydown',e=>{const el=e.target;if(!el.dataset?.calc)return;
+  addEventListener('keydown',e=>{const el=e.target;if(!el.dataset?.calc)return;
     if(e.key==='Enter'){e.preventDefault();if(plain.test(el.value)){fire(el);return}try{apply(el,calc(el.value));el._calcing=1;fire(el);el.select()}catch(_){bad(el)}finally{el._calcing=0}}
     else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();let v;try{v=calc(el.value)}catch(_){v=parseFloat(el.value)||0}const st=(parseFloat(el.step)||1)*(e.shiftKey?10:1);apply(el,+(v+(e.key==='ArrowUp'?st:-st)).toFixed(4));el._calcing=1;fire(el);el._calcing=0}
   },true);
 }
-installCalc(window);
 function loop(now){
   requestAnimationFrame(loop);lastLoopT=performance.now();
   const dt=Math.min(.1,(now-last)/1000);last=now;

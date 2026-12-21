@@ -121,10 +121,16 @@ build_chromium(){
   local RES="$APP/Contents/Resources" PL="$APP/Contents/Info.plist"
   rm -f "$RES/default_app.asar"
   mkdir -p "$RES/app"
-  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js "$RES/app/"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
   [ "$ROLE" = display ] || bundle_ffmpeg "$ARCH" "$RES/app/bin"
+  # refresh-rate helper (CoreGraphics), for System refresh rate; skipped if Swift isn't installed
+  mkdir -p "$RES/app/bin"
+  if command -v swiftc >/dev/null 2>&1; then
+    case "$ARCH" in arm64) ST=arm64-apple-macos11;; *) ST=x86_64-apple-macos10.15;; esac
+    swiftc -O -target "$ST" -o "$RES/app/bin/swhz" chromium/native/swhz.swift 2>/dev/null || echo "  (the refresh-rate helper didn't build; System refresh rate can read rates but not change them)"
+  else echo "  (Swift isn't installed: System refresh rate can read rates but not change them)"; fi
   cp "$SRC/AppIcon.icns" "$RES/electron.icns"
   /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" -c "Set :CFBundleIdentifier $BUNDLE_ID" \
     -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$PL"
@@ -144,14 +150,14 @@ xattr -cr "$APP" 2>/dev/null || true
 step "Signing the app"
 if [ "$ENGINE" = chromium ]; then ENT="chromium/entitlements.plist"; else ENT="$SRC/LEDVisualizer.entitlements"; fi
 if [ -n "$DEV_ID_APP" ]; then
-  FF="$APP/Contents/Resources/app/bin/ffmpeg"; [ -f "$FF" ] && codesign --force --options runtime --timestamp --sign "$DEV_ID_APP" "$FF"
+  for FF in "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/app/bin/swhz"; do [ -f "$FF" ] && codesign --force --options runtime --timestamp --sign "$DEV_ID_APP" "$FF"; done
   codesign --force --deep --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$APP"
   if [ -n "$NOTARY_PROFILE" ]; then
     ditto -c -k --keepParent "$APP" "$OUT/app.zip"; notarize "$OUT/app.zip"; rm "$OUT/app.zip"
     xcrun stapler staple "$APP"
   fi
 elif [ "$ENGINE" = chromium ]; then
-  FF="$APP/Contents/Resources/app/bin/ffmpeg"; [ -f "$FF" ] && codesign --force --sign - "$FF"
+  for FF in "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/app/bin/swhz"; do [ -f "$FF" ] && codesign --force --sign - "$FF"; done
   codesign --force --deep --sign - "$APP"
   echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
 else
