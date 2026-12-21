@@ -1,6 +1,6 @@
 // StageWall Production on Chromium (Electron). Same page as the native app (web/index.html),
 // drawn with Chromium's own graphics path, for Macs where WebKit's WebGL doesn't start.
-const { app, BrowserWindow, Menu, shell, nativeTheme, screen, ipcMain, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, Menu, shell, nativeTheme, screen, ipcMain, powerSaveBlocker, Tray, nativeImage } = require('electron');
 const path = require('path');
 
 // StageWall Display is the same app, packaged with "stagewallRole": "display": always a display computer
@@ -67,7 +67,7 @@ function createWindow() {
     // video output: full screen on a chosen display, or a plain window
     if (frameName.startsWith('stagewall-out') && (url === 'about:blank' || url === '')) {
       const d = displayFromFeatures(features);
-      const base = { title: 'Output', backgroundColor: '#000000', autoHideMenuBar: true,
+      const base = { title: 'Output', backgroundColor: '#000000', autoHideMenuBar: true, skipTaskbar: BG && !shownByUser,
         webPreferences: { backgroundThrottling: false, spellcheck: false } };
       if (d) return { action: 'allow', overrideBrowserWindowOptions: { ...base,
         x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
@@ -163,7 +163,35 @@ let shownByUser = false;
 const ONLY = !LOCKED || app.requestSingleInstanceLock();
 if (LOCKED) {
   if (!ONLY) app.quit();
-  else app.on('second-instance', () => { shownByUser = true; if (app.dock) app.dock.show(); if (win) { win.show(); win.setFullScreen(true); win.focus(); } });
+  else app.on('second-instance', () => showScreen());
+}
+// StageWall Display in the system tray (Windows) / menu bar (Mac): show or hide its screen, or quit it
+let tray = null;
+function showScreen() { shownByUser = true; if (app.dock) app.dock.show(); if (win) { win.show(); win.setFullScreen(true); win.focus(); } trayMenu(); }
+function hideScreen() { if (win) { if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide(); } if (BG && app.dock) app.dock.hide(); setTimeout(trayMenu, 400); }
+function trayMenu() {
+  if (!tray) return;
+  const shown = !!(win && win.isVisible());
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'StageWall Display · ' + require('os').hostname(), enabled: false },
+    { label: BG && !shownByUser ? 'Running in the background with StageWall Production' : 'Running', enabled: false },
+    { type: 'separator' },
+    shown ? { label: 'Hide Display Screen', click: hideScreen } : { label: 'Show Display Screen', click: showScreen },
+    { type: 'separator' },
+    { label: 'Quit StageWall Display', click: () => app.quit() }
+  ]));
+}
+function makeTray() {
+  if (!LOCKED || tray) return;
+  try {
+    const mac = process.platform === 'darwin', img = nativeImage.createFromPath(path.join(__dirname, mac ? 'trayTemplate.png' : 'tray.png'));
+    if (mac) img.setTemplateImage(true);
+    tray = new Tray(img); tray.setToolTip('StageWall Display');
+    tray.on('double-click', () => { if (win && win.isVisible()) hideScreen(); else showScreen(); });
+    trayMenu();
+    if (win) { win.on('show', trayMenu); win.on('hide', trayMenu); }
+    if (process.env.STAGEWALL_DEBUG) console.log('stagewall: tray ready');
+  } catch (e) { if (process.env.STAGEWALL_DEBUG) console.log('stagewall: tray failed', e.message); }
 }
 const localPrefFile = () => path.join(app.getPath('userData'), 'local-display.json');
 const startLocalDisplay = () => { try { return JSON.parse(fs.readFileSync(localPrefFile(), 'utf8')).start !== false; } catch (e) { return true; } };
@@ -196,6 +224,7 @@ app.whenReady().then(() => {
   HZ = require('./hz.js')({ screen });
   launchLocalDisplay();
   if (BG && app.dock) app.dock.hide();
+  if (LOCKED) setTimeout(makeTray, 300);
   Menu.setApplicationMenu(menu()); createWindow();
   const changed = () => { HZ.refresh().then(() => { if (win) win.webContents.send('displays-changed'); }); };
   screen.on('display-added', changed); screen.on('display-removed', changed); screen.on('display-metrics-changed', changed);

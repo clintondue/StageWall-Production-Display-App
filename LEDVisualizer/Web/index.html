@@ -3442,8 +3442,8 @@ function calc(src){
   },true);
 }
 function loop(now){
-  requestAnimationFrame(loop);lastLoopT=performance.now();
-  const dt=Math.min(NETP?5:.1,(now-last)/1000);last=now;
+  if(!LOOPFB)requestAnimationFrame(loop);lastLoopT=performance.now();
+  const dt=Math.min(NETP||LOOPFB?5:.1,(now-last)/1000);last=now;
   if(playing){T+=dt;if(!(NETP&&NET.conn==='on')&&!LV&&!prev)netFollowMedia();const o=tOut();if(T>=o){if(NETP&&NET.conn==='on')T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
   if(LV)lvTick(dt);
   if(dirty||(playing&&animated())){drawContent();dirty=false}
@@ -3451,10 +3451,12 @@ function loop(now){
   fadeTick(now);
   if(tw){const k=Math.min(1,(now-tw.s)/700),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;camera.position.lerpVectors(tw.p0,tw.p1,e);orbit.target.lerpVectors(tw.t0,tw.t1,e);if(k>=1)tw=null}
   if(now-lastTc>100){lastTc=now;drawTl();const rem=Math.max(0,tOut()-T),tc=$('tc');tc.textContent='-'+fmtT(Math.ceil(rem*10)/10);tc.classList.toggle('low',playing&&rem<=10)}
-  if(!NETP){orbit.update();renderer.render(scene,camera)} // a display computer shows no 3D view
+  if(!NETP&&!LOOPFB){orbit.update();renderer.render(scene,camera)} // a display computer shows no 3D view (and a minimized Production draws none)
   if(AO.open&&!AO.win)aoDraw();
 }
 
+var LOOPFB=false;
+setInterval(()=>{if(performance.now()-lastLoopT<120)return;LOOPFB=true;try{loop(performance.now())}catch(e){}finally{LOOPFB=false}},40);
 function start(d){
   let st=d&&Array.isArray(d.screens)?d:null;
   if(!st)try{const j=JSON.parse(localStorage.getItem('ledviz-v1'));if(j&&Array.isArray(j.screens))st=j}catch(e){}
