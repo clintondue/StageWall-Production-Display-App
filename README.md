@@ -121,8 +121,61 @@ Documents/StageWall/Gala Night/
 - **Curved screens:** a screen's **Curve** can be a **Single curve** (one angle across the whole screen) or **Multiple points**. With multiple points, the screen is split into sections, each with its own number of panels and its own angle. Positive angles wrap toward the audience, negative away.
 - **Layers and crawl text:** each screen can stack layers on top of its content (Inspector ▸ Layers ▸ **+ Add layer**). A layer can be media, a test pattern, colour bars, a hue sweep, rings, a text crawl or black, each with its own fit. A layer can be shown or hidden and moved up or down. Layers appear as their own timeline rows and reach the 3D view, the outputs and the display computers.
 - **Live input:** a screen's content can be **Live input (camera or capture card)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
-- **Large videos:** many graphics chips can't decode H.264 video larger than 4096 px smoothly. Production warns when you load one; split such a video into parts of 4096 px or less (for example one per display computer), or use HEVC if every computer supports it.
+- **Large videos:** many graphics chips can't decode H.264 video larger than 4096 px smoothly. Production warns when you load one; split such a video into parts of 4096 px or less (for example one per display computer), use HEVC if every computer supports it, or convert it to HAP.
+- **HAP video:** HAP, HAP Alpha, HAP Q and HAP Q Alpha .mov files play directly, on Production and on display computers. See [HAP video, and converting ProRes to HAP](#hap-video-and-converting-prores-to-hap).
+- **NDI sources** can be shown through a Live input. See [Showing an NDI source](#showing-an-ndi-source).
 - **Number boxes take calculations:** for example `18*0.5`, `3840/128` or `(6+4)*2` (`x`, `×` and `÷` work too). Press **Enter** or leave the box to apply it. **↑ / ↓** step the value, and Shift makes the steps 10× larger.
+
+### HAP video, and converting ProRes to HAP
+
+HAP is a video format made for show playback: the graphics card unpacks most of it, so large videos and several videos at once play smoothly, and seeking is quick. The files are much bigger than H.264, so keep media on an SSD and use a wired gigabit network.
+
+| Format | Use it for |
+|---|---|
+| **HAP** | Smallest files, good quality |
+| **HAP Q** | Best quality, larger files: the usual choice for LED content |
+| **HAP Alpha** | Content with transparency |
+| **HAP Q Alpha** | Best quality with transparency |
+
+Good to know:
+- StageWall plays the picture of a HAP file, **not its sound**. Load the sound as a separate audio file.
+- The width and height must be **multiples of 4**.
+- HAP plays in StageWall Production and StageWall Display. The web version, StageWall Previz, doesn't play it.
+- HAP R isn't tested.
+
+**ProRes doesn't play in StageWall** on every computer, so convert it to HAP first. Any one of these does it:
+
+**ffmpeg** (free, Mac and Windows). HAP Q:
+
+```bash
+ffmpeg -i input.mov -c:v hap -format hap_q -chunks 4 -an output.mov
+```
+
+- With transparency (ProRes 4444): `-format hap_alpha`. Smaller files: `-format hap`.
+- If ffmpeg says the size is *not multiple of 4*, add `-vf "crop=trunc(iw/4)*4:trunc(ih/4)*4"` before `-c:v`; it trims up to 3 pixels.
+- `-chunks 4` lets several processor cores unpack each frame. Use 8 for 4K and larger.
+- The sound, as its own file: `ffmpeg -i input.mov -vn output.wav`
+- A whole folder on a Mac: `for f in *.mov; do ffmpeg -i "$f" -c:v hap -format hap_q -chunks 4 -an "${f%.mov}_hap.mov"; done`
+
+**AVF Batch Exporter** (free, Mac), from [VIDVOX](https://docs.vidvox.net/avf-batch-exporter): add the files, choose a Hap format and export.
+
+**Adobe Media Encoder, Premiere Pro or After Effects**, with the free community [Hap exporter](https://github.com/disguise-one/hap-encoder-adobe-cc/releases). Its makers list Adobe CC 2019 and 2020 as tested; if it doesn't appear in your version, use ffmpeg.
+
+### Showing an NDI source
+
+StageWall doesn't receive NDI by itself. The free [NDI Tools](https://ndi.video/tools/) turn an NDI source into a camera, and StageWall shows that camera as a **Live input**.
+
+1. Install NDI Tools **on every computer that shows the source**: each display computer, and Production if you want to see it in the preview.
+2. Start the tool and pick the NDI source:
+   - **Windows:** **NDI Webcam Input**. Right-click its icon in the system tray and choose the source.
+   - **Mac:** **NDI Virtual Input**. The first time, it asks to install its camera extension; allow it. Then choose the source from its icon in the menu bar.
+3. In Production, select the screen, set its content to **Live input (camera or capture card)** and pick the NDI camera in the inspector.
+
+Good to know:
+- The camera's name must be the same on each computer. Mac and Windows name it differently, so with a mix of both, choose **First input on each computer** and leave no other camera connected.
+- The picture passes through one more program, so expect some delay, and display computers don't show it frame-locked to each other. For content that must match across screens, play files.
+- If the camera doesn't show up on a Mac, update NDI Tools and macOS first: NDI lists known problems with Virtual Input on some versions.
+- Set the tool to start with the computer on unattended display computers.
 
 ### Scenarios
 
@@ -173,7 +226,16 @@ StageWall Display fills its main screen: black, with the StageWall logo and its 
 In **Display computers** (top bar), each added display computer has a card showing:
 - its displays (resolution, refresh rate, colour depth) and which output each one shows;
 - whether the show is loaded, and how closely it's in sync;
-- its **storage**: free space, how much StageWall's media takes, and how much the current show doesn't use.
+- its **storage**: free space, how much StageWall's media takes, and how much the current show doesn't use;
+- its **graphics card**: name, temperature and load, read every 5 seconds. Production's own card is shown at the top of the panel.
+
+What a computer can report about its graphics card:
+
+| | Load | Temperature |
+|---|---|---|
+| Windows, NVIDIA card | Yes | Yes |
+| Windows, AMD or Intel card | Yes | No |
+| Mac | Yes | No: macOS doesn't give it to apps |
 
 From its card you can:
 - **Identify** it: show the computer's name on its outputs.
@@ -198,7 +260,7 @@ Only the Production a display computer is added to can control or update it. **R
 
 ### Health and safety nets
 
-- **Health:** each display computer's card shows its frame rate and dropped video frames next to its sync. Production warns as soon as a display computer drops off the network, falls more than half a second out of sync, plays below 24 frames a second or drops many frames. The card is marked red, and the **Display computers** button shows ⚠ with the count.
+- **Health:** each display computer's card shows its frame rate and dropped video frames next to its sync. Production warns as soon as a display computer drops off the network, falls more than half a second out of sync, plays below 24 frames a second, drops many frames, or its graphics card reaches 85 °C. The card is marked red, and the **Display computers** button shows ⚠ with the count.
 - **Watchdog:** if StageWall Display's page crashes, or stops responding for 8 seconds, it restarts by itself and rejoins the show.
 - **Start at Login:** StageWall Display's File menu can start it when you log in (Mac and Windows), for unattended display computers.
 - **Backup Production:** a second Production can stand by for the main one. Open the same project on it (copy the project folder), and in its **Display computers** panel set **Backup for** to the main Production. It watches the main one every second and learns its display computers. If the main one stops answering for 3 seconds, the backup adds those display computers and takes over at the exact frame they're playing, without a jump. It then stays in charge until you choose otherwise.
@@ -307,6 +369,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   hz.js, native/               Reading and setting display refresh rates
   build.js                     The build code shown in Help ▸ About
   control.js                   Show control: HTTP and OSC
+  gpu.js                       Graphics-card temperature and load
 LEDVisualizer/Web/             The app's page (index.html) with three.js and fonts
 LEDVisualizer/, *.xcodeproj    The WebKit edition (Mac only)
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon

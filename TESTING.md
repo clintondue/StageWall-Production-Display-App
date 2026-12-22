@@ -37,6 +37,8 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Go between scenarios: no black or frozen frame.
 - [ ] Add a scenario while playing: no black frame on the outputs.
 - [ ] A video larger than 4096 px: Production warns about it.
+- [ ] A HAP Q file at the wall's full size plays smoothly on a display computer (Media Library shows *Video (HAP …)*); a HAP Alpha file shows what's behind it.
+- [ ] A ProRes file converted with the README's ffmpeg command plays.
 - [ ] Windows laptop with two graphics chips: smooth with High performance set (README ▸ Troubleshooting).
 
 ## 4. Production on and off
@@ -52,6 +54,9 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Unplug a display computer's network: Production warns, and the card and Display computers button are marked; plug it back: it rejoins.
 - [ ] File ▸ Restore a Previous Version: an earlier version opens; the one you left is listed too.
 
+- [ ] Graphics card on each display card: Windows with NVIDIA shows name, temperature and load (compare with Task Manager); Windows with AMD/Intel and Mac show the load.
+- [ ] Mac: the load matches Activity Monitor ▸ Window ▸ GPU History.
+
 ## 6. Show control
 
 - [ ] HTTP: `http://<production-ip>:47815/go/2` from another computer starts scenario 2; `/status` answers.
@@ -59,6 +64,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] MIDI Program Change and CC 7 from a controller.
 - [ ] MIDI timecode from a DAW or QLab: Production follows it, and pauses when it stops.
 - [ ] A capture card or camera as **Live input** on a screen shows on the display computer it's plugged into.
+- [ ] An NDI source through NDI Webcam Input (Windows) and NDI Virtual Input (Mac) shows as a Live input.
 
 ## 7. Files
 

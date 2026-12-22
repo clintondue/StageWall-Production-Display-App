@@ -48,7 +48,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     if (!i || i.family !== 'IPv4' || i.internal) return false; const m = 2 ** 32 - n4(i.netmask);
     return n4(ip) - (n4(ip) % m) === n4(i.address) - (n4(i.address) % m); });
   const isLocal = (ip) => { ip = String(ip || '').replace(/^::ffff:/, ''); return ip === '127.0.0.1' || ip === '::1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|fe80:|fc|fd)/i.test(ip) || sameSubnet(ip); };
-  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Range', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' };
   const json = (res, code, obj) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, cors)); res.end(JSON.stringify(obj)); };
   const udp = () => { const u = dgram.createSocket({ type: 'udp4', reuseAddr: true }); u.on('error', () => {}); return u; };
   const beaconTo = (sock, obj) => { const b = Buffer.from(JSON.stringify(obj)); for (const a of bcasts()) sock.send(b, BEACON_PORT, a, () => {}); };
@@ -338,14 +338,14 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (!isLocal(ip)) { res.writeHead(403); res.end(); return; }
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
       const u = new URL(req.url, 'http://x');
-      const cm = req.method === 'GET' && u.pathname.match(/^\/cache\/([0-9a-f]{64})$/);
+      const cm = (req.method === 'GET' || req.method === 'HEAD') && u.pathname.match(/^\/cache\/([0-9a-f]{64})$/);
       if (cm) { // this computer's own page reads cached media here (videos stream from disk)
         if (ip !== '127.0.0.1' && ip !== '::1') { res.writeHead(403); res.end(); return; }
         const f = cached(cm[1]); if (!f) { res.writeHead(404, cors); res.end(); return; }
         const size = fs.statSync(f).size, type = String(u.searchParams.get('type') || 'application/octet-stream').replace(/[^\w/.+-]/g, ''), rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
         if (rg) { const a = rg[1] ? +rg[1] : 0, b = rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
           res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); fs.createReadStream(f, { start: a, end: b }).pipe(res); }
-        else { res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); fs.createReadStream(f).pipe(res); }
+        else { res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); if (req.method === 'HEAD') res.end(); else fs.createReadStream(f).pipe(res); }
         return;
       }
       if (req.method === 'GET' && u.pathname === '/screen.mjpg') { remote.stream(req, res, u.searchParams); return; }

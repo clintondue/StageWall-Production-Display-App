@@ -69,6 +69,8 @@ let win = null;
 let awayShown = false, remoteAway = false;
 // show control (OSC / HTTP) on StageWall Production
 if (!LOCKED) { try { require('./control.js')({ ipcMain, getWin: () => win }); } catch (e) { console.error('show control', e); } }
+// graphics-card temperature and load, every 5 seconds
+try { require('./gpu.js')({ ipcMain, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } }); } catch (e) { console.error('gpu readings', e); }
 const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED,
   screenAway: LOCKED ? () => { if (!ghost) awayShown = true; remoteAway = true; toGhost(false); } : null,
   screenBack: LOCKED ? () => { remoteAway = false; if (awayShown) showScreen(); awayShown = false; } : null });
