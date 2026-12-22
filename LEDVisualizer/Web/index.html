@@ -2766,11 +2766,11 @@ NET.bootAt=Date.now();
 function netFresh(){return !NET.touched&&Date.now()-NET.bootAt<60000}
 // a starting Production holds back its own clock and show until it has followed the display computers
 NET.hold=true;
-function netHolding(){if(NET.hold&&!netFresh())NET.hold=false;return NET.hold}
+function netHolding(){if(NET.hold&&(NET.userTook||Date.now()-NET.bootAt>90000||(!netFresh()&&!NET.adopting)))NET.hold=false;return NET.hold}
 // clicking around (focusing the window, opening menus) doesn't cancel following the displays;
 // only playing, pausing or starting a scenario yourself does
-addEventListener('click',e=>{if(!e.isTrusted||NETP)return;const t=e.target.closest&&e.target.closest('#b-play,[data-go]');if(t){NET.touched=true;NET.touchedBy='transport'}},true);
-addEventListener('keydown',e=>{if(e.isTrusted&&!NETP&&e.code==='Space'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName||'')){NET.touched=true;NET.touchedBy='space'}},true);
+addEventListener('click',e=>{if(!e.isTrusted||NETP)return;const t=e.target.closest&&e.target.closest('#b-play,[data-go]');if(t){NET.touched=true;NET.userTook=true;NET.touchedBy='transport'}},true);
+addEventListener('keydown',e=>{if(e.isTrusted&&!NETP&&e.code==='Space'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName||'')){NET.touched=true;NET.userTook=true;NET.touchedBy='space'}},true);
 function netAdoptOutputs(){
   let n=0;
   for(const p of netPlayersOnline()){const a=p.status&&p.status.assign;if(!a||Object.values(OUT.devs).some(d=>d&&d.kind==='remote'&&d.player===p.id))continue;
@@ -2784,14 +2784,25 @@ async function netAdoptStart(){
   const want=netPlayersOnline().map(p=>p.id),t0=Date.now();
   want.forEach(id=>NET.api.send({t:'status-now',to:id}));
   for(let k=0;k<12;k++){await new Promise(r=>setTimeout(r,100));if(netPlayersOnline().every(p=>!want.includes(p.id)||(p.seen||0)>=t0))break}
-  try{netAdopt()}finally{NET.hold=false;netOnlineNow()}
+  try{
+    NET.adopting=true;
+    if(netAdopt()){
+      // the displays keep playing on their own while Production loads its media; once it plays smoothly,
+      // ask them once more where they are and take that exact frame before Production is in charge
+      await netMediaReady(25000);
+      const t1=Date.now();want.forEach(id=>NET.api.send({t:'status-now',to:id}));
+      for(let k=0;k<12;k++){await new Promise(r=>setTimeout(r,100));if(netPlayersOnline().every(p=>!want.includes(p.id)||(p.seen||0)>=t1))break}
+      if(!NET.userTook)netFollowDisplays(true,true);
+      await netMediaReady(4000);
+    }
+  }finally{NET.adopting=false;NET.hold=false;netOnlineNow()}
 }
 function netAdopt(){
-  if(!netFresh()||NETP)return;NET.touched=true;netAdoptOutputs();netFollowDisplays(true);
+  if(!netFresh()||NETP)return false;NET.touched=true;netAdoptOutputs();return !!netFollowDisplays(true);
 }
 // follow what the display computers are playing: scenario, the running video's frame, playing or paused
 // (sameShow: only a display that plays the project Production has open)
-function netFollowDisplays(sameShow){
+function netFollowDisplays(sameShow,soft){
   const name=(typeof PRJ!=='undefined'&&PRJ&&PRJ.name)||lastName||'';
   const c=netPlayersOnline().map(p=>({p,l:p.status&&p.status.live})).filter(x=>x.l&&x.l.active&&state.scenarios.some(s=>s.id===x.l.active)&&(!sameShow||!name||String(x.l.show||'').trim().toLowerCase()===name.trim().toLowerCase()))
     .sort((a,b)=>(b.l.playing?1:0)-(a.l.playing?1:0));
@@ -2803,7 +2814,8 @@ function netFollowDisplays(sameShow){
   // the running video's position is the truth (it keeps going even when a busy display draws few frames)
   const base=l.vT!=null&&isFinite(l.vT)?+l.vT:(+l.T||0);
   T=Math.max(0,base+(playing?age:0));if(l.vD&&isFinite(l.vD)&&T>=l.vD)T-=l.vD;$('b-play').textContent=playing?'❚❚':'▶';
-  seekAll(T);syncVideos();dirty=true;if(typeof lvMark==='function')lvMark();
+  if(soft){netSeekIfOff(T);syncVideos()}else{seekAll(T);syncVideos()}dirty=true;if(typeof lvMark==='function')lvMark();
+  if(soft)return true; // the second, exact look: no new message
   NET.followed=`Following ${p.info&&p.info.name||'the display computer'}: ${sc.name} ${playing?'playing':'paused'} at ${fmtT(T)}`;toast(NET.followed);return true;
 }
 function netSendNum(id){const n=netNum(id,true);NET.numAt=NET.numAt||{};NET.numAt[id]=Date.now();NET.api.send({t:'num',n,to:id})}
@@ -3070,10 +3082,28 @@ function netLiveNow(){
 // while playing, the clock follows the longest running video (or the sound), so the clock and the picture
 // can't drift apart on a computer that draws few frames: on Production, and on a display that is on its
 // own (a connected display follows Production's clock)
+// Only small drift is followed, and only from media that is really playing: a video that is still
+// loading, stalled or just seeked is moved to the clock instead (the clock never jumps back with it)
 function netFollowMedia(){
-  const L=liveVids().concat(curAudio()?[curAudio().el]:[]).filter(x=>isFinite(x.duration)&&x.duration>0&&!x.paused&&!x.seeking&&x.readyState>=2).sort((a,b)=>b.duration-a.duration);
+  const L=liveVids().concat(curAudio()?[curAudio().el]:[]).filter(x=>isFinite(x.duration)&&x.duration>0&&!x.paused&&!x.seeking&&x.readyState>=3&&!x.ended).sort((a,b)=>b.duration-a.duration);
   const m=L[0];if(!m)return;const t=m.currentTime;if(t+0.05<(state.tin||0))return;
-  if(Math.abs(t-T)>0.02)T=t;
+  const want=vt(m,T),d=t-want;
+  if(Math.abs(d)<=0.02)return;
+  if(Math.abs(d)<0.4&&Math.abs(Math.abs(d)-m.duration)>0.4){T+=d;return}
+  const now=performance.now();if(now-(NET.fmSeek||0)>800){NET.fmSeek=now;netSeekIfOff(T)} // far off: put the media where the clock is
+}
+// Production's media for what plays now has loaded and is playing smoothly (or the wait ran out)
+async function netMediaReady(ms){
+  const t0=Date.now();let last=null,okSince=0;
+  while(Date.now()-t0<ms&&!NET.userTook){
+    const L=liveVids().concat(curAudio()?[curAudio().el]:[]).filter(x=>!x.error);
+    const ready=L.every(x=>x.readyState>=3&&!x.seeking);
+    const pos=L.filter(x=>isFinite(x.duration)).map(x=>x.currentTime).join();
+    const moving=!playing||!L.length||(last!==null&&pos!==last);last=pos;
+    if(ready&&moving){if(!okSince)okSince=Date.now();if(Date.now()-okSince>=400)return true}else okSince=0;
+    await new Promise(r=>setTimeout(r,100));
+  }
+  return false;
 }
 // jump only the videos (and sound) that are really off; one already at the right frame keeps playing untouched
 function netSeekIfOff(t){
