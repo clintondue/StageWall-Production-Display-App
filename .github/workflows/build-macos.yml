@@ -17,31 +17,27 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: StageWall Production for Mac
-        run: ENGINE=chromium ELECTRON_ARCH=x64 ./build.sh
-      - name: StageWall Display for Mac
-        run: ROLE=display ELECTRON_ARCH=x64 ./build.sh
+      # Mac: Intel and Apple silicon (native) builds of both apps; everything is collected in dist/
+      - name: StageWall Production for Mac (Apple silicon)
+        run: ENGINE=chromium ELECTRON_ARCH=arm64 FILE_SUFFIX=-AppleSilicon ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
+      - name: StageWall Production for Mac (Intel)
+        run: ENGINE=chromium ELECTRON_ARCH=x64 FILE_SUFFIX=-Intel ./build.sh && mv build/*.dmg build/*.pkg dist/
+      - name: StageWall Display for Mac (Apple silicon)
+        run: ROLE=display ELECTRON_ARCH=arm64 FILE_SUFFIX=-AppleSilicon ./build.sh && mv build-display/*.dmg build-display/*.pkg dist/
+      - name: StageWall Display for Mac (Intel)
+        run: ROLE=display ELECTRON_ARCH=x64 FILE_SUFFIX=-Intel ./build.sh && mv build-display/*.dmg build-display/*.pkg dist/
       - name: Windows installers
         run: |
           brew install makensis
           ./build-windows.sh
           ROLE=display ./build-windows.sh
+          mv build-windows/*Setup.exe dist/
       - uses: actions/upload-artifact@v4
         with:
           name: StageWall-installers
-          path: |
-            build/*.pkg
-            build/*.dmg
-            build-display/*.pkg
-            build-display/*.dmg
-            build-windows/*Setup.exe
+          path: dist/*
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            build/*.pkg
-            build/*.dmg
-            build-display/*.pkg
-            build-display/*.dmg
-            build-windows/*Setup.exe
+          files: dist/*

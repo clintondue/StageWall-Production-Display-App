@@ -1,0 +1,68 @@
+# Testing StageWall on real hardware
+
+The automatic tests run on a Linux machine without a graphics card. They check that features work, but they can't measure real playback smoothness, graphics-card use or the parts that only exist on macOS or Windows. Before a release, run this checklist on at least **one Mac and one Windows PC**, ideally one Production computer and two display computers.
+
+Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
+
+## Setup
+
+| | Computer | System | Graphics | StageWall build (Help ▸ About) |
+|---|---|---|---|---|
+| Production | | | | |
+| Display 1 | | | | |
+| Display 2 | | | | |
+
+## 1. Install and start
+
+- [ ] Mac: the .pkg installs; the app opens with Open Anyway (macOS 15+) or right-click ▸ Open.
+- [ ] Mac Apple silicon: the **-AppleSilicon** installer runs natively (Activity Monitor ▸ Kind: Apple).
+- [ ] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
+- [ ] StageWall Display: **Start at Login** (File menu) starts it after a restart.
+- [ ] Help ▸ About shows version 1.3 and the same build code on every computer.
+- [ ] Help ▸ Check for Updates answers (up to date, or a newer release).
+
+## 2. Display computers
+
+- [ ] Display computers appear in Production and can be added; each shows its number.
+- [ ] With a **show network password** set on a display computer (File ▸ Show Network Password), Production asks for it once; a wrong one is refused.
+- [ ] Output Mapping ▸ Device lists each display of each display computer.
+- [ ] **Update StageWall Display** appears for a display computer on another build and brings it to Production's build.
+
+## 3. Playback quality (watch the LED wall or the outputs)
+
+- [ ] A 1:1 mapped output looks sharp at its full resolution (compare with the source video).
+- [ ] A composition wider than 4096 px still looks sharp on each output.
+- [ ] Two display computers playing side by side: the seam between them stays in sync for 10 minutes.
+- [ ] Health line on each display card: frame rate close to the display's refresh rate, dropped frames near 0.
+- [ ] Go between scenarios: no black or frozen frame.
+- [ ] Add a scenario while playing: no black frame on the outputs.
+- [ ] A video larger than 4096 px: Production warns about it.
+- [ ] Windows laptop with two graphics chips: smooth with High performance set (README ▸ Troubleshooting).
+
+## 4. Production on and off
+
+- [ ] Close Production while playing: displays keep playing; reopen it: it lines up with no jump.
+- [ ] Minimize Production: displays keep playing; restore it: it follows them.
+- [ ] Minimize StageWall Display: it leaves the screen, its outputs keep playing smoothly.
+- [ ] Task Manager / Activity Monitor: GPU use on the Production computer drops while a display computer is connected (light 3D preview).
+
+## 5. Reliability
+
+- [ ] Kill StageWall Display's page (or force-quit its helper process): it comes back by itself and rejoins.
+- [ ] Unplug a display computer's network: Production warns, and the card and Display computers button are marked; plug it back: it rejoins.
+- [ ] File ▸ Restore a Previous Version: an earlier version opens; the one you left is listed too.
+
+## 6. Show control
+
+- [ ] HTTP: `http://<production-ip>:47815/go/2` from another computer starts scenario 2; `/status` answers.
+- [ ] OSC from Companion / QLab: `/stagewall/go 3`, `/stagewall/play`, `/stagewall/volume 0.5`.
+- [ ] MIDI Program Change and CC 7 from a controller.
+- [ ] MIDI timecode from a DAW or QLab: Production follows it, and pauses when it stops.
+- [ ] A capture card or camera as **Live input** on a screen shows on the display computer it's plugged into.
+
+## 7. Files
+
+- [ ] File ▸ Export for StageWall Previz: the .zip opens complete in the web version.
+- [ ] File ▸ Media Library: sizes and uses are right; Show in Folder works; a missing file can be found again.
+- [ ] File ▸ Export Pixel Maps: one picture per output and Slices.csv match Output Mapping.
+- [ ] Mac: macOS asks for camera access the first time a Live input is used.

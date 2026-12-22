@@ -26,6 +26,29 @@ const NAME = PKG.productName || 'StageWall Production';
 // code, wherever it was built) and when it was built; global.STAGEWALL_INSTALLED is set when an update runs
 const BUILD = Object.assign(require('./build.js').of(__dirname), { version: PKG.version, updated: !!global.STAGEWALL_INSTALLED });
 ipcMain.on('build-info', (e) => { e.returnValue = BUILD; });
+// Updates: StageWall Production looks at the repository's latest release (quietly a minute after it starts,
+// or from Help ▸ Check for Updates) and says when a newer version is there to download
+const RELEASES = 'https://github.com/clintondue/StageWall-Production-Display-App/releases/latest';
+const newer = (a, b) => { const x = String(a).replace(/^v/, '').split('.').map(Number), y = String(b).replace(/^v/, '').split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+function latestRelease() {
+  return new Promise((resolve) => {
+    try {
+      const { net } = require('electron');
+      const r = net.request({ url: 'https://api.github.com/repos/clintondue/StageWall-Production-Display-App/releases/latest', headers: { 'User-Agent': 'StageWall', Accept: 'application/vnd.github+json' } });
+      const b = []; r.on('response', (res) => { res.on('data', (d) => b.push(d)); res.on('end', () => { try { const j = JSON.parse(Buffer.concat(b).toString('utf8')); resolve(j && j.tag_name ? { tag: j.tag_name, url: j.html_url || RELEASES } : null); } catch (e) { resolve(null); } }); });
+      r.on('error', () => resolve(null)); setTimeout(() => resolve(null), 10000); r.end();
+    } catch (e) { resolve(null); }
+  });
+}
+async function checkUpdates(loud) {
+  const { dialog } = require('electron');
+  const r = await latestRelease();
+  if (!r) { if (loud) dialog.showMessageBox(win || undefined, { type: 'info', message: 'Couldn\'t check for updates', detail: 'GitHub didn\'t answer. Check the internet connection, or look at ' + RELEASES, buttons: ['OK'] }); return; }
+  if (newer(r.tag, PKG.version)) {
+    const ok = await dialog.showMessageBox(win || undefined, { type: 'info', message: `${NAME} ${r.tag.replace(/^v/, '')} is available`, detail: `You have ${String(PKG.version).replace(/\.0$/, '')}. Download the installer for your computer from the release page, then update the display computers from Display computers.`, buttons: ['Open the Release Page', 'Later'], defaultId: 0, cancelId: 1 });
+    if (ok.response === 0) shell.openExternal(r.url);
+  } else if (loud) dialog.showMessageBox(win || undefined, { type: 'info', message: `${NAME} is up to date`, detail: `Version ${String(PKG.version).replace(/\.0$/, '')} · build ${BUILD.build}`, buttons: ['OK'] });
+}
 function showAbout() {
   const { dialog } = require('electron');
   dialog.showMessageBox(win || undefined, { type: 'info', title: 'About ' + NAME, message: NAME,
@@ -44,6 +67,8 @@ let win = null;
 // Director (editing) or display computer (shows its outputs for a Director on the network); see net.js
 // remote control: StageWall Display's screen gets out of the way (still painting) and comes back only if it was showing
 let awayShown = false, remoteAway = false;
+// show control (OSC / HTTP) on StageWall Production
+if (!LOCKED) { try { require('./control.js')({ ipcMain, getWin: () => win }); } catch (e) { console.error('show control', e); } }
 const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED,
   screenAway: LOCKED ? () => { if (!ghost) awayShown = true; remoteAway = true; toGhost(false); } : null,
   screenBack: LOCKED ? () => { remoteAway = false; if (awayShown) showScreen(); awayShown = false; } : null });
@@ -71,6 +96,18 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js') }
   });
   // in the background (started by Production) its own black screen stays hidden; its outputs still open
+  // Watchdog: if the page crashes, load it again (StageWall Display then rejoins the show by itself); if
+  // StageWall Display stops responding for 8 seconds, restart its page
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (!d || d.reason === 'clean-exit') return;
+    if (process.env.STAGEWALL_DEBUG) console.log('stagewall: page gone (' + d.reason + '), reloading');
+    setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 1000);
+  });
+  let hangT = null;
+  win.on('unresponsive', () => { if (!LOCKED) return; clearTimeout(hangT); hangT = setTimeout(() => { if (!win || win.isDestroyed()) return;
+    if (process.env.STAGEWALL_DEBUG) console.log('stagewall: not responding, restarting the page');
+    try { win.webContents.forcefullyCrashRenderer(); } catch (e) {} setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 600); }, 8000); });
+  win.on('responsive', () => clearTimeout(hangT));
   win.once('ready-to-show', () => { if (BG && !shownByUser) { if (LOCKED) toGhost(true); return; } win.show(); if (LOCKED) win.setFullScreen(true); });
   // StageWall Display: the videos play inside this window, so it must keep painting even when it looks minimized or hidden.
   // A really minimized or hidden window only gets a new video frame about 4 times a second, and every output lags.
@@ -177,12 +214,19 @@ function menu() {
         { label: 'Export for StageWall Previz…', accelerator: 'CmdOrCtrl+Shift+E', click: run("typeof prjExportPreviz==='function'&&prjExportPreviz()") },
         ...(LOCKED ? [] : [{ label: 'Start StageWall Display with Production', type: 'checkbox', checked: startLocalDisplay(),
           click: (mi) => { try { fs.writeFileSync(localPrefFile(), JSON.stringify({ start: mi.checked })); } catch (e) {} if (mi.checked) launchLocalDisplay(); } }]),
+        { label: 'Restore a Previous Version…', click: run("typeof prjHistoryOpen==='function'&&prjHistoryOpen()") },
+        { label: 'Show Control (OSC, HTTP, MIDI)…', click: run("typeof ctlOpen==='function'&&ctlOpen()") },
+        { label: 'Media Library…', click: run("typeof mediaLibraryOpen==='function'&&mediaLibraryOpen()") },
+        { label: 'Export Pixel Maps…', click: run("typeof pixelMapExport==='function'&&pixelMapExport()") },
         ...(PRJ ? [{ label: 'Show Project Folder', click: () => { const d = PRJ.current() || PRJ.root(); try { require('fs').mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }] : []),
         { type: 'separator' }]),
       ...(LOCKED ? [] : [{ label: 'Director Mode (edit the show)', type: 'radio', checked: !DISPLAY, click: () => { if (DISPLAY) setMode('director'); } },
       { label: 'Display Computer Mode (show outputs for a Director)', type: 'radio', checked: DISPLAY, click: () => { if (!DISPLAY) setMode('display'); } }]),
       // StageWall Display: minimize its own screen (its output windows keep playing); it leaves full screen first
-      ...(LOCKED ? [{ type: 'separator' }, { label: 'Minimize', accelerator: 'CmdOrCtrl+M', click: minimizeScreen }] : []),
+      ...(LOCKED ? [{ type: 'separator' }, { label: 'Show Network Password…', click: () => { showScreen(); run("typeof netPassDialog==='function'&&netPassDialog()")(); } },
+        { label: 'Minimize', accelerator: 'CmdOrCtrl+M', click: minimizeScreen },
+        { label: 'Start at Login', type: 'checkbox', checked: (() => { try { return app.getLoginItemSettings().openAtLogin; } catch (e) { return false; } })(),
+          click: (mi) => { try { app.setLoginItemSettings({ openAtLogin: mi.checked }); } catch (e) {} } }] : []),
       { type: 'separator' }, process.platform === 'darwin' ? { role: 'close' } : { role: 'quit', label: 'Exit' } ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [
@@ -191,7 +235,7 @@ function menu() {
       { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' } ] },
     // StageWall Display: its Minimize keeps the screen painting (see toGhost), so it replaces the standard one
     LOCKED ? { label: 'Window', submenu: [{ label: 'Minimize', click: minimizeScreen }, { label: 'Show Display Screen', click: showScreen }, { type: 'separator' }, { role: 'close' }] } : { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'About ' + NAME, click: showAbout }, { type: 'separator' }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
+    { role: 'help', submenu: [{ label: 'About ' + NAME, click: showAbout }, ...(LOCKED ? [] : [{ label: 'Check for Updates…', click: () => checkUpdates(true) }]), { type: 'separator' }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
       { label: 'Graphics Info', click: () => { const w = new BrowserWindow({ width: 980, height: 820, title: 'Graphics Info', backgroundColor: '#ffffff' }); w.setMenuBarVisibility(false); w.loadURL('chrome://gpu'); } }] }
   ]);
 }
@@ -301,6 +345,7 @@ function launchLocalDisplay() {
 }
 
 app.whenReady().then(() => {
+  if (!LOCKED && !process.env.STAGEWALL_NO_UPDATE_CHECK) setTimeout(() => checkUpdates(false), 60000);
   // a monitor added, removed or rearranged: Windows may move the hidden window back into view
   if (LOCKED) for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => setTimeout(keepOffScreen, 300));
   if (!ONLY) return;

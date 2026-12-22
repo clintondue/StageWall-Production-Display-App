@@ -6,7 +6,7 @@
 // too, so a display it added finds it again after a restart or an address change.
 // Plain LAN traffic, no internet; the Director only answers on the local network.
 const http = require('http'), dgram = require('dgram'), os = require('os'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFile } = require('child_process');
-const HTTP_PORT = 47810, BEACON_PORT = 47811, DISPLAY_PORT = 47812;
+const HTTP_PORT = +process.env.STAGEWALL_TEST_HTTP_PORT || 47810, BEACON_PORT = 47811, DISPLAY_PORT = 47812; // the test setting runs two Productions on one computer
 
 module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked, screenAway, screenBack }) {
   const cfgFile = path.join(app.getPath('userData'), 'stagewall-net.json');
@@ -28,7 +28,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     }
     return [...out];
   };
-  const info = () => ({ mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
+  const info = () => ({ pass: !!cfg.passHash, mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
 
   ipcMain.handle('net-info', () => info());
   ipcMain.handle('net-set', (_e, o) => {
@@ -154,10 +154,15 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     // listen for display computers announcing themselves, and announce the Director once a second
     const found = new Map(); // display id → {id, name, os, host, port, dir, dirName, seen}
     const foundOut = () => send('dir-found', [...found.values()]);
+    const others = new Map();
+    ipcMain.handle('dir-others', () => [...others.values()].filter((o) => Date.now() - o.seen < 6000));
     const beacon = udp();
     beacon.on('message', (buf, rinfo) => {
-      try { const m = JSON.parse(buf.toString()); if (m.sw !== 'stagewall' || m.role !== 'display' || !/^[\w-]{4,40}$/.test(String(m.id))) return;
+      try { const m = JSON.parse(buf.toString()); if (m.sw !== 'stagewall' || !/^[\w-]{4,40}$/.test(String(m.id))) return;
         if (!isLocal(rinfo.address)) return;
+        // other Productions on the network (a backup Production watches its main one)
+        if (m.role === 'director') { if (m.id !== cfg.id) others.set(m.id, { id: m.id, name: String(m.name || 'StageWall Production').slice(0, 60), host: rinfo.address, port: +m.port || HTTP_PORT, seen: Date.now() }); return; }
+        if (m.role !== 'display') return;
         const o = found.get(m.id), n = { id: m.id, name: String(m.name || 'Display computer').slice(0, 60), os: String(m.os || '').slice(0, 20), host: rinfo.address, port: +m.port || DISPLAY_PORT, dir: m.dir || '', dirName: String(m.dirName || '').slice(0, 60), app: String(m.app || '').slice(0, 40),
           here: m.hn === os.hostname() || rinfo.address === '127.0.0.1' || Object.values(os.networkInterfaces()).flat().some((i) => i && i.address === rinfo.address), seen: Date.now() };
         found.set(m.id, n);
@@ -169,10 +174,12 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     setInterval(() => { let ch = false; for (const [k, d] of found) if (Date.now() - d.seen > 5000) { found.delete(k); ch = true; } if (ch) foundOut(); }, 1500);
     ipcMain.handle('dir-found', () => { foundOut(); return [...found.values()]; });
     // add a display: tell it to connect to this Director; remove: tell it to let go
-    const tell = (d, what) => new Promise((resolve) => {
-      const body = Buffer.from(JSON.stringify({ id: cfg.id, name: cfg.name, port: HTTP_PORT }));
+    const tell = (d, what, pass) => new Promise((resolve) => {
+      const body = Buffer.from(JSON.stringify({ id: cfg.id, name: cfg.name, port: HTTP_PORT, pass: pass || undefined }));
       const r = http.request({ host: d.host, port: d.port || DISPLAY_PORT, path: '/' + what, method: 'POST', timeout: 3000,
-        headers: { 'Content-Type': 'application/json', 'Content-Length': body.length } }, (res) => { res.resume(); resolve(res.statusCode === 200 ? { ok: true } : { ok: false, error: 'It answered ' + res.statusCode }); });
+        headers: { 'Content-Type': 'application/json', 'Content-Length': body.length } }, (res) => {
+          const c = []; res.on('data', (x) => c.push(x)); res.on('end', () => { let j = {}; try { j = JSON.parse(Buffer.concat(c).toString('utf8')); } catch (e) {}
+            resolve(res.statusCode === 200 ? { ok: true } : j.need === 'password' ? { ok: false, needPass: true, wrong: !!pass, error: pass ? 'Wrong show network password' : 'This display computer has a show network password' } : { ok: false, error: j.error || 'It answered ' + res.statusCode }); }); });
       r.on('timeout', () => r.destroy(new Error('timeout')));
       r.on('error', (e) => resolve({ ok: false, error: e.message === 'timeout' ? 'No answer from the display computer' : 'Can\'t reach the display computer (' + (e.code || e.message) + ')' }));
       r.end(body);
@@ -200,7 +207,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       const d = found.get(id) || (clients.get(id) && clients.get(id).ip ? { host: clients.get(id).ip, port: DISPLAY_PORT } : null);
       return d ? tell(d, 'power/' + action) : { ok: false, error: 'That display computer isn\'t on the network right now' };
     });
-    ipcMain.handle('dir-adopt', (_e, id) => { const d = found.get(id); return d ? tell(d, 'connect') : { ok: false, error: 'That display computer isn\'t on the network right now' }; });
+    ipcMain.handle('dir-adopt', (_e, id, pass) => { const d = found.get(id); return d ? tell(d, 'connect', pass) : { ok: false, error: 'That display computer isn\'t on the network right now' }; });
     ipcMain.handle('dir-release', async (_e, id) => {
       const d = found.get(id), c = clients.get(id); let r = { ok: true };
       if (d) r = await tell(d, 'release'); else if (c && c.ip) r = await tell({ host: c.ip, port: DISPLAY_PORT }, 'release');
@@ -259,6 +266,9 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     setInterval(() => beaconTo(sock, { sw: 'stagewall', role: 'display', id: cfg.id, name: cfg.name, os: info().os, port: DISPLAY_PORT, dir: mine.id, dirName: mine.name, app: app.getName(), hn: os.hostname() }), 1000);
     setInterval(() => { let ch = false; for (const [k, d] of found) if (Date.now() - d.seen > 6000) { found.delete(k); ch = true; } if (ch) send('disp-directors', [...found.values()]); }, 2000);
     ipcMain.handle('disp-directors', () => [...found.values()]);
+    // show network password: a Director must give it once to add this display computer ('' takes it away)
+    ipcMain.handle('disp-set-pass', (_e, p) => { p = String(p || ''); if (p) { cfg.passSalt = crypto.randomBytes(8).toString('hex'); cfg.passHash = crypto.createHash('sha256').update(cfg.passSalt + p).digest('hex'); } else { delete cfg.passSalt; delete cfg.passHash; } save(); return { ok: true, on: !!p }; });
+    ipcMain.handle('disp-has-pass', () => !!cfg.passHash);
     ipcMain.on('disp-state', (_e, st) => { mine = { id: String(st && st.id || ''), name: String(st && st.name || '') }; });
 
     // media cache on disk, by content hash: a file downloads once and stays across restarts
@@ -367,6 +377,10 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
           json(res, 200, { ok: true }); send('disp-power', power);
           setTimeout(() => doPower(power), 1500);  // let the answer and the status screen get out first
           return;
+        }
+        if (req.url === '/connect' && cfg.passHash && String(m.id) !== mine.id) {
+          const h = crypto.createHash('sha256').update(String(cfg.passSalt || '') + String(m.pass || '')).digest('hex');
+          if (h !== cfg.passHash) { return json(res, 403, { need: 'password' }); }
         }
         if (req.url === '/connect') send('disp-connect', { id: String(m.id), name: String(m.name || 'Director').slice(0, 60), host: ip, port: +m.port || HTTP_PORT });
         else send('disp-release', { id: String(m.id) });

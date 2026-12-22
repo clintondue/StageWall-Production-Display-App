@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.2 · for Mac and Windows**
+**Version 1.3 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is an LED-screen previsualization and playback system. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,13 +21,13 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.2.pkg` or `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.2.pkg` or `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Releases** (right side of this page): installers published for a version.
-- **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-installers**. Every push to this repository builds all four installers again. You need to be signed in to GitHub to download artifacts.
+- **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-installers**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
 
-On a Mac, the .pkg and the .dmg install the same app; use whichever you prefer.
+On a Mac, the .pkg and the .dmg install the same app; use whichever you prefer. Pick **AppleSilicon** for an M1 or later Mac ( ▸ About This Mac shows *Chip: Apple M…*) and **Intel** for an Intel Mac.
 
 ## System requirements
 
@@ -37,7 +37,7 @@ On a Mac, the .pkg and the .dmg install the same app; use whichever you prefer.
 | Processor | Intel or Apple silicon (M1 and later) | 64-bit Intel or AMD |
 | Graphics | Any Mac that runs macOS 12 | A graphics card with up-to-date drivers; a dedicated (NVIDIA / AMD) card for large shows |
 
-The Mac installers are Intel builds. On Apple silicon they run through Rosetta 2: the first time you open the app, macOS offers to install Rosetta; click **Install**.
+Each Mac app comes as a native Apple silicon build and an Intel build. (The Intel build also runs on Apple silicon, through Rosetta 2, but the Apple silicon build is faster.)
 
 For a show network, a wired gigabit network is recommended for display computers: media is copied to them over it.
 
@@ -111,6 +111,8 @@ Documents/StageWall/Gala Night/
 - **Open** a show from anywhere (.zip or .json): Production makes a project folder for it and copies its media in. Opening a project's own .json opens it in place.
 - Production reopens the project you last worked on when it starts.
 - **File ▸ Show Project Folder** opens the current project's folder.
+- **Version history:** while you work, Production keeps a version of the show every 5 minutes (the last 20) in the project's `history` folder. **File ▸ Restore a Previous Version** lists them; restoring one keeps the show you leave in the list too.
+- **File ▸ Media Library** lists every media file of the show: its size, picture size and length, where it's used, and **Show in Folder**. Files that went missing from the project folder are listed with **Find…**, which puts the file you pick back everywhere it was used. Videos larger than 4096 px are flagged (see below).
 
 ### Screens and media
 
@@ -118,6 +120,8 @@ Documents/StageWall/Gala Night/
 - **Screens are shared by all scenarios.** Adding, duplicating or deleting a screen, changing its size (panels, panel size, pixel pitch, curve), or moving or turning it applies to every scenario. Each scenario keeps its own content and media for each screen.
 - **Curved screens:** a screen's **Curve** can be a **Single curve** (one angle across the whole screen) or **Multiple points**. With multiple points, the screen is split into sections, each with its own number of panels and its own angle. Positive angles wrap toward the audience, negative away.
 - **Layers and crawl text:** each screen can stack layers on top of its content (Inspector ▸ Layers ▸ **+ Add layer**). A layer can be media, a test pattern, colour bars, a hue sweep, rings, a text crawl or black, each with its own fit. A layer can be shown or hidden and moved up or down. Layers appear as their own timeline rows and reach the 3D view, the outputs and the display computers.
+- **Live input:** a screen's content can be **Live input (camera or capture card)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
+- **Large videos:** many graphics chips can't decode H.264 video larger than 4096 px smoothly. Production warns when you load one; split such a video into parts of 4096 px or less (for example one per display computer), or use HEVC if every computer supports it.
 - **Number boxes take calculations:** for example `18*0.5`, `3840/128` or `(6+4)*2` (`x`, `×` and `÷` work too). Press **Enter** or leave the box to apply it. **↑ / ↓** step the value, and Shift makes the steps 10× larger.
 
 ### Scenarios
@@ -143,6 +147,8 @@ Click **Output Mapping** in the top bar to open it in its own window. The **3D s
   - **Mask** (rectangle, ellipse or your own points), **soft edge** on each side, and **colour** controls for each slice.
 - **Keys** (click the canvas first): arrows nudge by 1 px, Shift+arrows by 10 px. Cmd/Ctrl+D duplicates, Delete removes, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and redo.
 - **Presets:** save the whole output setup by name and load it later.
+- **File ▸ Export Pixel Maps** saves a picture of each output at its resolution, showing every slice with its size, position and the part of the composition it shows, plus **Slices.csv** with every slice's numbers: what you need to set up LED processors.
+- **Full resolution:** display computers draw each output at its real pixel size, up to 16384 px, and draw only the part of the composition their outputs use, at exactly the detail they show. A very wide composition no longer loses sharpness.
 
 ### Shows work in the web version too
 
@@ -186,7 +192,16 @@ Only the Production a display computer is added to can control or update it. **R
 - When the show changes (a new scenario or a setting), display computers keep playing the videos they already have; only new media is loaded.
 - **If Production closes or is minimized,** display computers keep playing on their own clock: the scenario loops or moves to the next one as set. When Production opens again with the same project, it first loads its own media. It then lines up on the exact frame the display computers are playing and takes charge without a jump. Clicking around while it starts doesn't interrupt this; pressing play, pause or Go puts you in charge right away.
 - **StageWall Display on the Production computer** is added by itself and drives that computer's own monitors like any display computer. Production doesn't start it unless you switch on **File ▸ Start StageWall Display with Production**.
+- **Smooth sync:** a display computer that drifts from Production's clock catches up by playing up to 8% faster or slower, which you can't see, instead of jumping. Only when you seek, press Go, or it is more than a second off does it jump to the right frame.
+- **Preloading:** the videos of the scenarios that aren't playing wait, paused, on their first frame, so Go starts them at once with no black or frozen frame.
 - **3D preview:** while a display computer is connected, Production's 3D view switches by itself to a lighter preview (30 frames a second, lower resolution) to save the Production computer's graphics card. What the display computers show doesn't change.
+
+### Health and safety nets
+
+- **Health:** each display computer's card shows its frame rate and dropped video frames next to its sync. Production warns as soon as a display computer drops off the network, falls more than half a second out of sync, plays below 24 frames a second or drops many frames. The card is marked red, and the **Display computers** button shows ⚠ with the count.
+- **Watchdog:** if StageWall Display's page crashes, or stops responding for 8 seconds, it restarts by itself and rejoins the show.
+- **Start at Login:** StageWall Display's File menu can start it when you log in (Mac and Windows), for unattended display computers.
+- **Backup Production:** a second Production can stand by for the main one. Open the same project on it (copy the project folder), and in its **Display computers** panel set **Backup for** to the main Production. It watches the main one every second and learns its display computers. If the main one stops answering for 3 seconds, the backup adds those display computers and takes over at the exact frame they're playing, without a jump. It then stays in charge until you choose otherwise.
 
 ### System refresh rate
 
@@ -194,9 +209,26 @@ At the top of Display computers (60 Hz by default). Choosing a rate reads every 
 
 ### Network
 
-- **Ports:** 47810 TCP on Production, 47812 TCP on each display computer, and 47811 UDP for discovery.
+- **Ports:** 47810 TCP on Production, 47812 TCP on each display computer, 47811 UDP for discovery, and for show control 47815 TCP (HTTP) and 47816 UDP (OSC) on Production.
 - Production only answers computers on the local network (private address ranges, or the same subnet as one of its network ports, such as a 2.x.x.x show network).
-- There's no password: use it on your show network, not a public one.
+- **Show network password:** on a display computer, **File ▸ Show Network Password** sets one. A Production then has to type it once to add that display computer, and a wrong one is refused. The Production it's already added to stays connected. Without a password, use StageWall on your show network, not a public one.
+
+### Show control (OSC, HTTP, MIDI)
+
+Other systems can run the show: Stream Deck with Companion, QLab, a lighting desk, or a script. **File ▸ Show Control** in Production lists the commands and this computer's address. Only computers on the local network are answered.
+
+| | HTTP (port 47815) | OSC (UDP port 47816) |
+|---|---|---|
+| Go scenario 3 (or by name) | `/go/3`, `/go/Intro` | `/stagewall/go 3` |
+| Next / previous scenario | `/next`, `/prev` | `/stagewall/next`, `/stagewall/prev` |
+| Play, pause, toggle | `/play`, `/pause`, `/toggle` | `/stagewall/play`, `/stagewall/pause`, `/stagewall/toggle` |
+| Production's volume | `/volume/80` | `/stagewall/volume 0.8` |
+| A display computer's volume | `/display/2/volume/60` | `/stagewall/display/2/volume 0.6` |
+| What's playing (JSON) | `/status` | |
+
+**MIDI** (any MIDI input on the Production computer): **Program Change** 1 starts scenario 1, 2 starts scenario 2 and so on, and **Control Change 7** sets the volume. With **Follow MIDI timecode** switched on in Show Control, the playing scenario's time follows incoming MTC, and it plays and pauses with it. Set the timecode at which the scenario starts there.
+
+The scenario that starts by itself when the playing one ends is marked **NEXT** in the scenario list.
 
 ---
 
@@ -206,6 +238,7 @@ At the top of Display computers (60 Hz by default). Choosing a rate reads every 
 - In **Settings ▸ System ▸ Display ▸ Graphics**, add StageWall Production and StageWall Display and choose **High performance**.
 - On an ASUS ROG laptop, set **GPU Mode** in Armoury Crate to **Standard** or **Ultimate**, not Eco, and run on the charger: on battery, Windows slows the graphics card down.
 - Update the graphics driver.
+- **Help ▸ Check for Updates** looks for a newer release on GitHub (Production also looks by itself a minute after it starts).
 - **Help ▸ Graphics Info** shows which graphics chip StageWall uses. If it's drawing without the graphics card, StageWall shows a warning at the top of the window.
 
 **A display computer doesn't appear in Production**
@@ -225,7 +258,7 @@ Click **More info** ▸ **Run anyway**.
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's Macs every time you push to `main`. It builds all four installers: StageWall Production and StageWall Display, each for Mac (.pkg and .dmg) and Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts ▸ StageWall-installers**. Pushing a version tag such as `v1.2.0` also publishes them as a GitHub Release.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's Macs every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts ▸ StageWall-installers**. Pushing a version tag such as `v1.3.0` also publishes them as a GitHub Release, which is what **Check for Updates** looks at.
 
 ### On a Mac
 
@@ -259,6 +292,10 @@ The app's page is `LEDVisualizer/Web/index.html`, built from the same page as St
 | `…/examples/js/loaders/OBJLoader.js` | `vendor/three/OBJLoader.js` |
 | Google Fonts stylesheet link | `vendor/fonts/fonts.css` |
 
+### Testing on real hardware
+
+The automatic tests can't measure real playback or the Mac- and Windows-only parts. [TESTING.md](TESTING.md) is the checklist to run on a Mac and a Windows PC before a release.
+
 ### Project layout
 
 ```
@@ -269,6 +306,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   project.js                   Project folders in Documents/StageWall
   hz.js, native/               Reading and setting display refresh rates
   build.js                     The build code shown in Help ▸ About
+  control.js                   Show control: HTTP and OSC
 LEDVisualizer/Web/             The app's page (index.html) with three.js and fonts
 LEDVisualizer/, *.xcodeproj    The WebKit edition (Mac only)
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon

@@ -33,7 +33,7 @@ if [ "$ROLE" = display ]; then
   NAME="StageWall Display"; BUNDLE_ID="com.clintondue.StageWallDisplay"; OUT="build-display"; INST="installer/display"; FILEBASE="StageWall-Display"; ENGINE=chromium
 fi
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$SRC/Info.plist")"
-FILE="$FILEBASE-$VERSION"
+FILE="$FILEBASE-$VERSION${FILE_SUFFIX:-}"   # FILE_SUFFIX: -Intel / -AppleSilicon when both are built
 APP="$OUT/$NAME.app"
 DMG="$OUT/$FILE.dmg"
 PKG="$OUT/$FILE.pkg"
@@ -102,7 +102,7 @@ build_chromium(){
   local RES="$APP/Contents/Resources" PL="$APP/Contents/Info.plist"
   rm -f "$RES/default_app.asar"
   mkdir -p "$RES/app"
-  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
   # refresh-rate helper (CoreGraphics), for System refresh rate; skipped if Swift isn't installed
@@ -120,6 +120,9 @@ build_chromium(){
   /usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" "$PL" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string $NAME finds and talks to its Director and display computers on your local network." "$PL"
   # the Director can restart or shut down a display Mac (through System Events); macOS asks once
+  # live inputs (capture cards, cameras) as screen content
+  /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$PL" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string $NAME shows capture cards and cameras on LED screens when a screen's content is a Live input." "$PL"
   /usr/libexec/PlistBuddy -c "Delete :NSAppleEventsUsageDescription" "$PL" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string $NAME restarts or shuts down this Mac when its Director asks." "$PL"
 }

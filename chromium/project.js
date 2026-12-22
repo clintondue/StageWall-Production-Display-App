@@ -83,6 +83,45 @@ module.exports = ({ app, ipcMain }) => {
       return { ok: true, file: out, name: path.basename(out), n: files.length };
     } catch (x) { try { fs.closeSync(fd); } catch (y) {} try { fs.rmSync(part, { force: true }); } catch (y) {} return { error: 'The export couldn\'t be written: ' + (x.message || x) }; }
   });
+  // Version history: <project>/history/<name> YYYY-MM-DD HH.MM.SS.json
+  const HIST = 'history', KEEP = 20;
+  const histDir = (file) => path.join(path.dirname(file), HIST);
+  const versions = (file) => { try { const d = histDir(file); return fs.readdirSync(d).filter((n) => n.endsWith('.json')).map((n) => { const st = fs.statSync(path.join(d, n)); return { file: path.join(d, n), name: n, at: st.mtimeMs, size: st.size }; }).sort((a, b) => b.at - a.at); } catch (e) { return []; } };
+  function keepVersion(file, force) {
+    try {
+      if (!fs.existsSync(file)) return;
+      const v = versions(file), st = fs.statSync(file);
+      if (!force && v.length && st.mtimeMs - v[0].at < 5 * 60e3) return;
+      const d = histDir(file), t = new Date(st.mtimeMs), z = (n) => String(n).padStart(2, '0');
+      fs.mkdirSync(d, { recursive: true });
+      const n = `${path.basename(file, '.json')} ${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())} ${z(t.getHours())}.${z(t.getMinutes())}.${z(t.getSeconds())}.json`;
+      fs.copyFileSync(file, path.join(d, n)); fs.utimesSync(path.join(d, n), t, t);
+      versions(file).slice(KEEP).forEach((x) => { try { fs.unlinkSync(x.file); } catch (e) {} });
+    } catch (e) {}
+  }
+  ipcMain.handle('prj-history', (_e, file) => (cur && path.dirname(file) === cur ? versions(file).map(({ name, at, size }) => ({ name, at, size })) : []));
+  ipcMain.handle('prj-history-restore', (_e, file, name) => {
+    if (!cur || path.dirname(file) !== cur) return { error: 'That project isn\'t open' };
+    const v = versions(file).find((x) => x.name === name); if (!v) return { error: 'That version is gone' };
+    keepVersion(file, true); // the version you leave stays in the history too
+    const tmp = file + '.tmp'; fs.copyFileSync(v.file, tmp); fs.renameSync(tmp, file); return { ok: true };
+  });
+  // save several files into a new folder inside one you choose (pixel maps); show a file in Finder / Explorer
+  ipcMain.handle('save-files', async (e, p) => {
+    const { dialog, BrowserWindow, shell } = require('electron');
+    const w = BrowserWindow.fromWebContents(e.sender);
+    let base = process.env.STAGEWALL_TEST_SAVE_DIR;
+    if (!base) { const r = await dialog.showOpenDialog(w, { title: p.title || 'Choose a folder', buttonLabel: 'Save Here', defaultPath: app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] });
+      if (r.canceled || !r.filePaths[0]) return { canceled: true }; base = r.filePaths[0]; }
+    let dir = path.join(base, clean(p.folder) || 'StageWall'), k = 2; while (fs.existsSync(dir)) dir = path.join(base, (clean(p.folder) || 'StageWall') + ' ' + k++);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      for (const f of p.files || []) { const n = clean(f.name); if (!n) continue; fs.writeFileSync(path.join(dir, n), f.b64 != null ? Buffer.from(f.b64, 'base64') : String(f.text || '')); }
+      if (!process.env.STAGEWALL_TEST_SAVE_DIR) shell.openPath(dir);
+      return { ok: true, dir, n: (p.files || []).length };
+    } catch (x) { return { error: 'The files couldn\'t be saved: ' + (x.message || x) }; }
+  });
+  ipcMain.handle('show-file', (_e, f) => { try { if (f && fs.existsSync(f)) { require('electron').shell.showItemInFolder(f); return true; } } catch (e) {} return false; });
   ipcMain.handle('prj-root', () => ROOT());
   // New: a project folder with the given name (refused if one exists)
   ipcMain.handle('prj-new', (_e, name) => {
@@ -120,6 +159,7 @@ module.exports = ({ app, ipcMain }) => {
     }
     const show = JSON.parse(p.json);
     if (show.project && Array.isArray(show.project.files)) show.project.files.forEach((f, i) => { if (rels[i]) f.path = rels[i]; });
+    keepVersion(p.file); // the show as it was, kept in history/ (one version every 5 minutes, the last 20)
     const tmp = p.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(show, null, 1)); fs.renameSync(tmp, p.file);
     remember(p.file);
     return { ok: true, rels };

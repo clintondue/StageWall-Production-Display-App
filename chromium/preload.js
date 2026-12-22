@@ -1,6 +1,8 @@
 // Gives the page the computer's displays (Output Mapping "Device" menu) and the Director / display-computer link.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('stagewall', {
+  // show control: commands from OSC / HTTP, and what is playing for /status
+  control: { on: (cb) => { ipcRenderer.on('control', (_e, m) => cb(m)); }, status: (s) => ipcRenderer.send('control-status', s), info: () => ipcRenderer.invoke('control-info') },
   // this app's version and build code (see build.js)
   build: (() => { try { return ipcRenderer.sendSync('build-info'); } catch (e) { return null; } })(),
   displays: () => ipcRenderer.invoke('displays'),
@@ -22,6 +24,10 @@ contextBridge.exposeInMainWorld('stagewall', {
     last: () => ipcRenderer.invoke('prj-last'),
     close: () => ipcRenderer.invoke('prj-close'),
     exportZip: (p) => ipcRenderer.invoke('prj-export', p),
+    saveFiles: (p) => ipcRenderer.invoke('save-files', p),
+    showFile: (f) => ipcRenderer.invoke('show-file', f),
+    history: (file) => ipcRenderer.invoke('prj-history', file),
+    historyRestore: (file, name) => ipcRenderer.invoke('prj-history-restore', file, name),
     onExportProgress: (cb) => { ipcRenderer.removeAllListeners('prj-export-progress'); ipcRenderer.on('prj-export-progress', (_e, f) => cb(f)); },
   },
   // Director and display computers (net.js)
@@ -36,7 +42,10 @@ contextBridge.exposeInMainWorld('stagewall', {
     onPlayers: (cb) => { ipcRenderer.on('dir-players', (_e, l) => cb(l)); },
     found: () => ipcRenderer.invoke('dir-found'),
     onFound: (cb) => { ipcRenderer.on('dir-found', (_e, l) => cb(l)); },
-    adopt: (id) => ipcRenderer.invoke('dir-adopt', id),
+    adopt: (id, pass) => ipcRenderer.invoke('dir-adopt', id, pass),
+    others: () => ipcRenderer.invoke('dir-others'),
+    setPass: (p) => ipcRenderer.invoke('disp-set-pass', p),
+    hasPass: () => ipcRenderer.invoke('disp-has-pass'),
     release: (id) => ipcRenderer.invoke('dir-release', id),
     power: (id, action) => ipcRenderer.invoke('dir-power', id, action),
     onPower: (cb) => { ipcRenderer.on('disp-power', (_e, a) => cb(a)); },
