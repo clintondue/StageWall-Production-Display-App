@@ -1926,7 +1926,7 @@ function lvAfterLoad(){if(!LV)return;if(!state.scenarios.some(c=>c.id===LV.id)){
            something is edited.
    Auto  - Light while a display computer is connected, Full otherwise (the default). */
 var PV={mode:'auto',eff:'full',lastDraw:0,lastRender:0,camAt:0,check:0,badge:null,need:true};
-try{const m=localStorage.getItem('ledviz-pv');if(['auto','full','light','off'].includes(m))PV.mode=m}catch(e){}
+// always Auto (the setting isn't shown)
 const pvLabel={auto:'Auto',full:'Full',light:'Light',off:'Off'};
 function pvEffective(){
   if(NETP)return 'full';
@@ -1958,6 +1958,7 @@ function pvRender(now){
 }
 function pvTick(now){if(now-PV.check>1000){PV.check=now;pvApply()}}
 function pvBadge(){
+  return; // no badge: the 3D preview is always Auto
   if(NETP)return;
   if(!PV.badge){
     const b=document.createElement('button');b.id='pv-badge';b.type='button';
@@ -2707,7 +2708,8 @@ function netClockNow(){if(!netOn()||NETP||netHolding()||NET.free)return;const m=
 function netClockSoon(){if(!netOn()||NETP)return;clearTimeout(NET.clT);NET.clT=setTimeout(netClockNow,30)}
 function netGo(id){if(!netOn()||NETP)return;NET.api.send({t:'go',id,at:Date.now()});netClockNow()}
 // Output Mapping: output screens shown on display computers
-function netAssignAll(){if(!netOn()||NETP)return;const all={};
+function netAssignAll(){if(!netOn()||NETP||netHolding())return; // not before Production has taken over the displays' outputs
+  const all={};
   for(const [sid,d] of Object.entries(OUT.devs))if(d&&d.kind==='remote'&&aoScr(sid))(all[d.player]=all[d.player]||{})[sid]=String(d.display);
   NET.api.send({t:'assign',all})}
 const netPlayer=id=>NET.players.find(p=>p.id===id);
@@ -2761,12 +2763,14 @@ function netOnlineNow(){if(!NET.rev||netMediaKey()!==NET.mediaKey)netPublishShow
 // Production just started (and nobody has touched it yet): display computers that kept playing while
 // it was off are followed, not reset: same scenario, same point in time, playing or paused
 NET.bootAt=Date.now();
-function netFresh(){return !NET.touched&&Date.now()-NET.bootAt<30000}
+function netFresh(){return !NET.touched&&Date.now()-NET.bootAt<60000}
 // a starting Production holds back its own clock and show until it has followed the display computers
 NET.hold=true;
 function netHolding(){if(NET.hold&&!netFresh())NET.hold=false;return NET.hold}
-addEventListener('pointerdown',e=>{if(e.isTrusted&&Date.now()-NET.bootAt>1500){NET.touched=true;NET.touchedBy='pointer'}},true);
-addEventListener('keydown',e=>{if(e.isTrusted&&Date.now()-NET.bootAt>1500){NET.touched=true;NET.touchedBy='key '+e.key}},true);
+// clicking around (focusing the window, opening menus) doesn't cancel following the displays;
+// only playing, pausing or starting a scenario yourself does
+addEventListener('click',e=>{if(!e.isTrusted||NETP)return;const t=e.target.closest&&e.target.closest('#b-play,[data-go]');if(t){NET.touched=true;NET.touchedBy='transport'}},true);
+addEventListener('keydown',e=>{if(e.isTrusted&&!NETP&&e.code==='Space'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName||'')){NET.touched=true;NET.touchedBy='space'}},true);
 function netAdoptOutputs(){
   let n=0;
   for(const p of netPlayersOnline()){const a=p.status&&p.status.assign;if(!a||Object.values(OUT.devs).some(d=>d&&d.kind==='remote'&&d.player===p.id))continue;
@@ -2776,7 +2780,7 @@ function netAdoptOutputs(){
 }
 // follow the displays: once the last project is open, ask each display where it is right now, then follow
 async function netAdoptStart(){
-  for(let k=0;k<40&&!PRJREADY;k++)await new Promise(r=>setTimeout(r,250));
+  for(let k=0;k<80&&!PRJREADY;k++)await new Promise(r=>setTimeout(r,250));
   const want=netPlayersOnline().map(p=>p.id),t0=Date.now();
   want.forEach(id=>NET.api.send({t:'status-now',to:id}));
   for(let k=0;k<12;k++){await new Promise(r=>setTimeout(r,100));if(netPlayersOnline().every(p=>!want.includes(p.id)||(p.seen||0)>=t0))break}
@@ -2789,7 +2793,7 @@ function netAdopt(){
 // (sameShow: only a display that plays the project Production has open)
 function netFollowDisplays(sameShow){
   const name=(typeof PRJ!=='undefined'&&PRJ&&PRJ.name)||lastName||'';
-  const c=netPlayersOnline().map(p=>({p,l:p.status&&p.status.live})).filter(x=>x.l&&x.l.active&&state.scenarios.some(s=>s.id===x.l.active)&&(!sameShow||(name&&x.l.show===name)))
+  const c=netPlayersOnline().map(p=>({p,l:p.status&&p.status.live})).filter(x=>x.l&&x.l.active&&state.scenarios.some(s=>s.id===x.l.active)&&(!sameShow||!name||String(x.l.show||'').trim().toLowerCase()===name.trim().toLowerCase()))
     .sort((a,b)=>(b.l.playing?1:0)-(a.l.playing?1:0));
   if(!c.length)return;
   const {p,l}=c[0],age=Math.max(0,(Date.now()-(p.seen||Date.now()))/1000),sc=state.scenarios.find(s=>s.id===l.active);
@@ -2873,21 +2877,20 @@ function netBuildPanel(){
   d.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='vol'){netSetVol(t.dataset.id,t.value);const o=t.parentNode.querySelector('output');if(o)o.textContent=t.value+'%'}});
   d.addEventListener('pointerdown',e=>{if(e.target.dataset&&e.target.dataset.a==='vol')NET.volDrag=true});
   addEventListener('pointerup',()=>{if(NET.volDrag){NET.volDrag=false;netRender()}});
-  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-pv')pvSet(e.target.value);if(e.target.id==='netp-sr')srSet(e.target.value)});
+  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-sr')srSet(e.target.value)});
 }
 function netPanel(on){netBuildPanel();const d=$('netp'),o=on??d.hidden;d.hidden=!o;$('b-net').classList.toggle('on',o);if(o)netRender(true)}
 function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().length;b.title=n?n+' display computer'+(n>1?'s':'')+' connected':'Display computers on the network';b.innerHTML='Display computers'+(n?`<span class="cnt">${n}</span>`:'')}
 function netRender(force){
   netBtn();const d=$('netp');if(!d||d.hidden)return;const I=NET.info||{};
   if(NET.volDrag&&!force)return; // don't rebuild the panel under a volume slider being dragged
-  const rk=JSON.stringify([PV.mode,NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips]);if(!force&&rk===NET.rk)return;NET.rk=rk;
+  const rk=JSON.stringify([NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips]);if(!force&&rk===NET.rk)return;NET.rk=rk;
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
   d.innerHTML=`<div class="wh"><b>Display computers</b><button id="netp-x" aria-label="Close">✕</button></div>
   <div class="note">This Mac is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Output Mapping</b> → screen → <b>Device</b>.</div>
   
 
   ${srControls()}
-  <div class="sr">${pvControls()}</div>
   ${NET.err?`<div class="err">${esc(NET.err)}</div>`:''}
   ${(()=>{const ad=new Set(netAdopted());NET.players.forEach(p=>{if(p.online)ad.add(p.id)});const L=[...ad].map(id=>NET.players.find(p=>p.id===id)||{id,online:false,info:{name:(NET.found.find(f=>f.id===id)||{}).name||'Display computer'},status:{}});
     return L.length?L.map(p=>{const s=p.status||{},ds=Array.isArray(s.displays)?s.displays:[],outs=Object.entries(OUT.devs).filter(([,v])=>v&&v.kind==='remote'&&v.player===p.id),f=NET.found.find(x=>x.id===p.id);
