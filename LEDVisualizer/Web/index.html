@@ -1229,7 +1229,7 @@ $('sc-add').onclick=()=>{
   let n=state.scenarios.length+1;while(state.scenarios.some(c=>c.name==='Scenario '+n))n++;
   let k=1;while(state.scenarios.some(c=>c.id==='c'+k))k++;
   const c={id:'c'+k,name:'Scenario '+n,snap:snap(),end:'loop'};copyMedia(a.id,c.id);
-  state.scenarios.splice(state.scenarios.indexOf(a)+1,0,c);state.active=c.id;renderAll();commit();
+  state.scenarios.splice(state.scenarios.indexOf(a)+1,0,c);if(LV||playing)cueScn(c.id);else state.active=c.id;renderAll();commit();
   startRename(c.id);
 };
 let delTimer=0;
@@ -2896,6 +2896,13 @@ function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().len
 function netRender(force){
   netBtn();const d=$('netp');if(!d||d.hidden)return;const I=NET.info||{};
   if(NET.volDrag&&!force)return; // don't rebuild the panel under a volume slider being dragged
+  // nor under an open dropdown or a box being typed in (status updates arrive every second); catch up afterwards
+  if(!d.__keep){d.__keep=1;
+    d.addEventListener('pointerdown',e=>{if(e.target.tagName==='SELECT')NET.selOpen=true},true);
+    d.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT'&&/^(Enter| |ArrowDown|ArrowUp|F4)$/.test(e.key))NET.selOpen=true},true);
+    d.addEventListener('change',e=>{if(e.target.tagName==='SELECT'){NET.selOpen=false;if(NET.renderLater){NET.renderLater=false;setTimeout(()=>netRender(),50)}}},true);
+    d.addEventListener('focusout',()=>{NET.selOpen=false;if(NET.renderLater){NET.renderLater=false;setTimeout(()=>netRender(),0)}},true)}
+  {const f=document.activeElement;if(f&&d.contains(f)&&((f.tagName==='SELECT'&&NET.selOpen)||(f.tagName==='INPUT'&&!/^(range|checkbox|radio|button)$/.test(f.type))||f.tagName==='TEXTAREA')){NET.renderLater=true;return}}
   const rk=JSON.stringify([NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips]);if(!force&&rk===NET.rk)return;NET.rk=rk;
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
   d.innerHTML=`<div class="wh"><b>Display computers</b><button id="netp-x" aria-label="Close">✕</button></div>
@@ -3123,12 +3130,20 @@ function netApplyClock(){const m=NET.clock;if(!m||!NET.loadedRev||NET.loading||N
 // load a show: first the show itself (state), then only the media this computer's outputs need,
 // from its disk cache or downloaded (by content hash, 3 at a time, within the Director's bandwidth limit)
 async function netLoadShow(rev){
-  NET.loading='Loading the show…';netScreen();netStatusPost();
+  if(!NET.loadedRev)NET.loading='Loading the show…';netScreen();netStatusPost();
   try{
     const man=await (await fetch(NET.base+'/manifest',{cache:'no-store'})).json();if(man.rev<rev)throw new Error('old show');
-    clearAllMedia();NET.els=new Map();NET.aus=new Map();NET.have=new Set();
+    // media the new show still uses keeps playing as it is (same file = same element, same frame): a show
+    // that only gained a scenario or changed a setting doesn't restart or blank any video; the rest is let go
+    const keep=new Set(((man.man&&man.man.files)||[]).map(f=>f.h).filter(Boolean));
+    const oldEls=NET.els||new Map(),oldAus=NET.aus||new Map(),oldHave=NET.have||new Set();
+    for(const [h,e] of oldEls)if(!keep.has(h)){try{e.pause&&e.pause();e.removeAttribute('src');e.load&&e.load()}catch(_){}}
+    for(const [h,au] of oldAus)if(!keep.has(h)){try{au.el.pause();au.el.removeAttribute('src');au.el.load()}catch(_){}}
+    showMedia.clear();screenMedia.clear();audioMap.clear();media=null;
+    [...models].forEach(m=>{modelGroup.remove(m.pivot);m.pivot.traverse(o=>o.geometry?.dispose())});models.length=0;
+    NET.els=new Map([...oldEls].filter(([h])=>keep.has(h)));NET.aus=new Map([...oldAus].filter(([h])=>keep.has(h)));NET.have=new Set([...oldHave].filter(h=>keep.has(h)));
     NET.man=man;NET.loadedMh=man.mh||'';NET.showName=man.name||'';NET.stateJ='';const st=NET.pendingState||man.state;NET.pendingState=null;
-    NET.loadedRev=man.rev;NET.loading='';netApplyState(st);netApplyClock();
+    NET.loadedRev=man.rev;NET.loading='';netAttachHave();netApplyState(st);netAttachHave();netApplyClock();
     await netEnsureMedia(true);
   }catch(e){NET.loading='';NET.err='The show could not be loaded: '+(e.message||e);setTimeout(()=>{if(!NET.loadedRev||NET.loadedRev<rev)netLoadShow(rev)},3000)}
   netScreen();netStatusPost();
@@ -3164,6 +3179,15 @@ function netSetDispVol(v){v=Math.max(0,Math.min(1,+v));if(!isFinite(v))return;NE
 function netSetAudio(on){NET.audioOn=!!on;try{localStorage.setItem('ledviz-netaudio',on?'1':'0')}catch(e){}
   if(!on){for(const au of new Set(audioMap.values()))au.el.pause();audioMap.clear()}else{NET.aus=new Map()}
   netEnsureMedia(true);netStatusPost()}
+// put the media this computer already has (and plays) straight into the new show, in the same moment
+function netAttachHave(){
+  const M=NET.man&&NET.man.man;if(!M)return;const byI=new Map((M.files||[]).map(f=>[f.i,f]));
+  const el=i=>{const f=byI.get(i);return f&&f.h&&NET.els.has(f.h)?NET.els.get(f.h):null};
+  for(const [c,i] of Object.entries(M.show||{})){const e=el(i);if(e)showMedia.set(c,e)}
+  for(const [k,i] of Object.entries(M.screens||{})){const e=el(i);if(e)screenMedia.set(k,{el:e,name:byI.get(i).name})}
+  if(NET.audioOn!==false)for(const [c,i] of Object.entries(M.audio||{})){const f=byI.get(i);if(f&&f.h&&NET.aus.has(f.h))audioMap.set(c,NET.aus.get(f.h))}
+  media=showMedia.get(state.active)||null;
+}
 async function netEnsureMedia(force){
   const M=NET.man&&NET.man.man;if(!M||!NET.base)return;
   const F=(M.files||[]).filter(f=>f.h),need=[...netNeeded()].map(i=>F.find(f=>f.i===i)).filter(Boolean),missing=need.filter(f=>!NET.have.has(f.h));

@@ -101,6 +101,7 @@ A screen's **Curve** can be a **Single curve** (one angle across the whole scree
 
 ## Scenarios
 - **Go** (or a scenario's number key, 1–9) plays a scenario from its start on everything: the outputs, display computers and Production's own view. The playing scenario is shown as a solid blue row with ▶ in the scenario list.
+- **Add** while the show plays does the same: the new scenario opens for editing, and the playing one keeps running on the outputs and display computers without a blank frame. Display computers keep every video they're already playing when the show changes (a new scenario, a setting); only media that is new gets loaded.
 - **Clicking another scenario's name** opens it for editing while the show keeps running: Production's 3D view and timeline show the clicked scenario, stopped at its start, while the outputs (output windows and Output Mapping) and display computers keep playing the scenario you pressed Go on, with its video and sound, on its own clock. Your edits don't reach the outputs until you press Go on that scenario.
 - While you edit, the **play button** pauses and resumes the playing scenario, and **Go** on any other scenario puts that one on the outputs instead; you keep editing.
 - **Clicking the playing scenario's name** brings you back to it, still running from where it is.
