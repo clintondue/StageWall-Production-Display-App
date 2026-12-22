@@ -513,7 +513,7 @@ function layoutAtlas(){
   AW=mw;AH=Math.max(1,y+rh);sizeCanvas();
 }
 function sizeCanvas(){
-  S=Math.min(1,(adv()?Math.min(4096,renderer.capabilities.maxTextureSize||4096):2048)/Math.max(AW,AH));if(NETP&&adv())S=Math.min(S,64/Math.max(AW,AH,1)); // no 3D view on a display computer
+  S=Math.min(1,(adv()?Math.min(pvTexMax(),renderer.capabilities.maxTextureSize||4096):2048)/Math.max(AW,AH));if(NETP&&adv())S=Math.min(S,64/Math.max(AW,AH,1)); // no 3D view on a display computer
   const w=Math.max(1,Math.round(AW*S)),h=Math.max(1,Math.round(AH*S));
   if(cc.width!==w||cc.height!==h){cc.width=w;cc.height=h;tex.dispose()}
   dirty=true;
@@ -877,7 +877,7 @@ function aoNeedRect(){
 }
 const aoBoxHit=(b,r)=>b.x<r.x+r.w&&b.x+b.w>r.x&&b.y<r.y+r.h&&b.y+b.h>r.y;
 function drawComp(){
-  const C=state.comp;KC=Math.min(1,4096/Math.max(C.w,C.h));
+  const C=state.comp;KC=Math.min(1,pvTexMax()/Math.max(C.w,C.h));
   const w=Math.max(1,Math.round(C.w*KC)),h=Math.max(1,Math.round(C.h*KC));if(cmp.width!==w||cmp.height!==h){cmp.width=w;cmp.height=h}
   const kc=cx;cx=cmpx;cx.setTransform(KC,0,0,KC,0,0);const NR=NETP?aoNeedRect():null;cx.save();if(NR){cx.beginPath();cx.rect(NR.x,NR.y,NR.w,NR.h);cx.clip()}cx.fillStyle='#000';cx.fillRect(0,0,C.w,C.h);
   try{
@@ -1917,6 +1917,68 @@ function lvAfterLoad(){if(!LV)return;if(!state.scenarios.some(c=>c.id===LV.id)){
 #scn .srow.live [data-c] em,#scn .srow.live [data-c] small{color:rgba(255,255,255,.85)}
 #scn .srow.live [data-c] i{background:transparent!important;width:0;height:0;border-radius:0;border-style:solid;border-width:6px 0 6px 10px;border-color:transparent transparent transparent #fff}`;document.head.appendChild(st)}
 
+/* ---------- 3D preview: Auto / Full / Light / Off ----------
+   Once display computers play the real outputs, Production's 3D view is only a preview, so it can
+   use far less of the graphics card:
+   Full  - as before: every frame, up to twice the screen's resolution, composition up to 4096 px.
+   Light - 30 frames a second, the screen's own resolution, composition picture up to 2048 px.
+   Off   - while the show plays the 3D view stays still; it redraws when the camera moves or
+           something is edited.
+   Auto  - Light while a display computer is connected, Full otherwise (the default). */
+var PV={mode:'auto',eff:'full',lastDraw:0,lastRender:0,camAt:0,check:0,badge:null,need:true};
+try{const m=localStorage.getItem('ledviz-pv');if(['auto','full','light','off'].includes(m))PV.mode=m}catch(e){}
+const pvLabel={auto:'Auto',full:'Full',light:'Light',off:'Off'};
+function pvEffective(){
+  if(NETP)return 'full';
+  if(PV.mode!=='auto')return PV.mode;
+  return (typeof NET!=='undefined'&&NET.players&&NET.players.some(p=>p.online))?'light':'full';
+}
+function pvTexMax(){try{return PV.eff==='full'||NETP||OUT.wins.size?4096:2048}catch(e){return 4096}} // this computer's own output windows (older settings) keep full size
+function pvApply(force){
+  const e=pvEffective();if(e===PV.eff&&!force)return;PV.eff=e;
+  try{renderer.setPixelRatio(e==='full'?Math.min(devicePixelRatio,2):1)}catch(_){}
+  try{atlasKey='';layoutAtlas()}catch(_){try{sizeCanvas()}catch(__){}}
+  dirty=true;PV.camAt=performance.now();pvBadge();
+}
+function pvSet(m){PV.mode=m;try{localStorage.setItem('ledviz-pv',m)}catch(e){}pvApply(true);if(typeof netRender==='function')netRender(true)}
+// draw the composition (and upload it for the 3D view) this frame?
+function pvDraw(now,edited){
+  if(PV.eff==='full'||NETP||LV||AO.open)return true; // the Output Mapping editor shows the outputs live
+  if(PV.eff==='off'&&playing&&!edited&&now-PV.camAt>600)return false;
+  if(!edited&&now-PV.lastDraw<31)return false;
+  PV.lastDraw=now;PV.need=true;return true;
+}
+// render the 3D view this frame?
+function pvRender(now){
+  if(PV.eff==='full')return true;
+  const moving=now-PV.camAt<600||!!tw;
+  if(PV.eff==='off'&&playing&&!moving&&!PV.need)return false; // still while playing, until the view moves or something changes
+  if(now-PV.lastRender<31)return false;
+  PV.lastRender=now;PV.need=false;return true;
+}
+function pvTick(now){if(now-PV.check>1000){PV.check=now;pvApply()}}
+function pvBadge(){
+  if(NETP)return;
+  if(!PV.badge){
+    const b=document.createElement('button');b.id='pv-badge';b.type='button';
+    b.style.cssText='position:absolute;left:10px;bottom:10px;z-index:5;font:500 11px Inter,sans-serif;color:#cfd6e4;background:rgba(15,18,24,.78);border:1px solid var(--ln);border-radius:6px;padding:4px 8px;min-height:0;cursor:pointer';
+    b.title='3D preview quality. Click to change (Auto, Full, Light, Off)';
+    b.addEventListener('click',()=>{const o=['auto','full','light','off'];pvSet(o[(o.indexOf(PV.mode)+1)%o.length]);toast('3D preview: '+pvText())});
+    if(getComputedStyle(vp).position==='static')vp.style.position='relative';
+    vp.appendChild(b);PV.badge=b;
+  }
+  PV.badge.textContent='3D preview: '+pvText();
+  PV.badge.style.display=PV.eff==='full'&&PV.mode!=='full'?'none':'';
+}
+const pvText=()=>PV.mode==='auto'?(PV.eff==='light'?'Light (display computers connected)':'Full'):PV.mode==='off'?'Off (still while playing; move the view to refresh)':pvLabel[PV.mode];
+function pvControls(){
+  return `<label class="lim" title="How much of this computer's graphics card the 3D view uses. Auto: Light while a display computer is connected">3D preview<select id="netp-pv">${['auto','full','light','off'].map(m=>`<option value="${m}"${m===PV.mode?' selected':''}>${m==='auto'?'Auto (Light with displays)':m==='light'?'Light (30 fps, lower resolution)':m==='off'?'Off while playing':'Full'}</option>`).join('')}</select></label>`;
+}
+orbit.addEventListener('change',()=>{PV.camAt=performance.now();PV.need=true});
+try{tc.addEventListener('change',()=>{PV.camAt=performance.now();PV.need=true})}catch(e){}
+addEventListener('resize',()=>{PV.camAt=performance.now()});
+queueMicrotask(()=>pvApply(true));
+
 
 /* ---------- Output Mapping window (laid out like Resolume Arena's Advanced Output) ---------- */
 // top: presets and the Composition / Output Transformation tabs; left: screens and their
@@ -2811,20 +2873,21 @@ function netBuildPanel(){
   d.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='vol'){netSetVol(t.dataset.id,t.value);const o=t.parentNode.querySelector('output');if(o)o.textContent=t.value+'%'}});
   d.addEventListener('pointerdown',e=>{if(e.target.dataset&&e.target.dataset.a==='vol')NET.volDrag=true});
   addEventListener('pointerup',()=>{if(NET.volDrag){NET.volDrag=false;netRender()}});
-  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-sr')srSet(e.target.value)});
+  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-pv')pvSet(e.target.value);if(e.target.id==='netp-sr')srSet(e.target.value)});
 }
 function netPanel(on){netBuildPanel();const d=$('netp'),o=on??d.hidden;d.hidden=!o;$('b-net').classList.toggle('on',o);if(o)netRender(true)}
 function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().length;b.title=n?n+' display computer'+(n>1?'s':'')+' connected':'Display computers on the network';b.innerHTML='Display computers'+(n?`<span class="cnt">${n}</span>`:'')}
 function netRender(force){
   netBtn();const d=$('netp');if(!d||d.hidden)return;const I=NET.info||{};
   if(NET.volDrag&&!force)return; // don't rebuild the panel under a volume slider being dragged
-  const rk=JSON.stringify([NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips]);if(!force&&rk===NET.rk)return;NET.rk=rk;
+  const rk=JSON.stringify([PV.mode,NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips]);if(!force&&rk===NET.rk)return;NET.rk=rk;
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
   d.innerHTML=`<div class="wh"><b>Display computers</b><button id="netp-x" aria-label="Close">✕</button></div>
   <div class="note">This Mac is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Output Mapping</b> → screen → <b>Device</b>.</div>
   
 
   ${srControls()}
+  <div class="sr">${pvControls()}</div>
   ${NET.err?`<div class="err">${esc(NET.err)}</div>`:''}
   ${(()=>{const ad=new Set(netAdopted());NET.players.forEach(p=>{if(p.online)ad.add(p.id)});const L=[...ad].map(id=>NET.players.find(p=>p.id===id)||{id,online:false,info:{name:(NET.found.find(f=>f.id===id)||{}).name||'Display computer'},status:{}});
     return L.length?L.map(p=>{const s=p.status||{},ds=Array.isArray(s.displays)?s.displays:[],outs=Object.entries(OUT.devs).filter(([,v])=>v&&v.kind==='remote'&&v.player===p.id),f=NET.found.find(x=>x.id===p.id);
@@ -3434,12 +3497,12 @@ function loop(now){
   if(playing){T+=dt;if(!(NETP&&NET.conn==='on'&&!NET.free)&&!LV&&!prev)netFollowMedia();const o=tOut();if(T>=o){if(NETP&&NET.conn==='on'&&!NET.free)T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
   if(LV)lvTick(dt);
   if(LOOPFB)return; // the timer only keeps the clock and the scenario logic running; drawing without frames would pile up video frames
-  if(dirty||(playing&&animated())){drawContent();dirty=false}
+  pvTick(now);if((dirty||(playing&&animated()))&&pvDraw(now,dirty)){drawContent();dirty=false}
   if(LV&&(AO.open||OUT.wins.size)&&(LV.playing||LV.dirty))lvDraw();
   fadeTick(now);
   if(tw){const k=Math.min(1,(now-tw.s)/700),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;camera.position.lerpVectors(tw.p0,tw.p1,e);orbit.target.lerpVectors(tw.t0,tw.t1,e);if(k>=1)tw=null}
   if(now-lastTc>100){lastTc=now;drawTl();const rem=Math.max(0,tOut()-T),tc=$('tc');tc.textContent='-'+fmtT(Math.ceil(rem*10)/10);tc.classList.toggle('low',playing&&rem<=10)}
-  if(!NETP&&!LOOPFB){orbit.update();renderer.render(scene,camera)} // a display computer shows no 3D view (and a minimized Production draws none)
+  if(!NETP&&!LOOPFB){orbit.update();if(pvRender(now))renderer.render(scene,camera)} // a display computer shows no 3D view (and a minimized Production draws none)
   if(AO.open&&!AO.win)aoDraw();
 }
 

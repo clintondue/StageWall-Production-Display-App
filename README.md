@@ -114,6 +114,14 @@ StageWall Production can drive other computers on the network. The editing Mac i
 
 **Output Mapping → screen → Device** offers **Disabled** and the displays of the display computers (this computer's own screens are among them, through StageWall Display). An output screen set to one of this computer's windows or displays in an older show keeps that setting.
 
+**3D preview (less graphics card use on the Production computer):** once display computers play the real outputs, Production's 3D view is only a preview. Choose how much of the graphics card it uses in Display computers → **3D preview**, or click the badge at the bottom left of the 3D view to step through the choices:
+- **Auto** (default): Light while a display computer is connected, Full otherwise.
+- **Full**: every frame, up to twice the screen's resolution.
+- **Light**: 30 frames a second, at the screen's own resolution, with a composition picture half the size (a quarter of the pixels).
+- **Off while playing**: the 3D view stays still while the show plays and redraws when you move the view or change something.
+
+None of this changes what the display computers show. The Output Mapping editor always shows its outputs live.
+
 **Storage and Clear unused media:** each display computer's card shows the drive its media is kept on (free space and total, a bar, and a warning when space runs low) and how much StageWall's media takes, with how much the current show doesn't use. **Clear unused media** deletes those unused files from that computer, after asking; the current show's media, in every scenario, stays, and a file is simply downloaded again if a later show needs it. The media download limit is no longer shown in the panel (no limit, unless set before). Videos are sent and played as they are: there is no video converting.
 
 **If StageWall Production goes off**, display computers keep playing: the same scenario keeps running on its own clock, loops or moves to the next scenario at its out point as set, with its outputs and sound. When Production starts again (with the same project) it follows them: it opens the scenario they are playing, at the same point in time, playing or paused, and keeps which output goes to which display. Displays whose media hasn't changed don't reload it, and their outputs stay open. Production follows only right after it starts, before you use it; after that, it is in charge again.
