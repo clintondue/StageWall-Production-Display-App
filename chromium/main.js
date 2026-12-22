@@ -183,7 +183,14 @@ if (LOCKED) {
 // StageWall Display in the system tray (Windows) / menu bar (Mac): show or hide its screen, or quit it
 let tray = null;
 // "ghost": the window stays open and painting, but fully see-through and click-through, so the videos keep every frame
-let ghost = false, ghostAt = 0;
+let ghost = false, ghostAt = 0, ghostBounds = null;
+// beyond every monitor: Windows doesn't always make a window see-through, so it also goes off-screen,
+// where it keeps drawing (and its videos keep every frame) without being in the way
+function offScreenBounds() {
+  const ds = screen.getAllDisplays(), right = Math.max(...ds.map((d) => d.bounds.x + d.bounds.width)), top = Math.min(...ds.map((d) => d.bounds.y));
+  const b = win.getBounds(); return { x: right + 400, y: top, width: b.width, height: b.height };
+}
+function keepOffScreen() { if (ghost && win && !win.isDestroyed()) { const o = offScreenBounds(), b = win.getBounds(); if (b.x !== o.x || b.y !== o.y) win.setBounds(o); } }
 function toGhost(noTaskbar) {
   if (!win) return;
   if (process.env.STAGEWALL_DEBUG) console.log('stagewall: toGhost, fullscreen=' + win.isFullScreen());
@@ -191,10 +198,13 @@ function toGhost(noTaskbar) {
   const go = () => {
     if (!ghost || !win) return;
     win.setOpacity(0); if (win.isMinimized()) win.restore();
+    if (!ghostBounds) ghostBounds = win.getNormalBounds();
+    win.setBounds(offScreenBounds());
     win.setIgnoreMouseEvents(true); win.setSkipTaskbar(!!noTaskbar);
     if (!win.isVisible()) win.showInactive();
+    keepOffScreen();
     ghostAt = Date.now(); win.blur(); trayMenu();
-    if (process.env.STAGEWALL_DEBUG) console.log('stagewall: ghost on, visible=' + win.isVisible() + ' minimized=' + win.isMinimized());
+    if (process.env.STAGEWALL_DEBUG) console.log('stagewall: ghost on, visible=' + win.isVisible() + ' minimized=' + win.isMinimized() + ' bounds=' + JSON.stringify(win.getBounds()));
   };
   win.setOpacity(0);
   if (win.isFullScreen()) { win.once('leave-full-screen', () => setTimeout(go, 150)); win.setFullScreen(false); } else go();
@@ -203,7 +213,9 @@ function showScreen() {
   shownByUser = true; remoteAway = false; if (app.dock) app.dock.show();
   if (win) {
     ghost = false; win.setIgnoreMouseEvents(false); win.setSkipTaskbar(false);
-    if (win.isMinimized()) win.restore(); win.show(); win.setFullScreen(true); win.setOpacity(1); win.focus();
+    if (win.isMinimized()) win.restore();
+    if (ghostBounds) { win.setBounds(ghostBounds); ghostBounds = null; } // back on its own monitor before going full screen
+    win.show(); win.setFullScreen(true); win.setOpacity(1); win.focus();
   }
   trayMenu();
 }
@@ -262,6 +274,8 @@ function launchLocalDisplay() {
 }
 
 app.whenReady().then(() => {
+  // a monitor added, removed or rearranged: Windows may move the hidden window back into view
+  if (LOCKED) for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => setTimeout(keepOffScreen, 300));
   if (!ONLY) return;
   HZ = require('./hz.js')({ screen });
   launchLocalDisplay();
