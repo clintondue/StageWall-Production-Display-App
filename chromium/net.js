@@ -73,26 +73,8 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     ipcMain.on('dir-limit', (_e, v) => { limitMbit = Math.max(0, +v || 0); tokens = 0; });
     const hashCache = new Map(); // path|size|mtime → hash
     const hashOf = async (file) => { const st = fs.statSync(file), k = file + '|' + st.size + '|' + st.mtimeMs; const h = hashCache.get(k) || await hashFile(file); hashCache.set(k, h); return h; };
-    // Optimize: videos re-encoded to H.264 at exactly the size their LED screen needs (never larger than
-    // the source), keyframe every second, no audio track; done once per source and size, then reused
-    const ffmpeg = (() => { const p = path.join(__dirname, 'bin', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'); return fs.existsSync(p) ? p : null; })();
-    const optDir = path.join(app.getPath('userData'), 'optimized');
-    try { fs.mkdirSync(optDir, { recursive: true }); } catch (e) {}
-    const optimize = (src, srcHash, w, h, onPct) => new Promise((resolve) => {
-      const key = crypto.createHash('sha256').update(srcHash + '|' + w + 'x' + h + '|h264-1').digest('hex').slice(0, 40), out = path.join(optDir, key + '.mp4');
-      if (fs.existsSync(out)) { resolve(out); return; }
-      const tmp = out + '.part.mp4';
-      const args = ['-hide_banner', '-nostdin', '-y', '-i', src, '-an', '-sn', '-dn', '-vf', `scale=w=trunc(min(${w}\\,iw)/2)*2:h=trunc(min(${h}\\,ih)/2)*2:flags=lanczos,setsar=1`,
-        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-force_key_frames', 'expr:gte(t,n_forced*1)',
-        '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', tmp];
-      const ff = execFile(ffmpeg, args, { maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err) => {
-        if (err) { fs.rm(tmp, () => {}); resolve(null); return; }
-        try { fs.renameSync(tmp, out); resolve(out); } catch (e) { resolve(null); }
-      });
-      let dur = 0;
-      ff.stderr.on('data', (d) => { const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(String(d)); if (m && !dur) dur = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]); });
-      ff.stdout.on('data', (d) => { const m = /out_time_(?:ms|us)=(\d+)/.exec(String(d)); if (m && dur) onPct(Math.min(99, Math.round(+m[1] / 1e6 / dur * 100))); });
-    });
+    // video optimizing was removed: delete copies an older version left behind
+    try { fs.rmSync(path.join(app.getPath('userData'), 'optimized'), { recursive: true, force: true }); } catch (e) {}
     let publishing = Promise.resolve(); // one publish at a time, in order
     const clients = new Map();          // player id → {res, info, status, ip, seen}
     let show = { rev: 0, manifest: null, files: [] }, lastState = null, lastClock = null, assigns = {}, assignsKnown = false;
@@ -109,16 +91,6 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       const u = new URL(req.url, 'http://x');
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
       if (u.pathname === '/time') return json(res, 200, { now: Date.now() });
-      const om = req.method === 'GET' && u.pathname.match(/^\/opt\/([0-9a-f]{40})\.mp4$/);
-      if (om) { // this Mac's own page plays its optimized videos from here (this computer only)
-        if (ip !== '127.0.0.1' && ip !== '::1') { res.writeHead(403); res.end(); return; }
-        const f = path.join(optDir, om[1] + '.mp4'); if (!fs.existsSync(f)) { res.writeHead(404, cors); res.end(); return; }
-        const size = fs.statSync(f).size, rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
-        if (rg) { const a = rg[1] ? +rg[1] : 0, b = rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
-          res.writeHead(206, Object.assign({ 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); fs.createReadStream(f, { start: a, end: b }).pipe(res); }
-        else { res.writeHead(200, Object.assign({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); fs.createReadStream(f).pipe(res); }
-        return;
-      }
       if (u.pathname === '/hello') return json(res, 200, { app: app.getName(), role: 'director', name: cfg.name, rev: show.rev });
       if (u.pathname === '/events') {
         const id = String(u.searchParams.get('id') || '').slice(0, 40);
@@ -215,51 +187,23 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     ipcMain.handle('dir-show', (_e, p) => (publishing = publishing.then(() => publishShow(p)).catch(() => show.rev)));
     async function publishShow(p) {
       const rev = show.rev + 1, files = [];
-      const vids = (p.files || []).filter((f) => p.optimize && ffmpeg && f.opt && /^video\//.test(f.type || ''));
-      let vi = 0;
       for (const f of p.files || []) {
         let file = f.path && fs.existsSync(f.path) ? f.path : null;
         if (!file && f.buf) { file = path.join(tmpDir, rev + '_' + f.i); fs.writeFileSync(file, Buffer.from(f.buf)); }
-        let h = null, type = f.type, size = f.size, optimized = false;
-        if (file && vids.includes(f)) {
-          vi++;
-          try {
-            const srcHash = await hashOf(file), w = Math.max(16, (f.opt.w | 0) & ~1), hh = Math.max(16, (f.opt.h | 0) & ~1);
-            send('dir-opt', { i: vi, n: vids.length, name: f.name, pct: 0 });
-            const out = await optimize(file, srcHash, w, hh, (pct) => send('dir-opt', { i: vi, n: vids.length, name: f.name, pct }));
-            if (out) { file = out; type = 'video/mp4'; size = fs.statSync(out).size; optimized = { w, h: hh }; }
-            else send('dir-opt-error', f.name);
-          } catch (e) { send('dir-opt-error', f.name); }
-        }
+        let h = null, type = f.type, size = f.size;
         if (file) { try { h = await hashOf(file); } catch (e) {} }
-        files[f.i] = { file, type, name: f.name, size, h, optimized };
+        files[f.i] = { file, type, name: f.name, size, h };
       }
-      if (vids.length) send('dir-opt', null);
       // remove media copies of older revisions
       try { for (const n of fs.readdirSync(tmpDir)) if (!n.startsWith(rev + '_')) fs.unlinkSync(path.join(tmpDir, n)); } catch (e) {}
       const manifest = Object.assign({}, p.manifest, { rev });
-      if (manifest.man && Array.isArray(manifest.man.files)) manifest.man.files = manifest.man.files.map((x) => { const f = files[x.i] || {}; return Object.assign({}, x, { h: f.h, type: f.type || x.type, size: f.size || x.size, optimized: f.optimized || false }); });
+      if (manifest.man && Array.isArray(manifest.man.files)) manifest.man.files = manifest.man.files.map((x) => { const f = files[x.i] || {}; return Object.assign({}, x, { h: f.h, type: f.type || x.type, size: f.size || x.size}); });
       // the media fingerprint: a display that already has exactly this media keeps playing instead of
       // reloading (e.g. after Production restarts and publishes the same show again)
       if (manifest.man) { const m = manifest.man; manifest.mh = crypto.createHash('sha256').update(JSON.stringify([(m.files || []).map((f) => [f.h || null, f.type || '', f.optimized || false]), m.show || {}, m.screens || {}, m.audio || {}])).digest('hex').slice(0, 32); }
       show = { rev, files, manifest };
       all({ t: 'show', rev, mh: manifest.mh || '' }); return rev;
     }
-    ipcMain.handle('dir-opt-available', () => !!ffmpeg);
-    // Production's own outputs (on this computer) play the optimized copy too: convert one video for a
-    // given size and give back the address it plays from; one conversion at a time, shared with sends
-    ipcMain.handle('dir-opt-local', (_e, f) => (publishing = publishing.then(async () => {
-      if (!ffmpeg || !f) return null;
-      let file = f.path && fs.existsSync(f.path) ? f.path : null;
-      if (!file && f.buf) { file = path.join(tmpDir, 'local_' + crypto.randomBytes(6).toString('hex')); fs.writeFileSync(file, Buffer.from(f.buf)); }
-      if (!file) return null;
-      const w = Math.max(16, (f.w | 0) & ~1), h = Math.max(16, (f.h | 0) & ~1);
-      send('dir-opt', { i: 1, n: 1, name: f.name, pct: 0, local: true });
-      const out = await optimize(file, await hashOf(file), w, h, (pct) => send('dir-opt', { i: 1, n: 1, name: f.name, pct, local: true }));
-      send('dir-opt', null);
-      if (!out) { send('dir-opt-error', f.name); return null; }
-      return `http://127.0.0.1:${HTTP_PORT}/opt/${path.basename(out, '.mp4')}.mp4`;
-    })).catch(() => null));
     ipcMain.on('dir-send', (_e, msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'state') lastState = msg;

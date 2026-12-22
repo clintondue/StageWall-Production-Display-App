@@ -513,7 +513,7 @@ function layoutAtlas(){
   AW=mw;AH=Math.max(1,y+rh);sizeCanvas();
 }
 function sizeCanvas(){
-  S=Math.min(1,(adv()?Math.min(4096,renderer.capabilities.maxTextureSize||4096):2048)/Math.max(AW,AH));
+  S=Math.min(1,(adv()?Math.min(4096,renderer.capabilities.maxTextureSize||4096):2048)/Math.max(AW,AH));if(NETP&&adv())S=Math.min(S,64/Math.max(AW,AH,1)); // no 3D view on a display computer
   const w=Math.max(1,Math.round(AW*S)),h=Math.max(1,Math.round(AH*S));
   if(cc.width!==w||cc.height!==h){cc.width=w;cc.height=h;tex.dispose()}
   dirty=true;
@@ -637,7 +637,7 @@ function testCard(s,i){
 const wb=new THREE.Box3();
 function drawContent(){drawInto();tex.needsUpdate=true}
 function drawInto(){
-  cx.setTransform(S,0,0,S,0,0);cx.fillStyle='#000';cx.fillRect(0,0,AW,AH);
+  cx.setTransform(S,0,0,S,0,0);if(!(NETP&&adv())){cx.fillStyle='#000';cx.fillRect(0,0,AW,AH)}
   const L=state.screens;
   if(adv())advDraw(L);
   else if(state.content==='test')L.forEach(testCard);
@@ -750,7 +750,7 @@ function aoEnsure(){
     arr.push(pmR(s));placed.set(sc.id,arr);
   });
 }
-const aoOff=new Map();
+const aoOff=new Map(),aoOffD=new Map(); // aoOffD: a display computer's own outputs, stacked
 // The 3D view shows the composition: each LED screen's texture is its real-size area of the composition.
 // The outputs (screens of slices) are drawn separately, into ocv, for the devices and the editor.
 const ocv=document.createElement('canvas'),ocx=ocv.getContext('2d'),pocv=document.createElement('canvas'),pocx=pocv.getContext('2d');let OS=1;
@@ -764,12 +764,14 @@ function aoLayout(){
 }
 // all output screens, stacked, with their slices (scale k; null = the live outputs canvas)
 function aoRenderOutputs(g,k){
-  let W=16,H=0;state.ao.screens.forEach(sc=>{W=Math.max(W,sc.w);H+=sc.h});H=Math.max(16,H);
+  const DSP=NETP&&k==null,SCR=DSP?state.ao.screens.filter(sc=>OUT.wins.has(sc.id)):state.ao.screens;
+  if(DSP){let y=0;aoOffD.clear();SCR.forEach(sc=>{aoOffD.set(sc.id,{y});y+=sc.h})}
+  let W=16,H=0;SCR.forEach(sc=>{W=Math.max(W,sc.w);H+=sc.h});H=Math.max(16,H);
   if(k==null){k=Math.min(1,Math.min(4096,renderer.capabilities.maxTextureSize||4096)/Math.max(W,H));OS=k;
     const w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));if(ocv.width!==w||ocv.height!==h){ocv.width=w;ocv.height=h}}
   const kc=cx,ks=S;cx=g;S=k;
   try{g.setTransform(k,0,0,k,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.fillStyle='#000';g.fillRect(0,0,W,H);
-    let y=0;state.ao.screens.forEach(sc=>{if(sc.on){g.save();g.translate(0,y);g.beginPath();g.rect(0,0,sc.w,sc.h);g.clip();
+    let y=0;SCR.forEach(sc=>{if(sc.on){g.save();g.translate(0,y);g.beginPath();g.rect(0,0,sc.w,sc.h);g.clip();
       sc.slices.forEach(sl=>{if(sl.on&&sl.iw>0&&sl.ih>0&&sl.w>0&&sl.h>0)drawSlice(sl,sc)});g.restore()}y+=sc.h})}
   finally{cx=kc;S=ks}
 }
@@ -866,12 +868,21 @@ function aoWarp(src,q,pinned,G,ee){
 }
 // The composition is the stage seen from the front: the show content spans across the LED screens
 // (as Span across screens does), and a screen playing its own content shows it in its place.
+// the part of the composition a display computer's own outputs read (null: nothing to draw)
+function aoNeedRect(){
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const sc of state.ao.screens){if(!sc.on||!OUT.wins.has(sc.id))continue;
+    for(const sl of sc.slices){if(!sl.on||!(sl.iw>0&&sl.ih>0))continue;x0=Math.min(x0,sl.ix);y0=Math.min(y0,sl.iy);x1=Math.max(x1,sl.ix+sl.iw);y1=Math.max(y1,sl.iy+sl.ih)}}
+  return x1>x0&&y1>y0?{x:x0-2,y:y0-2,w:x1-x0+4,h:y1-y0+4}:null;
+}
+const aoBoxHit=(b,r)=>b.x<r.x+r.w&&b.x+b.w>r.x&&b.y<r.y+r.h&&b.y+b.h>r.y;
 function drawComp(){
   const C=state.comp;KC=Math.min(1,4096/Math.max(C.w,C.h));
   const w=Math.max(1,Math.round(C.w*KC)),h=Math.max(1,Math.round(C.h*KC));if(cmp.width!==w||cmp.height!==h){cmp.width=w;cmp.height=h}
-  const kc=cx;cx=cmpx;cx.setTransform(KC,0,0,KC,0,0);cx.fillStyle='#000';cx.fillRect(0,0,C.w,C.h);
+  const kc=cx;cx=cmpx;cx.setTransform(KC,0,0,KC,0,0);const NR=NETP?aoNeedRect():null;cx.save();if(NR){cx.beginPath();cx.rect(NR.x,NR.y,NR.w,NR.h);cx.clip()}cx.fillStyle='#000';cx.fillRect(0,0,C.w,C.h);
   try{
-    const CL=aoCL||aoCompLayout(),fb=CL.boxes,A=CL.area,L=state.screens.filter(s=>s.vis&&fb.has(s.id)),up=L.filter(s=>!aoIsFlat(s)),fl=L.filter(s=>aoIsFlat(s));
+    if(NETP&&!NR)return;
+    const CL=aoCL||aoCompLayout(),fb=CL.boxes,A=CL.area,L=state.screens.filter(s=>s.vis&&fb.has(s.id)&&(!NR||aoBoxHit(fb.get(s.id),NR))),up=L.filter(s=>!aoIsFlat(s)),fl=L.filter(s=>aoIsFlat(s));
     if(state.content==='test')L.forEach(s=>compCard(s,fb.get(s.id)));
     else{const fn=FX[state.content]||FX.black;
       cx.save();cx.beginPath();cx.rect(A.x,A.y,A.w,A.h);cx.clip();fn(A.x,A.y,A.w,A.h,T);cx.restore();
@@ -887,7 +898,7 @@ function drawComp(){
         else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(b.x,b.y,b.w,b.h)}
         else (FX[l.src]||FX.black)(b.x,b.y,b.w,b.h,T,l.text);
         cx.restore()}});
-  }finally{cx=kc}
+  }finally{cx.restore();cx=kc}
 }
 // a screen's test card in the composition: its colour, panel grid and name
 function compCard(s,b){
@@ -949,7 +960,7 @@ function advDraw(L){
   aoAllSlices().forEach(([sl])=>{if(sl.auto&&sl.follow!==false){const b=CL.boxes.get(sl.auto);if(b){sl.ix=b.x;sl.iy=b.y;sl.iw=b.w;sl.ih=b.h}}});
   if(aoAllSlices().some(([sl])=>!(sl.iw>0)))aoAutoInput(false);
   drawComp();
-  const C=state.comp;cx.drawImage(cmp,0,0,cmp.width,cmp.height,0,0,C.w,C.h); // the 3D view: the composition
+  const C=state.comp;if(!NETP)cx.drawImage(cmp,0,0,cmp.width,cmp.height,0,0,C.w,C.h); // the 3D view: the composition (none on a display computer)
   if(live&&(AO.open||OUT.wins.size)&&!LV){aoRenderOutputs(ocx,null);AO.stale=false}else if(live&&LV)LV.dirty=true;else if(live)AO.stale=true; // the outputs: only while something shows them
 }
 
@@ -1927,7 +1938,7 @@ body.ao-win{margin:0;height:100vh;overflow:hidden;background:#0b0d12}body.ao-win
 #ao-stage{position:relative;flex:1;min-width:0;display:flex;flex-direction:column}
 #ao-tools{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--ln);flex-wrap:wrap;min-height:43px;font-size:12px;color:var(--mu)}
 #ao-tools button,#ao-tools select,#ao-tools input{min-height:28px;font-size:12px}
-#ao-tools input[type=number]{width:70px;padding:0 6px}
+#ao-tools input[type=number],#ao-tools input[data-calc]{width:76px;min-width:0;flex:0 0 auto;padding:0 6px}
 #ao-tools label{display:flex;align-items:center;gap:6px}
 #ao-cv{flex:1;width:100%;min-height:0;touch-action:none;outline:none;display:block}
 #ao-tip{position:absolute;left:10px;right:10px;bottom:6px;font-size:11px;color:var(--mu);pointer-events:none;text-shadow:0 1px 2px #000}
@@ -2548,7 +2559,7 @@ function outDraw(id,o){
   if(c.width!==W||c.height!==H){c.width=W;c.height=H}
   g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
   if(!adv()||!sc||!sc.on)return;
-  const off=aoOff.get(id);if(!off)return;const sx=0,sy=off.y*OS,sw=sc.w*OS,sh=sc.h*OS;
+  const off=(NETP?aoOffD:aoOff).get(id);if(!off)return;const sx=0,sy=off.y*OS,sw=sc.w*OS,sh=sc.h*OS;
   g.imageSmoothingEnabled=true;
   if(prev&&outFade<1&&pocv.width===ocv.width&&pocv.height===ocv.height){g.drawImage(pocv,sx,sy,sw,sh,0,0,W,H);g.globalAlpha=outFade}
   g.drawImage(ocv,sx,sy,sw,sh,0,0,W,H);g.globalAlpha=1;
@@ -2611,57 +2622,19 @@ function netVideoSync(){
 }
 /* ---------- Director ---------- */
 const netPlayersOnline=()=>NET.players.filter(p=>p.online);
-function netMediaKey(){const {files,man}=collectMedia();return JSON.stringify([files.map(f=>[f.name,f.size,f.lastModified||0]),man,netOptUse()?netOptSizes(man,files):0])}
-// Optimize: each video that only plays on LED screens is converted by Production to H.264 at the pixel
-// size of the largest LED screen it plays on (never larger than the original)
-const netOptOn=()=>{try{return localStorage.getItem('ledviz-netopt')!=='0'}catch(e){return true}};
-const netOptUse=()=>!!NET.optAvail&&netOptOn();
-// Optimize on this computer too: Production's own outputs and 3D view play LED-screen videos from the
-// converted copy (same element, its source swapped; the original file stays attached for saving and sending)
-function netOptLocalCheck(){if(!netOn()||NETP||!NET.optAvail)return;clearTimeout(NET.olT);NET.olT=setTimeout(netOptLocalRun,1200)}
-async function netOptLocalRun(){
-  if(NET.olBusy){NET.olAgain=true;return}NET.olBusy=true;
-  try{
-    const {files,man}=collectMedia(),want=netOptUse()?netOptSizes(man,files):{},els=new Set();
-    for(const m of screenMedia.values())if(m&&m.el&&m.el.tagName==='VIDEO'&&m.el._file)els.add(m.el);
-    for(const el of els){
-      const i=files.indexOf(el._file),t=want[i],key=t?t.w+'x'+t.h:'';
-      if((el._optKey||'')===key)continue;
-      if(!t){if(el._orig){netSwapSrc(el,el._orig);el._optKey=''}continue}
-      const f=el._file,p=window.stagewall.filePath?window.stagewall.filePath(f):'';
-      const url=await NET.api.optLocal(p?{path:p,name:f.name,w:t.w,h:t.h}:{buf:await f.arrayBuffer(),name:f.name,w:t.w,h:t.h});
-      if(url&&el._file===f&&netOptUse()){if(!el._orig)el._orig=el.src;netSwapSrc(el,url);el._optKey=key}
-    }
-  }catch(e){}
-  NET.olBusy=false;if(NET.olAgain){NET.olAgain=false;netOptLocalRun()}
-}
-function netSwapSrc(el,url){
-  const t=el.currentTime||0,go=!el.paused;
-  el.onerror=()=>{if(el._orig&&el.src!==el._orig){el.onerror=null;el._optKey='';netSwapSrc(el,el._orig)}}; // fall back to the original
-  if(/^http/.test(url))el.crossOrigin='anonymous';
-  // the copy resumes where the show is once it has loaded, not where it was when the swap began
-  el.src=url;el.addEventListener('loadedmetadata',()=>{try{const want=playing||go?vt(el,T):t;el.currentTime=Math.min(want,(el.duration||want+1)-.05)}catch(e){}if(go||playing)el.play().catch(()=>{});dirty=true},{once:true});el.load();
-}
-function netSetOpt(on){try{localStorage.setItem('ledviz-netopt',on?'1':'0')}catch(e){}netState()}
-function netOptSizes(man,files){
-  const L=aoCompLayout(),best={},show=new Set(Object.values(man.show||{}));
-  for(const [k,i] of Object.entries(man.screens||{})){const f=files[i];if(!f||show.has(i)||!(f.type||guessType(f.name||'')).startsWith('video'))continue;
-    const id=k.slice(k.indexOf(':')+1).split('#')[0],b=L.boxes.get(id)||L.boxes.get(+id);  // a layer's key is scenario:screen#layerif(!b||!(b.w>0&&b.h>0))continue;
-    if(!best[i]||b.w*b.h>best[i].w*best[i].h)best[i]={w:Math.round(b.w),h:Math.round(b.h)}}
-  return best;
-}
+function netMediaKey(){const {files,man}=collectMedia();return JSON.stringify([files.map(f=>[f.name,f.size,f.lastModified||0]),man])}
 async function netPublishShow(){
   if(!netOn()||NETP)return;
   const a=act();if(a)a.snap=snap();
-  const {files,man}=collectMedia(),list=[],opt=netOptUse()?netOptSizes(man,files):{};
+  const {files,man}=collectMedia(),list=[];
   for(let i=0;i<files.length;i++){const f=files[i],p=window.stagewall.filePath?window.stagewall.filePath(f):'';
     const e=p?{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,path:p}:{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,buf:await f.arrayBuffer()};
-    if(opt[i])e.opt=opt[i];list.push(e)}
+    list.push(e)}
   const manifest={app:'StageWall Production',name:(typeof PRJ!=='undefined'&&PRJ&&PRJ.name)||lastName||'',state:netShowState(),man:Object.assign({},man,{files:files.map((f,i)=>({i,name:f.name||'file',type:f.type||guessType(f.name||''),size:f.size,k:(f.name||'')+'|'+f.size+'|'+(f.lastModified||0)}))})};
-  NET.mediaKey=netMediaKey();NET.rev=await NET.api.show({manifest,files:list,optimize:netOptUse()});netClockNow();
+  NET.mediaKey=netMediaKey();NET.rev=await NET.api.show({manifest,files:list});netClockNow();
 }
 // every edit: send the state; if the media changed, publish the show again
-function netState(){netOptLocalCheck();prjAutosave();if(!netOn()||NETP||!netPlayersOnline().length||netHolding())return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
+function netState(){prjAutosave();if(!netOn()||NETP||!netPlayersOnline().length||netHolding())return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
   if(netMediaKey()!==NET.mediaKey||!NET.rev){netPublishShow();return}
   NET.api.send({t:'state',state:netShowState()})},150)}
 // the show as display computers get it: while another scenario is being edited, as the live scenario
@@ -2838,21 +2811,20 @@ function netBuildPanel(){
   d.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='vol'){netSetVol(t.dataset.id,t.value);const o=t.parentNode.querySelector('output');if(o)o.textContent=t.value+'%'}});
   d.addEventListener('pointerdown',e=>{if(e.target.dataset&&e.target.dataset.a==='vol')NET.volDrag=true});
   addEventListener('pointerup',()=>{if(NET.volDrag){NET.volDrag=false;netRender()}});
-  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-opt')netSetOpt(e.target.checked);if(e.target.id==='netp-sr')srSet(e.target.value)});
+  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-sr')srSet(e.target.value)});
 }
 function netPanel(on){netBuildPanel();const d=$('netp'),o=on??d.hidden;d.hidden=!o;$('b-net').classList.toggle('on',o);if(o)netRender(true)}
 function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().length;b.title=n?n+' display computer'+(n>1?'s':'')+' connected':'Display computers on the network';b.innerHTML='Display computers'+(n?`<span class="cnt">${n}</span>`:'')}
 function netRender(force){
   netBtn();const d=$('netp');if(!d||d.hidden)return;const I=NET.info||{};
   if(NET.volDrag&&!force)return; // don't rebuild the panel under a volume slider being dragged
-  const rk=JSON.stringify([NET.opt,NET.optAvail,NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips]);if(!force&&rk===NET.rk)return;NET.rk=rk;
+  const rk=JSON.stringify([NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips]);if(!force&&rk===NET.rk)return;NET.rk=rk;
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
   d.innerHTML=`<div class="wh"><b>Display computers</b><button id="netp-x" aria-label="Close">✕</button></div>
   <div class="note">This Mac is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Output Mapping</b> → screen → <b>Device</b>.</div>
   
 
   ${srControls()}
-  ${NET.opt?`<div class="note optp">Optimizing video ${NET.opt.i} of ${NET.opt.n} · ${esc(NET.opt.name||'')} · ${NET.opt.pct|0}%<div class="pbar"><i style="width:${NET.opt.pct|0}%"></i></div></div>`:''}
   ${NET.err?`<div class="err">${esc(NET.err)}</div>`:''}
   ${(()=>{const ad=new Set(netAdopted());NET.players.forEach(p=>{if(p.online)ad.add(p.id)});const L=[...ad].map(id=>NET.players.find(p=>p.id===id)||{id,online:false,info:{name:(NET.found.find(f=>f.id===id)||{}).name||'Display computer'},status:{}});
     return L.length?L.map(p=>{const s=p.status||{},ds=Array.isArray(s.displays)?s.displays:[],outs=Object.entries(OUT.devs).filter(([,v])=>v&&v.kind==='remote'&&v.player===p.id),f=NET.found.find(x=>x.id===p.id);
@@ -3186,7 +3158,6 @@ async function netBoot(){
     const k=JSON.stringify(NET.players.map(p=>[p.id,p.online,p.info&&p.info.name,(p.status&&p.status.displays||[]).map(d=>[d.id,d.label,d.width,d.height])]));
     if(k!==NET.pk){NET.pk=k;if(AO.open){aoSide();aoTree()}}});
   NET.api.limit(netLimit());
-  if(NET.api.optAvailable){NET.optAvail=await NET.api.optAvailable();NET.api.onOpt(o=>{if(o&&o.error){toast(`Couldn't optimize ${o.error}; the original is sent instead`);return}NET.opt=o;if(o&&o.local)toast(`Optimizing ${o.name||'video'} for playback · ${o.pct|0}%`);netRender()});netOptLocalCheck()}
   NET.api.onFound(l=>{NET.found=l||[];netReadopt();netRender();if(AO.open){aoSide();aoTree()}});
   NET.found=await NET.api.found()||[];
   NET.api.players();
