@@ -174,6 +174,7 @@ function menu() {
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { label: 'File', submenu: [
       ...(DISPLAY ? [] : [{ label: 'Save Show…', click: run("document.getElementById('b-save')?.click()") },
+        { label: 'Export for StageWall Previz…', accelerator: 'CmdOrCtrl+Shift+E', click: run("typeof prjExportPreviz==='function'&&prjExportPreviz()") },
         ...(LOCKED ? [] : [{ label: 'Start StageWall Display with Production', type: 'checkbox', checked: startLocalDisplay(),
           click: (mi) => { try { fs.writeFileSync(localPrefFile(), JSON.stringify({ start: mi.checked })); } catch (e) {} if (mi.checked) launchLocalDisplay(); } }]),
         ...(PRJ ? [{ label: 'Show Project Folder', click: () => { const d = PRJ.current() || PRJ.root(); try { require('fs').mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }] : []),

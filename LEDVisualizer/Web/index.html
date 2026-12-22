@@ -1709,6 +1709,29 @@ async function prjBoot(){
 }
 setTimeout(()=>{if(typeof NETP!=='undefined'&&NETP)return;PRJAPI=window.stagewall&&window.stagewall.prj||null;if(!PRJAPI){PRJREADY=true;return}
   $('b-new').onclick=prjNewDialog;$('b-new').title='New project: asks for a name and makes its folder in Documents/StageWall';prjBoot()},0);
+// File ▸ Export for StageWall Previz: one .zip with the show and all its media, exactly as the web version
+// saves a show with media, so StageWall Previz opens it complete
+async function prjExportPreviz(){
+  const api=window.stagewall&&window.stagewall.prj;if(!api||!api.exportZip){toast('Exporting isn\'t available here.');return}
+  if(PRJ)await prjSave(false); // media just loaded is copied into the project folder first
+  const a=act();if(a)a.snap=snap();
+  const {files,man}=collectMedia(),rels=PRJ?prjShow().rels:[],sep=/\\/.test(PRJ&&PRJ.dir||'')?'\\':'/';
+  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state);
+  const list=[];
+  if(files.length){
+    man.files=files.map((f,i)=>({path:'media/'+i+'_'+(f.name||'file').replace(/[\\/:*?"<>|]+/g,'_'),name:f.name,type:f.type||guessType(f.name||'')}));
+    show.packed=man;
+    for(let i=0;i<files.length;i++){const f=files[i],src=f.__path||(window.stagewall.filePath?window.stagewall.filePath(f):'')||(PRJ&&rels[i]?PRJ.dir+sep+rels[i].split('/').join(sep):'');
+      if(!src){toast((f.name||'A media file')+' isn\'t saved on this computer, so it can\'t be exported. Save the project first.');return}
+      list.push({path:src,zip:man.files[i].path,name:f.name})}
+  }
+  const hud=$('hud'),was=hud?hud.textContent:'';
+  api.onExportProgress(p=>{if(hud)hud.textContent='Exporting for StageWall Previz… '+Math.round(p*100)+'%'});
+  const r=await api.exportZip({name:PRJ?PRJ.name:showFileName().replace(/\.json$/,''),json:JSON.stringify(show,null,1),files:list});
+  if(hud)hud.textContent=was;
+  if(!r||r.canceled)return;
+  toast(r.ok?`Exported ${r.name}${r.n?' with '+r.n+' media file'+(r.n>1?'s':''):''}. Open it in StageWall Previz.`:(r.error||'The export didn\'t work'));
+}
 
 /* ---------- System refresh rate (StageWall Production) ----------
    One refresh rate for the whole system (default 60 Hz). Choosing it checks every display: this

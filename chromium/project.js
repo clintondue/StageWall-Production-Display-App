@@ -41,6 +41,48 @@ module.exports = ({ app, ipcMain }) => {
 
   const open = (d, n) => { make(d); cur = d; return { dir: d, file: path.join(d, n + '.json'), name: n, root: ROOT() }; };
 
+  // Export for StageWall Previz: one .zip with show.json and every media file under media/, the same as the
+  // web version saves, written straight from the files on disk (stored, not compressed) so big videos are fine
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crcOf = (buf, c) => { for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return c; };
+  const crcFile = (f) => new Promise((res, rej) => { let c = 0xffffffff; fs.createReadStream(f, { highWaterMark: 1 << 20 }).on('data', (b) => { c = crcOf(b, c); }).on('end', () => res((c ^ 0xffffffff) >>> 0)).on('error', rej); });
+  ipcMain.handle('prj-export', async (e, p) => {
+    const { dialog, BrowserWindow } = require('electron');
+    const files = Array.isArray(p && p.files) ? p.files : [];
+    for (const f of files) { let st = null; try { st = fs.statSync(String(f.path)); } catch (x) {} if (!st || !st.isFile()) return { error: (f.name || 'A media file') + ' isn\'t on this computer any more' }; f.size = st.size; }
+    const json = Buffer.from(String(p.json || ''), 'utf8'), total = json.length + files.reduce((a, f) => a + f.size, 0);
+    if (total > 4e9) return { error: 'The show and its media are over 4 GB, too large for one .zip' };
+    const w = BrowserWindow.fromWebContents(e.sender);
+    const r = process.env.STAGEWALL_TEST_SAVE ? { filePath: process.env.STAGEWALL_TEST_SAVE } : await dialog.showSaveDialog(w, { title: 'Export for StageWall Previz', buttonLabel: 'Export',
+      defaultPath: path.join(app.getPath('documents'), (clean(p.name) || 'Show') + '.zip'), filters: [{ name: 'StageWall show with media', extensions: ['zip'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    const out = r.filePath.replace(/(\.zip)?$/i, '.zip'), part = out + '.part';
+    const d = new Date(), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const fd = fs.openSync(part, 'w'); let off = 0, done = 0; const cds = [];
+    const write = (b) => { fs.writeSync(fd, b); off += b.length; };
+    const header = (name, size, crc) => {
+      const nm = Buffer.from(name, 'utf8'), lh = Buffer.alloc(30 + nm.length), ch = Buffer.alloc(46 + nm.length);
+      lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(tm, 10); lh.writeUInt16LE(dt, 12);
+      lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(size, 18); lh.writeUInt32LE(size, 22); lh.writeUInt16LE(nm.length, 26); nm.copy(lh, 30);
+      ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(tm, 12); ch.writeUInt16LE(dt, 14);
+      ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(size, 20); ch.writeUInt32LE(size, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42); nm.copy(ch, 46);
+      cds.push(ch); write(lh);
+    };
+    const prog = () => { try { e.sender.send('prj-export-progress', Math.min(1, done / Math.max(1, total))); } catch (x) {} };
+    try {
+      header('show.json', json.length, (crcOf(json, 0xffffffff) ^ 0xffffffff) >>> 0); write(json); done += json.length;
+      for (const f of files) {
+        header(String(f.zip), f.size, await crcFile(f.path));
+        await new Promise((res, rej) => { const s = fs.createReadStream(f.path, { highWaterMark: 1 << 20 }); let t = 0;
+          s.on('data', (b) => { write(b); done += b.length; if (Date.now() - t > 200) { t = Date.now(); prog(); } }).on('end', res).on('error', rej); });
+      }
+      const cd = Buffer.concat(cds), eo = Buffer.alloc(22);
+      eo.writeUInt32LE(0x06054b50, 0); eo.writeUInt16LE(cds.length, 8); eo.writeUInt16LE(cds.length, 10); eo.writeUInt32LE(cd.length, 12); eo.writeUInt32LE(off, 16);
+      write(cd); write(eo); fs.closeSync(fd);
+      fs.rmSync(out, { force: true }); fs.renameSync(part, out); prog();
+      return { ok: true, file: out, name: path.basename(out), n: files.length };
+    } catch (x) { try { fs.closeSync(fd); } catch (y) {} try { fs.rmSync(part, { force: true }); } catch (y) {} return { error: 'The export couldn\'t be written: ' + (x.message || x) }; }
+  });
   ipcMain.handle('prj-root', () => ROOT());
   // New: a project folder with the given name (refused if one exists)
   ipcMain.handle('prj-new', (_e, name) => {

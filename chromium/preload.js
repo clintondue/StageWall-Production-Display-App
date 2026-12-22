@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('stagewall', {
     read: (file) => ipcRenderer.invoke('prj-read', file),
     last: () => ipcRenderer.invoke('prj-last'),
     close: () => ipcRenderer.invoke('prj-close'),
+    exportZip: (p) => ipcRenderer.invoke('prj-export', p),
+    onExportProgress: (cb) => { ipcRenderer.removeAllListeners('prj-export-progress'); ipcRenderer.on('prj-export-progress', (_e, f) => cb(f)); },
   },
   // Director and display computers (net.js)
   net: {

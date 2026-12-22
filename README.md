@@ -146,7 +146,9 @@ Click **Output Mapping** in the top bar to open it in its own window. The **3D s
 
 ### Shows work in the web version too
 
-A show saved in StageWall Previz (the web version) opens in StageWall Production, and the other way round. Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Output Mapping, but it keeps the mapping in the file.
+- **From Production to StageWall Previz:** **File ▸ Export for StageWall Previz…** (Cmd/Ctrl+Shift+E) saves one **.zip** with the show and all its media. Open it in Previz with **Open** and everything is there, media included. A project's own .json also opens in Previz, but without its media: a .json never contains media files.
+- **From StageWall Previz to Production:** save in Previz (a show with media saves as a .zip) and **Open** it in Production. Production makes a project folder for it and copies the media in.
+- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Output Mapping, but it keeps the mapping in the file.
 
 ---
 
