@@ -25,20 +25,9 @@ rm -rf "$DIR"; mkdir -p "$DIR"; unzip -q "$ZIP" -d "$DIR"
 mv "$DIR/electron.exe" "$DIR/$NAME.exe"
 rm -f "$DIR/resources/default_app.asar"
 mkdir -p "$DIR/resources/app"
-cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
+cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
 cp "$PKGJSON" "$DIR/resources/app/package.json"
 cp -R LEDVisualizer/Web "$DIR/resources/app/web"
-# Production converts videos for display computers (Optimize) with ffmpeg: a static ffmpeg 6.0
-# (from the ffmpeg-static project), checked against its checksum
-if [ "$ROLE" != display ]; then
-  FSUM="450d66226c79405c724e821f291cab0911e934bfa9fa2231adcab587f3e07b50"; FGZ="$CACHE/ffmpeg-6.0-win32-x64.gz"
-  if [ ! -f "$FGZ" ] || [ "$(sha "$FGZ")" != "$FSUM" ]; then
-    echo "▸ Downloading the ffmpeg video converter for Windows (about 28 MB, only once)…"
-    curl -fL --progress-bar -o "$FGZ" "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-win32-x64.gz"
-  fi
-  [ "$(sha "$FGZ")" = "$FSUM" ] || { echo "The ffmpeg download doesn't match its checksum. Delete $FGZ and try again."; exit 1; }
-  mkdir -p "$DIR/resources/app/bin"; gunzip -c "$FGZ" > "$DIR/resources/app/bin/ffmpeg.exe"
-fi
 
 if command -v makensis >/dev/null; then
   echo "▸ Making the installer"
