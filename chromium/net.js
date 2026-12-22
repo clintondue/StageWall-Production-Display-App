@@ -8,7 +8,7 @@
 const http = require('http'), dgram = require('dgram'), os = require('os'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFile } = require('child_process');
 const HTTP_PORT = 47810, BEACON_PORT = 47811, DISPLAY_PORT = 47812;
 
-module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked }) {
+module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked, screenAway, screenBack }) {
   const cfgFile = path.join(app.getPath('userData'), 'stagewall-net.json');
   let cfg = { mode: 'director', name: '', director: '', id: '' };
   try { Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile, 'utf8'))); } catch (e) {}
@@ -343,6 +343,8 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     const viewing = (on) => {
       const w = getWin(); if (!w || w.isDestroyed()) return;
       clearTimeout(backT);
+      // StageWall Display: out of the way but still painting, so its outputs keep every video frame
+      if (screenAway) { if (on) screenAway(); else backT = setTimeout(() => { if (!w.isDestroyed()) screenBack(); }, 3000); return; }
       if (on) {
         if (w.isMinimized()) return;
         if (w.isFullScreen()) { w.once('leave-full-screen', () => setTimeout(() => !w.isDestroyed() && w.minimize(), 200)); w.setFullScreen(false); }

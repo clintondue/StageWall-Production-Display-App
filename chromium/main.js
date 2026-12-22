@@ -16,7 +16,11 @@ nativeTheme.themeSource = 'dark';
 
 let win = null;
 // Director (editing) or display computer (shows its outputs for a Director on the network); see net.js
-const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED });
+// remote control: StageWall Display's screen gets out of the way (still painting) and comes back only if it was showing
+let awayShown = false, remoteAway = false;
+const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED,
+  screenAway: LOCKED ? () => { if (!ghost) awayShown = true; remoteAway = true; toGhost(false); } : null,
+  screenBack: LOCKED ? () => { remoteAway = false; if (awayShown) showScreen(); awayShown = false; } : null });
 const DISPLAY = NET.mode === 'display';
 // project folders in Documents/StageWall (Production only)
 const PRJ = LOCKED ? null : require('./project.js')({ app, ipcMain });
@@ -41,7 +45,13 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js') }
   });
   // in the background (started by Production) its own black screen stays hidden; its outputs still open
-  win.once('ready-to-show', () => { if (BG && !shownByUser) return; win.show(); if (LOCKED) win.setFullScreen(true); });
+  win.once('ready-to-show', () => { if (BG && !shownByUser) { if (LOCKED) toGhost(true); return; } win.show(); if (LOCKED) win.setFullScreen(true); });
+  // StageWall Display: the videos play inside this window, so it must keep painting even when it looks minimized or hidden.
+  // A really minimized or hidden window only gets a new video frame about 4 times a second, and every output lags.
+  if (LOCKED) {
+    win.on('minimize', () => { if (process.env.STAGEWALL_DEBUG) console.log('stagewall: minimize event, ghost=' + ghost); if (ghost) { win.setOpacity(0); win.restore(); showScreen(); } else { win.setOpacity(0); setTimeout(() => toGhost(false), 0); } });
+    win.on('focus', () => { if (process.env.STAGEWALL_DEBUG) console.log('stagewall: focus, ghost=' + ghost); if (ghost && !remoteAway && Date.now() - ghostAt > 800) showScreen(); });
+  }
   // Production minimized / restored: its page lets the display computers run free, then takes their frame
   if (!LOCKED) { win.on('minimize', () => win.webContents.send('win-state', { min: true })); win.on('restore', () => win.webContents.send('win-state', { min: false })); }
   // StageWall Display fills its main screen (black, logo, display number); Esc leaves full screen
@@ -152,7 +162,8 @@ function menu() {
       { role: 'reload' }, { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
       { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' } ] },
-    { role: 'windowMenu' },
+    // StageWall Display: its Minimize keeps the screen painting (see toGhost), so it replaces the standard one
+    LOCKED ? { label: 'Window', submenu: [{ label: 'Minimize', click: minimizeScreen }, { label: 'Show Display Screen', click: showScreen }, { type: 'separator' }, { role: 'close' }] } : { role: 'windowMenu' },
     { role: 'help', submenu: [{ label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
       { label: 'Graphics Info', click: () => { const w = new BrowserWindow({ width: 980, height: 820, title: 'Graphics Info', backgroundColor: '#ffffff' }); w.setMenuBarVisibility(false); w.loadURL('chrome://gpu'); } }] }
   ]);
@@ -171,12 +182,37 @@ if (LOCKED) {
 }
 // StageWall Display in the system tray (Windows) / menu bar (Mac): show or hide its screen, or quit it
 let tray = null;
-function showScreen() { shownByUser = true; if (app.dock) app.dock.show(); if (win) { if (win.isMinimized()) win.restore(); win.show(); win.setFullScreen(true); win.focus(); } trayMenu(); }
-function minimizeScreen() { if (!win) return; if (win.isFullScreen()) { win.once('leave-full-screen', () => setTimeout(() => win.minimize(), 150)); win.setFullScreen(false); } else win.minimize(); }
-function hideScreen() { if (win) { if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide(); } if (BG && app.dock) app.dock.hide(); setTimeout(trayMenu, 400); }
+// "ghost": the window stays open and painting, but fully see-through and click-through, so the videos keep every frame
+let ghost = false, ghostAt = 0;
+function toGhost(noTaskbar) {
+  if (!win) return;
+  if (process.env.STAGEWALL_DEBUG) console.log('stagewall: toGhost, fullscreen=' + win.isFullScreen());
+  ghost = true; ghostAt = Date.now();
+  const go = () => {
+    if (!ghost || !win) return;
+    win.setOpacity(0); if (win.isMinimized()) win.restore();
+    win.setIgnoreMouseEvents(true); win.setSkipTaskbar(!!noTaskbar);
+    if (!win.isVisible()) win.showInactive();
+    ghostAt = Date.now(); win.blur(); trayMenu();
+    if (process.env.STAGEWALL_DEBUG) console.log('stagewall: ghost on, visible=' + win.isVisible() + ' minimized=' + win.isMinimized());
+  };
+  win.setOpacity(0);
+  if (win.isFullScreen()) { win.once('leave-full-screen', () => setTimeout(go, 150)); win.setFullScreen(false); } else go();
+}
+function showScreen() {
+  shownByUser = true; remoteAway = false; if (app.dock) app.dock.show();
+  if (win) {
+    ghost = false; win.setIgnoreMouseEvents(false); win.setSkipTaskbar(false);
+    if (win.isMinimized()) win.restore(); win.show(); win.setFullScreen(true); win.setOpacity(1); win.focus();
+  }
+  trayMenu();
+}
+function minimizeScreen() { toGhost(false); }
+function hideScreen() { toGhost(true); if (BG && app.dock) app.dock.hide(); setTimeout(trayMenu, 400); }
+const screenShown = () => !!(win && win.isVisible() && !win.isMinimized() && !ghost);
 function trayMenu() {
   if (!tray) return;
-  const shown = !!(win && win.isVisible() && !win.isMinimized());
+  const shown = screenShown();
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'StageWall Display · ' + require('os').hostname(), enabled: false },
     { label: BG && !shownByUser ? 'Running in the background with StageWall Production' : 'Running', enabled: false },
@@ -192,7 +228,7 @@ function makeTray() {
     const mac = process.platform === 'darwin', img = nativeImage.createFromPath(path.join(__dirname, mac ? 'trayTemplate.png' : 'tray.png'));
     if (mac) img.setTemplateImage(true);
     tray = new Tray(img); tray.setToolTip('StageWall Display');
-    tray.on('double-click', () => { if (win && win.isVisible()) hideScreen(); else showScreen(); });
+    tray.on('double-click', () => { if (screenShown()) hideScreen(); else showScreen(); });
     trayMenu();
     if (win) { win.on('show', trayMenu); win.on('hide', trayMenu); win.on('minimize', trayMenu); win.on('restore', trayMenu); }
     if (process.env.STAGEWALL_DEBUG) console.log('stagewall: tray ready');
