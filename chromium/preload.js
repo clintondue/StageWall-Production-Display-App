@@ -1,6 +1,8 @@
 // Gives the page the computer's displays (Output Mapping "Device" menu) and the Director / display-computer link.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('stagewall', {
+  // this app's version and build code (see build.js)
+  build: (() => { try { return ipcRenderer.sendSync('build-info'); } catch (e) { return null; } })(),
   displays: () => ipcRenderer.invoke('displays'),
   onDisplaysChanged: (cb) => { ipcRenderer.on('displays-changed', () => cb()); },
   // the file on disk behind a loaded media file, so the Director can serve it without copying
@@ -36,6 +38,8 @@ contextBridge.exposeInMainWorld('stagewall', {
     release: (id) => ipcRenderer.invoke('dir-release', id),
     power: (id, action) => ipcRenderer.invoke('dir-power', id, action),
     onPower: (cb) => { ipcRenderer.on('disp-power', (_e, a) => cb(a)); },
+    update: (id) => ipcRenderer.invoke('dir-update', id),
+    onUpdateProgress: (cb) => { ipcRenderer.on('disp-update-progress', (_e, p) => cb(p)); },
     onConnect: (cb) => { ipcRenderer.on('disp-connect', (_e, d) => cb(d)); },
     onRelease: (cb) => { ipcRenderer.on('disp-release', (_e, d) => cb(d)); },
     state: (st) => ipcRenderer.send('disp-state', st),

@@ -51,7 +51,7 @@ const run = (cmd, args, input) => new Promise((resolve) => {
 });
 
 module.exports = ({ screen }) => {
-  const swhz = path.join(__dirname, 'bin', 'swhz');
+  const swhz = [path.join(__dirname, 'bin', 'swhz'), global.STAGEWALL_INSTALLED && path.join(global.STAGEWALL_INSTALLED, 'bin', 'swhz')].find((p) => p && require('fs').existsSync(p)) || path.join(__dirname, 'bin', 'swhz'); // an update runs from elsewhere: the helper stays with the installed app
   let lastErr = '';
   async function osList() {
     try {

@@ -2778,6 +2778,23 @@ function netAdoptOutputs(){
   if(n){try{localStorage.setItem('ledviz-outdevs',JSON.stringify(OUT.devs))}catch(e){}}
   return n;
 }
+// the build each display computer runs, and Update when it isn't the one this Production runs
+const netMyBuild=()=>(window.stagewall&&window.stagewall.build)||null;
+function netBuildRow(p){
+  const mine=netMyBuild(),b=p.status&&p.status.build,up=NET.upd&&NET.upd[p.id];
+  if(!mine)return '';
+  if(!b)return `<div class="note warn">This display computer runs an older StageWall Display that doesn't report its build and can't be updated from here. Install StageWall Display ${esc(String(mine.version).replace(/\.0$/,''))} on it once by hand; after that it can be updated from Production.</div>`;
+  if(b.build===mine.build)return `<small class="bld">StageWall Display build ${esc(b.build)} · same as Production</small>`;
+  return `<div class="note warn upd">Build ${esc(b.build)}${b.date?' ('+esc(b.date)+')':''} · Production runs build ${esc(mine.build)} (${esc(mine.date)}).
+    <button data-id="${esc(p.id)}" data-a="update"${up&&Date.now()-up<90000?' disabled':''} title="Install Production's build on this computer. StageWall Display restarts; its outputs are dark for a few seconds">${up&&Date.now()-up<90000?'Updating…':'Update StageWall Display'}</button></div>`;
+}
+async function netUpdate(id,nm){
+  const mine=netMyBuild();if(!mine)return;
+  if(!confirm(`Update StageWall Display on ${nm} to build ${mine.build}?\n\nIt downloads the new build from this computer and restarts on it. Its outputs are dark for a few seconds, then it rejoins the show.`))return;
+  NET.upd=NET.upd||{};NET.upd[id]=Date.now();netRender(true);
+  const r=await NET.api.update(id);
+  if(r&&r.ok)toast('Updating StageWall Display on '+nm+'…');else{delete NET.upd[id];toast((r&&r.error)||'The update couldn\'t start');netRender(true)}
+}
 // follow the displays: once the last project is open, ask each display where it is right now, then follow
 async function netAdoptStart(){
   for(let k=0;k<80&&!PRJREADY;k++)await new Promise(r=>setTimeout(r,250));
@@ -2880,6 +2897,7 @@ function netBuildPanel(){
     if(b.dataset.id&&b.dataset.a==='remove'){netRemove(b.dataset.id)}
     if(b.dataset.id&&b.dataset.a==='remote'){netRemote(b.dataset.id)}
     if(b.dataset.id&&b.dataset.a==='audio'){netToggleAudio(b.dataset.id)}
+    if(b.dataset.id&&b.dataset.a==='update'){netUpdate(b.dataset.id,b.closest('.pc').querySelector('b').textContent);return}
     if(b.dataset.id&&b.dataset.a==='clean'){netClean(b.dataset.id,b.closest('.pc').querySelector('b').textContent);return}
     if(b.dataset.id&&['relaunch','restart','shutdown'].includes(b.dataset.a)){const a=b.dataset.a,nm=b.closest('.pc').querySelector('b').textContent;
       if(a!=='relaunch'&&!confirm(a==='restart'?`Restart ${nm}? Its outputs go dark until it's back and reconnected.`:`Shut down ${nm}? It has to be switched on again by hand.`))return;
@@ -2923,6 +2941,7 @@ function netRender(force){
       ${p.online?`<div class="pw"><button data-id="${esc(p.id)}" data-a="audio" class="${netAudioOn(p.id)?'on':''}" title="Play the show's audio on this computer">${netAudioOn(p.id)?'Audio on':'Audio off'}</button><button data-id="${esc(p.id)}" data-a="remote" title="See this computer's screens and use its mouse and keyboard">Remote control</button>${(()=>{const c=p.status&&p.status.cache;return `<button data-id="${esc(p.id)}" data-a="clean"${c&&!c.n?' disabled':''} title="Delete the media files on that computer that the current show doesn't use${c?` (media kept there: ${netBytes(c.total)})`:''}">Clear unused media${c&&c.n?' · '+netBytes(c.unused):''}</button>`})()}<button data-id="${esc(p.id)}" data-a="relaunch" title="Quit and reopen StageWall Display on that computer">Relaunch app</button><button data-id="${esc(p.id)}" data-a="restart" title="Restart that computer">Restart computer</button><button data-id="${esc(p.id)}" data-a="shutdown" title="Shut down that computer">Shut down</button></div>
       <label class="vol${netAudioOn(p.id)?'':' off'}" title="Volume of the show's audio on this computer">Volume<input type="range" min="0" max="100" step="1" value="${netVol(p.id)}" data-id="${esc(p.id)}" data-a="vol" aria-label="Volume of ${esc(p.info&&p.info.name||'this display computer')}"><output>${netVol(p.id)}%</output></label>`:''}
       ${p.online?netStorage(p):''}
+      ${p.online?netBuildRow(p):''}
       ${p.online?`<ul>${ds.length?ds.map(x=>{const o=outs.find(([,v])=>String(v.display)===String(x.id));return `<li>${esc(x.label||'Display')} <span>${netRes(x,1)}${x.hz?' · '+x.hz+' Hz':''}${x.bpc?' · '+x.bpc+'-bit':''}</span><span style="margin-left:auto">${o?'→ '+esc(outName(o[0])):'not used'}</span></li>`}).join(''):'<li><span>No displays reported yet</span></li>'}</ul>`:''}</div>`}).join(''):''})()}
   ${(()=>{const ad=new Set(netAdopted()),on=new Set(netPlayersOnline().map(p=>p.id)),A=NET.found.filter(f=>!ad.has(f.id)&&!on.has(f.id));
     return A.length?A.map(f=>{const other=f.dir&&f.dir!==(NET.info&&NET.info.id);return `<div class="pc"><div class="t"><span class="ndot ${other?'warn':'on'}"></span><b>${esc(f.name)}</b><button data-id="${esc(f.id)}" data-a="add"${other?` data-other="${esc(f.dirName||'another Director')}"`:''}>${other?'Take over':'Add'}</button></div>
@@ -3224,7 +3243,7 @@ async function netApplyAssign(){
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
-  const body={id:I.id,name:I.name,os:I.os,num:NET.num||0,audio:NET.audioOn!==false,vol:NET.vol??1,rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
+  const body={build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,num:NET.num||0,audio:NET.audioOn!==false,vol:NET.vol??1,rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,cleanRes:NET.cleanRes||null,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){}
@@ -3244,13 +3263,14 @@ async function netDisplayBoot(){
   netStatusScreen();
   NET.info=await NET.api.info();if(NET.info.locked&&NET.info.appName)document.title=NET.info.appName;await outLoadDisplays();netScreen();
   netMeasureHz().then(h=>{NET.hzMeasured=h;netFillHz();netScreen();netStatusPost()});
-  NET.api.onError(m=>{NET.err=m;netScreen()});
+  NET.api.onError(m=>{NET.err=m;if(/^Update failed/.test(m||''))NET.power='';netScreen()});
   window.stagewall.onDisplaysChanged?.(async()=>{await outLoadDisplays();netApplyAssign()});
   // reconnect only to the Director that added this display (its id is saved); others must add it first
   const pick=()=>{if(NET.es)return;const want=(()=>{try{return localStorage.getItem('ledviz-netdir')}catch(e){return null}})();
     const x=want&&NET.dirs.find(x=>x.id===want);if(x)netConnect('http://'+x.host+':'+x.port,x.name)};
   NET.api.onProgress(d=>{NET.dl=d;const now=Date.now();if(now-(NET.dlPost||0)>700){NET.dlPost=now;netStatusPost();netScreen()}});
-  NET.api.onPower(a=>{NET.err='';NET.power=({relaunch:'Relaunching StageWall Display…',restart:'The Director asked this computer to restart. Restarting…',shutdown:'The Director asked this computer to shut down. Shutting down…'})[a];netScreen()});
+  if(NET.api.onUpdateProgress)NET.api.onUpdateProgress(u=>{NET.power=`Updating StageWall Display from StageWall Production… ${u.done} of ${u.of} files`;netScreen()});
+  NET.api.onPower(a=>{NET.err='';NET.power=({update:'Updating StageWall Display from StageWall Production…',relaunch:'Relaunching StageWall Display…',restart:'The Director asked this computer to restart. Restarting…',shutdown:'The Director asked this computer to shut down. Shutting down…'})[a];netScreen()});
   NET.api.onConnect(d=>{try{localStorage.setItem('ledviz-netdir',d.id)}catch(e){}if(NET.es&&NET.dirId===d.id&&NET.conn==='on')return;NET.api.set({director:''}).then(i=>{NET.info=i});netConnect('http://'+d.host+':'+d.port,d.name)});
   NET.api.onRelease(d=>{if(NET.dirId&&d.id!==NET.dirId)return;try{localStorage.removeItem('ledviz-netdir')}catch(e){}
     if(NET.es){NET.es.close();NET.es=null}NET.conn='off';NET.dirId='';NET.dirName='';NET.num=0;try{localStorage.removeItem('ledviz-netnum')}catch(e){}NET.api.state({});NET.assign={};for(const id of [...OUT.wins.keys()])outClose(id);OUT.devs={};netScreen()});

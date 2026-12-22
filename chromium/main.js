@@ -3,9 +3,35 @@
 const { app, BrowserWindow, Menu, shell, nativeTheme, screen, ipcMain, powerSaveBlocker, Tray, nativeImage } = require('electron');
 const path = require('path');
 
+// An update installed by StageWall Production (StageWall Display only) lives in the user's data folder and
+// runs instead of the installed code, as long as it was made on top of exactly this installed build.
+// Installing a new version by hand replaces the installed build, and the old update is dropped.
+{
+  const fsx = require('fs'), OVR = path.join(app.getPath('userData'), 'app-update');
+  if (__dirname !== OVR && !process.env.STAGEWALL_NO_UPDATE) {
+    try {
+      const meta = JSON.parse(fsx.readFileSync(path.join(OVR, 'update.json'), 'utf8'));
+      if (meta.base === require('./build.js').of(__dirname).build && fsx.existsSync(path.join(OVR, 'main.js'))) {
+        global.STAGEWALL_INSTALLED = __dirname; require(path.join(OVR, 'main.js')); return;
+      }
+      fsx.rmSync(OVR, { recursive: true, force: true });
+    } catch (e) {}
+  }
+}
+
 // StageWall Display is the same app, packaged with "stagewallRole": "display": always a display computer
 const PKG = require('./package.json');
 const NAME = PKG.productName || 'StageWall Production';
+// this build: version, a build code made from the app's own code (the same code always has the same
+// code, wherever it was built) and when it was built; global.STAGEWALL_INSTALLED is set when an update runs
+const BUILD = Object.assign(require('./build.js').of(__dirname), { version: PKG.version, updated: !!global.STAGEWALL_INSTALLED });
+ipcMain.on('build-info', (e) => { e.returnValue = BUILD; });
+function showAbout() {
+  const { dialog } = require('electron');
+  dialog.showMessageBox(win || undefined, { type: 'info', title: 'About ' + NAME, message: NAME,
+    detail: `Version ${String(PKG.version).replace(/\.0$/, '')}\nBuild ${BUILD.build}${BUILD.updated ? ' (updated from StageWall Production)' : ''}\nBuilt ${BUILD.date}`, buttons: ['OK'] });
+}
+if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: NAME, applicationVersion: String(PKG.version).replace(/\.0$/, ''), version: 'Build ' + BUILD.build + ' · ' + BUILD.date });
 const LOCKED = PKG.stagewallRole === 'display';
 const WEB_VERSION = 'https://clintondue.github.io/3D-LED-Visualizer-web/';
 app.setName(NAME);
@@ -164,7 +190,7 @@ function menu() {
       { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' } ] },
     // StageWall Display: its Minimize keeps the screen painting (see toGhost), so it replaces the standard one
     LOCKED ? { label: 'Window', submenu: [{ label: 'Minimize', click: minimizeScreen }, { label: 'Show Display Screen', click: showScreen }, { type: 'separator' }, { role: 'close' }] } : { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
+    { role: 'help', submenu: [{ label: 'About ' + NAME, click: showAbout }, { type: 'separator' }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
       { label: 'Graphics Info', click: () => { const w = new BrowserWindow({ width: 980, height: 820, title: 'Graphics Info', backgroundColor: '#ffffff' }); w.setMenuBarVisibility(false); w.loadURL('chrome://gpu'); } }] }
   ]);
 }

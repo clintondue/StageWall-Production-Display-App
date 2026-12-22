@@ -92,6 +92,14 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
       if (u.pathname === '/time') return json(res, 200, { now: Date.now() });
       if (u.pathname === '/hello') return json(res, 200, { app: app.getName(), role: 'director', name: cfg.name, rev: show.rev });
+      // Update StageWall Display: this app's code (the same for both apps, apart from the package file)
+      if (u.pathname === '/update/manifest') return json(res, 200, updManifest());
+      if (u.pathname === '/update/file') {
+        const f = updManifest().files.find((x) => x.p === u.searchParams.get('p'));
+        if (!f) { res.writeHead(404, cors); res.end(); return; }
+        res.writeHead(200, Object.assign({ 'Content-Type': 'application/octet-stream', 'Content-Length': f.size }, cors));
+        fs.createReadStream(path.join(__dirname, f.p)).pipe(res); return;
+      }
       if (u.pathname === '/events') {
         const id = String(u.searchParams.get('id') || '').slice(0, 40);
         if (!/^[\w-]{4,40}$/.test(id)) { res.writeHead(400); res.end(); return; }
@@ -168,6 +176,23 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       r.on('timeout', () => r.destroy(new Error('timeout')));
       r.on('error', (e) => resolve({ ok: false, error: e.message === 'timeout' ? 'No answer from the display computer' : 'Can\'t reach the display computer (' + (e.code || e.message) + ')' }));
       r.end(body);
+    });
+    // the code a display gets when it's updated: every file of this app except its package file and helpers
+    let updCache = null;
+    function updManifest() {
+      if (updCache) return updCache;
+      const files = [], skip = new Set(['package.json', 'package.display.json', 'bin', 'native', 'node_modules', 'entitlements.plist', 'update.json', '.DS_Store']);
+      const walk = (rel) => { for (const n of fs.readdirSync(path.join(__dirname, rel))) { if (!rel && skip.has(n) || n === '.DS_Store') continue;
+        const r = rel ? rel + '/' + n : n, full = path.join(__dirname, r), st = fs.statSync(full);
+        if (st.isDirectory()) walk(r); else files.push({ p: r, size: st.size, h: crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex') }); } };
+      walk('');
+      const B = require('./build.js').of(__dirname);
+      updCache = { build: B.build, date: B.date, version: require('./package.json').version, files };
+      return updCache;
+    }
+    ipcMain.handle('dir-update', (_e, id) => {
+      const d = found.get(id) || (clients.get(id) && clients.get(id).ip ? { host: clients.get(id).ip, port: DISPLAY_PORT } : null);
+      return d ? tell(d, 'update') : { ok: false, error: 'That display computer isn\'t on the network right now' };
     });
     // relaunch the display app, or restart / shut down the display computer (only the Director that added it may)
     ipcMain.handle('dir-power', (_e, id, action) => {
@@ -325,11 +350,18 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       }
       if (req.method === 'GET' && req.url === '/info') return json(res, 200, Object.assign(info(), { dir: mine.id, dirName: mine.name }));
       const power = (req.url.match(/^\/power\/(relaunch|restart|shutdown)$/) || [])[1];
-      if (req.method !== 'POST' || (req.url !== '/connect' && req.url !== '/release' && !power)) { res.writeHead(404, cors); res.end(); return; }
+      const upd = req.url === '/update';
+      if (req.method !== 'POST' || (req.url !== '/connect' && req.url !== '/release' && !power && !upd)) { res.writeHead(404, cors); res.end(); return; }
       let b = ''; req.on('data', (d) => { b += d; if (b.length > 4096) req.destroy(); });
       req.on('end', () => {
         let m = {}; try { m = JSON.parse(b || '{}'); } catch (e) {}
         if (!/^[\w-]{4,40}$/.test(String(m.id || ''))) return json(res, 400, { error: 'bad request' });
+        if (upd) {
+          if (!mine.id || String(m.id) !== mine.id) return json(res, 403, { error: 'Only the Director this display computer is added to can do that' });
+          if (updating) return json(res, 409, { error: 'It is already updating' });
+          json(res, 200, { ok: true }); send('disp-power', 'update');
+          selfUpdate(ip, +m.port || HTTP_PORT); return;
+        }
         if (power) {
           if (!mine.id || String(m.id) !== mine.id) return json(res, 403, { error: 'Only the Director this display computer is added to can do that' });
           json(res, 200, { ok: true }); send('disp-power', power);
@@ -341,6 +373,49 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         json(res, 200, { ok: true });
       });
     });
+    // download the Director's code into the user's data folder (checked file by file), then start again on it;
+    // main.js runs it from there for as long as this installed build stays installed
+    let updating = false;
+    function getUrl(host, port, p, toFile) {
+      return new Promise((resolve, reject) => {
+        const r = http.get({ host, port, path: p, timeout: 15000 }, (res) => {
+          if (res.statusCode !== 200) { res.resume(); reject(new Error('the Director answered ' + res.statusCode)); return; }
+          if (toFile) { const h = crypto.createHash('sha256'), out = fs.createWriteStream(toFile); res.on('data', (d) => h.update(d)); res.pipe(out); out.on('finish', () => resolve(h.digest('hex'))); out.on('error', reject); }
+          else { const b = []; res.on('data', (d) => b.push(d)); res.on('end', () => { try { resolve(JSON.parse(Buffer.concat(b).toString('utf8'))); } catch (e) { reject(e); } }); }
+        });
+        r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', reject);
+      });
+    }
+    async function selfUpdate(host, port) {
+      updating = true;
+      const OVR = path.join(app.getPath('userData'), 'app-update'), PART = OVR + '.part', INST = global.STAGEWALL_INSTALLED || __dirname;
+      try {
+        const man = await getUrl(host, port, '/update/manifest');
+        if (!man || !/^[0-9a-f]{7}$/.test(String(man.build)) || !Array.isArray(man.files) || !man.files.some((f) => f.p === 'main.js')) throw new Error('the update is incomplete');
+        const installed = require('./build.js').of(INST).build;
+        if (man.build === installed) { fs.rmSync(OVR, { recursive: true, force: true }); } // the installed build is the one wanted: drop any update
+        else {
+          fs.rmSync(PART, { recursive: true, force: true }); fs.mkdirSync(PART, { recursive: true });
+          let n = 0;
+          for (const f of man.files) {
+            const p = String(f.p || '');
+            if (!/^[\w@.\-]+(\/[\w@.\-]+)*$/.test(p) || p.split('/').includes('..') || !(f.size >= 0 && f.size < 500e6)) throw new Error('the update has a bad file name');
+            const dest = path.join(PART, ...p.split('/')); fs.mkdirSync(path.dirname(dest), { recursive: true });
+            const h = await getUrl(host, port, '/update/file?p=' + encodeURIComponent(p), dest);
+            if (h !== f.h) throw new Error(p + ' arrived damaged');
+            send('disp-error', ''); send('disp-update-progress', { done: ++n, of: man.files.length });
+          }
+          fs.copyFileSync(path.join(INST, 'package.json'), path.join(PART, 'package.json')); // stays StageWall Display
+          if (require('./build.js').of(PART).build !== man.build) throw new Error('the update doesn\'t match the Director\'s build');
+          fs.writeFileSync(path.join(PART, 'update.json'), JSON.stringify({ base: installed, build: man.build, from: host, at: new Date().toISOString() }));
+          fs.rmSync(OVR, { recursive: true, force: true }); fs.renameSync(PART, OVR);
+        }
+        setTimeout(() => { app.relaunch(); app.exit(0); }, 800);
+      } catch (e) {
+        updating = false; try { fs.rmSync(PART, { recursive: true, force: true }); } catch (_) {}
+        send('disp-error', 'Update failed: ' + (e.message || e) + '. StageWall Display keeps running as it was.');
+      }
+    }
     function doPower(action) {
       if (action === 'relaunch') { app.relaunch(); app.exit(0); return; }
       const fail = (err) => { if (err) send('disp-error', 'This computer couldn\'t ' + (action === 'restart' ? 'restart' : 'shut down') + ': ' + err.message); };
