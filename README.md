@@ -1,4 +1,4 @@
-# StageWall Production for macOS
+# StageWall Production
 
 **Version 1.2**
 
