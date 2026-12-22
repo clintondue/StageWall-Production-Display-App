@@ -42,6 +42,8 @@ function createWindow() {
   });
   // in the background (started by Production) its own black screen stays hidden; its outputs still open
   win.once('ready-to-show', () => { if (BG && !shownByUser) return; win.show(); if (LOCKED) win.setFullScreen(true); });
+  // Production minimized / restored: its page lets the display computers run free, then takes their frame
+  if (!LOCKED) { win.on('minimize', () => win.webContents.send('win-state', { min: true })); win.on('restore', () => win.webContents.send('win-state', { min: false })); }
   // StageWall Display fills its main screen (black, logo, display number); Esc leaves full screen
   if (LOCKED) win.webContents.on('before-input-event', (e, input) => { if (input.type === 'keyDown' && input.key === 'Escape' && win.isFullScreen()) { e.preventDefault(); win.setFullScreen(false); } });
   win.loadFile(path.join(__dirname, 'web', 'index.html'), DISPLAY ? { query: { display: '1' } } : undefined);
@@ -142,6 +144,8 @@ function menu() {
         { type: 'separator' }]),
       ...(LOCKED ? [] : [{ label: 'Director Mode (edit the show)', type: 'radio', checked: !DISPLAY, click: () => { if (DISPLAY) setMode('director'); } },
       { label: 'Display Computer Mode (show outputs for a Director)', type: 'radio', checked: DISPLAY, click: () => { if (!DISPLAY) setMode('display'); } }]),
+      // StageWall Display: minimize its own screen (its output windows keep playing); it leaves full screen first
+      ...(LOCKED ? [{ type: 'separator' }, { label: 'Minimize', accelerator: 'CmdOrCtrl+M', click: minimizeScreen }] : []),
       { type: 'separator' }, process.platform === 'darwin' ? { role: 'close' } : { role: 'quit', label: 'Exit' } ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [
@@ -167,11 +171,12 @@ if (LOCKED) {
 }
 // StageWall Display in the system tray (Windows) / menu bar (Mac): show or hide its screen, or quit it
 let tray = null;
-function showScreen() { shownByUser = true; if (app.dock) app.dock.show(); if (win) { win.show(); win.setFullScreen(true); win.focus(); } trayMenu(); }
+function showScreen() { shownByUser = true; if (app.dock) app.dock.show(); if (win) { if (win.isMinimized()) win.restore(); win.show(); win.setFullScreen(true); win.focus(); } trayMenu(); }
+function minimizeScreen() { if (!win) return; if (win.isFullScreen()) { win.once('leave-full-screen', () => setTimeout(() => win.minimize(), 150)); win.setFullScreen(false); } else win.minimize(); }
 function hideScreen() { if (win) { if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide(); } if (BG && app.dock) app.dock.hide(); setTimeout(trayMenu, 400); }
 function trayMenu() {
   if (!tray) return;
-  const shown = !!(win && win.isVisible());
+  const shown = !!(win && win.isVisible() && !win.isMinimized());
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'StageWall Display · ' + require('os').hostname(), enabled: false },
     { label: BG && !shownByUser ? 'Running in the background with StageWall Production' : 'Running', enabled: false },
@@ -189,12 +194,13 @@ function makeTray() {
     tray = new Tray(img); tray.setToolTip('StageWall Display');
     tray.on('double-click', () => { if (win && win.isVisible()) hideScreen(); else showScreen(); });
     trayMenu();
-    if (win) { win.on('show', trayMenu); win.on('hide', trayMenu); }
+    if (win) { win.on('show', trayMenu); win.on('hide', trayMenu); win.on('minimize', trayMenu); win.on('restore', trayMenu); }
     if (process.env.STAGEWALL_DEBUG) console.log('stagewall: tray ready');
   } catch (e) { if (process.env.STAGEWALL_DEBUG) console.log('stagewall: tray failed', e.message); }
 }
 const localPrefFile = () => path.join(app.getPath('userData'), 'local-display.json');
-const startLocalDisplay = () => { try { return JSON.parse(fs.readFileSync(localPrefFile(), 'utf8')).start !== false; } catch (e) { return true; } };
+// off unless switched on in File → Start StageWall Display with Production
+const startLocalDisplay = () => { try { return JSON.parse(fs.readFileSync(localPrefFile(), 'utf8')).start === true; } catch (e) { return false; } };
 function launchLocalDisplay() {
   if (LOCKED || DISPLAY || !startLocalDisplay()) return;
   const http = require('http'), { execFile, spawn } = require('child_process');
