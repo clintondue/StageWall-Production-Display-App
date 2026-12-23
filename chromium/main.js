@@ -92,6 +92,24 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 // a display computer plays the show's sound without anyone clicking first
 if (DISPLAY) app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
+// Windows blocks dragging files from Explorer into a program that runs as administrator: say so, and offer to start
+// again as the normal user. Asked once; not again when that didn't help (an account that is always administrator).
+function checkAdmin() {
+  if (process.platform !== 'win32' || LOCKED || !app.isPackaged) return;
+  const fs = require('fs'), { execFile, spawn } = require('child_process'), mark = path.join(app.getPath('userData'), 'admin-asked');
+  execFile('whoami', ['/groups'], { windowsHide: true }, async (err, out) => {
+    if (err || !/S-1-16-(12288|16384)/.test(out)) { try { fs.unlinkSync(mark); } catch (e) {} return; }
+    if (fs.existsSync(mark) || !win || win.isDestroyed()) return;
+    const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart Normally', 'Keep Running'], defaultId: 0, cancelId: 1, noLink: true,
+      message: NAME + ' is running as administrator', detail: 'Windows then blocks dragging files from Explorer onto the LED screens. Restart it normally to drag files in. (Double-clicking a screen to load media works either way.)' });
+    try { fs.writeFileSync(mark, '1'); } catch (e) {}
+    if (r.response !== 0) return;
+    const exe = process.execPath;
+    app.once('quit', () => spawn(path.join(process.env.WINDIR || 'C:\\Windows', 'explorer.exe'), [exe], { detached: true, stdio: 'ignore' }).unref());
+    app.quit();
+  });
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 960, minHeight: 620,
@@ -112,7 +130,7 @@ function createWindow() {
     if (process.env.STAGEWALL_DEBUG) console.log('stagewall: not responding, restarting the page');
     try { win.webContents.forcefullyCrashRenderer(); } catch (e) {} setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 600); }, 8000); });
   win.on('responsive', () => clearTimeout(hangT));
-  win.once('ready-to-show', () => { if (BG && !shownByUser) { if (LOCKED) toGhost(true); return; } win.show(); if (LOCKED) win.setFullScreen(true); });
+  win.once('ready-to-show', () => { setTimeout(checkAdmin, 2500); if (BG && !shownByUser) { if (LOCKED) toGhost(true); return; } win.show(); if (LOCKED) win.setFullScreen(true); });
   // StageWall Display: the videos play inside this window, so it must keep painting even when it looks minimized or hidden.
   // A really minimized or hidden window only gets a new video frame about 4 times a second, and every output lags.
   if (LOCKED) {

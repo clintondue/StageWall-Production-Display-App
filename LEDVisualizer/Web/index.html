@@ -351,7 +351,7 @@ function soundBlocked(e){if(e&&e.name==='NotAllowedError')$('snd').hidden=false}
 function soundOK(){if(!$('snd').hidden&&(!actx||actx.state==='running'))$('snd').hidden=true}
 function getActx(){if(actx)return actx;try{const AC=window.AudioContext||window.webkitAudioContext;if(AC)actx=new AC()}catch(e){}return actx}
 function routeAudio(au){const c=getActx();if(!c||au.gain)return;try{const src=c.createMediaElementSource(au.el),g=c.createGain();src.connect(g);g.connect(c.destination);au.gain=g}catch(e){}}
-function setVol(au,v){if(!au)return;v=Math.max(0,Math.min(1,v*(NETP&&NET.vol!=null?NET.vol:1)));if(au.gain){au.gain.gain.value=v;au.el.muted=false}else{au.el.volume=v;au.el.muted=v===0}}
+function setVol(au,v){if(!au)return;au.vol=v;v=netSoundThere(au)?0:Math.max(0,Math.min(1,v*(NETP&&NET.vol!=null?NET.vol:1)));if(au.gain){au.gain.gain.value=v;au.el.muted=false}else{au.el.volume=v;au.el.muted=v===0}}
 function unlockAudio(){
   const c=getActx();if(c&&c.state!=='running')c.resume().then(()=>{if(!$('snd').hidden)syncVideos()}).catch(()=>{});
   for(const m of screenMedia.values())if(m.au&&!m.au.unlocked){m.au.unlocked=true;const el=m.au.el;if(el.paused){el.muted=true;el.play().then(()=>{el.pause();el.muted=false;syncVideos()}).catch(()=>{el.muted=false;m.au.unlocked=false})}}
@@ -1585,7 +1585,7 @@ vpw.addEventListener('dragover',e=>{e.preventDefault();const d=$('drop'),t=dropT
 vpw.addEventListener('dragleave',()=>$('drop').style.display='none');
 vpw.addEventListener('drop',e=>{e.preventDefault();$('drop').style.display='none';const f=e.dataTransfer.files[0];if(f&&/\.obj$/i.test(f.name)){loadObj(f);return}
   if(f&&mcKind(f)==='audio'){loadAudio(f);return}
-  const sc=f&&dropTarget(e);if(sc)dropMedia(sc,f);else if(f)toast('Drop the file on a screen, or select one first')});
+  const sc=f&&dropTarget(e);if(sc)v3Drop(sc,f);else if(f)toast('Drop the file on a screen, or select one first')});
 
 /* tabs, gizmo, camera */
 function setMode(m){tc.setMode(m);$('m-move').classList.toggle('on',m==='translate');$('m-rot').classList.toggle('on',m==='rotate')}
@@ -2674,7 +2674,7 @@ function screenAt(e){
   return o?state.screens.find(s=>s.id===o.userData.id)||null:null}
 // where a dropped file goes: the screen under the pointer, or else the selected one
 const dropTarget=e=>screenAt(e)||cur()||(state.screens.length===1?state.screens[0]:null);
-function dropMedia(s,f){
+function v3Drop(s,f){
   const k=mcKind(f);if(k!=='video'&&k!=='image'){toast(`${f.name} isn't a video or a picture.`);return}
   select(s.id);loadScreenMedia(s,f);toast(f.name+' → '+s.name)}
 function pickMedia(done){const i=document.createElement('input');i.type='file';i.accept=MCV;i.id='v3-file';i.hidden=true;document.getElementById('v3-file')?.remove();document.body.appendChild(i);
@@ -2691,7 +2691,7 @@ function v3Menu(s,x,y){
   m.querySelectorAll('button').forEach(b=>{b.onmouseenter=b.onfocus=()=>b.style.background='#26304a';b.onmouseleave=b.onblur=()=>b.style.background='none'});
   m.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;v3Close();
     pickMedia(f=>{const t=state.screens.find(q=>q.id===s.id);if(!t)return;
-      if(a==='load'){dropMedia(t,f);return}
+      if(a==='load'){v3Drop(t,f);return}
       const k=mcKind(f);if(k!=='video'&&k!=='image'){toast(`${f.name} isn't a video or a picture.`);return}
       select(t.id);addLayer(t);loadLayerMedia(t,t.layers[t.layers.length-1],f);toast(f.name+' → '+t.name+', new layer')})};
   m.onkeydown=e=>{const L=[...m.querySelectorAll('button')],i=L.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();L[(i+(e.key==='ArrowDown'?1:L.length-1))%L.length].focus()}if(e.key==='Escape'){e.stopPropagation();v3Close()}};
@@ -3654,14 +3654,24 @@ function netNums(){try{const o=JSON.parse(localStorage.getItem('ledviz-netnums')
 function netNum(id,make){const o=netNums();if(!o[id]&&make){const used=new Set(Object.values(o));let n=1;while(used.has(n))n++;o[id]=n;try{localStorage.setItem('ledviz-netnums',JSON.stringify(o))}catch(e){}}return o[id]||0}
 // audio on each display computer: on by default; switch it off where several share one room
 function netAudioMap(){try{return JSON.parse(localStorage.getItem('ledviz-netaudio')||'{}')||{}}catch(e){return {}}}
-function netAudioOn(id){if(netHere(id))return false;const m=netAudioMap();return m[id]!==false}
-// StageWall Display on the same computer as Production is always muted: Production itself plays the sound there
+function netAudioOn(id){const m=netAudioMap();return m[id]!==false}
+// StageWall Display on the same computer as Production plays the sound there, so it goes on when Production is
+// closed. Production is silent meanwhile, for exactly the sounds that display is playing, and takes over when it stops.
 // (by address, not by computer name: cloned PCs can share a name)
 function netIsMe(host,I){I=I||NET.info||{};if(I.apart)return false;const h=String(host||'').replace(/^::ffff:/,'').replace(/^\[|\]$/g,'').toLowerCase();
   return h==='localhost'||h==='::1'||/^127\./.test(h)||(I.ips||[]).includes(h)||!!I.hn&&(h===I.hn.toLowerCase()||h===I.hn.toLowerCase()+'.local')}
 function netHere(id){const p=netPlayer(id);if(!p)return false;const s=p.status||{};return s.here!==undefined?!!s.here:netIsMe(p.ip)}
 function netSendAudio(id){NET.audAt=NET.audAt||{};NET.audAt[id]=Date.now();NET.api.send({t:'audio',on:netAudioOn(id),to:id})}
-function netToggleAudio(id){if(netHere(id))return;const m=netAudioMap();m[id]=!netAudioOn(id);try{localStorage.setItem('ledviz-netaudio',JSON.stringify(m))}catch(e){}netSendAudio(id);netRender(true)}
+function netSoundThere(au){if(NETP||!NET.there||!au)return false;const S=NET.there,k=(typeof LV!=='undefined'&&LV?LV.id:state.active);
+  if(audioMap.get(k)===au&&S.a.includes(k))return true;
+  for(const [q,m] of screenMedia)if(m.au===au&&q.startsWith(k+':')&&S.v.includes(q))return true;return false}
+function netThere(){ // four times a second: what the display on this computer is playing, and its volume
+  if(NETP)return;const p=netPlayersOnline().find(p=>netHere(p.id)),s=p&&p.status,S=s&&s.audio&&s.snd?s.snd:null,k=JSON.stringify([S,typeof LV!=='undefined'&&LV?LV.id:state.active]);
+  NET.there=S;if(k!==NET.thereK){NET.thereK=k;for(const au of new Set([...audioMap.values(),...[...screenMedia.values()].map(m=>m.au)]))if(au&&au.vol!=null)setVol(au,au.vol)}
+  // the audio track's own volume and mute on the timeline apply to the sound on this computer: here, that display
+  if(p){const tv=netTrackVol();if(NET.tvSent!==p.id+tv||s&&s.tvol!==undefined&&Math.abs(s.tvol-tv)>.004&&Date.now()-(NET.tvAt||0)>2500){NET.tvSent=p.id+tv;NET.tvAt=Date.now();NET.api.send({t:'tvol',v:tv,to:p.id})}}}
+const netTrackVol=()=>{const f=()=>state.amute?0:(state.avol??1);return typeof LV!=='undefined'&&LV?withLive(f):f()};
+function netToggleAudio(id){const m=netAudioMap();m[id]=!netAudioOn(id);try{localStorage.setItem('ledviz-netaudio',JSON.stringify(m))}catch(e){}netSendAudio(id);netRender(true)}
 // volume of each display computer (0–100 %, kept on this Mac; default 100 %)
 function netVolMap(){try{return JSON.parse(localStorage.getItem('ledviz-netvol')||'{}')||{}}catch(e){return {}}}
 function netVol(id){const v=netVolMap()[id];return v==null||!isFinite(v)?100:Math.max(0,Math.min(100,Math.round(v)))}
@@ -3918,8 +3928,8 @@ function netRender(force){
       ${p.online?`<button data-id="${esc(p.id)}" data-a="ident" title="Show this computer's name on its displays">Identify</button>`:''}<button data-id="${esc(p.id)}" data-a="remove" title="Let this computer go; its outputs are switched off">Remove</button></div>
       <small>${esc([p.info&&p.info.os||f&&f.os,p.ip||f&&f.host].filter(Boolean).join(' · '))} · ${esc(line)}</small>
       ${dl?`<div class="pbar"><i style="width:${netPct(dl)}%"></i></div>`:''}
-      ${p.online?`<div class="pw">${netHere(p.id)?'':`<button data-id="${esc(p.id)}" data-a="audio" class="${netAudioOn(p.id)?'on':''}" title="Play the show's audio on this computer">${netAudioOn(p.id)?'Audio on':'Audio off'}</button>`}<button data-id="${esc(p.id)}" data-a="remote" title="See this computer's screens and use its mouse and keyboard">Remote control</button>${(()=>{const c=p.status&&p.status.cache;return `<button data-id="${esc(p.id)}" data-a="clean"${c&&!c.n?' disabled':''} title="Delete the media files on that computer that the current show doesn't use${c?` (media kept there: ${netBytes(c.total)})`:''}">Clear unused media${c&&c.n?' · '+netBytes(c.unused):''}</button>`})()}<button data-id="${esc(p.id)}" data-a="relaunch" title="Quit and reopen StageWall Display on that computer">Relaunch app</button><button data-id="${esc(p.id)}" data-a="restart" title="Restart that computer">Restart computer</button><button data-id="${esc(p.id)}" data-a="shutdown" title="Shut down that computer">Shut down</button></div>
-      ${netHere(p.id)?'<small>Muted: it runs on the same computer as Production, which plays the sound.</small>':`<label class="vol${netAudioOn(p.id)?'':' off'}" title="Volume of the show's audio on this computer">Volume<input type="range" min="0" max="100" step="1" value="${netVol(p.id)}" data-id="${esc(p.id)}" data-a="vol" aria-label="Volume of ${esc(p.info&&p.info.name||'this display computer')}"><output>${netVol(p.id)}%</output></label>`}`:''}
+      ${p.online?`<div class="pw"><button data-id="${esc(p.id)}" data-a="audio" class="${netAudioOn(p.id)?'on':''}" title="Play the show's audio on this computer">${netAudioOn(p.id)?'Audio on':'Audio off'}</button><button data-id="${esc(p.id)}" data-a="remote" title="See this computer's screens and use its mouse and keyboard">Remote control</button>${(()=>{const c=p.status&&p.status.cache;return `<button data-id="${esc(p.id)}" data-a="clean"${c&&!c.n?' disabled':''} title="Delete the media files on that computer that the current show doesn't use${c?` (media kept there: ${netBytes(c.total)})`:''}">Clear unused media${c&&c.n?' · '+netBytes(c.unused):''}</button>`})()}<button data-id="${esc(p.id)}" data-a="relaunch" title="Quit and reopen StageWall Display on that computer">Relaunch app</button><button data-id="${esc(p.id)}" data-a="restart" title="Restart that computer">Restart computer</button><button data-id="${esc(p.id)}" data-a="shutdown" title="Shut down that computer">Shut down</button></div>
+      ${netHere(p.id)&&netAudioOn(p.id)?'<small>Plays the sound on this computer, also when Production is closed. Production is silent meanwhile.</small>':''}<label class="vol${netAudioOn(p.id)?'':' off'}" title="Volume of the show's audio on this computer">Volume<input type="range" min="0" max="100" step="1" value="${netVol(p.id)}" data-id="${esc(p.id)}" data-a="vol" aria-label="Volume of ${esc(p.info&&p.info.name||'this display computer')}"><output>${netVol(p.id)}%</output></label>`:''}
       ${p.online?netGpu(s.gpu):''}
       ${p.online?netStorage(p):''}
       ${p.online?netBuildRow(p):''}
@@ -4061,7 +4071,8 @@ async function netMsg(m){
   if(m.t==='assign'){NET.assign=m.map||{};if(NET.loadedRev&&!NET.loading)netApplyAssign();return}
   if(m.t==='go'){if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id))goScn(m.id);return}
   if(m.t==='clock'){NET.clock=m;NET.clockRx=Date.now();netApplyClock();return}
-  if(m.t==='audio'){const on=!!m.on&&!NET.here;if(NET.audioOn!==on)netSetAudio(on);return}
+  if(m.t==='audio'){if(NET.audioOn!==!!m.on)netSetAudio(!!m.on);return}
+  if(m.t==='tvol'){netSetTrackVol(m.v);return}
   if(m.t==='vol'){netSetDispVol(m.v);return}
   if(m.t==='hz'){netHzSet(m);return}
   if(m.t==='status-now'){netStatusPost();return}
@@ -4200,7 +4211,7 @@ setInterval(netBackupTick,1000);
 // a display computer led by Production: connected, not running free, and hearing its clock (sent 4 times a
 // second); when Production goes quiet it loops and moves on by itself instead of waiting at a scenario's end
 function netLed(){return NETP&&NET.conn==='on'&&!NET.free&&Date.now()-(NET.clockRx||0)<2000}
-function netOwnVolume(st){if(!st)return st;st.avol=1;st.amute=false;for(const c of st.scenarios||[])if(c&&c.snap){c.snap.avol=1;c.snap.amute=false}return st}
+function netOwnVolume(st){if(!st)return st;const v=NET.tvol??1;st.avol=v;st.amute=false;for(const c of st.scenarios||[])if(c&&c.snap){c.snap.avol=v;c.snap.amute=false}return st}
 function netApplyState(st){const j=JSON.stringify(st);if(j===NET.stateJ)return;NET.stateJ=j;load(netOwnVolume(st));netApplyAssign();netScreen();clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),600)}
 function netApplyClock(){const m=NET.clock;if(!m||!NET.loadedRev||NET.loading||NET.free)return;
   if(m.active&&m.active!==state.active&&state.scenarios.some(c=>c.id===m.active))switchScn(m.active);
@@ -4265,9 +4276,15 @@ function netSetDispVol(v){v=Math.max(0,Math.min(1,+v));if(!isFinite(v))return;NE
 // is the Production this display belongs to on this same computer? (kept while Production is closed)
 function netHereCheck(){
   let h='';try{h=new URL(NET.base).hostname}catch(e){return}
-  const set=v=>{if(NET.here===v)return;NET.here=v;try{localStorage.setItem('ledviz-nethere',v?'1':'0')}catch(e){}if(v&&NET.audioOn!==false)netSetAudio(false);else netStatusPost()};
+  const set=v=>{if(NET.here===v)return;NET.here=v;try{localStorage.setItem('ledviz-nethere',v?'1':'0')}catch(e){}if(!v)netSetTrackVol(1);netStatusPost()};
   set(netIsMe(h));NET.api.info().then(i=>{NET.info=i;set(netIsMe(h,i))}).catch(()=>{})}
-function netSetAudio(on){on=!!on&&!NET.here;NET.audioOn=!!on;try{localStorage.setItem('ledviz-netaudio',on?'1':'0')}catch(e){}
+// the audio track's volume, only used on Production's own computer (elsewhere the display has just its own Volume)
+function netSetTrackVol(v){v=Math.max(0,Math.min(1,+v));if(!isFinite(v)||v===NET.tvol)return;NET.tvol=v;try{localStorage.setItem('ledviz-nettvol',String(v))}catch(e){}
+  if(state)netOwnVolume(state);const ca=state&&curAudio();if(ca)setVol(ca,v);netStatusPost()}
+// the sounds this display can play right now
+function netSounds(){const ok=au=>au&&!au.el.error&&au.el.readyState>=2;if(NET.audioOn===false||!$('snd').hidden)return null;
+  return {a:[...audioMap].filter(([,au])=>ok(au)).map(([k])=>k),v:[...screenMedia].filter(([,m])=>ok(m.au)).map(([k])=>k)}}
+function netSetAudio(on){NET.audioOn=!!on;try{localStorage.setItem('ledviz-netaudio',on?'1':'0')}catch(e){}
   if(!on){for(const au of new Set(audioMap.values()))au.el.pause();audioMap.clear();for(const m of screenMedia.values())if(m.au){m.au.el.pause();delete m.au}}else{NET.aus=new Map()}
   netEnsureMedia(true);netStatusPost()}
 // give each video on this display its sound
@@ -4321,7 +4338,7 @@ async function netApplyAssign(){
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
-  const body={drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,num:NET.num||0,here:!!NET.here,audio:NET.audioOn!==false,vol:NET.vol??1,rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
+  const body={drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){}
@@ -4336,7 +4353,7 @@ function netMeasureHz(){return new Promise(res=>{const t=[];let last=0;const f=n
   const common=[24,25,30,48,50,60,72,75,90,100,120,144,165,240];const c=common.reduce((b,x)=>Math.abs(x-hz)<Math.abs(b-hz)?x:b,60);res(Math.abs(c-hz)<2.5?c:Math.round(hz))}};requestAnimationFrame(f)})}
 function netFillHz(){if(!NET.hzMeasured)return;const d=OUT.displays.find(x=>x.primary)||OUT.displays[0];if(d&&!d.hz){d.hz=NET.hzMeasured;d.hzEst=true}}
 async function netDisplayBoot(){
-  try{NET.here=localStorage.getItem('ledviz-nethere')==='1';NET.audioOn=localStorage.getItem('ledviz-netaudio')!=='0'&&!NET.here}catch(e){NET.audioOn=!NET.here}
+  try{NET.here=localStorage.getItem('ledviz-nethere')==='1';NET.audioOn=localStorage.getItem('ledviz-netaudio')!=='0';const v=localStorage.getItem('ledviz-nettvol');NET.tvol=NET.here&&v!=null?Math.max(0,Math.min(1,+v||0)):1}catch(e){NET.audioOn=true}
   try{const v=localStorage.getItem('ledviz-netvol');NET.vol=v==null?1:Math.max(0,Math.min(1,+v||0))}catch(e){NET.vol=1}
   netStatusScreen();
   NET.info=await NET.api.info();if(NET.info.locked&&NET.info.appName)document.title=NET.info.appName;await outLoadDisplays();netScreen();
@@ -4360,6 +4377,8 @@ async function netDisplayBoot(){
   if(NET.info.director)netConnect('http://'+(NET.info.director.includes(':')?NET.info.director:NET.info.director+':47810'),NET.info.director);else pick();
   // fps, status and clock-keeping
   let fr=0,ft=performance.now();(function f(){fr++;const n=performance.now();if(n-ft>=1000){NET.fps=Math.round(fr*1000/(n-ft));fr=0;ft=n}requestAnimationFrame(f)})();
+  // on Production's own computer: say at once which sounds play here, so Production goes silent or takes over
+  setInterval(()=>{if(!NET.here||!state)return;const k=JSON.stringify(netSounds());if(k!==NET.sndK){NET.sndK=k;netStatusPost()}},250);
   // without Production (closed, minimized or lost) the show runs on this computer's clock, and the videos keep
   // being held to it: main and backup stay together, and no video stays at a correction speed
   setInterval(()=>{if(playing&&!netLed()&&!NET.loading)netVideoSync()},250);
@@ -4383,7 +4402,7 @@ async function netBoot(){
   NET.found=await NET.api.found()||[];
   NET.api.players();
   setInterval(()=>{if(LV&&LV.playing)withLive(netVideoSync);if(netPlayersOnline().length){netClockNow();if(playing&&!LV)netVideoSync()}},250);
-  hapKeep();
+  hapKeep();setInterval(netThere,250);
   setInterval(netReadopt,3000);
 }
 

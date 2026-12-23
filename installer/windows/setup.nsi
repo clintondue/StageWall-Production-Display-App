@@ -26,7 +26,10 @@ VIAddVersionKey "LegalCopyright" "clintondue"
 !else
   !define MUI_WELCOMEPAGE_TEXT "This installs ${NAME}, the LED screen previsualization and output mapping app.$\r$\n$\r$\nClick Next to continue."
 !endif
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${NAME}.exe"
+; started through Explorer, so it runs as the normal user: Windows doesn't let files be dragged from
+; Explorer into a program that runs as administrator (which this installer does)
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION StartApp
 !define MUI_FINISHPAGE_RUN_TEXT "Start ${NAME} now"
 
 !insertmacro MUI_PAGE_WELCOME
@@ -37,6 +40,10 @@ VIAddVersionKey "LegalCopyright" "clintondue"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+Function StartApp
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${NAME}.exe"'
+FunctionEnd
 
 Section "${NAME} (required)" SecApp
   SectionIn RO
@@ -59,6 +66,8 @@ Section "${NAME} (required)" SecApp
   WriteRegStr HKLM "${UNINST}" "DisplayName" "${NAME}"
   WriteRegStr HKLM "${UNINST}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINST}" "Publisher" "clintondue"
+  ; refresh Windows' stored icons, so an update doesn't keep showing the old one
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   WriteRegStr HKLM "${UNINST}" "DisplayIcon" "$INSTDIR\StageWall.ico"
   WriteRegStr HKLM "${UNINST}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall ${NAME}.exe"'

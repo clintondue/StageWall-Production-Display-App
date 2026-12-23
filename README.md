@@ -246,7 +246,7 @@ What a computer can report about its graphics card:
 
 From its card you can:
 - **Identify** it: show the computer's name on its outputs.
-- Switch **Audio on / Audio off** and set its **Volume**. Each display computer plays the show's audio, and the sound of the videos it shows, from its own sound output, in sync. The timeline's volume only changes the sound on the Production computer. **StageWall Display on the same computer as Production is always muted**, because Production plays the sound there.
+- Switch **Audio on / Audio off** and set its **Volume**. Each display computer plays the show's audio, and the sound of the videos it shows, from its own sound output, in sync. The timeline's volume only changes the sound on the Production computer. **When StageWall Display runs on the same computer as Production, the sound comes from StageWall Display**, so it goes on when Production is closed; Production is silent meanwhile, and plays the sound itself again if that display stops or its audio is off. There, the timeline's volume and mute control the display's sound too.
 - Use **Remote control**: see its screens live and use its mouse and keyboard. On a Windows display computer, ⌘ is sent as Ctrl.
 - **Relaunch app**, **Restart computer** or **Shut down** it.
 - **Clear unused media**: delete media files the current show doesn't use.
@@ -298,6 +298,10 @@ Other systems can run the show: Stream Deck with Companion, QLab, a lighting des
 
 **MIDI** (any MIDI input on the Production computer): **Program Change** 1 starts scenario 1, 2 starts scenario 2 and so on, and **Control Change 7** sets the volume. With **Follow MIDI timecode** switched on in Show Control, the playing scenario's time follows incoming MTC, and it plays and pauses with it. Set the timecode at which the scenario starts there.
 
+**Recommended app: Show Captain.** A show-control app for Windows and Mac, with a cue list, a timeline and a page of buttons and faders, all following one master clock. Add an OSC or HTTP command from the table above to a cue, a marker or a button, and send it to the Production computer's address. It can also send the MIDI timecode that StageWall follows.
+
+Download: **[github.com/vx-edgar/ShowCaptain](https://github.com/vx-edgar/ShowCaptain)**
+
 The scenario that starts by itself when the playing one ends is marked **NEXT** in the scenario list.
 
 ---
@@ -310,6 +314,10 @@ The scenario that starts by itself when the playing one ends is marked **NEXT** 
 - Update the graphics driver.
 - **Help ▸ Check for Updates** looks for a newer release on GitHub (Production also looks by itself a minute after it starts).
 - **Help ▸ Graphics Info** shows which graphics chip StageWall uses. If it's drawing without the graphics card, StageWall shows a warning at the top of the window.
+
+**Files can't be dragged onto a screen (Windows)**
+- Windows blocks dragging from Explorer into a program that runs as administrator. Close StageWall Production and start it from its normal shortcut. If it still happens, open the shortcut's **Properties ▸ Compatibility** and untick **Run this program as an administrator**.
+- Double-clicking a screen in the 3D view to load media works either way.
 
 **A display computer doesn't appear in Production**
 - Both computers must be on the same network, and the network must be **Private** on Windows.
@@ -339,7 +347,7 @@ The workflow `.github/workflows/build-macos.yml` runs on GitHub's Macs every tim
 | `Make Windows App.command` | StageWall Production and StageWall Display for Windows (Setup.exe and a portable .zip of each, in `build-windows/`) |
 | `Make Installer.command` | A lighter Mac-only edition on Apple's WebKit engine, without display computers |
 
-The first time, right-click the file ▸ **Open**. The Windows build needs NSIS (`brew install makensis`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display and `ENGINE=chromium` for the full Mac edition.
+The first time, right-click the file ▸ **Open**. The Windows build needs NSIS and Node.js (`brew install makensis node`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display and `ENGINE=chromium` for the full Mac edition.
 
 **Removing the Mac security warning** needs a paid Apple Developer account. Set these before running `./build.sh`, and it signs and notarizes the build:
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Windows (64-bit) version. Runs on a Mac or Linux; needs curl, unzip and zip.
+# Builds the Windows (64-bit) version. Runs on a Mac or Linux; needs curl, unzip, zip and Node.js.
 #   ./build-windows.sh                →  build-windows/StageWall Production Setup.exe (+ portable .zip)
 #   ROLE=display ./build-windows.sh   →  build-windows/StageWall Display Setup.exe   (+ portable .zip)
 # The Setup.exe needs NSIS (makensis): on a Mac  brew install makensis ; on Linux  apt install nsis.
@@ -23,6 +23,11 @@ fi
 echo "▸ Assembling $NAME"
 rm -rf "$DIR"; mkdir -p "$DIR"; unzip -q "$ZIP" -d "$DIR"
 mv "$DIR/electron.exe" "$DIR/$NAME.exe"
+# StageWall's own icon and file details on the program (needs Node.js; the tool is downloaded once)
+if [ ! -f "$CACHE/resedit/node_modules/resedit/package.json" ]; then
+  mkdir -p "$CACHE/resedit"; npm install --silent --no-audit --no-fund --ignore-scripts --prefix "$CACHE/resedit" resedit@2.0.3
+fi
+RESEDIT="$(pwd)/$CACHE/resedit" node installer/windows/brand.js "$DIR/$NAME.exe" installer/windows/StageWall.ico "$NAME" "$VERSION"
 rm -f "$DIR/resources/default_app.asar"
 mkdir -p "$DIR/resources/app"
 cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
