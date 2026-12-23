@@ -1,0 +1,107 @@
+// StageWall's own presentation player: PowerPoint files without PowerPoint. The slides are drawn by LibreOffice's engine
+// (player/bin/dsoffice, from @deepseek-ai/libreoffice-kit, MPL 2.0) in a process of its own that has no window; it sends finished pictures, and the page
+// shows them as a layer. The page has already turned every click animation into a step of its own (scripts/pptx.js), so a step is a "part" here.
+const fs = require('fs'), path = require('path'), os = require('os'), { spawn, execFileSync } = require('child_process');
+const WIN = process.platform === 'win32', EXE = WIN ? 'dsoffice.exe' : 'dsoffice';
+
+let where; // the folder with bin/ and program/
+function home() {
+  if (where !== undefined) return where;
+  const L = [process.env.STAGEWALL_PLAYER, process.resourcesPath && path.join(process.resourcesPath, 'player')];
+  if (WIN) { // StageWall Production uses the copy that its setup installs with StageWall Display
+    const dir = path.dirname(process.execPath); L.push(path.join(dir, '..', 'StageWall Display', 'resources', 'player'));
+    if (process.env.ProgramFiles) L.push(path.join(process.env.ProgramFiles, 'StageWall Display', 'resources', 'player'));
+    try { const m = /InstallDir\s+REG_SZ\s+(.+)/.exec(String(execFileSync('reg', ['query', 'HKLM\\Software\\StageWall Display', '/v', 'InstallDir', '/reg:32'], { windowsHide: true, timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] }))); if (m) L.push(path.join(m[1].trim(), 'resources', 'player')); } catch (e) {}
+  }
+  return where = L.find((d) => d && fs.existsSync(path.join(d, 'bin', EXE)) && fs.existsSync(path.join(d, 'program', 'program'))) || null;
+}
+const testFonts = () => { if (WIN || process.platform === 'darwin') return []; const R = [], go = (d, n) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory() && n) go(f, n - 1); else if (/(Carlito|LiberationSans|DejaVuSans)-?(Regular|Bold)?\.ttf$/i.test(e.name)) R.push(f); } } catch (e) {} }; go('/usr/share/fonts', 5); return R.slice(0, 12); };
+
+// one file, opened: tell({t:'frame'|'at'|'gone', …})
+class Show {
+  constructor(p, tell) { Object.assign(this, { p, tell, w: p.w, h: p.h, n: 0, wait: new Map(), steps: p.steps || null, k: 0, last: null, hot: 0, dead: false, buf: [], len: 0 }); }
+  async open() {
+    const d = home(); if (!d) throw new Error('the presentation player isn\'t installed on this computer');
+    this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-play-')); for (const x of ['p', 's']) fs.mkdirSync(path.join(this.dir, x));
+    const data = Buffer.from(this.p.data.buffer || this.p.data, this.p.data.byteOffset || 0, this.p.data.byteLength), args = ['--operation', 'edit', '--program-directory', path.join(d, 'program', 'program'), '--input-bytes', String(data.length), '--input-format', this.p.format,
+      '--scratch-directory', path.join(this.dir, 's'), '--profile-directory', path.join(this.dir, 'p'), '--max-output-bytes', '67108864', '--max-image-resolution', '300', '--render-backend', 'raster', '--writable', 'false'];
+    for (const f of testFonts()) args.push('--font-file', f);
+    const kid = this.kid = spawn(path.join(d, 'bin', EXE), args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: Object.assign({}, process.env, { SAL_DISABLE_PRINTERLIST: '1', SAL_DISABLE_DEFAULTPRINTER: '1' }) });
+    let err = ''; const ready = new Promise((res, rej) => { this.ready = res; this.failed = rej; });
+    kid.stdin.on('error', () => {}); kid.stderr.on('data', (x) => { err = (err + x).slice(-2000); });
+    kid.stdout.on('data', (x) => this.data(x));
+    const gone = () => { const m = /"error":"([^"]*)"/.exec(err); this.failed(new Error(m ? m[1] : 'the presentation player stopped')); for (const f of this.wait.values()) f(null); this.wait.clear(); if (!this.dead) { this.dead = true; this.tell({ t: 'gone' }); } this.clean(); };
+    kid.on('exit', gone); kid.on('error', gone);
+    const t = setTimeout(() => { this.failed(new Error('it took too long to open')); this.close(); }, 90000);
+    kid.stdin.write(data); const r = await ready; clearTimeout(t);
+    this.count = r.parts.length; this.k = Math.max(0, Math.min(this.count - 1, this.first(this.p.at || 1)));
+    if (!(await this.pr('start', { pixelWidth: this.w, pixelHeight: this.h, part: this.k })).ok) throw new Error('its slide show didn\'t start');
+    this.cmdAt = Date.now(); this.loop(); return { slides: this.slides() };
+  }
+  // frames: two lengths (big endian), a JSON text, then pixels
+  data(x) {
+    this.buf.push(x); this.len += x.length;
+    while (this.len >= 8) {
+      if (this.buf[0].length < 8) this.buf = [Buffer.concat(this.buf)];
+      const a = this.buf[0].readUInt32BE(0), c = this.buf[0].readUInt32BE(4), all = 8 + a + c; if (this.len < all) return;
+      const B = this.buf.length > 1 ? Buffer.concat(this.buf) : this.buf[0], rest = B.subarray(all); this.buf = rest.length ? [rest] : []; this.len = rest.length;
+      let m; try { m = JSON.parse(B.toString('utf8', 8, 8 + a)); } catch (e) { continue; } if (c) m.px = B.subarray(8 + a, all);
+      if (m.kind === 'reply') { const f = this.wait.get(+m.id); this.wait.delete(+m.id); if (f) f(m); } else if (m.kind === 'ready') this.ready(m);
+    }
+  }
+  ask(o) { return new Promise((res) => { if (this.gone || !this.kid || this.kid.exitCode !== null) return res(null); const id = ++this.n, s = Buffer.from(JSON.stringify(Object.assign({ id }, o))), h = Buffer.alloc(8); h.writeUInt32BE(s.length); this.wait.set(id, res); this.kid.stdin.write(Buffer.concat([h, s])); }).then((r) => r || { ok: false }); }
+  pr(action, x) { return this.ask(Object.assign({ op: 'presentation', action }, x)); }
+  slides() { return this.steps ? this.p.slides : this.count; }
+  first(n) { if (!this.steps) return n - 1; const i = this.steps.findIndex((s) => s.slide >= n); return i < 0 ? this.steps.length - 1 : i; }
+  at() { const s = this.steps && this.steps[this.k]; return { t: 'at', slide: s ? s.slide : this.k + 1, slides: this.slides(), step: this.k }; }
+  report() { const a = this.at(), j = a.slide + '/' + a.step; if (j !== this.said) { this.said = j; this.tell(a); } }
+  async to(k) { k = Math.max(0, Math.min(this.count - 1, k)); clearTimeout(this.auto); this.k = this.want = k; this.cmdAt = Date.now(); this.still = false; this.said = ''; await this.sharp(false); await this.pr('goto', { part: k }); this.report(); this.wake(); this.plan(); }
+  // the next step comes by itself ("after previous")
+  plan() { clearTimeout(this.auto); const s = this.steps && this.steps[this.k + 1]; if (s && s.auto != null && s.slide === this.steps[this.k].slide) this.auto = setTimeout(() => { if (!this.dead) this.to(this.k + 1); }, s.auto); }
+  async cmd(c) {
+    if (this.steps) { if (c === 'next') { if (this.k < this.count - 1) return this.to(this.k + 1); return; }
+      if (c === 'prev') { let k = this.k - 1; while (k > 0 && this.steps[k + 1] && this.steps[k + 1].auto != null) k--; return this.k > 0 ? this.to(k) : undefined; }
+      if (typeof c === 'object' && c) return this.to(c.step | 0); return this.to(this.first(Math.max(1, Math.round(+c) || 1))); }
+    this.cmdAt = Date.now(); if (typeof c === 'object' && c) c = (c.step | 0) + 1;
+    if (c === 'next' && this.ended) return; await this.pr(c === 'next' ? 'next' : c === 'prev' ? 'previous' : 'goto', { part: Math.max(0, Math.min(this.count - 1, Math.round(+c) - 1 || 0)) }); this.wake();
+  }
+  // a slide that stands still is drawn once more at the screen's full size
+  async sharp(on) { if (!this.p.big || !!on === !!this.isBig) return; this.isBig = on; const [w, h] = on ? this.p.big : [this.p.w, this.p.h]; if ((await this.pr('resize', { pixelWidth: w, pixelHeight: h })).ok) { this.w = w; this.h = h; } }
+  wake() { const f = this.nap; this.nap = null; if (f) f(); }
+  ack() { const f = this.onAck; this.onAck = null; if (f) f(); }
+  async loop() {
+    this.report(); this.plan(); let quiet = 0;
+    while (!this.dead) {
+      const t0 = Date.now(), k0 = this.k, f = await this.pr('frame'); if (this.dead) return; if (!f.ok || !f.px) { await new Promise((r) => setTimeout(r, 200)); continue; }
+      this.ended = !!f.ended; if (f.part !== undefined && !f.ended && k0 === this.k && f.part !== this.k && Date.now() - this.cmdAt > 300) { this.k = f.part; this.report(); this.plan(); } // it went on by itself (timed slides)
+      const same = this.last && this.last.length === f.px.length && this.last.equals(f.px);
+      if (!same) { quiet = t0; this.last = f.px; this.still = false; await new Promise((r) => { const t = setTimeout(r, 1000); this.onAck = () => { clearTimeout(t); r(); }; this.tell({ t: 'frame', w: f.pixelWidth, h: f.pixelHeight, step: this.k }, f.px); }); }
+      const calm = Date.now() - Math.max(quiet, this.cmdAt);
+      if (calm > (quiet > this.cmdAt ? 350 : 1100) && !this.still) { this.still = true; this.tell({ t: 'still', step: this.k }); if (this.p.big && !this.isBig) { await this.sharp(true); continue; } }
+      const pause = calm > 1200 ? 200 : Math.max(0, 15 - (Date.now() - t0));
+      if (pause) await new Promise((r) => { const t = setTimeout(r, pause); this.nap = () => { clearTimeout(t); r(); }; });
+    }
+  }
+  clean() { const d = this.dir; this.dir = null; if (d) setTimeout(() => fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }, () => {}), 500); }
+  close() { clearTimeout(this.auto); if (this.dead) return; this.dead = true; const k = this.kid; this.wake(); this.ack(); if (!k) return; try { k.stdin.end(); } catch (e) {} setTimeout(() => { if (k.exitCode === null) k.kill('SIGKILL'); }, 1500); }
+}
+const shows = new Map();
+// what a crash left behind, a day later
+try { for (const n of fs.readdirSync(os.tmpdir())) if (/^stagewall-(play|conv)-/.test(n)) { const d = path.join(os.tmpdir(), n); if (Date.now() - fs.statSync(d).mtimeMs > 864e5) fs.rm(d, { recursive: true, force: true }, () => {}); } } catch (e) {}
+// one file to another (Keynote → PowerPoint, PowerPoint → PDF) with the same engine
+function convert(src, out, format) {
+  const d = home(); if (!d) return Promise.resolve({ ok: false, err: '' });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-conv-')), args = ['--operation', 'convert', '--program-directory', path.join(d, 'program', 'program'), '--input-path', src, '--output-path', out, '--format', format, '--profile-directory', path.join(dir, 'p'), '--scratch-directory', dir, '--max-output-bytes', '2000000000', '--max-image-resolution', '300'];
+  for (const f of testFonts()) args.push('--font-file', f);
+  return new Promise((res) => require('child_process').execFile(path.join(d, 'bin', EXE), args, { timeout: 180000, windowsHide: true, env: Object.assign({}, process.env, { SAL_DISABLE_PRINTERLIST: '1', SAL_DISABLE_DEFAULTPRINTER: '1' }) }, (e, o, er) => { fs.rm(dir, { recursive: true, force: true }, () => {}); res({ ok: !e, killed: !!(e && e.killed), err: String(er || o || (e && e.message) || '') }); }));
+}
+module.exports = {
+  convert,
+  can: () => !!home(),
+  has: (id) => shows.has(id),
+  async start(p, tell) { const old = shows.get(p.id); if (old) old.close(); const s = new Show(p, (m, px) => tell(Object.assign({ id: p.id }, m), px)); shows.set(p.id, s); try { const r = await s.open(); return Object.assign({ ok: true }, r); } catch (e) { s.close(); if (shows.get(p.id) === s) shows.delete(p.id); return { error: String(e.message || e) }; } },
+  cmd: (id, c) => { const s = shows.get(id); return s ? s.cmd(c).then(() => true) : false; },
+  ack: (id) => { const s = shows.get(id); if (s) s.ack(); },
+  stop: (id) => { const s = shows.get(id); if (s) { shows.delete(id); s.close(); } },
+  all: () => { for (const s of shows.values()) { s.dead = true; try { s.kid.kill('SIGKILL'); } catch (e) {} if (s.dir) try { fs.rmSync(s.dir, { recursive: true, force: true }); } catch (e) {} } shows.clear(); },
+};

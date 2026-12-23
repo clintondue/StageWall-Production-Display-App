@@ -91,12 +91,16 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 ## Slides
 
-- [ ] Windows display with PowerPoint: drop a .pptx with transitions, an animation, a video and sound on a screen. It plays on the output as in PowerPoint, and → goes one click further.
+- [ ] A display PC without PowerPoint: add a .pptx with transitions, click animations, a video and sound. It plays, → goes one click further, the video plays with its sound.
+- [ ] The same file on main and backup: both on the same step after ten clicks.
+- [ ] The text uses the right fonts on every display PC.
+- [ ] **Play with ▸ PowerPoint**, with PowerPoint installed: Windows display with PowerPoint: drop a .pptx with transitions, an animation, a video and sound on a screen. It plays on the output as in PowerPoint, and → goes one click further.
 - [ ] The PowerPoint window never covers an output, also on a display computer whose monitors are all outputs.
 - [ ] A presentation of your own that was already open in PowerPoint stays open.
 - [ ] Main and backup: both on the same slide after ten changes.
 - [ ] A display without PowerPoint shows the picture of one that has it, in the right colours.
-- [ ] Mac display with Keynote: a .key file plays with its transitions. Windows displays show the same picture.
+- [ ] Add a .key file on Windows with a Mac that has Keynote: it becomes a .pptx, plays, and looks right. The same on a Mac Production with Keynote.
 - [ ] Close Production: the presentation stays on. Open it again: still on, same slide.
-- [ ] Change scenario and back: it returns on the slide it was on.
+- [ ] Change scenario and come back with Go: PDF and PowerPoint start at slide 1.
+- [ ] A PDF fades from page to page on the outputs.
 - [ ] A presenter's clicker changes the slides on the display computers.

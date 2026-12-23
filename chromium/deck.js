@@ -111,6 +111,7 @@ const osa = (script, args = [], ms = 60000) => new Promise((res) => execFile('/u
 module.exports = function setupDeck({ app, ipcMain, getWin, fileOf }) {
   const { desktopCapturer, screen, BrowserWindow } = require('electron');
   const tell = (m) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('deck', m); };
+  const player = require('./player.js'), raw = (m, px) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('deck-frame', m, px); };
   const hasApp = (n) => ['/Applications', path.join(app.getPath('home'), 'Applications')].some((d) => fs.existsSync(path.join(d, n + '.app')));
   let canV = null;
   const can = () => {
@@ -119,6 +120,7 @@ module.exports = function setupDeck({ app, ipcMain, getWin, fileOf }) {
     else if (MAC) canV = { ppt: hasApp('Microsoft PowerPoint'), keynote: hasApp('Keynote') };
     else if (WIN) { let p = false; try { execFileSync('reg', ['query', 'HKCR\\PowerPoint.Application\\CLSID', '/ve'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); p = true; } catch (e) {} canV = { ppt: p, keynote: false }; }
     else canV = { ppt: false, keynote: false };
+    canV.play = player.can(); // StageWall's own player
     return canV;
   };
   const runs = new Map(); // id → { kind, dir, hwnd, before, title, slide, slides }
@@ -197,9 +199,13 @@ module.exports = function setupDeck({ app, ipcMain, getWin, fileOf }) {
     const s = nw.find((w) => /slide ?show|presenting|bildschirmpr/i.test(w.name)) || nw.find((w) => w.name.includes(stem)) || nw[0]; return s ? s.id : null;
   }
   ipcMain.handle('deck-can', () => can());
-  ipcMain.handle('deck-start', (_e, p) => turn(() => start(p || {})));
-  ipcMain.handle('deck-cmd', (_e, id, c) => turn(() => cmd(id, c)));
-  ipcMain.handle('deck-stop', (_e, id) => turn(() => stop(id)));
+  ipcMain.handle('deck-start', (_e, p) => (p && p.kind === 'play' ? player.start(p, (m, px) => (px ? raw(m, px) : tell(m))) : turn(() => start(p || {}))));
+  ipcMain.handle('deck-cmd', (_e, id, c) => (player.has(id) ? player.cmd(id, c) : typeof c === 'object' ? false : turn(() => cmd(id, c))));
+  ipcMain.handle('deck-stop', (_e, id) => (player.has(id) ? player.stop(id) : turn(() => stop(id))));
+  ipcMain.on('deck-ack', (_e, id) => player.ack(id));
+  // the file itself, for the page to prepare
+  ipcMain.handle('deck-bytes', async (_e, p) => { const f = p.hash ? fileOf && fileOf(p.hash) : p.path; if (!f || !fs.existsSync(f)) return null; return fs.promises.readFile(f); });
+  app.on('will-quit', () => player.all()); process.on('exit', () => player.all());
   ipcMain.handle('deck-source', (_e, id) => source(id));
   app.on('before-quit', () => { if (kid) { try { kid.stdin.end(); } catch (e) {} } if (MAC && !TEST) for (const r of runs.values()) execFile('/usr/bin/osascript', ['-e', AS[r.kind].close], () => {}); });
   return { can };

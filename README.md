@@ -197,23 +197,25 @@ Add a **PDF**, **PowerPoint** or **Keynote** file (.pdf, .pptx, .ppt, .ppsx, .pp
 
 Change slides with **← →**, **Page Up / Page Down** (most presenter clickers), the **‹ 3 / 24 ›** buttons by the play button, the layer's own buttons in the inspector, or show control. While slides are on the outputs, **Shift + ← →** moves the timeline.
 
-**PowerPoint and Keynote play live.** StageWall doesn't convert them. The real file runs in PowerPoint or Keynote, and that picture is the layer, so transitions, animations, video and sound are the presentation's own. → goes to the next click, as in the program itself.
+**PowerPoint files play inside StageWall. PowerPoint doesn't have to be installed.** StageWall has its own presentation player (LibreOffice's slide engine), without a window of its own. Every display computer plays the file itself, and all of them stay on the same step.
 
-| The displays | What to install | What happens |
-|---|---|---|
-| PowerPoint on Windows or Mac displays | PowerPoint on every display computer that shows it | Each one runs the file itself |
-| A display without PowerPoint | PowerPoint on one other display computer, or on the Production computer | That computer runs it and sends its live picture over the network |
-| Keynote on Mac displays | Keynote on each Mac | Each one runs the file itself |
-| Keynote on Windows displays | Keynote and StageWall Display on one Mac, added in **Display computers** (it needs no outputs) | The Mac runs it and sends its live picture to the Windows displays |
+- **→ goes to the next click**, as in PowerPoint: slide transitions, shapes and bullets that come and go one by one, and slides with timings.
+- **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. Use MP4 (H.264), MP3 or WAV; other kinds don't play.
+- **Not everything looks the same as in PowerPoint.** Fly In, Zoom and similar effects become a fade, 3D transitions and Morph become a simple one, and emphasis effects (spin, pulse) are left out. Install the presentation's fonts on every display computer. Go through each file once before the show.
+- **When it must be exactly PowerPoint:** set **Play with** on the layer to **PowerPoint**. The real program then plays the file on every display computer that has it, and sends its live picture to those that don't. Its sound comes straight from that computer, not through StageWall's volume; if main and backup both run it, open only one at the mixer. PowerPoint must be activated, and on a Mac StageWall needs **Screen Recording** and **Automation** in System Settings ▸ Privacy & Security.
 
-- **The sound** comes out of the computer that runs the file, not through StageWall's volume. When main and backup both run it, both play sound: open only one of them at the mixer.
-- **Closing Production** doesn't stop a presentation that runs on a display computer. A computer that sends its picture to others must stay on; use a wired network for it.
-- **On a Mac**, allow StageWall in System Settings ▸ Privacy & Security: **Screen Recording**, **Automation** (Keynote, PowerPoint) and **Accessibility**. Do it before the show.
-- PowerPoint must be activated and have been opened once. Leave its window alone while the show runs; it stays behind the outputs, or on a monitor without outputs.
-- No computer has the program? The layer says so, and offers still pages (no transitions, video or sound) until there is one.
-- **PDF files** need no other program. Their pages are saved as pictures beside the file, all displays get all of them, and pages can change by themselves every few seconds.
+**Keynote files become PowerPoint files** when you add them, and then play like any other. The original stays in the project's `keynote` folder and the PowerPoint file goes in `ppt`. Keynote itself does the conversion:
+
+- **On a Mac with Keynote**, Production does it by itself.
+- **On Windows**, a Mac on the show network does it: install Keynote and StageWall Display on it and add it in **Display computers** (it needs no outputs).
+- **Without such a Mac**, StageWall converts it itself, only roughly: check every slide. Better, export the file from Keynote yourself: **File ▸ Export To ▸ PowerPoint**.
+- PowerPoint doesn't have every Keynote effect (Magic Move, for example), so check the transitions and fonts after adding a file.
+
+
+- **Go** starts a scenario's slides at the first one.
+- **PDF files** need no other program. Pages fade into each other: set **Fade between pages (seconds)** on the layer (0.5 to start with, 0 = at once). Their pages are saved as pictures beside the file, all displays get all of them, and pages can change by themselves every few seconds.
 - The files are kept in the project's `pdf`, `ppt` and `keynote` folders.
-- An export for StageWall Previz has a PDF's current page as a picture. Live presentations are left out.
+- An export for StageWall Previz has a PDF's current page as a picture. PowerPoint layers are left out.
 
 ### Scenarios
 
@@ -455,8 +457,9 @@ chromium/                      App shell (Electron), the same for Mac and Window
   control.js                   Show control: HTTP and OSC
   gpu.js                       Graphics-card temperature and load
   convert.js                   Converting media to HAP, WAV and PNG
-  slides.js                    PowerPoint and Keynote files to PDF, for still pages
-  deck.js                      runs a presentation live in PowerPoint or Keynote
+  slides.js                    PowerPoint and Keynote files to PDF, for still pages; Keynote files to PowerPoint
+  deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
+  player.js                    StageWall's presentation player (drives LibreOffice's slide engine)
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
 LEDVisualizer/Web/             The app's page (index.html) with three.js, pdf.js and fonts
 LEDVisualizer/, *.xcodeproj    The WebKit edition (Mac only)

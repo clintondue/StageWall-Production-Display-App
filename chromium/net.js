@@ -217,9 +217,9 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       const onDisk = !p.data, size = onDisk ? fs.statSync(p.path).size : p.data.length;
       if (onDisk && fs.statSync(p.path).isDirectory()) return { ok: false, error: 'This Keynote file is a folder. Save it as a single file in Keynote (File ▸ Advanced ▸ Change File Type)' };
       return new Promise((resolve) => {
-        const rq = http.request({ host: d.host, port: d.port, method: 'POST', path: `/slides?dir=${encodeURIComponent(cfg.id)}&name=${encodeURIComponent(String(p.name || 'slides.key'))}`, headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': size }, timeout: 420000 }, (res) => {
+        const rq = http.request({ host: d.host, port: d.port, method: 'POST', path: `/slides?dir=${encodeURIComponent(cfg.id)}&name=${encodeURIComponent(String(p.name || 'slides.key'))}${p.to === 'pptx' ? '&to=pptx' : ''}`, headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': size }, timeout: 420000 }, (res) => {
           const b = []; res.on('data', (x) => b.push(x)); res.on('error', (e) => resolve({ ok: false, error: e.message }));
-          res.on('end', () => { const B = Buffer.concat(b); if (res.statusCode === 200) return resolve({ ok: true, pdf: B }); let m = {}; try { m = JSON.parse(B.toString('utf8')); } catch (e) {} resolve({ ok: false, error: m.error || (res.statusCode === 404 ? 'its StageWall Display is an older build: update it' : 'it answered ' + res.statusCode) }); });
+          res.on('end', () => { const B = Buffer.concat(b); if (res.statusCode === 200) return resolve(p.to === 'pptx' && B.toString('latin1', 0, 2) !== 'PK' ? { ok: false, error: 'its StageWall Display is an older build: update it' } : { ok: true, pdf: B }); let m = {}; try { m = JSON.parse(B.toString('utf8')); } catch (e) {} resolve({ ok: false, error: m.error || (res.statusCode === 404 ? 'its StageWall Display is an older build: update it' : 'it answered ' + res.statusCode) }); });
         });
         rq.on('timeout', () => rq.destroy(new Error('it took too long'))); rq.on('error', (e) => resolve({ ok: false, error: e.message }));
         if (onDisk) fs.createReadStream(p.path).on('error', (e) => rq.destroy(e)).pipe(rq); else rq.end(Buffer.from(p.data));
@@ -384,9 +384,9 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         const tmp = path.join(app.getPath('temp'), 'stagewall-key-' + crypto.randomBytes(8).toString('hex')), out = fs.createWriteStream(tmp), end = () => fs.rm(tmp, { force: true }, () => {});
         req.on('aborted', () => { out.destroy(); end(); }); out.on('error', (e) => { end(); json(res, 500, { error: e.message }); });
         out.on('finish', async () => {
-          const r = await require('./slides.js').of(app).run({ name, path: tmp }); end();
+          const r = await require('./slides.js').of(app).run({ name, path: tmp, to: u.searchParams.get('to') === 'pptx' ? 'pptx' : 'pdf' }); end();
           if (!r.ok) return json(res, 422, { error: r.error });
-          res.writeHead(200, Object.assign({ 'Content-Type': 'application/pdf', 'Content-Length': r.pdf.length }, cors)); res.end(r.pdf);
+          res.writeHead(200, Object.assign({ 'Content-Type': 'application/octet-stream', 'Content-Length': r.pdf.length }, cors)); res.end(r.pdf);
         });
         req.pipe(out); return;
       }

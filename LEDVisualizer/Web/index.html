@@ -696,7 +696,7 @@ function drawInto(){
       if(l.hide)continue;
       cx.save();cx.beginPath();cx.rect(x,y,w,h);cx.clip();
       if(l.src==='deck'){const v=dkVideo(s,l);if(v)FX.media(x,y,w,h,T,v,l.fit||'contain')}
-      else if(l.src==='media'){const el=screenMedia.get(lkey(s,l))?.el;if(el)FX.media(x,y,w,h,T,el,l.fit||'contain')}
+      else if(l.src==='media')slDraw(x,y,w,h,s,l);
       else if(l.src==='test')testCard(s,i);
       else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(x,y,w,h)}
       else (FX[l.src]||FX.black)(x,y,w,h,T,l.text);
@@ -926,7 +926,7 @@ function drawComp(){
     L.forEach(s=>{if(!s.layers||!s.layers.length)return;const b=fb.get(s.id);
       for(const l of s.layers){if(l.hide)continue;cx.save();cx.beginPath();cx.rect(b.x,b.y,b.w,b.h);cx.clip();
         if(l.src==='deck'){const v=dkVideo(s,l);if(v)FX.media(b.x,b.y,b.w,b.h,T,v,l.fit||'contain')}
-        else if(l.src==='media'){const el=screenMedia.get(lkey(s,l))?.el;if(el)FX.media(b.x,b.y,b.w,b.h,T,el,l.fit||'contain')}
+        else if(l.src==='media')slDraw(b.x,b.y,b.w,b.h,s,l);
         else if(l.src==='test')compCard(s,b);
         else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(b.x,b.y,b.w,b.h)}
         else (FX[l.src]||FX.black)(b.x,b.y,b.w,b.h,T,l.text);
@@ -1260,7 +1260,7 @@ function fadeTick(now){
   meshes.forEach((m,id)=>{const u=m.material.uniforms,a=prev.atlas.get(id);u.fade.value=e;if(a)u.prect.value.set(a.x/prev.AW,a.y/prev.AH,a.w/prev.AW,a.h/prev.AH);else u.prect.value.set(0,0,0,0)});
 }
 function goScn(id){
-  const c=state.scenarios.find(x=>x.id===id);if(!c)return;
+  const c=state.scenarios.find(x=>x.id===id);if(!c)return;slFirst(id);
   if(LV&&id!==state.active){lvGo(id);return}const wasLV=!!LV;LV=null;if(!wasLV)capturePrev();const atEnd=holdNext;holdNext=false;
   if(id!==state.active)switchScn(id);
   T=state.tin||0;playing=true;$('b-play').textContent='❚❚';
@@ -1392,7 +1392,7 @@ function addLayer(s){
   s.layers.push({id:'L'+n,src:'media',fit:'contain'});
   dirty=true;renderProps();renderTracks();commit();
 }
-function dropLayerMedia(s,l){slDrop(mk2(s.id)+'#'+l.id);for(const k of ['pages','pg','auto','deck','kind','n'])delete l[k]}
+function dropLayerMedia(s,l){slDrop(mk2(s.id)+'#'+l.id);for(const k of ['pages','pg','auto','deck','kind','n','eng'])delete l[k]}
 function loadLayerMedia(s,l,file){
   if(!file||!s||!l)return;if(slIs(file)){slLoad(s,l,file);return}dropLayerMedia(s,l);
   screenMedia.set(lkey(s,l),{el:mediaEl(file),name:file.name});l.src='media';syncVideos();dirty=true;renderProps();renderTracks();commit();
@@ -2200,7 +2200,7 @@ function cueScn(id){
   switchScn(id);playing=false;holdNext=false;T=state.tin||0;seekAll(T);syncVideos();lvBtn();dirty=true;LV.dirty=true;lvMark();netState();netClockNow();
 }
 // Go on a scenario other than the one being edited: it goes live; editing carries on
-function lvGo(id,atEnd){
+function lvGo(id,atEnd){slFirst(id);
   const c=state.scenarios.find(x=>x.id===id);if(!c)return;
   LV.id=id;LV.st=null;LV.T=(lvState()||{}).tin||0;LV.playing=true;LV.dirty=true;lvSeek();syncVideos();lvBtn();lvMark();
   const row=document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`);if(row){row.classList.remove('fired');void row.offsetWidth;row.classList.add('fired')}
@@ -3191,17 +3191,19 @@ function slSay(t){const h=$('hud');clearTimeout(toast.t);h.textContent=t}
 function slLoad(s,l,file,still,cid=state.active){
   const sid=s.id,lid=l&&l.id;SL.busy++;
   SL.q=SL.q.then(()=>!still&&dkIs(file)&&dkApi()?dkAdd(cid,sid,lid,file):slRun(cid,sid,lid,file)).catch(e=>{console.error('slides',e);toast(file.name+': '+(e&&e.message||e))}).finally(()=>SL.busy--);return SL.q}
+// PowerPoint / Keynote → PDF, or Keynote → PowerPoint. A Keynote file on a computer without Keynote: a display computer that has it does it
+async function slConvert(file,to){
+  const api=window.stagewall,p=api.filePath?api.filePath(file):'',q=Object.assign({name:file.name,to},p?{path:p}:{data:new Uint8Array(await file.arrayBuffer())});let r=null,why='';
+  if(/\.key$/i.test(file.name)&&!(await api.slides.can()).key)for(const m of netPlayersOnline().filter(x=>x.status&&x.status.key)){
+    const n=m.info&&m.info.name||'the Mac';slSay(`Keynote on ${n} is converting ${file.name}…`);r=await api.net.keynote(m.id,q);if(r&&r.ok)break;why=`Keynote on ${n}: ${r&&r.error||'no answer'}`;r=null}
+  if(!r){slSay('Converting '+file.name+'…');r=await api.slides.pdf(q)}
+  if(!r||!r.ok)throw new Error(why||r&&r.error||'it couldn\'t be converted');return {data:new Uint8Array(r.pdf),rough:!!r.rough}}
 async function slRun(cid,sid,lid,file){
   const api=window.stagewall;if(!api||!api.slides||!api.convert||NETP)throw new Error('PDF, PowerPoint and Keynote files need the StageWall Production app');
   let data,rough=false;
   if(/\.pdf$/i.test(file.name))data=new Uint8Array(await file.arrayBuffer());
   else{
-    const p=api.filePath?api.filePath(file):'',q=p?{name:file.name,path:p}:{name:file.name,data:new Uint8Array(await file.arrayBuffer())};let r=null,why='';
-    // a Keynote file on a computer without Keynote: a display computer that has it does it
-    if(/\.key$/i.test(file.name)&&!(await api.slides.can()).key)for(const m of netPlayersOnline().filter(x=>x.status&&x.status.key)){
-      const n=m.info&&m.info.name||'the Mac';slSay(`Keynote on ${n} is converting ${file.name}…`);r=await api.net.keynote(m.id,q);if(r&&r.ok)break;why=`Keynote on ${n}: ${r&&r.error||'no answer'}`;r=null}
-    if(!r){slSay('Converting '+file.name+'…');r=await api.slides.pdf(q)}
-    if(!r||!r.ok)throw new Error(why||r&&r.error||'it couldn\'t be converted');data=new Uint8Array(r.pdf);rough=!!r.rough}
+    const r=await slConvert(file,'pdf');data=r.data;rough=r.rough}
   slSay('Opening '+file.name+'…');const {P,b}=await slLib();
   const task=P.getDocument({data,isEvalSupported:false,cMapUrl:b+'cmaps/',cMapPacked:true,standardFontDataUrl:b+'standard_fonts/',verbosity:0});let doc;
   try{doc=await task.promise}catch(e){throw new Error(e&&e.name==='PasswordException'?'it\'s protected with a password. Save a copy without one':'this PDF can\'t be read')}
@@ -3252,13 +3254,18 @@ function slSet(l,p){if(!isFinite(p))return;l.pg=Math.max(1,Math.min(l.pages,Math
 // a display computer gets the page at once; the whole show follows a moment later
 function slFromNet(m){if(state.active!==m.scn)return;const s=byId(m.sid),l=s&&(s.layers||[]).find(x=>x.id===m.lid);if(l&&l.pages){slSet(l,m.pg);slShow()}}
 function slShow(){dirty=true;slTick()}
+// Go: a scenario's slides start at the first one, on every computer (each does this when it plays the Go)
+function slFirst(id){
+  const c=state.scenarios.find(x=>x.id===id),S=id===state.active?state.screens:c&&c.snap&&c.snap.screens||[];let n=0;
+  for(const s of S)for(const l of s.layers||[])if(l.src==='deck'||l.pages&&l.src==='media'){n++;l.pg=1;if(l.src==='deck'&&typeof dkDo==='function')dkDo(id+':'+s.id+'#'+l.id,1)}
+  if(n&&!NETP)netState()}
 // has a page changed (by hand or by the clock)? draw it, and have its neighbours decoded so the next change is instant
 function slTick(){
-  if(!state)return;let sig='',els=[];
-  const look=(id,S)=>{for(const s of S)for(const l of s.layers||[])if(l.src==='deck')sig+=id+':'+s.id+'#'+l.id+'='+(l.pg||1)+'/'+(l.n||0)+(l.hide?'h':'')+' ';else if(l.pages&&l.src==='media'){const p=slPage(l),k=id+':'+s.id+'#'+l.id+'@';sig+=k+p+'/'+l.pages+(l.auto||0)+(l.hide?'h':'')+' ';
+  if(!state)return;let sig='',els=[];const now=new Map();
+  const look=(id,S)=>{for(const s of S)for(const l of s.layers||[])if(l.src==='deck')sig+=id+':'+s.id+'#'+l.id+'='+(l.pg||1)+'/'+(l.n||0)+(l.hide?'h':'')+' ';else if(l.pages&&l.src==='media'){const p=slPage(l),k=id+':'+s.id+'#'+l.id+'@';now.set(k,p);const was=SL.pages&&SL.pages.get(k);if(was&&was!==p&&slFadeT(l)){const a=screenMedia.get(k+was)?.el;if(a)slFades.set(k.slice(0,-1),{el:a,t:performance.now(),d:slFadeT(l)*1000});slPump()}sig+=k+p+'/'+l.pages+(l.auto||0)+(l.hide?'h':'')+' ';
     for(const q of [p,p%l.pages+1,p-1])els.push(screenMedia.get(k+q)?.el)}};
   look(state.active,state.screens);if(LV)withLive(()=>look(LV.id,state.screens));
-  if(sig===SL.sig){return}SL.sig=sig;dirty=true;if(LV)LV.dirty=true;
+  SL.pages=now;if(sig===SL.sig){return}SL.sig=sig;dirty=true;if(LV)LV.dirty=true;
   for(const e of els)if(e&&e.decode)e.decode().catch(()=>{});
   if(!NETP){slBar();tickL=0;if(typeof renderTracks==='function')renderTracks();
     document.querySelectorAll('#lyrs [data-li]').forEach(d=>{const s=cur(),l=s&&s.layers&&s.layers[+d.dataset.li],i=d.querySelector('[data-slp]'),a=d.querySelector('[data-sla]');if(l&&l.src==='deck'){if(i&&i!==document.activeElement)i.value=l.pg||1}else if(l&&l.pages){if(i&&i!==document.activeElement)i.value=slPage(l);if(a&&a!==document.activeElement)a.value=l.auto||0}})}
@@ -3269,13 +3276,23 @@ function slBar(){
   const b=$('sl-bar');if(!b)return;const R=slLive();b.hidden=!R.length;if(!R.length)return;
   const l=R[0].l,p=slNow(l);const n=slN(l),dk=l.src==='deck';$('sl-n').textContent=p+(n?' / '+n:'');$('sl-p').disabled=!dk&&p<=1&&!l.auto;$('sl-x').disabled=!dk&&p>=n&&!l.auto;
   b.title=(l.deck||'Slides')+(l.auto?` · changes by itself every ${l.auto} s`:'')+(R.length>1?` · ${R.length} layers change together`:'')}
+/* the fade from one page to the next: the page before stays under the new one while that fades in. Every computer runs it by its own clock, from the
+   moment the page changes there */
+const slFadeT=l=>l.fade===undefined?.5:Math.max(0,Math.min(5,+l.fade||0)),slFades=new Map();
+function slPump(){if(SL.pump)return;SL.pump=setInterval(()=>{dirty=true;if(LV)LV.dirty=true;const n=performance.now();for(const [k,f] of slFades)if(n-f.t>f.d+80)slFades.delete(k);if(!slFades.size){clearInterval(SL.pump);SL.pump=0}},15)}
+function slDraw(x,y,w,h,s,l){
+  const key=lkey(s,l),el=screenMedia.get(key)?.el;if(!el)return;const fit=l.fit||'contain',f=l.pages&&slFades.get(key.split('@')[0]);
+  const k=f&&f.el!==el?(performance.now()-f.t)/f.d:1;if(k>=1){FX.media(x,y,w,h,T,el,fit);return}
+  const a=cx.globalAlpha,same=Math.abs(f.el.naturalWidth/f.el.naturalHeight-el.naturalWidth/el.naturalHeight)<.01,e=k*k*(3-2*k);
+  cx.globalAlpha=same?a:a*(1-e);FX.media(x,y,w,h,T,f.el,fit);cx.globalAlpha=a*e;FX.media(x,y,w,h,T,el,fit);cx.globalAlpha=a}
 function slRow(l){const p=slPage(l);return `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><button data-slb="-1" aria-label="Previous page">‹</button><input type="number" data-slp min="1" max="${l.pages}" step="1" value="${p}" aria-label="Page" style="width:58px;text-align:center"><span style="white-space:nowrap">/ ${l.pages}</span><button data-slb="1" aria-label="Next page">›</button></div>
-    <label style="margin-top:6px" title="0 = pages change only by hand">Change by itself every (seconds)<input type="number" data-sla min="0" max="3600" step="1" value="${l.auto||0}"></label>`}
+    <label style="margin-top:6px" title="0 = pages change only by hand">Change by itself every (seconds)<input type="number" data-sla min="0" max="3600" step="1" value="${l.auto||0}"></label>
+    <label style="margin-top:6px" title="0 = the next page appears at once">Fade between pages (seconds)<input type="number" data-slf min="0" max="5" step="0.1" value="${slFadeT(l)}"></label>`}
 // the page and time boxes of a layer in the inspector; true when the change was one of them
 function slEdit(l,t,s){
   if(l.src==='deck'){if(t.dataset.slb===undefined&&t.dataset.slp===undefined)return false;const c=t.dataset.slb?(t.dataset.slb>0?'next':'prev'):Math.max(1,Math.round(+t.value)||1);dkCmd(dkKey(s,l),c);return true}
   if(t.dataset.slb)slSet(l,slPage(l)+ +t.dataset.slb);else if(t.dataset.slp!==undefined)slSet(l,+t.value);
-  else if(t.dataset.sla!==undefined){const p=slPage(l);l.auto=Math.max(0,Math.min(3600,+t.value||0));l.pg=p}else return false;
+  else if(t.dataset.sla!==undefined){const p=slPage(l);l.auto=Math.max(0,Math.min(3600,+t.value||0));l.pg=p}else if(t.dataset.slf!==undefined)l.fade=Math.max(0,Math.min(5,+t.value||0));else return false;
   slShow();commit();return true}
 if(!NETP){
   const st=document.createElement('style');st.textContent='#sl-bar{display:inline-flex;align-items:center;gap:4px;margin-left:8px}#sl-bar[hidden]{display:none}#sl-bar button{width:34px;padding:0;font-size:17px}#sl-n{min-width:58px;text-align:center;font:600 14px \'Space Grotesk\',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}';document.head.appendChild(st);
@@ -3290,9 +3307,110 @@ if(!NETP){
 // for StageWall Previz, which has no Slides layers: the page showing, as a picture layer
 function slForPreviz(show,man){
   const flat=(id,S,t)=>{for(const s of S||[]){for(const l of s.layers||[])if(l.src==='deck')delete man.screens[id+':'+s.id+'#'+l.id];if(s.layers)s.layers=s.layers.filter(l=>l.src!=='deck')} // (live presentations can't go along)
-    for(const s of S||[])for(const l of s.layers||[])if(l.pages){const k=id+':'+s.id+'#'+l.id,p=l.auto>0?1:Math.max(1,Math.min(l.pages,l.pg||1));if(man.screens[k+'@'+p]!=null)man.screens[k]=man.screens[k+'@'+p];for(const x of ['pages','pg','auto','deck'])delete l[x]}};
+    for(const s of S||[])for(const l of s.layers||[])if(l.pages){const k=id+':'+s.id+'#'+l.id,p=l.auto>0?1:Math.max(1,Math.min(l.pages,l.pg||1));if(man.screens[k+'@'+p]!=null)man.screens[k]=man.screens[k+'@'+p];for(const x of ['pages','pg','auto','deck','fade'])delete l[x]}};
   flat(show.active,show.screens);for(const c of show.scenarios||[])flat(c.id,c.snap&&c.snap.screens);
   for(const k of Object.keys(man.screens))if(/#[^@]*@\d+$/.test(k))delete man.screens[k]}
+
+/* ---------- Preparing a PowerPoint file for StageWall's own player ----------
+   The player draws slides and slide transitions, one part after another. So every click animation becomes a part of its own here: a copy of the slide as it
+   looks after that click, reached with a transition that looks like the effect (fade, wipe, appear…). Videos and sounds are taken out and played by StageWall
+   (dkMedia in decks.js), which also gives them its volume. The file on disk is never changed.
+   → {data, steps:[{slide, auto?}], slides, media:[…]} */
+const PX={P:'http://schemas.openxmlformats.org/presentationml/2006/main',A:'http://schemas.openxmlformats.org/drawingml/2006/main',R:'http://schemas.openxmlformats.org/officeDocument/2006/relationships',L:'http://schemas.openxmlformats.org/package/2006/relationships',T:'http://schemas.openxmlformats.org/package/2006/content-types',P14:'http://schemas.microsoft.com/office/powerpoint/2010/main'};
+async function zipRead(buf){
+  const b=new Uint8Array(buf),v=new DataView(b.buffer,b.byteOffset,b.byteLength);let e=b.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('this isn\'t a PowerPoint file, or it\'s damaged');
+  const m=new Map(),n=v.getUint16(e+10,true);let o=v.getUint32(e+16,true);const D=new TextDecoder();
+  for(let i=0;i<n;i++){if(v.getUint32(o,true)!==0x02014b50)throw new Error('this file is damaged');const how=v.getUint16(o+10,true),cs=v.getUint32(o+20,true),a=v.getUint16(o+28,true),x=v.getUint16(o+30,true),c=v.getUint16(o+32,true),h=v.getUint32(o+42,true),name=D.decode(b.subarray(o+46,o+46+a));
+    const s=h+30+v.getUint16(h+26,true)+v.getUint16(h+28,true);if(!name.endsWith('/'))m.set(name,{how,crc:v.getUint32(o+16,true),size:v.getUint32(o+24,true),raw:b.subarray(s,s+cs)});o+=46+a+x+c}
+  return m}
+const zipGet=async f=>f.how===8?new Uint8Array(await new Response(new Blob([f.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()):f.raw;
+const CRC=(()=>{const t=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xedb88320^c>>>1:c>>>1;t[i]=c>>>0}return b=>{let c=~0;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^c>>>8;return ~c>>>0}})();
+const zipNew=t=>{const raw=typeof t==='string'?new TextEncoder().encode(t):t;return {how:0,crc:CRC(raw),size:raw.length,raw}};
+function zipWrite(m){
+  const E=new TextEncoder(),L=[...m].map(([k,f])=>({k:E.encode(k),f}));let n=22;for(const {k,f} of L)n+=76+2*k.length+f.raw.length;const b=new Uint8Array(n),v=new DataView(b.buffer);let o=0;
+  const head=(x,c)=>{v.setUint16(c,20,true);v.setUint16(c+2,0x800,true);v.setUint16(c+4,x.f.how,true);v.setUint32(c+6,0x21<<16,true);v.setUint32(c+10,x.f.crc,true);v.setUint32(c+14,x.f.raw.length,true);v.setUint32(c+18,x.f.size,true);v.setUint16(c+22,x.k.length,true)};
+  for(const x of L){x.o=o;v.setUint32(o,0x04034b50,true);head(x,o+4);b.set(x.k,o+30);b.set(x.f.raw,o+30+x.k.length);o+=30+x.k.length+x.f.raw.length}
+  const c=o;for(const x of L){v.setUint32(o,0x02014b50,true);v.setUint16(o+4,20,true);head(x,o+6);v.setUint32(o+42,x.o,true);b.set(x.k,o+46);o+=46+x.k.length}
+  v.setUint32(o,0x06054b50,true);v.setUint16(o+8,L.length,true);v.setUint16(o+10,L.length,true);v.setUint32(o+12,o-c,true);v.setUint32(o+16,c,true);return b.subarray(0,o+22)}
+const xKids=(e,n)=>e?[...e.childNodes].filter(x=>x.nodeType===1&&(!n||x.localName===n)):[],xKid=(e,...p)=>{for(const n of p)e=xKids(e,n)[0];return e||null},xAll=(e,n)=>[...e.getElementsByTagName('*')].filter(x=>x.localName===n);
+const relOf=p=>p.replace(/([^/]+)$/,'_rels/$1.rels'),relTo=(from,t)=>{if(t[0]==='/')return t.slice(1);const a=from.split('/').slice(0,-1);for(const x of t.split('/'))if(x==='..')a.pop();else if(x!=='.')a.push(x);return a.join('/')};
+const pxMs=v=>v===null||v===''||v==='indefinite'?null:+v||0;
+// the click animations of a slide, in order: [{click, at, dur, cls, filter, preset, id, para, move, cmd}]
+function pxEffects(timing){
+  const seq=xAll(timing,'cTn').find(c=>c.getAttribute('nodeType')==='mainSeq'),R=[];if(!seq)return R;let click=0;
+  for(const g of xKids(xKid(seq,'childTnLst'),'par')){const gc=xKid(g,'cTn'),conds=xKids(xKid(gc,'stCondLst'),'cond'),begin=conds.some(c=>c.getAttribute('evt')==='onBegin');
+    if(!begin)click++; // else: starts with the slide
+    for(const sub of xKids(xKid(gc,'childTnLst'),'par')){const sc=xKid(sub,'cTn'),t0=pxMs(xKid(sc,'stCondLst','cond')?.getAttribute('delay')??'0')||0;
+      for(const ef of xKids(xKid(sc,'childTnLst'),'par')){const c=xKid(ef,'cTn'),cls=c.getAttribute('presetClass');if(!cls)continue;const d=pxMs(xKid(c,'stCondLst','cond')?.getAttribute('delay')??'0')||0;
+        const tg=xAll(ef,'spTgt')[0],pr=tg&&xAll(tg,'pRg')[0];let dur=0;for(const x of xAll(ef,'cTn'))if(x!==c){const w=pxMs(x.getAttribute('dur'));if(w>1)dur=Math.max(dur,w+(pxMs(xKid(x,'stCondLst','cond')?.getAttribute('delay')??'0')||0))}
+        const ae=xAll(ef,'animEffect')[0],mo=xAll(ef,'animMotion')[0],cm=xAll(ef,'cmd')[0];
+        R.push({click,at:t0+d,dur,cls,preset:+c.getAttribute('presetID')||0,filter:ae?ae.getAttribute('filter')||'':'',id:tg?tg.getAttribute('spid'):'',para:pr?[+pr.getAttribute('st'),+pr.getAttribute('end')]:null,move:mo?mo.getAttribute('path')||'':'',cmd:cm?cm.getAttribute('cmd')||'':''})}}}
+  return R}
+// a transition that looks like the effect, over its time
+function pxTrans(ef){
+  const f=ef.filter,arg=(/\(([^)]*)\)/.exec(f)||[])[1]||'',name=f.split('(')[0],D={left:'r',right:'l',up:'d',down:'u'};let x='<p:fade/>';
+  if(ef.cls==='entr'&&ef.preset===1||ef.cls==='exit'&&ef.preset===1)return '';
+  if(name==='wipe')x=`<p:wipe dir="${D[arg]||'r'}"/>`;else if(name==='blinds')x=`<p:blinds dir="${arg==='vertical'?'vert':'horz'}"/>`;else if(name==='checkerboard')x=`<p:checker dir="${arg==='down'?'vert':'horz'}"/>`;
+  else if(name==='dissolve')x='<p:dissolve/>';else if(name==='randombar')x=`<p:randomBar dir="${arg==='vertical'?'vert':'horz'}"/>`;
+  const ms=Math.max(100,Math.min(10000,ef.dur||500)),spd=ms<600?'fast':ms<900?'med':'slow';
+  return `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p="${PX.P}"><mc:Choice xmlns:p14="${PX.P14}" Requires="p14"><p:transition spd="${spd}" p14:dur="${Math.round(ms)}">${x}</p:transition></mc:Choice><mc:Fallback><p:transition spd="${spd}">${x}</p:transition></mc:Fallback></mc:AlternateContent>`}
+async function pptxSteps(buf){
+  const Z=await zipRead(buf),D=new DOMParser(),S=new XMLSerializer(),text=async p=>{const f=Z.get(p);return f?new TextDecoder().decode(await zipGet(f)):null},xml=async p=>{const t=await text(p);if(t===null)return null;const d=D.parseFromString(t.replace(/^\uFEFF/,''),'application/xml');if(d.getElementsByTagName('parsererror').length)throw new Error('part of this file can\'t be read');return d},str=d=>{const t=S.serializeToString(d);return t.startsWith('<?xml')?t:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t};
+  const top=await xml('_rels/.rels'),main=relTo('',xAll(top,'Relationship').find(r=>/\/officeDocument$/.test(r.getAttribute('Type'))).getAttribute('Target')),pres=await xml(main),pr=await xml(relOf(main)),ct=await xml('[Content_Types].xml');
+  const size=xAll(pres,'sldSz')[0],W=+size.getAttribute('cx'),H=+size.getAttribute('cy'),list=xAll(pres,'sldIdLst')[0],ids=xKids(list,'sldId'),rel=new Map(xAll(pr,'Relationship').map(r=>[r.getAttribute('Id'),r]));
+  let top256=Math.max(256,...ids.map(i=>+i.getAttribute('id'))),steps=[],media=[],slides=ids.length,num=0;
+  for(const sid of ids){num++;const r=rel.get(sid.getAttributeNS(PX.R,'id')),part=relTo(main,r.getAttribute('Target')),doc=await xml(part),root=doc.documentElement;
+    if(/^(0|false)$/.test(root.getAttribute('show')||'')&&ids.length>1){list.removeChild(sid);continue} // a hidden slide isn't shown, as in PowerPoint
+    const rd=await xml(relOf(part)),rm=new Map(rd?xAll(rd,'Relationship').map(q=>[q.getAttribute('Id'),q]):[]),file=async id=>{const q=rm.get(id);if(!q||q.getAttribute('TargetMode')==='External')return null;const p=relTo(part,q.getAttribute('Target')),f=Z.get(p);return f?{name:p,data:await zipGet(f)}:null};
+    const timing=xKid(root,'timing'),fx=timing?pxEffects(timing):[],tree=xAll(root,'spTree')[0],s0=steps.length;
+    // the states: what is hidden, what has moved, after each moment
+    const moments=[];for(const e of fx){const last=moments[moments.length-1];if(last&&last.click===e.click&&Math.abs(last.at-e.at)<60)last.fx.push(e);else moments.push({click:e.click,at:e.at,fx:[e]})}
+    moments.sort((a,b)=>a.click-b.click||a.at-b.at);
+    const key=e=>e.id+(e.para?':'+e.para[0]:''),seen=new Set(),hide=new Map();for(const m of moments)for(const e of m.fx)if(!seen.has(key(e))&&(e.cls==='entr'||e.cls==='exit')){seen.add(key(e));if(e.cls==='entr')hide.set(key(e),e)}
+    const see=m=>m.fx.filter(e=>e.cls==='entr'||e.cls==='exit'||e.cls==='path'&&e.move),states=[{hide:new Map(hide),move:new Map(),tr:null}],atStep=new Map();const move=new Map();let prev=null;
+    for(const m of moments){const V=see(m);
+      if(V.length){for(const e of V){if(e.cls==='entr')hide.delete(key(e));else if(e.cls==='exit')hide.set(key(e),e);else{const n=(e.move.match(/-?\d*\.?\d+(?:e-?\d+)?/gi)||[]).map(Number);if(n.length>1)move.set(e.id,[n[n.length-2]*W,n[n.length-1]*H])}}
+        const main_=V.reduce((a,b)=>b.dur>a.dur?b:a),dur=Math.max(...V.map(e=>e.dur)),st={hide:new Map(hide),move:new Map(move),tr:pxTrans(Object.assign({},main_,{dur}))};
+        // it comes by itself when it follows something in the same click, or starts with the slide
+        if(m.click===0&&!prev)st.auto=Math.max(50,m.at);else if(prev&&prev.click===m.click)st.auto=Math.max(50,m.at-prev.at);
+        states.push(st);prev=m}
+      for(const e of m.fx)if(/^playFrom/.test(e.cmd))atStep.set(e.id,states.length-1)}
+    // videos and sounds
+    for(const pic of xAll(tree,'pic')){const nv=xKid(pic,'nvPicPr'),nvPr=xKid(nv,'nvPr'),v=xKids(nvPr).find(x=>/^(videoFile|audioFile|wavAudioFile|quickTimeFile)$/.test(x.localName));if(!v)continue;const id=xKid(nv,'cNvPr').getAttribute('id'),em=xAll(nvPr,'media').find(x=>x.namespaceURI===PX.P14);
+      const f=await file(em&&em.getAttributeNS(PX.R,'embed'))||await file(v.getAttributeNS(PX.R,'link'))||await file(v.getAttributeNS(PX.R,'embed')),off=xKid(pic,'spPr','xfrm','off'),ext=xKid(pic,'spPr','xfrm','ext'),snd=v.localName!=='videoFile'&&v.localName!=='quickTimeFile';
+      const node=timing&&xAll(timing,'cMediaNode').find(n=>xAll(n,'spTgt').some(t=>t.getAttribute('spid')===id)),c=node&&xKid(node,'cTn');
+      if(f&&(snd||off&&ext))media.push({file:f,snd,step:s0+(atStep.get(id)||0),slide:num,upto:num+Math.max(1,+(node&&node.getAttribute('numSld'))||1)-1,x:snd?0:+off.getAttribute('x')/W,y:snd?0:+off.getAttribute('y')/H,w:snd?0:+ext.getAttribute('cx')/W,h:snd?0:+ext.getAttribute('cy')/H,vol:node&&/^(1|true)$/.test(node.getAttribute('mute')||'')?0:node&&node.hasAttribute('vol')?Math.min(1,+node.getAttribute('vol')/100000):.5,loop:!!c&&c.getAttribute('repeatCount')==='indefinite'});
+      if(snd&&node&&/^(0|false)$/.test(node.getAttribute('showWhenStopped')||''))pic.parentNode.removeChild(pic)}
+    const ts=xAll(root,'sndAc')[0],sn=ts&&xAll(ts,'snd')[0],sf=sn&&await file(sn.getAttributeNS(PX.R,'embed'));if(sf)media.push({file:sf,snd:true,step:s0,slide:num,upto:num,x:0,y:0,w:0,h:0,vol:1,loop:false});
+    if(timing)root.removeChild(timing);
+    const trans=()=>xKids(root).filter(e=>e.localName==='transition'||e.localName==='AlternateContent'&&xAll(e,'transition').length),first=trans(),adv=first.flatMap(e=>e.localName==='transition'?[e]:xAll(e,'transition')).map(t=>t.getAttribute('advTm')).find(t=>t!==null&&t!==undefined);
+    const base=str(doc),many=states.length>1;let after=sid;
+    for(let k=0;k<states.length;k++){const st=states[k],d=D.parseFromString(base,'application/xml'),e=d.documentElement,tr=xAll(e,'spTree')[0];
+      if(st.hide.size||st.move.size)for(const sp of xAll(tr,'cNvPr').map(n=>n.parentNode.parentNode)){const id=xAll(sp,'cNvPr')[0].getAttribute('id');if(sp===tr||!sp.parentNode)continue;
+        if(st.hide.has(id)){sp.parentNode.removeChild(sp);continue}
+        for(const [q,ef] of st.hide)if(ef.para&&ef.id===id){const ps=xKids(xKid(sp,'txBody'),'p');for(let i=ef.para[0];i<=ef.para[1];i++)if(ps[i])pxGhost(ps[i])}
+        const mv=st.move.get(id),of=mv&&(xKid(sp,'spPr','xfrm','off')||xKid(sp,'grpSpPr','xfrm','off')||xKid(sp,'xfrm','off'));if(of){of.setAttribute('x',Math.round(+of.getAttribute('x')+mv[0]));of.setAttribute('y',Math.round(+of.getAttribute('y')+mv[1]))}}
+      const T=xKids(e).filter(q=>q.localName==='transition'||q.localName==='AlternateContent'&&xAll(q,'transition').length);
+      if(k){for(const q of T)e.removeChild(q);if(st.tr){const n=d.importNode(D.parseFromString(st.tr,'application/xml').documentElement,true),a=xKid(e,'clrMapOvr')||xKid(e,'cSld');e.insertBefore(n,a.nextSibling)}}
+      const Q=xAll(e,'transition');if(k<states.length-1)for(const q of Q)q.removeAttribute('advTm');
+      else if(many&&adv!==undefined&&adv!==null){let q=Q;if(!q.length){const n=d.createElementNS(PX.P,'p:transition');n.setAttribute('spd','fast');const a=xKid(e,'clrMapOvr')||xKid(e,'cSld');e.insertBefore(n,a.nextSibling);q=[n]}for(const x of q)x.setAttribute('advTm',String(adv))}
+      steps.push(Object.assign({slide:num},st.auto!==undefined?{auto:st.auto}:{}));
+      if(!k){Z.set(part,zipNew(str(d)));continue}
+      const name=part.replace(/([^/]+)\.xml$/,`$1_sw${k}.xml`);Z.set(name,zipNew(str(d)));
+      if(rd){const q=D.parseFromString(str(rd),'application/xml');for(const n of xAll(q,'Relationship'))if(/\/notesSlide$/.test(n.getAttribute('Type')))n.parentNode.removeChild(n);Z.set(relOf(name),zipNew(str(q)))}
+      const o=ct.createElementNS(PX.T,'Override');o.setAttribute('PartName','/'+name);o.setAttribute('ContentType','application/vnd.openxmlformats-officedocument.presentationml.slide+xml');ct.documentElement.appendChild(o);
+      const rn=pr.createElementNS(PX.L,'Relationship'),rid='rIdSw'+num+'_'+k;rn.setAttribute('Id',rid);rn.setAttribute('Type',r.getAttribute('Type'));rn.setAttribute('Target','/'+name);pr.documentElement.appendChild(rn);
+      const s=pres.createElementNS(PX.P,'p:sldId');s.setAttribute('id',++top256);s.setAttributeNS(PX.R,'r:id',rid);list.insertBefore(s,after.nextSibling);after=s}}
+  for(const n of xAll(pres,'custShowLst'))n.parentNode.removeChild(n);
+  Z.set(main,zipNew(str(pres)));Z.set(relOf(main),zipNew(str(pr)));Z.set('[Content_Types].xml',zipNew(str(ct)));
+  // the videos stay out of what the player gets: they can be large, and StageWall plays them
+  for(const m of media)if(Z.has(m.file.name))Z.set(m.file.name,zipNew(new Uint8Array(0)));
+  return {data:zipWrite(Z),steps,slides,media,ratio:W/H}}
+// a paragraph that hasn't come yet: there, so nothing moves, but see-through
+function pxGhost(p){
+  const d=p.ownerDocument,mk=()=>{const f=d.createElementNS(PX.A,'a:solidFill'),c=d.createElementNS(PX.A,'a:srgbClr'),a=d.createElementNS(PX.A,'a:alpha');c.setAttribute('val','000000');a.setAttribute('val','0');c.appendChild(a);f.appendChild(c);return f};
+  let pp=xKid(p,'pPr');if(!pp){pp=d.createElementNS(PX.A,'a:pPr');p.insertBefore(pp,p.firstChild)}for(const n of xKids(pp))if(/^bu/.test(n.localName))pp.removeChild(n);const no=d.createElementNS(PX.A,'a:buNone'),b=xKids(pp).find(n=>/^(tabLst|defRPr|extLst)$/.test(n.localName));pp.insertBefore(no,b||null);
+  for(const r of xKids(p))if(r.localName==='r'||r.localName==='fld'){let q=xKid(r,'rPr');if(!q){q=d.createElementNS(PX.A,'a:rPr');r.insertBefore(q,r.firstChild)}for(const n of xKids(q))if(/Fill$|^ln$|^highlight$|^effect/.test(n.localName))q.removeChild(n);q.insertBefore(mk(),q.firstChild)}}
 
 /* ---------- Live presentations: PowerPoint and Keynote as a layer ----------
    The real program plays the file (chromium/deck.js) and its window is this layer's picture, so transitions, animations,
@@ -3300,8 +3418,10 @@ function slForPreviz(show,man){
    Windows, a display PC without PowerPoint) shows the live picture of a computer that has, sent straight between the two
    (WebRTC, over the show network). Production only introduces them: a picture keeps coming when Production closes.
    A layer: {src:'deck', deck:file name, kind:'ppt'|'keynote', pg:slide, n:slides}; its file is kept like media. */
-const dkIs=f=>/\.(pptx?|ppsx?|odp|key)$/i.test(f&&f.name||''),dkKind=n=>/\.key$/i.test(n||'')?'keynote':'ppt',dkApp=k=>k==='keynote'?'Keynote':'PowerPoint';
-var DK={can:{ppt:false,keynote:false},ready:false,hosts:{},sent:'',on:new Map(),out:new Map(),at:new Map(),want:new Map()};
+const dkIs=f=>/\.(pptx?|ppsx?|odp|key)$/i.test(f&&f.name||''),dkKind=n=>/\.key$/i.test(n||'')?'keynote':'ppt',dkApp=k=>k==='keynote'?'Keynote':k==='play'?'StageWall':'PowerPoint';
+// what plays a layer: StageWall's own player, unless it is set to PowerPoint, or no computer has the player
+const dkE=l=>l.kind==='keynote'?'keynote':l.eng==='app'||!dkHost('play')&&dkHost('ppt')?'ppt':'play';
+var DK={can:{ppt:false,keynote:false},ready:false,hosts:{},sent:'',on:new Map(),out:new Map(),at:new Map(),want:new Map(),crash:new Map()};
 const dkApi=()=>window.stagewall&&window.stagewall.deck;
 // stands where a picture's element would be: it only carries the file
 function dkHold(file){const i=new Image();i._file=file;i._deck=true;return i}
@@ -3316,6 +3436,8 @@ function dkLive(){
 // who runs files of this kind: this computer if it can (Production only when no display computer can), else the first that can
 function dkHost(kind){
   if(NETP)return DK.can[kind]?dkMe():DK.hosts[kind]||null;
+  if(kind==='play'&&DK.can.play)return 'prod';return dkFirst(kind)}
+function dkFirst(kind){
   const P=netPlayersOnline().filter(x=>x.status&&x.status.deck&&x.status.deck[kind]),p=P.find(x=>x.id===DK.hosts[kind])||P[0];return p?p.id:DK.can[kind]?'prod':null}
 function dkSend(to,d){if(NETP){if(NET.base)fetch(NET.base+'/rtc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:dkMe(),to,d})}).catch(()=>{})}
   else if(NET.api)NET.api.send({t:'rtc',to,from:'prod',d})}
@@ -3323,13 +3445,14 @@ function dkVid(stream){const v=document.createElement('video');v.muted=true;v.pl
   const f=()=>{v._n=(v._n||0)+1;v._at=performance.now();dirty=true;if(LV)LV.dirty=true;v.requestVideoFrameCallback(f)};v.requestVideoFrameCallback(f);return v}
 function dkOff(key){const r=DK.on.get(key);if(!r)return;DK.on.delete(key);r.dead=true;
   if(r.mode==='run'){for(const [k,o] of DK.out)if(o.key===key){o.pc.close();DK.out.delete(k)}if(r.stream)r.stream.getTracks().forEach(t=>t.stop());dkApi().stop(key)}
-  if(r.pc)r.pc.close();if(r.video)r.video.srcObject=null;dirty=true}
+  if(r.media)dkMedia(r);if(r.pc)r.pc.close();if(r.video&&!r.cv)r.video.srcObject=null;dirty=true}
 /* run the file here */
 async function dkRun(key,s,l){
-  const r={mode:'run',key,kind:l.kind,say:'Opening in '+dkApp(l.kind)+'…',t0:performance.now()};DK.on.set(key,r);
+  const r={mode:'run',key,kind:dkE(l),say:'Opening in '+dkApp(dkE(l))+'…',t0:performance.now()};DK.on.set(key,r);
   const fail=(m,wait)=>{if(DK.on.get(key)!==r)return;r.say=m;r.err=!wait;r.retry=performance.now()+(wait?1500:15000);if(!wait)console.error('deck',m)};
   try{
     const e=screenMedia.get(key),f=e&&e.el&&e.el._file;if(!f)return fail('Waiting for the file…',true);
+    if(r.kind==='play'){await dkPlay(r,key,s,l,f,fail);return}
     const p={id:key,kind:l.kind,name:l.deck||f.name,w:Math.min(4096,Math.max(1280,resW(s))),h:Math.min(2304,Math.max(720,resH(s))),at:l.pg||1};
     if(f.h)p.hash=f.h;else p.path=f.__path||window.stagewall.filePath(f);
     const a=await dkApi().start(p);if(r.dead){dkApi().stop(key);return}
@@ -3341,6 +3464,34 @@ async function dkRun(key,s,l){
     r.video=dkVid(r.stream);r.ok=true;r.say='';r.stream.getVideoTracks()[0].onended=()=>{if(!r.dead)dkOff(key)};
     for(const [k,w] of DK.want)if(w.key===key){DK.want.delete(k);dkOffer(w.from,key)}
   }catch(e){fail(String(e&&e.message||e))}}
+/* StageWall's own player (chromium/player.js): the file is prepared here (pptx.js), its pictures arrive one by one, and videos and sounds are added on top */
+const dkPrep=new Map();
+async function dkPlay(r,key,s,l,f,fail){
+  const name=l.deck||f.name,x=/\.(pptx|ppsx)$/i.test(name),b=await dkApi().bytes(f.h?{hash:f.h}:{path:f.__path||window.stagewall.filePath(f)});if(r.dead)return;if(!b)return fail('Waiting for the file…',true);
+  let q=null;const id=f.h||(f.__path||f.name)+'|'+f.size+'|'+f.lastModified;
+  if(x){q=dkPrep.get(id);if(!q){try{q=await pptxSteps(b);dkPrep.set(id,q);if(dkPrep.size>4)dkPrep.delete(dkPrep.keys().next().value)}catch(e){console.error('deck prepare',e);r.note='click animations are left out'}}if(r.dead)return}
+  // it moves at 1080p at most; a slide that stands still is drawn at the size of the screen
+  const R=q&&q.ratio||16/9,box=(W,H)=>{const w=Math.min(W,H*R);return [Math.round(w/2)*2,Math.round(w/R/2)*2]},W=resW(s),H=resH(s),k=Math.max(1,1280/W/1,0),lo=box(Math.min(1920,Math.max(1280,W*k)),1080),hi=box(Math.min(4096,W),Math.min(2304,Math.max(H,W/R)));
+  r.media=(q&&q.media||[]).map(m=>Object.assign({},m));r.base=document.createElement('canvas');r.cv=document.createElement('canvas');r.g=r.cv.getContext('2d',{alpha:false});
+  const a=await dkApi().start({id:key,kind:'play',data:q?q.data:b,format:x?'pptx':/\.odp$/i.test(name)?'odp':'ppt',steps:q&&q.steps,slides:q&&q.slides,w:lo[0],h:lo[1],big:hi[0]>lo[0]*1.1?hi:null,at:l.pg||1});
+  if(r.dead){dkApi().stop(key);return}if(!a||!a.ok)return fail('It couldn\'t be opened: '+(a&&a.error||'the player didn\'t start'));
+  r.ok=true;r.say='';r.video=r.cv;for(const [k,w] of DK.want)if(w.key===key){DK.want.delete(k);dkOffer(w.from,key)}}
+function dkFrame(m,px){const r=DK.on.get(m.id);if(!r||!r.base)return;const c=r.base;if(c.width!==m.w||c.height!==m.h){c.width=m.w;c.height=m.h;r.bg=c.getContext('2d',{alpha:false})}
+  r.bg.putImageData(new ImageData(new Uint8ClampedArray(px.buffer,px.byteOffset,px.byteLength),m.w,m.h),0,0);r.frames=(r.frames||0)+1;dkMix(r)}
+function dkMix(r){const b=r.base,c=r.cv;if(!b.width)return;if(c.width!==b.width||c.height!==b.height){c.width=c.videoWidth=b.width;c.height=c.videoHeight=b.height}
+  r.g.drawImage(b,0,0);for(const m of r.media)if(m.el&&!m.snd&&m.el.videoWidth&&m.seen)r.g.drawImage(m.el,m.x*c.width,m.y*c.height,m.w*c.width,m.h*c.height);dirty=true;if(LV)LV.dirty=true}
+// the videos and sounds of the slide that shows. A video starts once the slide has come to rest
+function dkMedia(r){
+  if(!r.media)return;const now=performance.now(),rest=r.stillAt||now-(r.stepAt||now)>3000;
+  for(const m of r.media){const on=!r.dead&&r.step>=m.step&&r.slide>=m.slide&&r.slide<=m.upto&&(m.snd||r.slide===m.slide);
+    if(!on){if(m.el){m.el.pause();m.el.src='';URL.revokeObjectURL(m.url);m.el=null;m.seen=false;dkMix(r)}continue}
+    if(!m.el){if(!m.snd&&!rest)continue;const T={mp4:'video/mp4',m4v:'video/mp4',mov:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',aac:'audio/aac',ogg:'audio/ogg'}[(/\.(\w+)$/.exec(m.file.name)||[])[1]?.toLowerCase()];
+      m.url=URL.createObjectURL(new Blob([m.file.data],{type:T||''}));const e=m.el=document.createElement(m.snd?'audio':'video');m.au={el:e};e.loop=m.loop;e.playsInline=true;e.src=m.url;
+      e.onerror=()=>{if(m.el===e){r.note=(m.snd?'a sound':'a video')+' in it can\'t be played here (use MP4 with H.264, MP3 or WAV)';m.seen=false}};
+      if(!m.snd){const f=()=>{if(m.el!==e)return;m.seen=true;dkMix(r);e.requestVideoFrameCallback(f)};e.requestVideoFrameCallback(f)}
+      dkVol(m);e.play().catch(()=>{e.muted=true;e.play().catch(()=>{})})}
+    dkVol(m)}}
+function dkVol(m){let v=0;const f=()=>{v=state.amute?0:state.avol??1};if(LV)withLive(f);else f();setVol(m.au,NETP&&NET.audioOn===false||!NETP&&NET.there?0:v*m.vol)}
 /* send its picture to a computer that asked */
 const dkIce=pc=>new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const t=setTimeout(r,2500);pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);r()}}});
 async function dkOffer(to,key){
@@ -3348,9 +3499,10 @@ async function dkOffer(to,key){
   const id=to+'|'+key,old=DK.out.get(id);if(old)old.pc.close();
   // away from the Mac the picture is made into video with the older (BT.601) colours, but nothing in it says so and the other side shows it with
   // the wrong ones: use VP9 and write it into each key frame's header (3 bits after the sync code)
+  if(!r.stream&&r.cv)r.stream=r.cv.captureStream(30);
   const mac=/Mac/.test(navigator.platform),pc=new RTCPeerConnection(mac?{iceServers:[]}:{iceServers:[],encodedInsertableStreams:true}),o={pc,key,to};DK.out.set(id,o);
   const tr=r.stream.getVideoTracks()[0].clone();tr.contentHint='motion';const sd=pc.addTrack(tr,r.stream);
-  if(!mac){const {readable,writable}=sd.createEncodedStreams();readable.pipeThrough(new TransformStream({transform(f,c){if(f.type==='key'){const b=new Uint8Array(f.data);if(b[0]>>4===8&&b[1]===0x49&&b[2]===0x83&&b[3]===0x42){b[4]=b[4]&0x1f|0x20;f.data=b.buffer}}c.enqueue(f)}})).pipeTo(writable).catch(()=>{})}
+  if(!mac){const {readable,writable}=sd.createEncodedStreams();readable.pipeThrough(new TransformStream({transform(f,c){if(f.type==='key'){const b=new Uint8Array(f.data);if(b[0]>>4===8&&b[1]===0x49&&b[2]===0x83&&b[3]===0x42){b[4]=r.cv?b[4]&0x0f|0x30:b[4]&0x1f|0x20;f.data=b.buffer}}c.enqueue(f)}})).pipeTo(writable).catch(()=>{})}
   try{const C=RTCRtpSender.getCapabilities('video').codecs,h=C.filter(c=>mac?/h264/i.test(c.mimeType):/vp9/i.test(c.mimeType)&&!/profile-id=[123]/.test(c.sdpFmtpLine||''));if(h.length)pc.getTransceivers()[0].setCodecPreferences([...h,...C.filter(c=>!h.includes(c))])}catch(e){}
   pc.onconnectionstatechange=()=>{if(/failed|closed/.test(pc.connectionState)){tr.stop();if(DK.out.get(id)===o)DK.out.delete(id)}};
   await pc.setLocalDescription(await pc.createOffer());
@@ -3358,12 +3510,12 @@ async function dkOffer(to,key){
   await dkIce(pc);dkSend(to,{k:'offer',key,sdp:pc.localDescription.sdp})}
 /* show the picture of another computer */
 function dkWatch(key,host,l){
-  const r={mode:'watch',key,host,kind:l.kind,t0:performance.now(),asked:performance.now(),say:`Waiting for ${dkApp(l.kind)} on ${dkName(host)}…`};DK.on.set(key,r);dkSend(host,{k:'want',key})}
+  const r={mode:'watch',key,host,kind:dkE(l),t0:performance.now(),asked:performance.now(),say:`Waiting for ${dkApp(dkE(l))} on ${dkName(host)}…`};DK.on.set(key,r);dkSend(host,{k:'want',key})}
 async function dkRtc(from,d){
   if(!d||typeof d!=='object')return;const key=String(d.key||''),r=DK.on.get(key);
   if(d.k==='want')return dkOffer(from,key);
   if(d.k==='answer'){const o=DK.out.get(from+'|'+key);if(o)await o.pc.setRemoteDescription({type:'answer',sdp:d.sdp}).catch(()=>{});return}
-  if(d.k==='at'){if(!NETP)dkAt(from,key,d.slide,d.slides);return}
+  if(d.k==='at'){if(!NETP)dkAt(from,key,d.slide,d.slides,d.step);return}
   if(d.k==='offer'){if(!r||r.mode!=='watch'||r.host!==from)return;if(r.pc)r.pc.close();
     const pc=r.pc=new RTCPeerConnection({iceServers:[]});pc.ontrack=e=>{try{e.receiver.jitterBufferTarget=0}catch(x){}r.video=dkVid(new MediaStream([e.track]));r.say=''};
     await pc.setRemoteDescription({type:'offer',sdp:d.sdp});await pc.setLocalDescription(await pc.createAnswer());await dkIce(pc);dkSend(from,{k:'answer',key,sdp:pc.localDescription.sdp})}}
@@ -3372,68 +3524,76 @@ const dkName=id=>id==='prod'?'the Production computer':id===dkMe()?'this compute
 let dkBusy=false;
 function dkTick(){
   if(!state||!DK.ready)return;const L=dkLive(),now=performance.now();
-  if(!NETP&&NET.api){DK.hosts={ppt:dkHost('ppt'),keynote:dkHost('keynote')};const j=JSON.stringify([DK.hosts,netPlayersOnline().map(p=>p.id)]);if(j!==DK.sent||now-(DK.sentAt||0)>5000){DK.sent=j;DK.sentAt=now;NET.api.send({t:'dkhosts',h:DK.hosts})}}
-  for(const [key,r] of DK.on){const x=L.get(key);if(!x||r.kind!==x.l.kind){if(!(r.mode==='run'&&x))dkOff(key);continue}
+  if(!NETP&&NET.api){DK.hosts={ppt:dkFirst('ppt'),keynote:dkFirst('keynote'),play:netPlayersOnline().every(p=>p.status&&p.status.deck&&p.status.deck.play)?dkMe():dkFirst('play')};const j=JSON.stringify([DK.hosts,netPlayersOnline().map(p=>p.id)]);if(j!==DK.sent||now-(DK.sentAt||0)>5000){DK.sent=j;DK.sentAt=now;NET.api.send({t:'dkhosts',h:DK.hosts})}}
+  for(const [key,r] of DK.on){const x=L.get(key);if(!x||r.kind!==dkE(x.l)){dkOff(key);continue}
     const h=dkHost(r.kind),run=h===dkMe();
     if(r.mode==='run'?!run:(run||h!==r.host)){if(h)dkOff(key);continue} // (no host for the moment: keep the last picture)
     if(r.mode==='run'&&r.retry&&now>r.retry){DK.on.delete(key);r.dead=true;continue}
-    if(r.mode==='watch'&&(!r.video?now-r.asked>9000:/failed|closed|disconnected/.test(r.pc&&r.pc.connectionState)&&now-r.asked>4000)){r.asked=now;dkSend(r.host,{k:'want',key})}}
-  for(const [key,{s,l}] of L){if(DK.on.has(key))continue;const h=dkHost(l.kind);if(!h)continue;
+    if(r.mode==='watch'&&(!(r.video&&r.video.videoWidth)?now-r.asked>5000:/failed|closed|disconnected/.test(r.pc&&r.pc.connectionState)&&now-r.asked>4000)){r.asked=now;dkSend(r.host,{k:'want',key})}}
+  for(const [key,{s,l}] of L){if(DK.on.has(key)||performance.now()-(DK.crash.get(key)??-1e9)<8000)continue;const e=dkE(l),h=dkHost(e);if(!h)continue;
     if(h===dkMe()){
       // a display computer runs it for its own outputs, or because it's the one the others look at; Production, when nobody else can
       if(NETP&&!screenMedia.has(key))continue;
-      if(NETP&&!(NET.led&&NET.led.has(String(s.id)))&&DK.hosts[l.kind]!==dkMe())continue;
+      if(NETP&&!(NET.led&&NET.led.has(String(s.id)))&&DK.hosts[e]!==dkMe())continue;
       dkRun(key,s,l)}
     else if(!NETP||NET.led&&NET.led.has(String(s.id)))dkWatch(key,h,l)}
-  if(!NETP)dkLine();
+  if(!NETP)dkLine();for(const r of DK.on.values()){if(r.media)dkMedia(r);if(r.stream&&r.cv)dkMix(r)} // (a still slide keeps sending its picture)
+
   document.querySelectorAll('[data-dks]').forEach(e=>{const t=dkSay(e.dataset.dks);if(e.textContent!==t)e.textContent=t});
 }
 /* slides: every computer that runs the file gets the command at once */
 function dkCmd(key,c){if(!NETP&&NET.api)NET.api.send({t:'dk',key,c});dkDo(key,c)}
 function dkDo(key,c){const r=DK.on.get(key);if(r&&r.mode==='run'&&r.ok)dkApi().cmd(key,c)}
 // where a show is, told by the program on computer `from`
-function dkAt(from,key,slide,slides){
-  DK.at.set(from+'|'+key,{slide,slides,t:performance.now()});if(NETP){const r=DK.on.get(key);if(r)r.at=[slide,slides];dkSend('prod',{k:'at',key,slide,slides});return}
+function dkAt(from,key,slide,slides,step){
+  DK.at.set(from+'|'+key,{slide,slides,step,t:performance.now()});if(NETP){const r=DK.on.get(key);if(r)r.at=[slide,slides,step];dkSend('prod',{k:'at',key,slide,slides,step});return}
   const [cid,rest]=[key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)],[sid,lid]=rest.split('#'),c=state.scenarios.find(x=>x.id===cid);if(!c)return;
-  const k=dkHost(dkKind(dkLayer(cid,sid,lid)?.deck));if(from!==k&&k)return; // the first computer counts; the others are kept in step with it
+  const y=dkLayer(cid,sid,lid),k=y&&dkHost(dkE(y));if(from!==k&&k)return; // the first computer counts; the others are kept in step with it
   const l=dkLayer(cid,sid,lid);if(l&&slide>0&&(l.pg!==slide||l.n!==slides)){l.pg=slide;l.n=slides;if(LV&&LV.id===cid)LV.st=null;slShow();netState()}}
 function dkLayer(cid,sid,lid){const c=state.scenarios.find(x=>x.id===cid),S=cid===state.active?state.screens:c&&c.snap&&c.snap.screens||[];return (S.find(s=>s.id===sid)?.layers||[]).find(l=>l.id===lid)}
 // main and backup each run the file: one that stays on another slide for over 3 seconds is taken to the first one's
 function dkLine(){
-  for(const [key,{l}] of dkLive()){const h=dkHost(l.kind),a=h&&DK.at.get(h+'|'+key);if(!a||!a.slide)continue;
-    for(const p of netPlayersOnline()){if(p.id===h)continue;const id=p.id+'|'+key,b=DK.at.get(id);if(!b||!b.slide||b.slide===a.slide||a.slide>a.slides){if(b)b.off=0;continue}
-      if(!b.off)b.off=performance.now();else if(performance.now()-Math.max(b.off,a.t)>3000){b.off=0;NET.api.send({t:'dk',key,c:a.slide,to:p.id})}}}}
+  for(const [key,{l}] of dkLive()){const h=dkHost(dkE(l)),a=h&&DK.at.get(h+'|'+key);if(!a||!a.slide)continue;
+    for(const p of netPlayersOnline()){if(p.id===h)continue;const id=p.id+'|'+key,b=DK.at.get(id);if(!b||!b.slide||b.slide===a.slide&&b.step===a.step||a.slide>a.slides){if(b)b.off=0;continue}
+      if(!b.off)b.off=performance.now();else if(performance.now()-Math.max(b.off,a.t)>3000){b.off=0;NET.api.send({t:'dk',key,c:a.step===undefined?a.slide:{step:a.step},to:p.id})}}}}
 /* the layer in the inspector */
 function dkSay(key){
-  const r=DK.on.get(key),l=(([c,r])=>{const [s,i]=r.split('#');return dkLayer(c,s,i)})([key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)]);if(!l)return '';const A=dkApp(l.kind),h=dkHost(l.kind);
-  if(!h)return l.kind==='keynote'?'No computer of this show has Keynote. Add a Mac that has it in Display computers (StageWall Display and Keynote installed), then it plays on Windows and Mac displays.':'No computer of this show has PowerPoint. Install it on the display computers, or on this one.';
-  if(!dkLive().has(key))return `Plays live in ${A} on ${dkName(h)} when this scenario is on the outputs.`;
-  if(r&&r.say)return r.say;const all=netPlayersOnline().filter(p=>p.status&&p.status.deck&&p.status.deck[l.kind]).map(p=>dkName(p.id));
+  const r=DK.on.get(key),l=(([c,r])=>{const [s,i]=r.split('#');return dkLayer(c,s,i)})([key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)]);if(!l)return '';const E=dkE(l),A=dkApp(E),h=dkHost(E);
+  if(!h)return l.kind==='keynote'?'No computer of this show has Keynote. Add a Mac that has it in Display computers (StageWall Display and Keynote installed), then it plays on Windows and Mac displays.':l.eng==='app'?'No computer of this show has PowerPoint. Install it on the display computers, or on this one, or play it with StageWall.':'The presentation player isn\'t on this computer. Install StageWall again with its setup.';
+  if(!dkLive().has(key))return E==='play'?'Plays when this scenario is on the outputs.':`Plays live in ${A} on ${dkName(h)} when this scenario is on the outputs.`;
+  if(r&&r.say)return r.say;const all=netPlayersOnline().filter(p=>p.status&&p.status.deck&&p.status.deck[E]).map(p=>dkName(p.id));if(E==='play')return `Slide ${l.pg||1}${l.n?' of '+l.n:''}`+(r&&r.note?' · '+r.note:'');
   return `Slide ${l.pg||1}${l.n?' of '+l.n:''} · live in ${A} on ${all.length?all.join(', '):dkName(h)}`}
 function dkRow(s,l,i){const k=esc(dkKey(s,l));return `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><button data-slb="-1" aria-label="Previous">‹</button><input type="number" data-slp min="1" max="${l.n||999}" step="1" value="${l.pg||1}" aria-label="Slide" style="width:58px;text-align:center"><span style="white-space:nowrap">${l.n?'/ '+l.n:''}</span><button data-slb="1" aria-label="Next">›</button></div>
     <span class="file" style="display:flex;margin-top:6px"><button tabindex="-1" style="width:100%">Replace presentation</button><input type="file" accept="${SLX.slice(1)}" data-lfile aria-label="Load a presentation for layer ${i+2}"></span>
     <label style="margin-top:6px">Fit<select data-lf="fit"><option value="contain" ${l.fit!=='cover'&&l.fit!=='stretch'?'selected':''}>Fit (letterbox)</option><option value="cover" ${l.fit==='cover'?'selected':''}>Fill (crop)</option><option value="stretch" ${l.fit==='stretch'?'selected':''}>Stretch</option></select></label>
-    <p class="note" style="margin-top:4px">${esc(l.deck||'')}</p><p class="note" style="margin-top:2px" data-dks="${k}">${esc(dkSay(dkKey(s,l)))}</p>${dkHost(l.kind)?'':`<button data-dkpg="${k}" style="margin-top:6px;width:100%" title="Without transitions, animations, video or sound">Use still pages until then</button>`}`}
+    ${l.kind==='keynote'?'':`<label style="margin-top:6px">Play with<select data-dkeng="${k}"><option value="">StageWall</option><option value="app" ${l.eng==='app'?'selected':''}>PowerPoint (must be installed)</option></select></label>`}
+    <p class="note" style="margin-top:4px">${esc(l.deck||'')}</p><p class="note" style="margin-top:2px" data-dks="${k}">${esc(dkSay(dkKey(s,l)))}</p>${dkHost(dkE(l))?'':`<button data-dkpg="${k}" style="margin-top:6px;width:100%" title="Without transitions, animations, video or sound">Use still pages until then</button>`}`}
 // no computer has the program: the slides as still pages, only when asked
+document.addEventListener('change',e=>{const b=e.target.closest&&e.target.closest('[data-dkeng]');if(!b)return;e.stopPropagation();const k=b.dataset.dkeng,c=k.indexOf(':'),[sid,lid]=k.slice(c+1).split('#'),l=dkLayer(k.slice(0,c),sid,lid);
+  if(l){if(b.value)l.eng=b.value;else delete l.eng;l.n=0;if(LV&&LV.id===k.slice(0,c))LV.st=null;commit();netState()}},true);
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-dkpg]');if(!b)return;const k=b.dataset.dkpg,c=k.indexOf(':'),[sid,lid]=k.slice(c+1).split('#'),f=screenMedia.get(k)?.el?._file;
   if(f){b.disabled=true;slLoad({id:sid},{id:lid},f,true,k.slice(0,c))}})
 /* add a file */
 async function dkAdd(cid,sid,lid,file){
   const api=window.stagewall,src=api.filePath?api.filePath(file):'';slSay('Adding '+file.name+'…');
-  const kind=dkKind(file.name),K=await api.convert.deck(kind,src?{name:file.name,path:src}:{name:file.name,data:new Uint8Array(await file.arrayBuffer())});
+  const put=(k,name,data)=>api.convert.deck(k,data?{name,data}:src?{name,path:src}:{name,data:null}),bytes=async()=>src?null:new Uint8Array(await file.arrayBuffer());
+  // a Keynote file becomes a PowerPoint file, which is what plays; the Keynote file itself is kept in the project's keynote folder
+  const kind='ppt',key=dkKind(file.name)==='keynote';let rough=false,K;
+  if(key){const r=await slConvert(file,'pptx');rough=r.rough;const O=await put('keynote',file.name,await bytes());if(!O||!O.ok)throw new Error(O&&O.error||'it couldn\'t be saved');K=await put('ppt',file.name.replace(/\.key$/i,'')+'.pptx',r.data)}
+  else K=await put('ppt',file.name,await bytes());
   if(!K||!K.ok)throw new Error(K&&K.error||'it couldn\'t be saved');
-  if(K.folder)throw new Error('this Keynote file is a folder. Save it as a single file in Keynote (File ▸ Advanced ▸ Change File Type)');
   const f=mcFile(Object.assign({type:'application/octet-stream'},K),null,{kind:'deck'});f.__sub=kind;
   const c=state.scenarios.find(x=>x.id===cid),S=c&&(cid===state.active?state.screens:c.snap&&c.snap.screens||[]).find(x=>x.id===sid);if(!S)return;
   S.layers=Array.isArray(S.layers)?S.layers:[];let L=lid&&S.layers.find(x=>x.id===lid);if(lid&&!L)return;
   if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k))k++;L={id:'L'+k,fit:'contain'};S.layers.push(L)}
-  const key=cid+':'+sid+'#'+L.id;dkOff(key);slDrop(key);for(const x of ['pages','auto'])delete L[x];Object.assign(L,{src:'deck',kind,deck:K.name,pg:1,n:0});
-  screenMedia.set(key,{el:dkHold(f),name:K.name});if(LV&&LV.id===cid){LV.st=null;LV.dirty=true}
-  dirty=true;renderProps();renderList();renderTracks();commit();const h=dkHost(kind);
-  toast(`${file.name} → ${S.name}`+(h?`, live in ${dkApp(kind)} on ${dkName(h)}`:''));if(!h)toast(dkSay(key))}
+  const lk=cid+':'+sid+'#'+L.id;dkOff(lk);slDrop(lk);for(const x of ['pages','auto'])delete L[x];Object.assign(L,{src:'deck',kind,deck:K.name,pg:1,n:0});
+  screenMedia.set(lk,{el:dkHold(f),name:K.name});if(LV&&LV.id===cid){LV.st=null;LV.dirty=true}
+  dirty=true;renderProps();renderList();renderTracks();commit();const E=dkE(L),h=dkHost(E);
+  toast(`${file.name}${key?' → '+K.name:''} → ${S.name}`+(rough?'. Converted without Keynote: check every slide, they can look different':'')+(h?E==='play'?'':`. Live in ${dkApp(E)} on ${dkName(h)}`:'. '+dkSay(lk)))}
 if(dkApi()){
   dkApi().can().then(c=>{DK.can=c||DK.can;DK.ready=true;if(NETP)netStatusPost()});
-  dkApi().on(m=>{if(m.t==='at')dkAt(dkMe(),m.id,m.slide,m.slides);else if(m.t==='gone')dkOff(m.id)});
+  dkApi().on(m=>{if(m.t==='at'){const r=DK.on.get(m.id);if(r&&m.step!==undefined){r.step=m.step;r.slide=m.slide;r.stillAt=0;r.stepAt=performance.now();dkMedia(r)}dkAt(dkMe(),m.id,m.slide,m.slides,m.step)}else if(m.t==='still'){const r=DK.on.get(m.id);if(r&&r.step===m.step){r.stillAt=performance.now();dkMedia(r)}}else if(m.t==='gone'){const r=DK.on.get(m.id);if(r&&r.ok&&performance.now()-r.t0<20000)DK.crash.set(m.id,performance.now());dkOff(m.id)}});
+  if(dkApi().onFrame)dkApi().onFrame(dkFrame);
   setInterval(()=>{try{dkTick()}catch(e){console.error('deck',e)}},400);
   if(!NETP&&window.stagewall.net&&window.stagewall.net.onRtc)window.stagewall.net.onRtc(m=>{dkRtc(m.from,m.d)});
 }
@@ -4718,7 +4878,7 @@ async function netMsg(m){
   if(m.t==='audio'){if(NET.audioOn!==!!m.on)netSetAudio(!!m.on);return}
   if(m.t==='pg'){slFromNet(m);return}
   if(m.t==='dk'){dkDo(m.key,m.c);return}
-  if(m.t==='dkhosts'){const was=JSON.stringify(DK.hosts);DK.hosts=m.h||{};for(const [k,r] of DK.on)if(r.at)dkSend('prod',{k:'at',key:k,slide:r.at[0],slides:r.at[1]});if(was!==JSON.stringify(DK.hosts))netEnsureMedia();return}
+  if(m.t==='dkhosts'){const was=JSON.stringify(DK.hosts);DK.hosts=m.h||{};for(const [k,r] of DK.on)if(r.at)dkSend('prod',{k:'at',key:k,slide:r.at[0],slides:r.at[1],step:r.at[2]});if(was!==JSON.stringify(DK.hosts))netEnsureMedia();return}
   if(m.t==='rtc'){dkRtc(m.from,m.d);return}
   if(m.t==='tvol'){netSetTrackVol(m.v);return}
   if(m.t==='vol'){netSetDispVol(m.v);return}
@@ -4899,7 +5059,7 @@ async function netLoadShow(rev){
 function netNeeded(){
   const M=NET.man&&NET.man.man,out=new Set();NET.led=new Set();if(!M||!state||!state.ao)return out;
   // presentations this computer runs for the others
-  for(const [k,i] of Object.entries(M.screens||{})){const f=(M.files||[]).find(x=>x.i===i);if(f&&dkIs(f)&&DK.can[dkKind(f.name)]&&DK.hosts[dkKind(f.name)]===dkMe())out.add(i)}
+  for(const [k,i] of Object.entries(M.screens||{})){const f=(M.files||[]).find(x=>x.i===i);if(f&&dkIs(f)&&[dkKind(f.name),'play'].some(k=>DK.can[k]&&DK.hosts[k]===dkMe()))out.add(i)}
   if(NET.audioOn!==false)for(const i of Object.values(M.audio||{}))out.add(i); // this display plays the show's audio
   const outs=Object.keys(NET.assign||{}).map(aoScr).filter(Boolean);if(!outs.length)return out;
   const L=aoCompLayout(),led=new Set();
