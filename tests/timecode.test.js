@@ -3,7 +3,7 @@
 const dgram = require('dgram'), vm = require('vm');
 const { ok, done, wait, html, cut, showCaptain, startControl } = require('./lib');
 const TC = showCaptain().TC, src = html();
-const lib = cut(src, 'var CTL={midi:null', 'const ctlSave=') + cut(src, 'function ctlRate(code){', '// timecode stopped: pause with it') + cut(src, 'function ctlMidi(e){', 'async function ctlMidiStart()');
+const lib = cut(src, 'var CTL={midi:null', 'const ctlSave=') + cut(src, 'function ctlRate(code){', '// when the timecode stops or is lost') + cut(src, 'function ctlMidi(e){', 'async function ctlMidiStart()');
 function make(set, saved) {
   const ctx = { NETP: false, setTimeout() {}, window: {}, dec: [], toasts: [], state: { scenarios: [] }, ctlGo() {}, ctlRun() {}, ctlPanel() {}, $: () => null, LV: null, playing: false, T: 0, seekAll() {},
     performance: { now: () => 0 }, localStorage: { getItem: (k) => (k === 'stagewall-ctl' && saved ? JSON.stringify(saved) : null) } };

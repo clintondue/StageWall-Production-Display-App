@@ -82,3 +82,21 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] File ▸ Media Library: sizes and uses are right; Show in Folder works; a missing file can be found again.
 - [ ] File ▸ Export Pixel Maps: one picture per output and Slices.csv match Output Mapping.
 - [ ] Mac: macOS asks for camera access the first time a Live input is used.
+
+## Timecode
+
+- [ ] LTC from a real player into an audio input: the reader at the bottom shows the same timecode, and turns orange when it stops. With Follow on, the show keeps playing.
+- [ ] Timecode routing: with Follow on, each scenario starts at its timecode, on the display computers too.
+- [ ] Mac: choosing LTC asks for the Microphone.
+
+## Slides
+
+- [ ] Windows display with PowerPoint: drop a .pptx with transitions, an animation, a video and sound on a screen. It plays on the output as in PowerPoint, and → goes one click further.
+- [ ] The PowerPoint window never covers an output, also on a display computer whose monitors are all outputs.
+- [ ] A presentation of your own that was already open in PowerPoint stays open.
+- [ ] Main and backup: both on the same slide after ten changes.
+- [ ] A display without PowerPoint shows the picture of one that has it, in the right colours.
+- [ ] Mac display with Keynote: a .key file plays with its transitions. Windows displays show the same picture.
+- [ ] Close Production: the presentation stays on. Open it again: still on, same slide.
+- [ ] Change scenario and back: it returns on the slide it was on.
+- [ ] A presenter's clicker changes the slides on the display computers.

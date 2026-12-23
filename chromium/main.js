@@ -78,14 +78,17 @@ const DISPLAY = LOCKED; // Production always edits the show; display computers r
 // project folders in Documents/StageWall (Production only)
 const PRJ = LOCKED ? null : require('./project.js')({ app, ipcMain });
 // other video, audio and pictures become HAP, WAV and PNG
-if (!LOCKED) { try { require('./convert.js')({ app, ipcMain, prj: PRJ }); } catch (e) { console.error('convert', e); } }
+// live PowerPoint and Keynote, on every computer that has them
+try { require('./deck.js')({ app, ipcMain, getWin: () => win, fileOf: LOCKED ? (h) => (/^[0-9a-f]{64}$/.test(String(h)) ? path.join(app.getPath('userData'), 'media-cache', h) : null) : null }); } catch (e) { console.error('deck', e); }
+if (!LOCKED) { try { require('./convert.js')({ app, ipcMain, prj: PRJ }); } catch (e) { console.error('convert', e); }
+  try { require('./slides.js').setup({ app, ipcMain }); } catch (e) { console.error('slides', e); } }
 // laptops with two graphics chips (ASUS ROG and other gaming laptops, older MacBook Pros): ask for the
 // fast one, not the built-in chip; and use the graphics card even where Chromium is unsure of its driver
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 // keep drawing and playing when a window is covered (a display computer's own window sits behind its
 // full-screen outputs): no occlusion detection, no backgrounding of covered windows or their timers
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-background-timer-throttling');

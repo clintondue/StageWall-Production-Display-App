@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), http = require('http'), crypto
 
 module.exports = ({ app, ipcMain }) => {
   const ROOT = () => path.join(app.getPath('documents'), 'StageWall');
-  const SUB = ['video', 'audio', 'obj'];
+  const SUB = ['video', 'audio', 'obj', 'pdf', 'ppt', 'keynote'];
   const lastFile = () => path.join(app.getPath('userData'), 'last-project.json');
   const token = crypto.randomBytes(12).toString('hex');
   let cur = null, port = 0;

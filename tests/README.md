@@ -11,9 +11,10 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 |---|---|
 | `show-control.test.js` | OSC and HTTP commands (scenarios, transport, volumes, display audio, blackout, master brightness), sent with Show Captain's own code |
 | `timecode.test.js` | MIDI and Art-Net timecode at every rate, the rate warning, drop-frame labels, the Art-Net listener on UDP 6454 |
+| `ltc.test.js` | LTC (timecode as sound) at every rate, with noise, weak and distorted signals |
 | `master.test.js` | Blackout and master brightness fades, what goes to the display computers, the outputs' drawing |
 | `page.test.js` | The page loads; display audio commands do what the buttons do; `/status` |
-| `app/app.test.js` | Both apps running: every command and both timecodes reach the display computer, with Production's window open and minimized |
+| `app/app.test.js` | Both apps running: every command and MIDI and Art-Net timecode reach the display computer, with Production's window open and minimized |
 
 The compatibility tests use [Show Captain](https://github.com/vx-edgar/ShowCaptain)'s real senders. They fetch it once into
 `tests/.showcaptain`, or use `SHOWCAPTAIN=/path/to/ShowCaptain`. The app test needs Linux with Xvfb, openbox and

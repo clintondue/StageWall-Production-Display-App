@@ -28,7 +28,8 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     }
     return [...out];
   };
-  const info = () => ({ hn: os.hostname(), apart: !!process.env.STAGEWALL_TEST_APART, pass: !!cfg.passHash, mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
+  const keynote = () => { try { return require('./slides.js').of(app).can().key; } catch (e) { return false; } };
+  const info = () => ({ key: keynote(), hn: os.hostname(), apart: !!process.env.STAGEWALL_TEST_APART, pass: !!cfg.passHash, mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
 
   ipcMain.handle('net-info', () => info());
   ipcMain.handle('net-set', (_e, o) => {
@@ -119,6 +120,12 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         req.on('end', () => { try { const s = JSON.parse(b); const c = clients.get(String(s.id)); if (c) { c.status = s; c.seen = Date.now(); if (s.name) c.info.name = String(s.name).slice(0, 60); playersOut(); } } catch (e) {} json(res, 200, {}); });
         return;
       }
+      // messages between computers of this show, passed on by Production: setting up the live picture of a presentation
+      if (u.pathname === '/rtc' && req.method === 'POST') {
+        let b = ''; req.on('data', (d) => { b += d; if (b.length > 5e5) req.destroy(); });
+        req.on('end', () => { let ok = false; try { const m = JSON.parse(b), from = clients.get(String(m.from)); if (from && from.ip === ip) { ok = true; if (m.to === 'prod') send('dir-rtc', { from: from.id, d: m.d }); else { const c = clients.get(String(m.to)); if (c) sse(c, { t: 'rtc', from: from.id, d: m.d }); } } } catch (e) {} json(res, ok ? 200 : 403, { ok }); });
+        return;
+      }
       if (u.pathname === '/manifest') return show.manifest ? json(res, 200, show.manifest) : json(res, 404, { error: 'no show yet' });
       const hm = u.pathname.match(/^\/blob\/([0-9a-f]{64})$/);
       if (hm) {
@@ -202,6 +209,21 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (!['relaunch', 'restart', 'shutdown'].includes(action)) return { ok: false, error: 'bad request' };
       const d = found.get(id) || (clients.get(id) && clients.get(id).ip ? { host: clients.get(id).ip, port: DISPLAY_PORT } : null);
       return d ? tell(d, 'power/' + action) : { ok: false, error: 'That display computer isn\'t on the network right now' };
+    });
+    // a Keynote file goes to a display computer that has Keynote, and comes back as a PDF
+    ipcMain.handle('dir-keynote', async (_e, id, p) => {
+      const d = found.get(id) || (clients.get(id) && clients.get(id).ip ? { host: clients.get(id).ip, port: DISPLAY_PORT } : null);
+      if (!d) return { ok: false, error: 'That display computer isn\'t on the network right now' };
+      const onDisk = !p.data, size = onDisk ? fs.statSync(p.path).size : p.data.length;
+      if (onDisk && fs.statSync(p.path).isDirectory()) return { ok: false, error: 'This Keynote file is a folder. Save it as a single file in Keynote (File ▸ Advanced ▸ Change File Type)' };
+      return new Promise((resolve) => {
+        const rq = http.request({ host: d.host, port: d.port, method: 'POST', path: `/slides?dir=${encodeURIComponent(cfg.id)}&name=${encodeURIComponent(String(p.name || 'slides.key'))}`, headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': size }, timeout: 420000 }, (res) => {
+          const b = []; res.on('data', (x) => b.push(x)); res.on('error', (e) => resolve({ ok: false, error: e.message }));
+          res.on('end', () => { const B = Buffer.concat(b); if (res.statusCode === 200) return resolve({ ok: true, pdf: B }); let m = {}; try { m = JSON.parse(B.toString('utf8')); } catch (e) {} resolve({ ok: false, error: m.error || (res.statusCode === 404 ? 'its StageWall Display is an older build: update it' : 'it answered ' + res.statusCode) }); });
+        });
+        rq.on('timeout', () => rq.destroy(new Error('it took too long'))); rq.on('error', (e) => resolve({ ok: false, error: e.message }));
+        if (onDisk) fs.createReadStream(p.path).on('error', (e) => rq.destroy(e)).pipe(rq); else rq.end(Buffer.from(p.data));
+      });
     });
     ipcMain.handle('dir-adopt', (_e, id, pass) => { const d = found.get(id); return d ? tell(d, 'connect', pass) : { ok: false, error: 'That display computer isn\'t on the network right now' }; });
     ipcMain.handle('dir-release', async (_e, id) => {
@@ -355,6 +377,19 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         return;
       }
       if (req.method === 'GET' && req.url === '/info') return json(res, 200, Object.assign(info(), { dir: mine.id, dirName: mine.name }));
+      if (req.method === 'POST' && u.pathname === '/slides') { // Keynote for a Production that can't have it
+        if (!mine.id || u.searchParams.get('dir') !== mine.id) { req.resume(); return json(res, 403, { error: 'Only the Director this display computer is added to can do that' }); }
+        const name = path.basename(String(u.searchParams.get('name') || ''));
+        if (!/\.key$/i.test(name) || !keynote()) { req.resume(); return json(res, 422, { error: 'Keynote isn\'t installed there' }); }
+        const tmp = path.join(app.getPath('temp'), 'stagewall-key-' + crypto.randomBytes(8).toString('hex')), out = fs.createWriteStream(tmp), end = () => fs.rm(tmp, { force: true }, () => {});
+        req.on('aborted', () => { out.destroy(); end(); }); out.on('error', (e) => { end(); json(res, 500, { error: e.message }); });
+        out.on('finish', async () => {
+          const r = await require('./slides.js').of(app).run({ name, path: tmp }); end();
+          if (!r.ok) return json(res, 422, { error: r.error });
+          res.writeHead(200, Object.assign({ 'Content-Type': 'application/pdf', 'Content-Length': r.pdf.length }, cors)); res.end(r.pdf);
+        });
+        req.pipe(out); return;
+      }
       const power = (req.url.match(/^\/power\/(relaunch|restart|shutdown)$/) || [])[1];
       const upd = req.url === '/update';
       if (req.method !== 'POST' || (req.url !== '/connect' && req.url !== '/release' && !power && !upd)) { res.writeHead(404, cors); res.end(); return; }

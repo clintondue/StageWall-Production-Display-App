@@ -111,7 +111,7 @@ build_chromium(){
   local RES="$APP/Contents/Resources" PL="$APP/Contents/Info.plist"
   rm -f "$RES/default_app.asar"
   mkdir -p "$RES/app"
-  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
   # refresh-rate helper (CoreGraphics), for System refresh rate; skipped if Swift isn't installed
@@ -135,8 +135,11 @@ build_chromium(){
   # live inputs (capture cards, cameras) as screen content
   /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$PL" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string $NAME shows capture cards and cameras on LED screens, as a Live input." "$PL"
+  # LTC timecode comes in as sound
+  /usr/libexec/PlistBuddy -c "Delete :NSMicrophoneUsageDescription" "$PL" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string $NAME reads LTC timecode from an audio input." "$PL"
   /usr/libexec/PlistBuddy -c "Delete :NSAppleEventsUsageDescription" "$PL" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string $NAME restarts or shuts down this Mac when its Director asks." "$PL"
+  /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string $NAME opens presentations with PowerPoint or Keynote, and restarts or shuts down this Mac when its Director asks." "$PL"
 }
 
 if [ "$ENGINE" = chromium ]; then build_chromium; else build_native; fi

@@ -107,6 +107,9 @@ Documents/StageWall/Gala Night/
   video/            videos and pictures
   audio/            audio
   obj/              3D models
+  pdf/              PDF files, each with its pages in a folder beside it
+  ppt/              PowerPoint files, the same way
+  keynote/          Keynote files, the same way
   original/         the files that were converted (see Media formats)
 ```
 
@@ -187,6 +190,30 @@ Good to know:
 - The picture passes through one more program, so expect some delay, and display computers don't show it frame-locked to each other. For content that must match across screens, play files.
 - If the camera doesn't show up on a Mac, update NDI Tools and macOS first: NDI lists known problems with Virtual Input on some versions.
 - Set the tool to start with the computer on unattended display computers.
+
+### Slides (PDF, PowerPoint and Keynote)
+
+Add a **PDF**, **PowerPoint** or **Keynote** file (.pdf, .pptx, .ppt, .ppsx, .pps, .odp, .key) like any other media: drag it onto a screen in the 3D view, double-click the screen, or use **Load media** in the inspector. It becomes one layer on top of the screen's content.
+
+Change slides with **← →**, **Page Up / Page Down** (most presenter clickers), the **‹ 3 / 24 ›** buttons by the play button, the layer's own buttons in the inspector, or show control. While slides are on the outputs, **Shift + ← →** moves the timeline.
+
+**PowerPoint and Keynote play live.** StageWall doesn't convert them. The real file runs in PowerPoint or Keynote, and that picture is the layer, so transitions, animations, video and sound are the presentation's own. → goes to the next click, as in the program itself.
+
+| The displays | What to install | What happens |
+|---|---|---|
+| PowerPoint on Windows or Mac displays | PowerPoint on every display computer that shows it | Each one runs the file itself |
+| A display without PowerPoint | PowerPoint on one other display computer, or on the Production computer | That computer runs it and sends its live picture over the network |
+| Keynote on Mac displays | Keynote on each Mac | Each one runs the file itself |
+| Keynote on Windows displays | Keynote and StageWall Display on one Mac, added in **Display computers** (it needs no outputs) | The Mac runs it and sends its live picture to the Windows displays |
+
+- **The sound** comes out of the computer that runs the file, not through StageWall's volume. When main and backup both run it, both play sound: open only one of them at the mixer.
+- **Closing Production** doesn't stop a presentation that runs on a display computer. A computer that sends its picture to others must stay on; use a wired network for it.
+- **On a Mac**, allow StageWall in System Settings ▸ Privacy & Security: **Screen Recording**, **Automation** (Keynote, PowerPoint) and **Accessibility**. Do it before the show.
+- PowerPoint must be activated and have been opened once. Leave its window alone while the show runs; it stays behind the outputs, or on a monitor without outputs.
+- No computer has the program? The layer says so, and offers still pages (no transitions, video or sound) until there is one.
+- **PDF files** need no other program. Their pages are saved as pictures beside the file, all displays get all of them, and pages can change by themselves every few seconds.
+- The files are kept in the project's `pdf`, `ppt` and `keynote` folders.
+- An export for StageWall Previz has a PDF's current page as a picture. Live presentations are left out.
 
 ### Scenarios
 
@@ -297,6 +324,7 @@ Other systems can run the show: Stream Deck with Companion, QLab, a lighting des
 | Go scenario 3 (or by name) | `/go/3`, `/go/Intro` | `/stagewall/go 3` |
 | Next / previous scenario | `/next`, `/prev` | `/stagewall/next`, `/stagewall/prev` |
 | Play, pause, toggle | `/play`, `/pause`, `/toggle` | `/stagewall/play`, `/stagewall/pause`, `/stagewall/toggle` |
+| Slides: next, previous, first, last, or a page | `/slides/next`, `/slides/prev`, `/slides/first`, `/slides/last`, `/slides/5` | `/stagewall/slides/next`, `/stagewall/slides/prev`, `/stagewall/slides 5` |
 | Production's volume | `/volume/80` | `/stagewall/volume 0.8` |
 | A display computer's volume | `/display/2/volume/60` | `/stagewall/display/2/volume 0.6` |
 | A display computer's audio on / off | `/display/2/audio/on`, `/display/2/audio/off`, `/display/2/audio/toggle` | `/stagewall/display/2/audio 1` (or `0`), or for a button `/stagewall/display/2/audio/on`, `…/audio/off`, `…/audio/toggle` |
@@ -310,15 +338,33 @@ Show control and MIDI timecode also work while Production is **minimized** or be
 
 The display number is the one Production gives a display computer when you add it (Display 2). Audio on / off does the same as that display's **Audio on / Audio off** button. Use `/stagewall/display/2/audio` with 1 or 0 from a control that holds its state (a toggle or a cue). Use the `…/audio/on`, `…/audio/off` and `…/audio/toggle` addresses from a button: they act on the press and ignore the release.
 
-**MIDI** (any MIDI input on the Production computer): **Program Change** 1 starts scenario 1, 2 starts scenario 2 and so on, and **Control Change 7** sets the volume. With **Follow MIDI timecode** switched on in Show Control, the playing scenario's time follows incoming MTC, and it plays and pauses with it. Set the timecode at which the scenario starts there.
+**MIDI** (any MIDI input on the Production computer): **Program Change** 1 starts scenario 1, 2 starts scenario 2 and so on, and **Control Change 7** sets the volume.
 
-**Art-Net timecode:** set **Timecode from** in Show Control to **Art-Net timecode** and Production listens for ArtTimeCode on UDP port 6454, from any computer on the show network (Show Captain sends it as broadcast). No MIDI connection is needed, and it can come from the same computer. The port is only opened while Art-Net is chosen, so other Art-Net software on this computer keeps it otherwise. Show Control shows the address it comes from.
-
-MTC and Art-Net timecode work at 24, 25, 29.97 drop-frame and 30 fps, and at 23.976 and 29.97 non-drop. MIDI timecode sends the same rate code for 30 and 29.97 non-drop, and for 24 and 23.976, so set **Timecode rate** in Show Control to what the sender runs at (the default is 24 / 25 / 30 fps, exact). StageWall times the incoming timecode, and after about 20 seconds Show Control warns if the choice looks wrong; it never changes the rate by itself. Drop-frame timecode (with a ; before the frames) needs no choice.
-
-**Recommended app: Show Captain.** A show-control app for Windows and Mac, with a cue list, a timeline and a page of buttons and faders, all following one master clock. Add an OSC or HTTP command from the table above to a cue, a marker or a button, and send it to the Production computer's address. It can also send the MIDI timecode that StageWall follows.
+**Recommended app: Show Captain.** A show-control app for Windows and Mac, with a cue list, a timeline and a page of buttons and faders, all following one master clock. Add an OSC or HTTP command from the table above to a cue, a marker or a button, and send it to the Production computer's address. It can also send the MIDI and Art-Net timecode that StageWall follows.
 
 Download: **[github.com/vx-edgar/ShowCaptain](https://github.com/vx-edgar/ShowCaptain)**
+
+#### Timecode (LTC, MIDI and Art-Net)
+
+Production follows **MIDI timecode** (MTC), **Art-Net timecode** and **LTC** (timecode as sound, on any audio input), at 23.976, 24, 25, 29.97, 29.97 drop-frame and 30 frames per second.
+
+The **Timecode** button by the play button opens **Timecode routing**, where each scenario gets a start timecode:
+
+1. Choose where the timecode comes from (below).
+2. Type a start for each scenario (`01:00:00:00`, or just `01000000`), or press **Now** to use the timecode coming in. Leave a scenario empty to keep it off the timecode.
+3. Switch on **Follow timecode**.
+
+When the timecode reaches a start, that scenario goes to the outputs and display computers, at the exact place in it, also after a jump. **If the timecode stops or is lost, the show keeps playing** on its own clock, and follows again as soon as the timecode is back. A looping scenario repeats until the next start; one that plays once stops at its end. Pressing **Go** on another scenario overrides the timecode until it reaches the next start. The start times are saved in the project; the source and Follow are kept on this computer.
+
+While **Follow timecode** is on, the **timecode reader** shows in the middle of the bottom bar: the incoming timecode in green, or in orange when it stops, and then the scenario's own time. With Follow off, it is hidden.
+
+| Source | How it comes in |
+|---|---|
+| **MIDI timecode** | Any MIDI input on the Production computer |
+| **Art-Net timecode** | UDP port 6454, from any computer on the show network, or this one (Show Captain sends it as broadcast). The port is only open while Art-Net is chosen |
+| **LTC** | Any audio input, left or right channel; the bar shows its level. On a Mac, allow the **Microphone** the first time: macOS counts every audio input as one |
+
+MIDI and Art-Net timecode send the same rate code for 30 and 29.97 non-drop, and for 24 and 23.976, so set **Timecode rate** in Show Control to what the sender runs at (the default is 24 / 25 / 30 fps, exact). StageWall times the incoming timecode, and after about 20 seconds Show Control warns if the choice looks wrong; it never changes the rate by itself. LTC measures its rate, so it needs no choice.
 
 The scenario that starts by itself when the playing one ends is marked **NEXT** in the scenario list.
 
@@ -409,8 +455,10 @@ chromium/                      App shell (Electron), the same for Mac and Window
   control.js                   Show control: HTTP and OSC
   gpu.js                       Graphics-card temperature and load
   convert.js                   Converting media to HAP, WAV and PNG
+  slides.js                    PowerPoint and Keynote files to PDF, for still pages
+  deck.js                      runs a presentation live in PowerPoint or Keynote
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
-LEDVisualizer/Web/             The app's page (index.html) with three.js and fonts
+LEDVisualizer/Web/             The app's page (index.html) with three.js, pdf.js and fonts
 LEDVisualizer/, *.xcodeproj    The WebKit edition (Mac only)
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg

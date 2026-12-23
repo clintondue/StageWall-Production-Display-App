@@ -8,6 +8,7 @@
 //                      /stagewall/display/2/volume 0.6
 //                      /stagewall/display/2/audio 1 (or 0)   for a control that holds on / off
 //                      /stagewall/display/2/audio/on  /…/audio/off  /…/audio/toggle   for buttons (press only)
+//                      /stagewall/slides/next  /…/prev  /…/first  /…/last  /stagewall/slides 5   (HTTP: /slides/next  /slides/5)
 //                      /stagewall/blackout 1 (or 0) [fade s]   /stagewall/blackout/on|off|toggle [press] [fade s]
 //                      /stagewall/master 0.6 [fade s]   (every output's brightness, 0–1 or 0–100)
 //   HTTP also          /blackout/on  /blackout/off  /blackout/toggle  /blackout/on/2.5 (fade s)  /master/60  /master/60/2
@@ -39,6 +40,10 @@ module.exports = function setupControl({ ipcMain, getWin }) {
     const [a, b, c, d] = parts;
     if (a === 'go' && b != null) return run('go', b);
     if (['next', 'prev', 'play', 'pause', 'toggle'].includes(a)) return run(a);
+    if (a === 'slides' && b != null) {
+      if (b === 'next' || b === 'prev' || b === 'first' || b === 'last') return run('slides', b);
+      const n = Math.round(parseFloat(b)); return isFinite(n) && n > 0 ? run('slides', n) : null;
+    }
     if (a === 'volume' && b != null) return run('volume', num(b));
     if (a === 'display' && b != null && c === 'volume' && d != null) return run('display-volume', num(d), { display: +b });
     if (a === 'blackout' && b != null) {
@@ -79,7 +84,7 @@ module.exports = function setupControl({ ipcMain, getWin }) {
     if (!parts.length || parts[0] === 'status') { res.writeHead(200, cors); res.end(JSON.stringify(status)); return; }
     // volume as 0–100 (or 0–1)
     const r = fromPath(parts, (v) => { v = parseFloat(v); return v > 1 ? v / 100 : v; });
-    if (r == null) { res.writeHead(404, cors); res.end(JSON.stringify({ error: 'Unknown command', commands: ['/go/<number or name>', '/next', '/prev', '/play', '/pause', '/toggle', '/volume/<0-100>', '/display/<n>/volume/<0-100>', '/display/<n>/audio/<on|off|toggle>', '/blackout/<on|off|toggle>[/<fade s>]', '/master/<0-100>[/<fade s>]', '/status'] })); return; }
+    if (r == null) { res.writeHead(404, cors); res.end(JSON.stringify({ error: 'Unknown command', commands: ['/go/<number or name>', '/next', '/prev', '/play', '/pause', '/toggle', '/slides/<next|prev|first|last|page number>', '/volume/<0-100>', '/display/<n>/volume/<0-100>', '/display/<n>/audio/<on|off|toggle>', '/blackout/<on|off|toggle>[/<fade s>]', '/master/<0-100>[/<fade s>]', '/status'] })); return; }
     res.writeHead(r ? 200 : 503, cors); res.end(JSON.stringify({ ok: !!r }));
   });
   srv.on('error', () => { httpOk = false; });
@@ -103,6 +108,10 @@ module.exports = function setupControl({ ipcMain, getWin }) {
     if (needsArg && args.length) parts.push(String(args[0]));
     // a button sends 1 when pressed and 0 when let go: act on the press only
     if (['next', 'prev', 'play', 'pause', 'toggle'].includes(parts[0]) && args.length && +args[0] === 0) return;
+    if (parts[0] === 'slides') {
+      if (parts.length === 1) { if (!args.length) return; parts.push(String(args[0])); }
+      else if (args.length && +args[0] === 0) return; // button let go
+    }
     if (audio && parts.length === 4 && ['on', 'off', 'toggle'].includes(String(parts[3]).toLowerCase()) && args.length && +args[0] === 0) return;
     // blackout and master: value (or button press) first, then an optional fade time in seconds
     if (parts[0] === 'blackout' || parts[0] === 'master') {

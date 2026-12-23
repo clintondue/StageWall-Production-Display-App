@@ -33,6 +33,7 @@ const one = (name, want) => ok(name, JSON.stringify(norm(got[0] || null)) === JS
     ['/stagewall/blackout/on', '', { cmd: 'blackout', arg: 'on', fade: null }], ['/stagewall/blackout/off', '1 3', { cmd: 'blackout', arg: 'off', fade: 3 }],
     ['/stagewall/blackout', '', null], ['/stagewall/master', '0.6', { cmd: 'master', arg: 0.6, fade: null }],
     ['/stagewall/master', '40 1.5', { cmd: 'master', arg: 0.4, fade: 1.5 }], ['/stagewall/master', 'f:1', { cmd: 'master', arg: 1, fade: null }],
+    ['/stagewall/slides', '5', { cmd: 'slides', arg: 5 }], ['/stagewall/slides/next', '1', { cmd: 'slides', arg: 'next' }], ['/stagewall/slides/next', '0', null], ['/stagewall/slides/prev', '', { cmd: 'slides', arg: 'prev' }], ['/stagewall/slides', '0', null],
     ['/stagewall/master', '-1', null], ['/stagewall/master', '0.5 120', { cmd: 'master', arg: 0.5, fade: 60 }]]) { await osc(a, args); one(`${a} ${args}`.trim(), want); }
   { got.length = 0; const u = dgram.createSocket('udp4'); for (const v of [0, 0.25, 1]) u.send(Buffer.from(TC.oscMessage('/stagewall/master', [{ t: 'f', v }])), 47816, '127.0.0.1'); await wait(100); u.close();
     ok('a Show Captain fader drives master 0 / 0.25 / 1', JSON.stringify(got.map((m) => m.arg)) === '[0,0.25,1]', got.map((m) => m.arg)); }

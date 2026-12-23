@@ -61,14 +61,14 @@ async function round(minimized) {
   const mtc = async (from, secs) => { for (let t = from; t < from + secs; t += 0.04) { await page(PROD, `ctlMidi({data:${JSON.stringify(TC.mtcFullFrame(TC.framesToTC(Math.round(t * 25), R25), R25))}});return 1`); await wait(40); } };
   await mtc(5, 2.5); L = await live(); ok('MIDI timecode at 00:00:05 runs the display near 7.5 s' + tag, L && L.playing && Math.abs(L.T - 7.5) < 0.6, L);
   await mtc(12, 2.5); L = await live(); ok('a jump to 00:00:12 moves it near 14.5 s' + tag, L && Math.abs(L.T - 14.5) < 0.6, L);
-  L = await until(async () => { const l = await live(); return l && !l.playing && l; }); ok('timecode stopped: the display pauses' + tag, L && !L.playing, L);
+  { const T0 = L && L.T; await wait(2000); L = await live(); ok('timecode stopped: the display keeps playing' + tag, L && L.playing && L.T > T0 + 1, L); }
   // Art-Net timecode over UDP 6454, the packets Show Captain broadcasts
   await page(PROD, 'CTL.set.tcsrc="artnet";CTL.code=null;CTL.meas=null;return (await window.stagewall.control.artnet(true)).ok');
   const u = dgram.createSocket({ type: 'udp4', reuseAddr: true }); await new Promise((r) => u.bind(0, r)); u.setBroadcast(true);
   const art = async (from, secs) => { for (let n = Math.round(from * 25); n < (from + secs) * 25; n++) { u.send(Buffer.from(TC.artTimeCode(TC.framesToTC(n, R25), R25)), 6454, '255.255.255.255'); await wait(40); } };
   await art(20, 2.5); L = await live(); ok('Art-Net timecode at 00:00:20 runs the display near 22.5 s' + tag, L && L.playing && Math.abs(L.T - 22.5) < 0.6, L);
   { const from = await page(PROD, 'return CTL.from'); ok('Show Control shows the address it comes from' + tag, /^\d+\.\d+\.\d+\.\d+$/.test(from || ''), from); }
-  L = await until(async () => { const l = await live(); return l && !l.playing && l; }); ok('Art-Net stopped: the display pauses' + tag, L && !L.playing, L);
+  { const T0 = L && L.T; await wait(2000); L = await live(); ok('Art-Net stopped: the display keeps playing' + tag, L && L.playing && L.T > T0 + 1, L); }
   u.close(); await page(PROD, 'CTL.set.mtc=false;CTL.set.tcsrc="mtc";await window.stagewall.control.artnet(false);return 1');
   await osc('/stagewall/play', '1'); await wait(1000);
   await restore(); L = await live(); const st = await status(); ok('restored: Production and the display agree' + tag, L && Math.abs(L.T - st.time) < 0.5 && L.playing === st.playing, { display: L, production: st.time });
