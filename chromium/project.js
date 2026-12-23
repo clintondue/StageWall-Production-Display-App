@@ -21,16 +21,18 @@ module.exports = ({ app, ipcMain }) => {
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' };
     try {
       const u = new URL(req.url, 'http://x'), parts = u.pathname.split('/').filter(Boolean);
-      if (parts.shift() !== token || !cur || req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404, cors); res.end(); return; }
-      const f = path.join(cur, ...parts.map(decodeURIComponent));
-      if (!inside(cur, f) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404, cors); res.end(); return; }
+      if (parts.shift() !== token) { res.writeHead(404, cors); res.end(); return; }
+      const shared = parts[0] === '~converted', home = shared ? path.join(app.getPath('userData'), 'converted') : cur; if (shared) parts.shift(); // converted before there was a project
+      if (!home || req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404, cors); res.end(); return; }
+      const f = path.join(home, ...parts.map(decodeURIComponent));
+      if (!inside(home, f) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404, cors); res.end(); return; }
       const size = fs.statSync(f).size, type = TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
       const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
       if (rg) {
         const a = rg[1] ? +rg[1] : Math.max(0, size - (+rg[2] || 0)), b = rg[1] && rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
         if (a >= size) { res.writeHead(416, Object.assign({ 'Content-Range': `bytes */${size}` }, cors)); res.end(); return; }
         res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors));
-        if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a, end: b }).pipe(res);
+        if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a, end: b, highWaterMark: 1 << 20 }).pipe(res);
       } else {
         res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors));
         if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f).pipe(res);
@@ -148,6 +150,7 @@ module.exports = ({ app, ipcMain }) => {
         const ext = path.extname(rel), stem = rel.slice(0, rel.length - ext.length); let k = 2;
         while (fs.existsSync(dest) && fs.statSync(dest).size !== m.size) { rel = `${stem} ${k++}${ext}`; dest = path.join(dir, ...rel.split('/')); }
         if (!fs.existsSync(dest)) {
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
           const tmp = dest + '.part';
           if (m.src && fs.existsSync(m.src)) await fs.promises.copyFile(m.src, tmp);
           else if (m.buf) await fs.promises.writeFile(tmp, Buffer.from(m.buf));
@@ -180,5 +183,6 @@ module.exports = ({ app, ipcMain }) => {
   });
   ipcMain.handle('prj-last', () => { try { const f = JSON.parse(fs.readFileSync(lastFile(), 'utf8')).file; return f && fs.existsSync(f) ? f : null; } catch (e) { return null; } });
   ipcMain.handle('prj-close', () => { cur = null; try { fs.unlinkSync(lastFile()); } catch (e) {} });
-  return { current: () => cur, root: ROOT };
+  ipcMain.handle('prj-has', (_e, rel) => { try { const f = path.join(cur, ...String(rel).split('/')); return inside(cur, f) && fs.existsSync(f); } catch (e) { return false; } });
+  return { current: () => cur, root: ROOT, base: (shared) => base() + (shared ? '~converted/' : '') };
 };

@@ -344,7 +344,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         const f = cached(cm[1]); if (!f) { res.writeHead(404, cors); res.end(); return; }
         const size = fs.statSync(f).size, type = String(u.searchParams.get('type') || 'application/octet-stream').replace(/[^\w/.+-]/g, ''), rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
         if (rg) { const a = rg[1] ? +rg[1] : 0, b = rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
-          res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); fs.createReadStream(f, { start: a, end: b }).pipe(res); }
+          res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); fs.createReadStream(f, { start: a, end: b, highWaterMark: 1 << 20 }).pipe(res); }
         else { res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); if (req.method === 'HEAD') res.end(); else fs.createReadStream(f).pipe(res); }
         return;
       }

@@ -77,6 +77,8 @@ const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow
 const DISPLAY = NET.mode === 'display';
 // project folders in Documents/StageWall (Production only)
 const PRJ = LOCKED ? null : require('./project.js')({ app, ipcMain });
+// other video, audio and pictures become HAP, WAV and PNG
+if (!LOCKED) { try { require('./convert.js')({ app, ipcMain, prj: PRJ }); } catch (e) { console.error('convert', e); } }
 // laptops with two graphics chips (ASUS ROG and other gaming laptops, older MacBook Pros): ask for the
 // fast one, not the built-in chip; and use the graphics card even where Chromium is unsure of its driver
 app.commandLine.appendSwitch('force_high_performance_gpu');

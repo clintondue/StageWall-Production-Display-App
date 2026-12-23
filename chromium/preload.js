@@ -16,7 +16,15 @@ contextBridge.exposeInMainWorld('stagewall', {
     set: (id, rate) => ipcRenderer.invoke('hz-set', id, rate),
     can: () => ipcRenderer.invoke('hz-can'),
   },
+  convert: {
+    run: (p) => ipcRenderer.invoke('conv-run', p),
+    put: (id, buf, first) => ipcRenderer.invoke('conv-put', id, buf, first),
+    png: (name, buf) => ipcRenderer.invoke('conv-png', name, buf),
+    cancel: (id) => ipcRenderer.invoke('conv-cancel', id),
+    onProgress: (cb) => { ipcRenderer.on('conv-progress', (_e, m) => cb(m)); },
+  },
   prj: {
+    has: (rel) => ipcRenderer.invoke('prj-has', rel),
     root: () => ipcRenderer.invoke('prj-root'),
     create: (name) => ipcRenderer.invoke('prj-new', name),
     importAs: (name) => ipcRenderer.invoke('prj-import', name),

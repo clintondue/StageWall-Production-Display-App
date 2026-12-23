@@ -103,6 +103,7 @@ Documents/StageWall/Gala Night/
   video/            videos and pictures
   audio/            audio
   obj/              3D models
+  original/         the files that were converted (see Media formats)
 ```
 
 - **New** asks for the project name and creates its folder. A name that's already used is refused.
@@ -121,45 +122,49 @@ Documents/StageWall/Gala Night/
 - **Curved screens:** a screen's **Curve** can be a **Single curve** (one angle across the whole screen) or **Multiple points**. With multiple points, the screen is split into sections, each with its own number of panels and its own angle. Positive angles wrap toward the audience, negative away.
 - **Layers and crawl text:** each screen can stack layers on top of its content (Inspector ▸ Layers ▸ **+ Add layer**). A layer can be media, a test pattern, colour bars, a hue sweep, rings, a text crawl or black, each with its own fit. A layer can be shown or hidden and moved up or down. Layers appear as their own timeline rows and reach the 3D view, the outputs and the display computers.
 - **Live input:** a screen's content can be **Live input (camera or capture card)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
-- **Large videos:** many graphics chips can't decode H.264 video larger than 4096 px smoothly. Production warns when you load one; split such a video into parts of 4096 px or less (for example one per display computer), use HEVC if every computer supports it, or convert it to HAP.
-- **HAP video:** HAP, HAP Alpha, HAP Q and HAP Q Alpha .mov files play directly, on Production and on display computers. See [HAP video, and converting ProRes to HAP](#hap-video-and-converting-prores-to-hap).
+- **Media formats:** the show runs on HAP video, WAV audio and PNG pictures. Anything else you add is converted by itself. See [Media formats](#media-formats).
 - **NDI sources** can be shown through a Live input. See [Showing an NDI source](#showing-an-ndi-source).
 - **Number boxes take calculations:** for example `18*0.5`, `3840/128` or `(6+4)*2` (`x`, `×` and `÷` work too). Press **Enter** or leave the box to apply it. **↑ / ↓** step the value, and Shift makes the steps 10× larger.
 
-### HAP video, and converting ProRes to HAP
+### Media formats
 
-HAP is a video format made for show playback: the graphics card unpacks most of it, so large videos and several videos at once play smoothly, and seeking is quick. The files are much bigger than H.264, so keep media on an SSD and use a wired gigabit network.
+StageWall Production plays three kinds of media, and converts everything else to them when you add it:
 
-| Format | Use it for |
+| You add | It becomes |
 |---|---|
-| **HAP** | Smallest files, good quality |
-| **HAP Q** | Best quality, larger files: the usual choice for LED content |
-| **HAP Alpha** | Content with transparency |
-| **HAP Q Alpha** | Best quality with transparency |
+| Video: MP4, MOV (H.264, HEVC, ProRes, DNxHD…), MKV, WebM, AVI, MXF, MPEG, MTS, WMV, animated GIF | **HAP Q** (.mov), or **HAP Alpha** if it has transparency |
+| Audio: MP3, M4A, AAC, FLAC, OGG, AIFF, WMA, or a video file | **WAV** (24-bit if the source is, otherwise 16-bit) |
+| Pictures: JPEG, WebP, GIF, BMP, SVG, TIFF, TGA, PSD | **PNG** |
+| HAP (.mov), WAV and PNG | Used as they are |
+
+- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. It uses at most half of the processor.
+- **Display computers only get the converted file**, so a new video appears on the outputs once it's ready. Convert before the show, not during it.
+- **Projects from before** are converted when you open them. Display computers keep playing the old files until the new ones are ready.
+- **Size and frame rate** stay the same. Nothing is scaled. The largest video is 16384 px on a side.
+- **Originals** are kept in the project's **original** folder, because browsers can't play HAP: **Export for StageWall Previz** sends the original videos. If you don't use Previz, you can delete that folder to save space.
+- **If a file can't be converted**, Production says why. **File ▸ Media Library** shows it as *not converted*, with a **Convert** button to try again.
+
+**A video's sound.** HAP carries no sound, so a video's own sound is saved as a WAV and gets its own **♪ Audio** row under that video on the timeline (layers too).
+- It plays, pauses, loops and seeks with its video, on Production and on the display computers that show the video.
+- **Mute** on its row silences just that video, and is saved with the show. A display computer's **Audio on / off** and **Volume** apply to it as well.
+- **Download video audio as WAV** in the screen's inspector saves it as a file.
+- The scenario's own audio track is separate. You can also choose a video file for it: only its sound is used.
+
+**Disk and network.** HAP files are much larger than H.264, because they are made to play smoothly instead of being small. HAP Q needs up to about this much; simple content needs less:
+
+| Video | At 25 fps | One minute |
+|---|---|---|
+| 1920 × 1080 | 50 MB/s | 3 GB |
+| 3840 × 2160 | 200 MB/s | 12 GB |
+
+Keep projects and display computers on an SSD, NVMe for 4K and larger, and use a wired network: 1 Gb/s copies about 6 GB a minute, 10 Gb/s about ten times that.
 
 Good to know:
-- StageWall plays the picture of a HAP file, **not its sound**. Load the sound as a separate audio file.
-- The width and height must be **multiples of 4**.
-- HAP plays in StageWall Production and StageWall Display. The web version, StageWall Previz, doesn't play it.
-- HAP R isn't tested.
+- WebM transparency is lost: use ProRes 4444 or HAP Alpha.
+- HDR video isn't tone-mapped, so convert it to SDR first.
+- HEIC photos aren't supported: save them as JPEG or PNG.
 
-**ProRes doesn't play in StageWall** on every computer, so convert it to HAP first. Any one of these does it:
-
-**ffmpeg** (free, Mac and Windows). HAP Q:
-
-```bash
-ffmpeg -i input.mov -c:v hap -format hap_q -chunks 4 -an output.mov
-```
-
-- With transparency (ProRes 4444): `-format hap_alpha`. Smaller files: `-format hap`.
-- If ffmpeg says the size is *not multiple of 4*, add `-vf "crop=trunc(iw/4)*4:trunc(ih/4)*4"` before `-c:v`; it trims up to 3 pixels.
-- `-chunks 4` lets several processor cores unpack each frame. Use 8 for 4K and larger.
-- The sound, as its own file: `ffmpeg -i input.mov -vn output.wav`
-- A whole folder on a Mac: `for f in *.mov; do ffmpeg -i "$f" -c:v hap -format hap_q -chunks 4 -an "${f%.mov}_hap.mov"; done`
-
-**AVF Batch Exporter** (free, Mac), from [VIDVOX](https://docs.vidvox.net/avf-batch-exporter): add the files, choose a Hap format and export.
-
-**Adobe Media Encoder, Premiere Pro or After Effects**, with the free community [Hap exporter](https://github.com/disguise-one/hap-encoder-adobe-cc/releases). Its makers list Adobe CC 2019 and 2020 as tested; if it doesn't appear in your version, use ffmpeg.
+The converter is a separate program, [ffmpeg](https://ffmpeg.org) (LGPL 2.1), included in StageWall Production. Its licence is next to it in the app's `bin` folder.
 
 ### Showing an NDI source
 
@@ -239,7 +244,7 @@ What a computer can report about its graphics card:
 
 From its card you can:
 - **Identify** it: show the computer's name on its outputs.
-- Switch **Audio on / Audio off** and set its **Volume**. Each display computer plays the show's audio from its own sound output, in sync. The timeline's volume only changes the sound on the Production computer.
+- Switch **Audio on / Audio off** and set its **Volume**. Each display computer plays the show's audio, and the sound of the videos it shows, from its own sound output, in sync. The timeline's volume only changes the sound on the Production computer.
 - Use **Remote control**: see its screens live and use its mouse and keyboard. On a Windows display computer, ⌘ is sent as Ctrl.
 - **Relaunch app**, **Restart computer** or **Shut down** it.
 - **Clear unused media**: delete media files the current show doesn't use.
@@ -250,11 +255,12 @@ Only the Production a display computer is added to can control or update it. **R
 ### How the show reaches display computers
 
 - Everything is sent automatically: the show, every edit, Go, play and pause, seeking and the clock.
-- Each display computer downloads only the media its own outputs need. Files are identified by their content (SHA-256), checked after download and kept on its disk, so nothing downloads twice, even after a restart. Videos are sent and played as they are, with no converting.
+- Each display computer downloads only the media its own outputs need. Files are identified by their content (SHA-256), checked after download and kept on its disk, so nothing downloads twice, even after a restart. They only receive HAP, WAV and PNG files, plus 3D models.
 - When the show changes (a new scenario or a setting), display computers keep playing the videos they already have; only new media is loaded.
-- **If Production closes or is minimized,** display computers keep playing on their own clock: the scenario loops or moves to the next one as set. When Production opens again with the same project, it first loads its own media. It then lines up on the exact frame the display computers are playing and takes charge without a jump. Clicking around while it starts doesn't interrupt this; pressing play, pause or Go puts you in charge right away.
+- **If Production closes or is minimized,** display computers keep playing on their own clock: the scenario loops or moves to the next one as set, and videos are held to that clock, so a main and a backup display computer stay together. When Production opens again with the same project, it first loads its own media. It then lines up on the exact frame the display computers are playing and takes charge without a jump. Clicking around while it starts doesn't interrupt this; pressing play, pause or Go puts you in charge right away.
 - **StageWall Display on the Production computer** is added by itself and drives that computer's own monitors like any display computer. Production doesn't start it unless you switch on **File ▸ Start StageWall Display with Production**.
 - **Smooth sync:** a display computer that drifts from Production's clock catches up by playing up to 8% faster or slower, which you can't see, instead of jumping. Only when you seek, press Go, or it is more than a second off does it jump to the right frame.
+- **Outputs in step:** when a display computer has several outputs, every output shows a frame before the next one is drawn, so its outputs carry the same frame. The displays must run at the same refresh rate: the slowest one sets the pace. For seams that are exact to the refresh, lock the displays together as well (NVIDIA Mosaic, or a sync card).
 - **Preloading:** the videos of the scenarios that aren't playing wait, paused, on their first frame, so Go starts them at once with no black or frozen frame.
 - **3D preview:** while a display computer is connected, Production's 3D view switches by itself to a lighter preview (30 frames a second, lower resolution) to save the Production computer's graphics card. What the display computers show doesn't change.
 
@@ -370,6 +376,8 @@ chromium/                      App shell (Electron), the same for Mac and Window
   build.js                     The build code shown in Help ▸ About
   control.js                   Show control: HTTP and OSC
   gpu.js                       Graphics-card temperature and load
+  convert.js                   Converting media to HAP, WAV and PNG
+build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
 LEDVisualizer/Web/             The app's page (index.html) with three.js and fonts
 LEDVisualizer/, *.xcodeproj    The WebKit edition (Mac only)
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon

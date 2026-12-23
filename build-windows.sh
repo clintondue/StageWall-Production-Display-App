@@ -25,9 +25,11 @@ rm -rf "$DIR"; mkdir -p "$DIR"; unzip -q "$ZIP" -d "$DIR"
 mv "$DIR/electron.exe" "$DIR/$NAME.exe"
 rm -f "$DIR/resources/default_app.asar"
 mkdir -p "$DIR/resources/app"
-cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
+cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
 cp "$PKGJSON" "$DIR/resources/app/package.json"
 cp -R LEDVisualizer/Web "$DIR/resources/app/web"
+# the media converter (StageWall Production only)
+if [ "$ROLE" != display ]; then ./build-ffmpeg.sh win64; mkdir -p "$DIR/resources/app/bin"; cp .ffmpeg/win64/ffmpeg.exe .ffmpeg/win64/ffmpeg-LICENSE.txt "$DIR/resources/app/bin/"; fi
 
 if command -v makensis >/dev/null; then
   echo "▸ Making the installer"

@@ -17,6 +17,12 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      # the media converter (ffmpeg) is built from source once and kept between runs
+      - uses: actions/cache@v4
+        with:
+          path: .ffmpeg
+          key: ffmpeg-${{ hashFiles('build-ffmpeg.sh') }}
+      - run: brew install nasm meson ninja mingw-w64
       # Mac: Intel and Apple silicon (native) builds of both apps; everything is collected in dist/
       - name: StageWall Production for Mac (Apple silicon)
         run: ENGINE=chromium ELECTRON_ARCH=arm64 FILE_SUFFIX=-AppleSilicon ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/

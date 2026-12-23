@@ -118,6 +118,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
   #vp{position:absolute;inset:0}
   #vp canvas{display:block;width:100%;height:100%;touch-action:none}
   #hud{position:absolute;left:12px;top:10px;font-size:12px;color:var(--mu);pointer-events:none;text-shadow:0 1px 2px #000}
+  #snd{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:6;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;padding:0 16px;min-height:40px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
   #drop{position:absolute;inset:12px;border:2px dashed var(--acc);border-radius:12px;display:none;place-items:center;font:600 20px 'Space Grotesk',sans-serif;background:rgba(14,16,21,.7);pointer-events:none}
   #loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mu)}
   </style>
@@ -126,6 +127,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     <div id="vp"></div>
     <div id="hud"></div>
     <div id="drop">Drop to play on the screens</div>
+    <button id="snd" hidden>🔊 Click to turn on sound</button>
   </section>
 
   <aside id="right">
@@ -199,7 +201,10 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 .lyh{display:flex;align-items:center;gap:4px;margin-bottom:6px}.lyh b{font-size:13px}.lyh .sp{flex:1}
 .lyh button{min-height:28px;padding:0 8px}.lyh button:disabled{opacity:.35}.lyh label.chk{min-height:28px;font-size:12px;margin-right:4px}
 .lyr select{width:100%}
-.tll.lyl{padding-left:14px;color:var(--mu)}.tll.lyl span{font-size:11px}
+.tll.lyl{padding-left:14px;color:var(--mu)}
+.tll.val{padding-left:14px;color:#9ff0de}.tll.val span{font-size:11px}
+.va-m{margin-left:auto;min-height:20px!important;height:20px;padding:0 6px!important;font-size:10px!important;flex:none}
+.va-lane{height:22px}.va-lane .clip{line-height:18px}.tll.lyl span{font-size:11px}
 .ly-plus{margin-left:auto;min-height:20px!important;height:20px;width:22px;padding:0!important;font-size:13px!important;line-height:1;flex:none}
 .cvr{display:grid;grid-template-columns:16px minmax(0,1fr) minmax(0,1fr) 34px;gap:6px;align-items:end;margin-bottom:6px}
 .cvr>span{color:var(--mu);font-size:12px;padding-bottom:9px}
@@ -231,7 +236,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
       <div id="tl-tracks"></div>
       <div id="tl-vh"></div>
     </div>
-    <input id="au-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" hidden aria-label="Add audio track">
+    <input id="au-file" type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.aif,.aiff,.aifc,.caf,.wma,.mov,.mp4,.m4v,.mkv,.webm" hidden aria-label="Add audio track">
   </div>
   <button id="b-play" aria-label="Play or pause">❚❚</button>
   <span id="tc" title="Time left until the end of this scenario (out point)">-00:00.0</span>
@@ -316,6 +321,7 @@ let outFade=1,lastLoopT=0; // crossfade level for the video outputs; time of the
 const screenMedia=new Map(),showMedia=new Map(),audioMap=new Map();
 const curAudio=()=>audioMap.get(state.active)||null;
 const mk2=id=>state.active+':'+id;
+function stopVA(m){if(m?.au&&![...screenMedia.values()].some(x=>x!==m&&x.au===m.au)){m.au.el.pause();try{URL.revokeObjectURL(m.au.el.src)}catch(e){}}}
 function inUse(el){return [...screenMedia.values()].some(m=>m.el===el)||[...showMedia.values()].some(m=>m===el)}
 function syncVideos(){if(LV){lvSyncVideos();return}
   const live=new Set([state.content==='media'?media:null,...state.screens.map(s=>s.src==='media'?screenMedia.get(mk2(s.id))?.el:null),...state.screens.flatMap(s=>layerEls(s))]);
@@ -325,19 +331,30 @@ function syncVideos(){if(LV){lvSyncVideos();return}
   for(const au of new Set(audioMap.values())){
     const a=au.el;if(au===ca)a.loop=!onceMode();const on=playing&&(au===ca||au===pa)&&!(au===ca&&onceMode()&&T>=a.duration);
     if(au===ca&&!prev)setVol(au,state.amute?0:state.avol);
-    on?a.play().catch(()=>{}):a.pause();
+    on?a.play().then(soundOK,soundBlocked):a.pause();
   }
-  if(actx&&actx.state!=='running'&&playing&&audioMap.size)actx.resume().catch(()=>{});
+  // video audio rows follow their video: same position, same play / pause / loop / hold
+  const vas=videoAudios(state.screens).concat(prev&&!prev.hold?videoAudios(prev.snap.screens,prev.active):[]),on=new Set();
+  for(const x of vas){const a=x.au.el,v=x.video;on.add(a);a.loop=!!v.loop;setVol(x.au,x.muted?0:1);
+    const go=playing&&live.has(v)&&!v.paused&&!v.ended;
+    if(go){if(Math.abs((a.currentTime||0)-(v.currentTime||0))>.25){try{a.currentTime=v.currentTime}catch(e){}}a.play().then(soundOK,soundBlocked)}else a.pause()}
+  for(const m of screenMedia.values())if(m.au&&!on.has(m.au.el))m.au.el.pause();
+  if(actx&&actx.state!=='running'&&playing&&audioMap.size)actx.resume().then(soundOK).catch(()=>{});
+  if(actx&&actx.state==='suspended'&&playing&&audioMap.size&&!curAudio()?.el.paused)$('snd').hidden=false;
 }
 /* audio goes through Web Audio gain so volume, mute and crossfades also work on iPad / iPhone,
    where the media element's own volume is ignored. iOS only starts sound from a tap, so the
    first tap anywhere unlocks the audio context and every loaded track. */
 let actx=null,lastAuSeek=0;
+// browsers may block sound until the page is clicked; say so instead of staying silent
+function soundBlocked(e){if(e&&e.name==='NotAllowedError')$('snd').hidden=false}
+function soundOK(){if(!$('snd').hidden&&(!actx||actx.state==='running'))$('snd').hidden=true}
 function getActx(){if(actx)return actx;try{const AC=window.AudioContext||window.webkitAudioContext;if(AC)actx=new AC()}catch(e){}return actx}
 function routeAudio(au){const c=getActx();if(!c||au.gain)return;try{const src=c.createMediaElementSource(au.el),g=c.createGain();src.connect(g);g.connect(c.destination);au.gain=g}catch(e){}}
 function setVol(au,v){if(!au)return;v=Math.max(0,Math.min(1,v*(NETP&&NET.vol!=null?NET.vol:1)));if(au.gain){au.gain.gain.value=v;au.el.muted=false}else{au.el.volume=v;au.el.muted=v===0}}
 function unlockAudio(){
-  const c=getActx();if(c&&c.state!=='running')c.resume().catch(()=>{});
+  const c=getActx();if(c&&c.state!=='running')c.resume().then(()=>{if(!$('snd').hidden)syncVideos()}).catch(()=>{});
+  for(const m of screenMedia.values())if(m.au&&!m.au.unlocked){m.au.unlocked=true;const el=m.au.el;if(el.paused){el.muted=true;el.play().then(()=>{el.pause();el.muted=false;syncVideos()}).catch(()=>{el.muted=false;m.au.unlocked=false})}}
   for(const au of new Set(audioMap.values())){
     if(au.unlocked)continue;au.unlocked=true;const el=au.el;
     const want=()=>playing&&au===curAudio()&&!(onceMode()&&T>=el.duration);
@@ -347,6 +364,7 @@ function unlockAudio(){
   }
 }
 for(const ev of ['touchend','click','keydown','pointerup'])addEventListener(ev,unlockAudio,{capture:true,passive:true});
+$('snd').onclick=()=>{unlockAudio();$('snd').hidden=true;if(!playing)$('b-play').click();else setTimeout(syncVideos,50)};
 function copyMedia(from,to){
   if(showMedia.has(from))showMedia.set(to,showMedia.get(from));
   if(audioMap.has(from))audioMap.set(to,audioMap.get(from));
@@ -615,7 +633,7 @@ const FX={
   sweep(x,y,w,h,t){const g=cx.createLinearGradient(x,0,x+w,0);for(let i=0;i<=6;i++)g.addColorStop(i/6,`hsl(${(i*60+t*40)%360},90%,55%)`);cx.fillStyle=g;cx.fillRect(x,y,w,h);const bx=x+((t*.25)%1)*w*1.4-w*.2,bw=w*.08,b=cx.createLinearGradient(bx-bw,0,bx+bw,0);b.addColorStop(0,'rgba(255,255,255,0)');b.addColorStop(.5,'rgba(255,255,255,.9)');b.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=b;cx.fillRect(bx-bw,y,bw*2,h)},
   rings(x,y,w,h,t){cx.fillStyle='#050816';cx.fillRect(x,y,w,h);const ox=x+w/2,oy=y+h/2,R=Math.hypot(w,h)/2,st=R/9,off=(t*st*.8)%st;for(let k=0;k<11;k++){const r=k*st+off;if(r<=0)continue;cx.strokeStyle=`hsl(${(k*28-t*30+720)%360},85%,58%)`;cx.lineWidth=st*.45;cx.beginPath();cx.arc(ox,oy,r,0,7);cx.stroke()}},
   crawl(x,y,w,h,t,txt0){/* transparent background: only the text is drawn */const txt=((txt0??state.text)||' ').toUpperCase(),fs=h*.5;cx.font=`700 ${fs}px 'Space Grotesk',sans-serif`;cx.textBaseline='middle';const tw=cx.measureText(txt).width,p=x+w-((t*w*.2)%(w+tw));const tg=cx.createLinearGradient(p,0,p+tw,0);tg.addColorStop(0,'#4f7bff');tg.addColorStop(.5,'#ffffff');tg.addColorStop(1,'#ff5c8a');cx.fillStyle=tg;cx.fillText(txt,p,y+h/2)},
-  media(x,y,w,h,t,el=media,fit='cover'){if(!el){cx.fillStyle='#111';cx.fillRect(x,y,w,h);cx.fillStyle='#8a93a6';cx.font=`600 ${Math.min(h*.12,w*.05)}px Inter,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText('Load or drop an image or video',x+w/2,y+h/2);cx.textAlign='left';return}const iw=el.videoWidth||el.naturalWidth,ih=el.videoHeight||el.naturalHeight;if(!iw)return;const src=el._hap?el._hap.c:el;if(fit==='stretch'){cx.drawImage(src,x,y,w,h);return}const sc=fit==='contain'?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih);cx.drawImage(src,x+(w-iw*sc)/2,y+(h-ih*sc)/2,iw*sc,ih*sc)},
+  media(x,y,w,h,t,el=media,fit='cover'){if(!el&&NETP)return;if(!el){cx.fillStyle='#111';cx.fillRect(x,y,w,h);cx.fillStyle='#8a93a6';cx.font=`600 ${Math.min(h*.12,w*.05)}px Inter,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText('Load or drop an image or video',x+w/2,y+h/2);cx.textAlign='left';return}const iw=el.videoWidth||el.naturalWidth,ih=el.videoHeight||el.naturalHeight;if(!iw)return;const src=el._hap?el._hap.c:el;if(fit==='stretch'){cx.drawImage(src,x,y,w,h);return}const sc=fit==='contain'?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih);cx.drawImage(src,x+(w-iw*sc)/2,y+(h-ih*sc)/2,iw*sc,ih*sc)},
   black(){}
 };
 function testCard(s,i){
@@ -1016,7 +1034,7 @@ function renderProps(){
   <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="live">Live input (camera or capture card)</option><option value="black">Black</option></select>
   ${s.src==='live'?`<label style="margin-top:8px">Input<select id="p-dev" data-k="dev">${liveOptions(s.dev)}</select></label><p class="note" style="margin-top:6px">Each computer shows its own input of this name: a display computer, the capture card plugged into it.</p>`:''}
   ${s.src==='crawl'?`<label style="margin-top:8px">Crawl text<input id="p-text" data-k="text" type="text" placeholder="Type the text to scroll"></label>`:''}
-  <span class="file" style="display:flex;margin-top:8px"><button tabindex="-1" style="width:100%">Load media for this screen</button><input id="p-file" type="file" accept="image/*,video/*" aria-label="Load media for this screen"></span>
+  <span class="file" style="display:flex;margin-top:8px"><button tabindex="-1" style="width:100%">Load media for this screen</button><input id="p-file" type="file" accept="${MCV}" aria-label="Load media for this screen"></span>
   <label style="margin-top:8px">Fit media<select id="p-fit" data-k="fit"><option value="cover">Fill (crop)</option><option value="contain">Fit (letterbox)</option><option value="stretch">Stretch</option></select></label>
   <p id="p-mname" class="note" style="margin-top:6px"></p>
   <h3>Layers <span class="hint" style="font-weight:400">· drawn on top of the content above</span></h3>
@@ -1024,13 +1042,14 @@ function renderProps(){
     <div class="lyh"><b>Layer ${i+2}</b><span class="sp"></span><label class="chk" title="Show this layer"><input type="checkbox" data-lf="show" ${l.hide?'':'checked'}>On</label><button data-lm="-1" aria-label="Move layer down" ${i===0?'disabled':''}>↓</button><button data-lm="1" aria-label="Move layer up" ${i===s.layers.length-1?'disabled':''}>↑</button><button data-lx aria-label="Remove layer ${i+2}">✕</button></div>
     <select data-lf="src" aria-label="Layer ${i+2} content">${LSRC.map(([v,t])=>`<option value="${v}" ${l.src===v?'selected':''}>${t}</option>`).join('')}</select>
     ${l.src==='crawl'?`<label style="margin-top:6px">Crawl text<input type="text" data-lf="text" value="${esc(l.text??'Live tonight')}" placeholder="Type the text to scroll" aria-label="Layer ${i+2} crawl text"></label>`:''}
-    ${l.src==='media'?`<span class="file" style="display:flex;margin-top:6px"><button tabindex="-1" style="width:100%">${m?'Replace media':'Load media'}</button><input type="file" accept="image/*,video/*" data-lfile aria-label="Load media for layer ${i+2}"></span>
+    ${l.src==='media'?`<span class="file" style="display:flex;margin-top:6px"><button tabindex="-1" style="width:100%">${m?'Replace media':'Load media'}</button><input type="file" accept="${MCV}" data-lfile aria-label="Load media for layer ${i+2}"></span>
     <label style="margin-top:6px">Fit<select data-lf="fit"><option value="contain" ${l.fit!=='cover'&&l.fit!=='stretch'?'selected':''}>Fit (letterbox)</option><option value="cover" ${l.fit==='cover'?'selected':''}>Fill (crop)</option><option value="stretch" ${l.fit==='stretch'?'selected':''}>Stretch</option></select></label>
     <p class="note" style="margin-top:4px">${m?'Loaded: '+esc(m.name):'No media loaded. Transparent PNGs and letterboxed media let the layers below show through.'}</p>`:''}
   </div>`}).join('')}</div>
   <button id="ly-add" style="width:100%">+ Add layer</button>
   <h3>Download</h3>
   <div style="display:flex;flex-direction:column;gap:6px"><button id="b-dlm"></button><button id="b-dlf"></button></div>
+  ${s.src==='media'&&baseEntry(s)?.au?`<button id="b-dlva" style="width:100%;margin-top:6px">Download video audio as WAV${standalone?'':' (.zip)'}</button>`:''}
   <p id="p-dlmsg" class="note" style="margin-top:6px"></p>
   <h3>Brightness</h3><label class="rng"><input id="p-bright" data-k="bright" type="range" min="0" max="150" aria-label="Brightness"></label>
   <dl id="calc" class="calc"></dl>
@@ -1050,6 +1069,7 @@ function renderProps(){
   $('b-dlm').hidden=!f;if(f)$('b-dlm').textContent=isMov(f)&&!standalone?'Download media as MP4 ('+mp4Name(f)+')':'Download media ('+f.name+')';
   $('b-dlf').textContent=`Download frame as PNG (${resW(s)}×${resH(s)})`;
   $('b-dlm').onclick=dlMedia;$('b-dlf').onclick=dlFrame;
+  $('b-dlva')&&($('b-dlva').onclick=()=>dlWavOf(baseEntry(s).au));
   renderCalc();
 }
 const MF=(k,l,st=.1,ex='')=>`<label>${l}<input id="pm-${k}" data-mk="${k}" type="number" step="${st}" ${ex}></label>`;
@@ -1180,7 +1200,7 @@ function endReached(o){
   if(m==='once'||m==='jump'){
     const n=state.scenarios.find(x=>x.id===c.next&&x.id!==c.id);if(n){T=o;seekAll(T);holdNext=true;goScn(n.id);return}
     T=o;playing=false;$('b-play').textContent='▶';seekAll(T);syncVideos();dirty=true;toast(c.name+' finished');return}
-  T=state.tin||0;seekAll(T);dirty=true;
+  T=(state.tin||0)+(NETP?Math.min(.5,Math.max(0,T-o)):0);seekAll(T);dirty=true;
 }
 function renderScn(){queueMicrotask(lvMark);renderFade();state.scenarios.forEach(ensureNext);queueMicrotask(renderEnd);
   $('scn').innerHTML=state.scenarios.map((c,i)=>`<div class="srow" data-row="${esc(c.id)}"><button data-c="${esc(c.id)}" class="${c.id===state.active?'on':''}" title="Double-click to rename"><i style="background:${c.id===state.active?'var(--acc)':'#3a4254'}"></i><span>${esc(c.name)}</span><em>${c.end==='once'?(c.next?'→ '+esc(state.scenarios.find(x=>x.id===c.next)?.name||''):'1× stop'):'↻ loop'}</em><small>${i+1}</small></button><button class="go" data-go="${esc(c.id)}" aria-label="Go to ${esc(c.name)} from the start">Go</button></div>`).join('');
@@ -1305,8 +1325,8 @@ function addToAll(s){
   }
 }
 function removeFromAll(id){
-  for(const k of [...screenMedia.keys()])if(k.includes(':'+id+'#'))screenMedia.delete(k);
-  for(const c of state.scenarios){screenMedia.delete(c.id+':'+id);if(c.id===state.active||!c.snap)continue;
+  for(const k of [...screenMedia.keys()])if(k.includes(':'+id+'#')){stopVA(screenMedia.get(k));screenMedia.delete(k)}
+  for(const c of state.scenarios){stopVA(screenMedia.get(c.id+':'+id));screenMedia.delete(c.id+':'+id);if(c.id===state.active||!c.snap)continue;
     c.snap.screens=c.snap.screens.filter(x=>x.id!==id);if(c.snap.sel===id)c.snap.sel=c.snap.screens[0]?.id||null;
   }
 }
@@ -1333,7 +1353,7 @@ $('b-play').onclick=()=>{if(LV){lvPlay();return}if(!playing&&T>=tOut()-.05){T=st
 
 function mediaEl(file){
   const url=file.__url||URL.createObjectURL(file);
-  if(file.type.startsWith('video')){const v=document.createElement('video');if(file.__url)v.crossOrigin='anonymous';v.src=url;v.muted=true;v.loop=true;v.playsInline=true;if(playing)v.play().catch(()=>{});v.onloadeddata=()=>dirty=true;v._file=file;hapMaybe(v,file,file.name,file.type);return v}
+  if(mcType(file).startsWith('video')){const v=document.createElement('video');if(file.__url)v.crossOrigin='anonymous';v.src=url;v.muted=true;v.loop=true;v.playsInline=true;if(playing)v.play().catch(()=>{});v.onloadeddata=()=>dirty=true;v._file=file;hapMaybe(v,file,file.name,file.type);return v}
   const i=new Image();if(file.__url)i.crossOrigin='anonymous';i.onload=()=>dirty=true;i.src=url;i._file=file;return i;
 }
 function loadMedia(file){
@@ -1354,22 +1374,217 @@ function addLayer(s){
   s.layers.push({id:'L'+n,src:'media',fit:'contain'});
   dirty=true;renderProps();renderTracks();commit();
 }
-function dropLayerMedia(s,l){const k=lkey(s,l),old=screenMedia.get(k);screenMedia.delete(k);if(old&&!inUse(old.el)){old.el.pause?.();URL.revokeObjectURL(old.el.src)}}
+function dropLayerMedia(s,l){const k=lkey(s,l),old=screenMedia.get(k);screenMedia.delete(k);stopVA(old);if(old&&!inUse(old.el)){old.el.pause?.();URL.revokeObjectURL(old.el.src)}}
 function loadLayerMedia(s,l,file){
   if(!file||!s||!l)return;dropLayerMedia(s,l);
   screenMedia.set(lkey(s,l),{el:mediaEl(file),name:file.name});l.src='media';syncVideos();dirty=true;renderProps();renderTracks();commit();
+  audioFromVideo(file,screenMedia.get(lkey(s,l)));
+}
+/* Read the tracks of an MP4/MOV and pull one audio track out into a small audio-only file.
+   iPhone videos can carry a Spatial Audio track ('apac') that browsers can't decode next to a normal AAC one,
+   so the AAC track is picked on purpose. Only the audio bytes are read, so long videos stay quick. */
+async function mp4AudioTracks(file){
+  const rd=async(a,n)=>new DataView(await file.slice(a,a+n).arrayBuffer());
+  const N=file.size,T=(dv,p)=>String.fromCharCode(dv.getUint8(p),dv.getUint8(p+1),dv.getUint8(p+2),dv.getUint8(p+3));
+  let p=0,moov=null,ftyp=null;
+  while(p+8<=N){const h=await rd(p,16);let sz=h.getUint32(0),hd=8;const t=T(h,4);if(sz===1){sz=Number(h.getBigUint64(8));hd=16}else if(sz===0)sz=N-p;if(sz<8)break;
+    if(t==='moov')moov={p,sz,hd};if(t==='ftyp')ftyp={p,sz};p+=sz}
+  if(!moov)return null;
+  const mv=new DataView(await file.slice(moov.p,moov.p+moov.sz).arrayBuffer()),mb=new Uint8Array(mv.buffer);
+  const kids=(a,e)=>{const o=[];let q=a;while(q+8<=e){let sz=mv.getUint32(q),hd=8;if(sz===1){sz=Number(mv.getBigUint64(q+8));hd=16}else if(sz===0)sz=e-q;if(sz<8||q+sz>e)break;o.push({t:T(mv,q+4),p:q,sz,hd});q+=sz}return o};
+  const find=(b,path)=>{let c=b;for(const n of path){c=kids(c.p+c.hd,c.p+c.sz).find(k=>k.t===n);if(!c)return null}return c};
+  const root={p:0,sz:moov.sz,hd:moov.hd},out=[];
+  for(const tk of kids(root.p+root.hd,root.sz).filter(k=>k.t==='trak')){
+    const hdlr=find(tk,['mdia','hdlr']);if(!hdlr||T(mv,hdlr.p+hdlr.hd+8)!=='soun')continue;
+    const stbl=find(tk,['mdia','minf','stbl']);if(!stbl)continue;
+    const g=n=>kids(stbl.p+stbl.hd,stbl.p+stbl.sz).find(k=>k.t===n);
+    const stsd=g('stsd'),stsc=g('stsc'),stsz=g('stsz'),stco=g('stco')||g('co64');if(!stsd||!stsc||!stsz||!stco)continue;
+    out.push({codec:T(mv,stsd.p+stsd.hd+12),tk,stsc,stsz,stco,stsd,co64:stco.t==='co64'});
+  }
+  return {tracks:out,mv,mb,root,ftyp,kids,T};
+}
+function trackChunks(info,tr){
+  const mv=info.mv,u32=q=>mv.getUint32(q);
+  const sc=tr.stsc.p+tr.stsc.hd,nsc=u32(sc+4),runs=[];for(let i=0;i<nsc;i++)runs.push([u32(sc+8+i*12),u32(sc+12+i*12)]);
+  const sz=tr.stsz.p+tr.stsz.hd,fixed=u32(sz+4),ns=u32(sz+8),ssz=i=>fixed||u32(sz+12+i*4);
+  const co=tr.stco.p+tr.stco.hd,nch=u32(co+4),off=i=>tr.co64?Number(mv.getBigUint64(co+8+i*8)):u32(co+8+i*4);
+  const chunks=[];let s=0;
+  for(let c=0;c<nch;c++){let per=runs[0][1];for(const [first,n] of runs)if(c+1>=first)per=n;const sizes=[];for(let k=0;k<per&&s<ns;k++,s++)sizes.push(ssz(s));chunks.push({o:off(c),sizes,len:sizes.reduce((a,b)=>a+b,0)})}
+  return chunks;
+}
+// decode AAC frames straight from the file with WebCodecs (no container support needed from the browser)
+// reads file pieces through 8 MB blocks; many small reads are slow while the 3D view is drawing
+function blockReader(file){let blk=null,bo=0,bend=0;
+  return async(o,len)=>{if(!blk||o<bo||o+len>bend){bo=o;bend=Math.min(file.size,Math.max(o+len,o+(8<<20)));blk=new Uint8Array(await file.slice(bo,bend).arrayBuffer())}return blk.subarray(o-bo,o-bo+len)}}
+async function aacToWav(file,info,tr){
+  if(!window.AudioDecoder)throw new Error('no WebCodecs');
+  const mb=info.mb,st=tr.stsd.p+tr.stsd.hd+8,elen=info.mv.getUint32(st),E=mb.subarray(st,st+elen);
+  let q=-1;for(let i=8;i<E.length-4;i++)if(E[i]===101&&E[i+1]===115&&E[i+2]===100&&E[i+3]===115){q=i+8;break} // 'esds'
+  if(q<0)throw new Error('no esds');
+  const len=()=>{let n=0,b;do{b=E[q++];n=(n<<7)|(b&127)}while(b&128);return n};
+  let asc=null;
+  while(q<E.length&&!asc){const tag=E[q++],l=len();if(tag===3){q+=3;const fl=E[q-1];if(fl&128)q+=2;if(fl&64)q+=E[q]+1;if(fl&32)q+=2}else if(tag===4){q+=13}else if(tag===5){asc=E.slice(q,q+l)}else q+=l}
+  if(!asc)throw new Error('no AudioSpecificConfig');
+  const aot=asc[0]>>3,FR=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350],fi=((asc[0]&7)<<1)|(asc[1]>>7),chc=(asc[1]>>3)&15;
+  const sr=FR[fi]||48000,ch=chc||2,codec='mp4a.40.'+aot,cfg={codec,sampleRate:sr,numberOfChannels:ch,description:asc};
+  const sup=await AudioDecoder.isConfigSupported(cfg).catch(()=>({supported:false}));if(!sup.supported)throw new Error(codec+' not supported');
+  const planes=[];let rate=sr,nch=ch,err=null;
+  const dec=new AudioDecoder({output:a=>{rate=a.sampleRate;nch=a.numberOfChannels;for(let c=0;c<nch;c++){const b=new Float32Array(a.numberOfFrames);a.copyTo(b,{planeIndex:c,format:'f32-planar'});(planes[c]=planes[c]||[]).push(b)}a.close()},error:e=>err=e});
+  dec.configure(cfg);
+  const rd=blockReader(file);let n=0;for(const c of trackChunks(info,tr)){const buf=await rd(c.o,c.len);let p=0;
+    for(const z of c.sizes){dec.decode(new EncodedAudioChunk({type:'key',timestamp:Math.round(n*1024/sr*1e6),data:buf.subarray(p,p+z)}));p+=z;n++}
+    if(dec.decodeQueueSize>200)await new Promise(r=>setTimeout(r,0));if(err)break}
+  await dec.flush();dec.close();if(err)throw err;
+  const total=(planes[0]||[]).reduce((a,b)=>a+b.length,0);if(!total)throw new Error('no audio decoded');
+  const data=total*nch*2,o=new Uint8Array(44+data),dv=new DataView(o.buffer),w=(p,t)=>[...t].forEach((c,i)=>o[p+i]=c.charCodeAt(0));
+  w(0,'RIFF');dv.setUint32(4,36+data,true);w(8,'WAVE');w(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,nch,true);
+  dv.setUint32(24,rate,true);dv.setUint32(28,rate*nch*2,true);dv.setUint16(32,nch*2,true);dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,data,true);
+  const flat=[...Array(nch)].map((_,c)=>{const f=new Float32Array(total);let p=0;for(const b of planes[c]||[]){f.set(b,p);p+=b.length}return f});
+  let p=44;for(let i=0;i<total;i++)for(let c=0;c<nch;c++){const v=Math.max(-1,Math.min(1,flat[c][i]));dv.setInt16(p,v<0?v*32768:v*32767,true);p+=2}
+  return o;
+}
+async function audioOnlyFile(file,info,tr){
+  const {mv,mb,root,ftyp,kids}=info,co=tr.stco.p+tr.stco.hd;
+  const chunks=trackChunks(info,tr).map(c=>[c.o,c.len]);
+  // new file: [ftyp] moov(mvhd + this trak) mdat(chunks back to back); chunk offsets rewritten in place
+  const mvhd=kids(root.p+root.hd,root.sz).find(k=>k.t==='mvhd');
+  const ft=ftyp?new Uint8Array(await file.slice(ftyp.p,ftyp.p+ftyp.sz).arrayBuffer()):new Uint8Array(0);
+  const trak=mb.slice(tr.tk.p,tr.tk.p+tr.tk.sz),tv=new DataView(trak.buffer),coIn=co-tr.tk.p;
+  const moovSz=8+(mvhd?mvhd.sz:0)+trak.length,dataStart=ft.length+moovSz+8;let acc=dataStart;
+  chunks.forEach(([,len],i)=>{if(tr.co64)tv.setBigUint64(coIn+8+i*8,BigInt(acc));else tv.setUint32(coIn+8+i*4,acc);acc+=len});
+  const mh=new Uint8Array(8),md=new Uint8Array(8),mhv=new DataView(mh.buffer),mdv=new DataView(md.buffer);
+  mhv.setUint32(0,moovSz);mh.set([109,111,111,118],4);mdv.setUint32(0,8+acc-dataStart);md.set([109,100,97,116],4);
+  return new Blob([ft,mh,mvhd?mb.slice(mvhd.p,mvhd.p+mvhd.sz):new Uint8Array(0),trak,md,...chunks.map(([o,l])=>file.slice(o,o+l))]);
+}
+// a video's own sound becomes a WAV audio row under that video on the timeline, kept in step with it
+// WAV writer for planar float channels
+function wavFrom(planes,rate){
+  const nch=planes.length,total=planes[0]?.length||0,data=total*nch*2,o=new Uint8Array(44+data),dv=new DataView(o.buffer),w=(p,t)=>[...t].forEach((c,i)=>o[p+i]=c.charCodeAt(0));
+  w(0,'RIFF');dv.setUint32(4,36+data,true);w(8,'WAVE');w(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,nch,true);
+  dv.setUint32(24,rate,true);dv.setUint32(28,rate*nch*2,true);dv.setUint16(32,nch*2,true);dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,data,true);
+  let p=44;for(let i=0;i<total;i++)for(let c=0;c<nch;c++){const v=Math.max(-1,Math.min(1,planes[c][i]));dv.setInt16(p,v<0?v*32768:v*32767,true);p+=2}
+  return o;
+}
+// uncompressed audio inside a MOV (sowt, twos, in24, in32, fl32, fl64, raw, lpcm) copied straight to WAV
+async function pcmToWav(file,info,tr){
+  const mv=info.mv,st=tr.stsd.p+tr.stsd.hd+8,ver=mv.getUint16(st+16),t=tr.codec;
+  let ch=mv.getUint16(st+24),bits=mv.getUint16(st+26),rate=mv.getUint32(st+32)>>>16,flt=false,be=t!=='sowt',signed=t!=='raw ';
+  if(ver===2){rate=Math.round(mv.getFloat64(st+40));ch=mv.getUint32(st+48);bits=mv.getUint32(st+56);const fl=mv.getUint32(st+60);flt=!!(fl&1);be=!!(fl&2);signed=!!(fl&4)||flt}
+  if(t==='in24')bits=24;if(t==='in32')bits=32;if(t==='fl32'){bits=32;flt=true}if(t==='fl64'){bits=64;flt=true}if(t==='raw '){bits=8;signed=false}
+  // little-endian marker ('enda') inside the description
+  const E=info.mb.subarray(st,st+mv.getUint32(st));for(let i=8;i<E.length-10;i++)if(E[i]===101&&E[i+1]===110&&E[i+2]===100&&E[i+3]===97){if(E[i+4]|E[i+5])be=false;break}
+  const bps=bits/8,bpf=bps*ch;if(!ch||!bps||!rate)throw new Error('bad PCM description');
+  const fixed=mv.getUint32(tr.stsz.p+tr.stsz.hd+4),chunks=trackChunks(info,tr),parts=[];let frames=0;
+  for(const c of chunks){const len=fixed<=1?c.sizes.length*bpf:c.len;parts.push([c.o,len]);frames+=Math.floor(len/bpf)}
+  const planes=[...Array(ch)].map(()=>new Float32Array(frames));let f=0;
+  // read in big blocks (many small file reads are slow while the 3D view is drawing)
+  const rd=blockReader(file);
+  for(const [o,len] of parts){const u=await rd(o,len),dv=new DataView(u.buffer,u.byteOffset,len),n=Math.floor(len/bpf);
+    if((f&0x3ffff)<n)await new Promise(r=>setTimeout(r,0));
+    for(let i=0;i<n;i++,f++)for(let c=0;c<ch;c++){const q=i*bpf+c*bps;let v;
+      if(flt)v=bits===64?dv.getFloat64(q,!be):dv.getFloat32(q,!be);
+      else if(bits===8)v=signed?dv.getInt8(q)/128:(dv.getUint8(q)-128)/128;
+      else if(bits===16)v=dv.getInt16(q,!be)/32768;
+      else if(bits===24){const b0=dv.getUint8(q),b1=dv.getUint8(q+1),b2=dv.getUint8(q+2);let x=be?(b0<<16)|(b1<<8)|b2:(b2<<16)|(b1<<8)|b0;if(x&0x800000)x-=0x1000000;v=x/8388608}
+      else v=dv.getInt32(q,!be)/2147483648;
+      planes[c][f]=v}}
+  return wavFrom(planes,rate);
+}
+// last resort for anything the browser can play: play it silently and record the sound
+async function captureWav(file,onP){
+  const ac=getActx();if(!ac)throw new Error('no audio engine');
+  if(ac.state!=='running'){try{await ac.resume()}catch(e){}}
+  const v=document.createElement(file.type.startsWith('audio')?'audio':'video');v.src=URL.createObjectURL(file);v.preload='auto';v.playsInline=true;
+  try{
+    await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('cannot play'))});
+    const src=ac.createMediaElementSource(v),sp=ac.createScriptProcessor(4096,2,2),mute=ac.createGain(),bufs=[[],[]];mute.gain.value=0;
+    sp.onaudioprocess=e=>{if(v.paused||v.ended)return;for(let c=0;c<2;c++)bufs[c].push(new Float32Array(e.inputBuffer.getChannelData(c)));onP&&onP(v.duration?v.currentTime/v.duration:0)};
+    src.connect(sp);sp.connect(mute);mute.connect(ac.destination);
+    if(ac.state!=='running')throw new Error('tap anywhere first, then load the file again');
+    await v.play();
+    await new Promise(res=>{v.onended=res;setTimeout(()=>{if('webkitAudioDecodedByteCount' in v&&v.webkitAudioDecodedByteCount===0){v.pause();res()}},2500)});
+    sp.disconnect();src.disconnect();mute.disconnect();
+    const n=bufs[0].reduce((a,b)=>a+b.length,0);if(!n)throw new Error('no audio');
+    const planes=bufs.map(list=>{const f=new Float32Array(n);let p=0;for(const b of list){f.set(b,p);p+=b.length}return f});
+    if(!planes.some(pl=>pl.some(x=>Math.abs(x)>1e-4)))throw new Error('no audio');
+    return wavFrom(planes,ac.sampleRate);
+  }finally{v.pause();URL.revokeObjectURL(v.src)}
+}
+const PCM=['sowt','twos','in24','in32','fl32','fl64','raw ','lpcm'];
+// AIFF / AIFF-C (uncompressed) to WAV; browsers other than Safari can't decode these themselves
+async function aiffToWav(file){
+  const dv=new DataView(await file.arrayBuffer()),T=p=>String.fromCharCode(dv.getUint8(p),dv.getUint8(p+1),dv.getUint8(p+2),dv.getUint8(p+3));
+  if(T(0)!=='FORM'||!/^AIF[FC]$/.test(T(8)))throw new Error('not AIFF');
+  let p=12,ch=0,frames=0,bits=0,rate=0,comp='NONE',data=-1;
+  while(p+8<=dv.byteLength){const id=T(p),n=dv.getUint32(p+4);
+    if(id==='COMM'){ch=dv.getUint16(p+8);frames=dv.getUint32(p+10);bits=dv.getUint16(p+14);
+      const e=dv.getUint16(p+16)&0x7fff,hi=dv.getUint32(p+18);rate=Math.round(hi*Math.pow(2,e-16383-31));if(T(8)==='AIFC'&&n>=22)comp=T(p+26)}
+    if(id==='SSND')data=p+16+dv.getUint32(p+8);
+    p+=8+n+(n&1)}
+  if(data<0||!ch||!rate)throw new Error('bad AIFF');
+  const flt=/fl32|FL32/.test(comp),le=comp==='sowt',bps=Math.ceil(bits/8),planes=[...Array(ch)].map(()=>new Float32Array(frames));
+  for(let i=0;i<frames;i++)for(let c=0;c<ch;c++){const q=data+(i*ch+c)*bps;let v;
+    if(flt)v=dv.getFloat32(q,le);else if(bps===1)v=dv.getInt8(q)/128;else if(bps===2)v=dv.getInt16(q,le)/32768;
+    else if(bps===3){let x=le?(dv.getUint8(q+2)<<16)|(dv.getUint8(q+1)<<8)|dv.getUint8(q):(dv.getUint8(q)<<16)|(dv.getUint8(q+1)<<8)|dv.getUint8(q+2);if(x&0x800000)x-=0x1000000;v=x/8388608}
+    else v=dv.getInt32(q,le)/2147483648;planes[c][i]=v}
+  return wavFrom(planes,rate);
+}
+// any audio, or a video's sound, to WAV bytes. Returns {wav} or {none:true} (no audio) or throws with the reasons
+async function anyToWav(file,onP){
+  if(/\.wav$/i.test(file.name)||/audio\/(x-)?wav/.test(file.type))return {wav:new Uint8Array(await file.arrayBuffer())};
+  const errs=[];let info=null;
+  if(/\.(aif|aiff|aifc)$/i.test(file.name)||/aiff/.test(file.type)){try{return {wav:await aiffToWav(file)}}catch(e){errs.push('AIFF: '+e.message)}}
+  if(/\.(mov|mp4|m4v|m4a|3gp|qt)$/i.test(file.name)||/mp4|quicktime|3gpp/.test(file.type)){try{info=await mp4AudioTracks(file)}catch(e){}}
+  if(info&&!info.tracks.length)return {none:true};
+  if(info){
+    const rank=t=>PCM.includes(t.codec)?0:t.codec==='mp4a'?1:t.codec==='apac'?3:2;
+    for(const tr of [...info.tracks].sort((a,b)=>rank(a)-rank(b))){
+      if(PCM.includes(tr.codec)){try{return {wav:await pcmToWav(file,info,tr)}}catch(e){errs.push(tr.codec+' PCM: '+(e?.message||e))}}
+      try{const blob=await audioOnlyFile(file,info,tr);return {wav:await toWav(await blob.arrayBuffer(),()=>{})}}catch(e){errs.push(tr.codec+' track: '+(e?.message||e?.name||'decode failed'))}
+      if(tr.codec==='mp4a'){try{return {wav:await aacToWav(file,info,tr)}}catch(e){errs.push('AAC frames: '+(e?.message||e?.name||'failed'))}}
+    }
+  }
+  try{return {wav:await toWav(file,()=>{})}}catch(e){errs.push('browser decoder: '+(e?.message||e?.name||'failed'))}
+  try{return {wav:await captureWav(file,onP)}}catch(e){if(e?.message==='no audio'&&!(info&&info.tracks.length))return {none:true,unsure:!info};errs.push('playback capture: '+(e?.message||e))}
+  const err=new Error(errs.join('; '));err.apac=!!info&&info.tracks.every(t=>t.codec==='apac');err.dolby=!!info&&info.tracks.length>0&&info.tracks.every(t=>/^(ac-3|ec-3|ac-4|dtsc|dtsh|dtsl)$/.test(t.codec));throw err;
+}
+// a video's own sound becomes a WAV audio row under that video on the timeline, kept in step with it
+async function audioFromVideo(file,entry){
+  if(mcOn()||NETP)return mcVideoSound(file,entry);
+  if(!file||!entry||!(file.type.startsWith('video')||/\.(mov|mp4|m4v|webm|mkv|avi|qt)$/i.test(file.name)))return;
+  let res;const prog=p=>{if(p>0)$('hud').textContent=`Converting the audio of ${file.name} to WAV… ${Math.round(p*100)}%`};
+  try{res=await anyToWav(file,prog)}catch(e){toast(e.dolby?file.name+': Dolby / DTS audio can\'t be read in a browser. Export the video again with AAC or PCM audio.':e.apac?file.name+': iPhone Spatial Audio can\'t be read in a browser. Record in Stereo, or export the video again.':'Couldn\'t read the audio in '+file.name+' — '+e.message);return}
+  if(res.none){toast(res.unsure?'No audio this browser can read in '+file.name+' (its sound format may not be supported, e.g. Dolby AC-3)':file.name+' has no audio');return}
+  const wav=res.wav;
+  if(entry.au||![...screenMedia.values()].includes(entry))return;
+  const au=makeAudio(new File([wav],file.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'}),true);
+  entry.au=au;au.video=entry.el;au.el.loop=!!entry.el.loop;
+  au.el.addEventListener('loadedmetadata',()=>{try{au.el.currentTime=entry.el.currentTime||0}catch(e){}syncVideos();lastSig=''},{once:true});
+  syncVideos();lastSig='';toast('Audio from '+file.name+' added under its video (WAV)');
+}
+// per-video audio: which entry belongs to a screen's base / layer, and whether it is muted
+const baseEntry=(s,pre)=>screenMedia.get((pre||state.active)+':'+s.id);
+const layerEntry=(s,l,pre)=>screenMedia.get((pre||state.active)+':'+s.id+'#'+l.id);
+function videoAudios(scn,pre){
+  // [{au, video, muted}] for every video on screen in this scenario
+  const out=[];for(const s of scn){
+    if(s.src==='media'){const e=baseEntry(s,pre);if(e?.au)out.push({au:e.au,video:e.el,muted:!!s.vmute||!s.vis})}
+    for(const l of s.layers||[])if(l.src==='media'&&!l.hide){const e=layerEntry(s,l,pre);if(e?.au)out.push({au:e.au,video:e.el,muted:!!l.vmute||!s.vis})}
+  }return out;
 }
 function loadScreenMedia(s,file){
   if(!file||!s)return;
-  const key=mk2(s.id),old=screenMedia.get(key);screenMedia.delete(key);
+  const key=mk2(s.id),old=screenMedia.get(key);screenMedia.delete(key);stopVA(old);
   if(old&&!inUse(old.el)){old.el.pause?.();URL.revokeObjectURL(old.el.src)}
   screenMedia.set(key,{el:mediaEl(file),name:file.name});
   s.src='media';dirty=true;renderProps();renderList();commit();
+  audioFromVideo(file,screenMedia.get(key));
 }
 const vpw=$('vpw');
 vpw.addEventListener('dragover',e=>{e.preventDefault();$('drop').style.display='grid'});
 vpw.addEventListener('dragleave',()=>$('drop').style.display='none');
 vpw.addEventListener('drop',e=>{e.preventDefault();$('drop').style.display='none';const f=e.dataTransfer.files[0];if(f&&/\.obj$/i.test(f.name)){loadObj(f);return}
+  if(f&&mcKind(f)==='audio'){loadAudio(f);return}
   const sc=cur();if(f&&sc){loadScreenMedia(sc,f);toast(f.name+' → '+sc.name)}else if(f)toast('Select a screen first, then drop the file on the view')});
 
 /* tabs, gizmo, camera */
@@ -1559,10 +1774,10 @@ $('sv-f').addEventListener('submit',e=>{e.preventDefault();const n=cleanName($('
 // everything loaded (videos, images, audio, OBJ models), each file once, with where it is used
 function collectMedia(){
   const files=[],idx=new Map(),add=f=>{if(!f)return null;if(!idx.has(f)){idx.set(f,files.length);files.push(f)}return idx.get(f)};
-  const man={show:{},screens:{},audio:{},models:[]};
+  const man={show:{},screens:{},audio:{},vaudio:{},models:[]};
   const ids=new Set(state.scenarios.map(c=>c.id));
   for(const [c,el] of showMedia){const i=add(el?._file);if(i!=null&&ids.has(c))man.show[c]=i}
-  for(const [k,m] of screenMedia){const i=add(m.el?._file);if(i!=null&&ids.has(k.split(':')[0]))man.screens[k]=i}
+  for(const [k,m] of screenMedia){const i=add(m.el?._file);if(i!=null&&ids.has(k.split(':')[0]))man.screens[k]=i;const j=add(m.au?.file);if(j!=null&&ids.has(k.split(':')[0]))man.vaudio[k]=j}
   for(const [c,au] of audioMap){const i=add(au.file);if(i!=null&&ids.has(c))man.audio[c]=i}
   models.forEach(m=>{const i=add(m.file);if(i!=null)man.models.push({i,name:m.name,unit:m.unit,scale:m.scale,x:m.x,y:m.y,z:m.z,rx:m.rx,ry:m.ry,rz:m.rz,vis:m.vis})});
   return {files,man};
@@ -1589,7 +1804,7 @@ async function saveShow(name){
 }
 $('b-save').onclick=askSave;
 function clearAllMedia(){
-  const els=new Set([...showMedia.values(),...[...screenMedia.values()].map(m=>m.el),...[...audioMap.values()].map(a=>a.el)]);
+  const els=new Set([...showMedia.values(),...[...screenMedia.values()].map(m=>m.el),...[...screenMedia.values()].map(m=>m.au?.el),...[...audioMap.values()].map(a=>a.el)]);
   els.forEach(el=>{if(!el)return;hapRelease(el);el.pause?.();try{URL.revokeObjectURL(el.src)}catch(e){}});
   showMedia.clear();screenMedia.clear();audioMap.clear();media=null;
   [...models].forEach(m=>{modelGroup.remove(m.pivot);m.pivot.traverse(o=>o.geometry?.dispose())});models.length=0;
@@ -1608,7 +1823,7 @@ async function openShow(f){
     const vis=new Map(),aus=new Map();
     const el=i=>{if(!fo[i])return null;if(!vis.has(i))vis.set(i,mediaEl(fo[i]));return vis.get(i)};
     for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
-    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){screenMedia.set(k,{el:e,name:fo[i].name});n++}}
+    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;const same=[...screenMedia.values()].find(x=>x!==en&&x.el===e&&x.au);if(same)en.au=same.au;else audioFromVideo(fo[i],en)}}
     for(const [c,i] of Object.entries(man.audio||{})){if(!fo[i])continue;if(!aus.has(i))aus.set(i,makeAudio(fo[i]));audioMap.set(c,aus.get(i));n++}
     for(const md of man.models||[]){const fl=fo[md.i];if(!fl)continue;try{const m=addModel(md.name+'.obj',await fl.text());m.file=fl;Object.assign(m,{unit:md.unit,scale:md.scale,x:md.x,y:md.y,z:md.z,rx:md.rx,ry:md.ry,rz:md.rz,vis:md.vis});applyModel(m);n++}catch(e){}}
   }
@@ -1632,20 +1847,20 @@ $('io-reset').onclick=()=>{load(sample());commit();io.close()};
    by itself a moment after every change. Opening a show from elsewhere makes its own project folder
    and gathers its media there. At start, Production reopens the last project. */
 var PRJ=null,PRJAPI=null,PRJBUSY=Promise.resolve(),PRJ_MISS=[];
-const prjSub=f=>{const t=f.type||guessType(f.name||'');return /^audio\//.test(t)?'audio':/\.obj$/i.test(f.name||'')?'obj':'video'};
+const prjSub=f=>{if(mcOriginal(f))return 'original';const t=f.type||guessType(f.name||'');return /^audio\//.test(t)?'audio':/\.obj$/i.test(f.name||'')?'obj':'video'};
 const prjSafe=n=>(n||'file').replace(/[\\/:*?"<>|#]+/g,'_').replace(/^\.+/,'_');
 function prjTitle(){document.title=PRJ?PRJ.name+' — StageWall Production':'StageWall Production'}
 // a project file stands in for a File: media plays from the project folder through Production
 function prjFile(x,r){const info=r.files[x.path];if(!info)return null;
   const url=r.base+x.path.split('/').map(encodeURIComponent).join('/');
   return {name:x.name||x.path.split('/').pop(),type:x.type||guessType(x.name||x.path),size:info.size,lastModified:Math.round(info.mtime||0),
-    __rel:x.path,__url:url,__path:info.path,arrayBuffer(){return fetch(url).then(q=>q.arrayBuffer())},text(){return fetch(url).then(q=>q.text())}}}
+    __opened:true,__orig:x.orig||'',__rel:x.path,__url:url,__path:info.path,arrayBuffer(){return fetch(url).then(q=>q.arrayBuffer())},text(){return fetch(url).then(q=>q.text())}}}
 function prjShow(){
   const a=act();if(a)a.snap=snap();const {files,man}=collectMedia();
   const used=new Set(files.filter(f=>f.__rel).map(f=>f.__rel.toLowerCase()));
   const rels=files.map(f=>{if(f.__rel)return f.__rel;const base=prjSub(f)+'/'+prjSafe(f.name);let r=base,k=2;const ext=(base.match(/\.[^./]+$/)||[''])[0];
     while(used.has(r.toLowerCase()))r=base.slice(0,base.length-ext.length)+' '+(k++)+ext;used.add(r.toLowerCase());return r});
-  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,{project:Object.assign({},man,{files:files.map((f,i)=>({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')}))})});
+  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,{project:Object.assign({},man,{files:files.map((f,i)=>(Object.assign({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')},f.__orig?{orig:f.__orig}:null)))})});
   return {files,rels,show};
 }
 // save the project: the show file, plus copies of media that isn't in the project folder yet
@@ -1658,9 +1873,14 @@ function prjSave(loud){
       const src=window.stagewall.filePath?window.stagewall.filePath(f):'';nw++;
       media.push(src?{rel:rels[i],src,size:f.size}:{rel:rels[i],buf:await f.arrayBuffer(),size:f.size})}
     if(nw&&loud!==false)toast(`Copying ${nw} media file${nw>1?'s':''} into the project folder…`);
+    // the originals of converted videos, kept in original/
+    const own=files.filter(f=>f.__origFile&&!f.__orig),of=own.map(f=>f.__origFile);
+    for(let i=0;i<of.length;i++){const f=of[i];if(f.__rel&&f.__prj===PRJ.dir){own[i].__orig=f.__rel;media.push({rel:f.__rel,keep:true});continue}
+      const src=f.__path||window.stagewall.filePath(f),rel='original/'+prjSafe(f.name);media.push(src?{rel,src,size:f.size}:{rel,buf:await f.arrayBuffer(),size:f.size})}
     const r=await PRJAPI.save({file:PRJ.file,json:JSON.stringify(show),media});
     if(!r||r.error){toast('The project couldn\'t be saved');return}
     files.forEach((f,i)=>{if(r.rels[i]){f.__rel=r.rels[i];f.__prj=PRJ.dir}});
+    let more=false;own.forEach((f,i)=>{const x=r.rels[files.length+i];if(x&&!f.__orig){f.__orig=x;more=true}});if(more)prjAutosave();
     if(loud)toast('Saved '+PRJ.name+' in Documents/StageWall/'+PRJ.name);
   }).catch(()=>{if(loud)toast('The project couldn\'t be saved')});
 }
@@ -1670,12 +1890,14 @@ async function prjOpenRead(r){
   const st=JSON.parse(r.json),man=st.project;delete st.app;delete st.saved;delete st.project;delete st.packed;
   clearAllMedia();inspAudio=false;let n=0,miss=0;PRJ_MISS=[];
   if(man){
-    const fo=(man.files||[]).map((x,i)=>{const f=prjFile(x,r);if(f)f.__prj=r.dir;else{miss++;
+    const fo=(man.files||[]).map((x,i)=>{const f=prjFile(x,r);if(f)f.__prj=r.dir;else if(Object.values(man.vaudio||{}).includes(i)){}else{miss++;
       const uses=[...Object.entries(man.show||{}).filter(([,v])=>v===i).map(([c])=>({show:c})),...Object.entries(man.screens||{}).filter(([,v])=>v===i).map(([k])=>({screen:k})),...Object.entries(man.audio||{}).filter(([,v])=>v===i).map(([c])=>({audio:c}))];
       PRJ_MISS.push({name:x.name||x.path,path:x.path,type:x.type||'',uses})}return f});
     const vis=new Map(),aus=new Map(),el=i=>{if(!fo[i])return null;if(!vis.has(i))vis.set(i,mediaEl(fo[i]));return vis.get(i)};
     for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
-    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){screenMedia.set(k,{el:e,name:fo[i].name});n++}}
+    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;
+      // the video's sound: saved with the project, or read again from the video
+      const j=(man.vaudio||{})[k];if(j!=null&&fo[j]){if(!aus.has(j))aus.set(j,makeAudio(fo[j],true));en.au=aus.get(j);en.au.video=e}else audioFromVideo(fo[i],en)}}
     for(const [c,i] of Object.entries(man.audio||{})){if(!fo[i])continue;if(!aus.has(i))aus.set(i,makeAudio(fo[i]));audioMap.set(c,aus.get(i));n++}
     for(const md of man.models||[]){const fl=fo[md.i];if(!fl)continue;try{const m=addModel(md.name+'.obj',await fl.text());m.file=fl;Object.assign(m,{unit:md.unit,scale:md.scale,x:md.x,y:md.y,z:md.z,rx:md.rx,ry:md.ry,rz:md.rz,vis:md.vis});applyModel(m);n++}catch(e){}}
   }
@@ -1736,7 +1958,15 @@ async function prjExportPreviz(){
   const api=window.stagewall&&window.stagewall.prj;if(!api||!api.exportZip){toast('Exporting isn\'t available here.');return}
   if(PRJ)await prjSave(false); // media just loaded is copied into the project folder first
   const a=act();if(a)a.snap=snap();
-  const {files,man}=collectMedia(),rels=PRJ?prjShow().rels:[],sep=/\\/.test(PRJ&&PRJ.dir||'')?'\\':'/';
+  const {files:all,man}=collectMedia(),mid=new Map(),used=[];delete man.vaudio; // (Previz reads a video's sound from the video itself)
+  {const ref=new Set([...Object.values(man.show),...Object.values(man.screens),...Object.values(man.audio),...man.models.map(m=>m.i)]);all.forEach((f,i)=>{if(ref.has(i)){mid.set(i,used.length);used.push(f)}});
+    for(const o of [man.show,man.screens,man.audio])for(const k in o)o[k]=mid.get(o[k]);man.models.forEach(m=>m.i=mid.get(m.i))}
+  const sep=/\\/.test(PRJ&&PRJ.dir||'')?'\\':'/';
+  // browsers can't play HAP: videos go out as their originals
+  const own=PRJ?prjShow().rels.filter((_,i)=>mid.has(i)):[],files=[],rels=[];let hapN=0;
+  for(let i=0;i<used.length;i++){const f=used[i];
+    if(f.__orig&&PRJ&&await api.has(f.__orig)){const nm=f.__orig.split('/').pop();files.push({name:nm,type:mcType({name:nm})});rels.push(f.__orig)}
+    else{files.push(f);rels.push(own[i]);if(mcExt(f)==='mov'&&mcOf(f)&&mcOf(f).s==='ok')hapN++}}
   const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state);
   const list=[];
   if(files.length){
@@ -1751,7 +1981,7 @@ async function prjExportPreviz(){
   const r=await api.exportZip({name:PRJ?PRJ.name:showFileName().replace(/\.json$/,''),json:JSON.stringify(show,null,1),files:list});
   if(hud)hud.textContent=was;
   if(!r||r.canceled)return;
-  toast(r.ok?`Exported ${r.name}${r.n?' with '+r.n+' media file'+(r.n>1?'s':''):''}. Open it in StageWall Previz.`:(r.error||'The export didn\'t work'));
+  toast(r.ok?`Exported ${r.name}${r.n?' with '+r.n+' media file'+(r.n>1?'s':''):''}. Open it in StageWall Previz.${hapN?' '+hapN+(hapN>1?' videos are':' video is')+' HAP with no original, which a browser can\'t play.':''}`:(r.error||'The export didn\'t work'));
 }
 // File ▸ Restore a Previous Version: the project keeps a version every 5 minutes (the last 20) in its
 // history folder; restoring one keeps the current show in the history too, so nothing is lost
@@ -1921,13 +2151,17 @@ function withLive(fn){
   try{return fn()}finally{state=k.state;media=k.media;T=k.T;playing=k.playing;LVPASS=false}
 }
 // the live scenario's videos and audio, which edits and seeks of the edited scenario must leave alone
-function lvSkip(){if(!LV||LVPASS)return LVNONE;const s=new Set();withLive(()=>{liveVids().forEach(v=>s.add(v));const a=curAudio();if(a)s.add(a.el)});return s}
+function lvSkip(){if(!LV||LVPASS)return LVNONE;const s=new Set();withLive(()=>{liveVids().forEach(v=>s.add(v));const a=curAudio();if(a)s.add(a.el);videoAudios(state.screens).forEach(x=>s.add(x.au.el))});return s}
 function lvSyncVideos(){
-  const L=new Set();let la=null,once=false,vol=1;
-  withLive(()=>{liveVids().forEach(v=>L.add(v));la=curAudio();once=onceMode();vol=state.amute?0:(state.avol??1)});
+  const L=new Set();let la=null,once=false,vol=1,vas=[];
+  withLive(()=>{vas=videoAudios(state.screens);liveVids().forEach(v=>L.add(v));la=curAudio();once=onceMode();vol=state.amute?0:(state.avol??1)});
   for(const v of [...showMedia.values(),...[...screenMedia.values()].map(m=>m.el)])if(v&&v.tagName==='VIDEO'){
     if(L.has(v)){v.loop=!once;LV.playing?v.play().catch(()=>{}):v.pause()}else v.pause()}
   for(const au of new Set(audioMap.values())){if(au===la){au.el.loop=!once;setVol(au,vol);LV.playing?au.el.play().catch(()=>{}):au.el.pause()}else au.el.pause()}
+  // the live scenario's video sounds follow their videos; all others are silent
+  const on=new Set();for(const x of vas){const a=x.au.el,v=x.video;on.add(a);a.loop=!!v.loop;setVol(x.au,x.muted?0:1);
+    if(LV.playing&&!v.paused&&!v.ended){if(Math.abs((a.currentTime||0)-(v.currentTime||0))>.25)try{a.currentTime=v.currentTime}catch(e){}a.play().then(soundOK,soundBlocked)}else a.pause()}
+  for(const m of screenMedia.values())if(m.au&&!on.has(m.au.el))m.au.el.pause();
   if(actx&&actx.state!=='running'&&LV.playing&&audioMap.size)actx.resume().catch(()=>{});
 }
 function lvSeek(){withLive(()=>seekAll(T))}
@@ -2094,7 +2328,15 @@ setInterval(()=>{
    (Hap Q's YCoCg colour is turned into RGB there). The player stands in for a <video> element: currentTime,
    duration, paused, play(), pause(), playbackRate, loop, readyState, seeking, videoWidth/Height and
    getVideoPlaybackQuality() behave the same, so sync, preloading and scenarios work unchanged. */
+// WASM: scripts/snappy.c, compiled (about ten times the speed of the script version, which stays as the fallback)
+const HAPSN='AGFzbQEAAAABDQJgAAF/YAR/f39/AX8DAwIAAQUDAQACBggBfwFBgIgECwcXAwZtZW1vcnkCAARoZWFwAAADZGVjAAEK2gkCCABBgIiEgAALzgkBCn9BACEEAkAgAUEBSA0AIAAsAAAiBUH/AHEhBgJAAkAgBUF/TA0AIABBAWohBQwBCyABQQFGDQEgACwAASIFQf8AcUEHdCAGciEGAkAgBUF/TA0AIABBAmohBQwBCyABQQNIDQEgACwAAiIFQf8AcUEOdCAGciEGAkAgBUF/TA0AIABBA2ohBQwBCyABQQNGDQEgACwAAyIFQf8AcUEVdCAGciEGAkAgBUF/TA0AIABBBGohBQwBCyABQQVIDQFBACEEIAAsAAQiB0EASA0BIABBBWohBSAHQRx0IAZyIQYLQQAhBCAGIANLDQAgAiAGaiEIAkACQCAFIAAgAWoiCUkNACACIQMMAQsCQCAGQQFODQAgAiEDDAELIAIhAwNAIAVBAWohCgJAAkACQAJAAkACQCAFLQAAIgRBA3EOAwABAgMLIARBAnYhAQJAIARB7QFJDQACQCAKIAFBRWoiBGoiCiAJTQ0AQQAPCwJAIAQNAEEAIQEMAQsgBEEDcSELIAFBRGohAEEAIQdBACEBAkAgAEEDSQ0AIARBfHEhDEEAIQdBGCEEQQAhAQNAIAUgB2oiAEEEai0AACAEdCAAQQNqLQAAIARBeGp0IABBAmotAAAgBEFwanQgASAAQQFqLQAAcnJyciEBIARBIGohBCAMIAdBBGoiB0cNAAsLIAtFDQAgB0EDdCEEIAUgB2pBAWohBQNAIAUtAAAgBHQgAXIhASAFQQFqIQUgBEEIaiEEIAtBf2oiCw0ACwtBACEEIAFBAWoiDCAJIAprIgFLDQcgDCAIIANrIgVLDQcCQCAFQRBIDQAgDEEQSw0AIAFBEEgNACADIAopAAA3AAAgAyAKKQAINwAIIAogDGohBQwFCyADIAogDPwKAAAgCiAMaiEFDAQLAkAgCiAJSQ0AQQAPCyAFQQJqIQ0gBEEDdEGADnEgBS0AAXIhCiAEQQJ2QQdxQQRqIQwMAgsCQCAFQQNqIg0gCU0NAEEADwsgBEECdkEBaiEMIAUvAAEhCgwBCwJAIAVBBWoiDSAJTQ0AQQAPCyAEQQJ2QQFqIQwgCigAACEKC0EAIQQgCkUNAyAKIAMgAmtLDQMgDCAIIANrIgVLDQMgAyAKayEHAkACQAJAIApBCEkNACAFIAxBCGpODQELIAxBA3EhAEEAIQUCQCAMQQRJDQAgDEH8AHEhC0EAIQUDQCADIAVqIgEgByAFaiIELQAAOgAAIAFBAWogBEEBai0AADoAACABQQJqIARBAmotAAA6AAAgAUEDaiAEQQNqLQAAOgAAIAsgBUEEaiIFRw0ACwsgAEUNAUEAIAprIQEgAyAFaiEFA0AgBSAFIAFqLQAAOgAAIAVBAWohBSAAQX9qIgANAAwCCwsgAyAHKQAANwAAIAxBCUkNACADIAcpAAg3AAggDEFvakF2Sw0AIAMgBykAEDcAECAMQWdqQXZLDQAgAyAHKQAYNwAYIAxBX2pBdksNACADIAcpACA3ACAgDEFXakF2Sw0AIAMgBykAKDcAKCAMQU9qQXZLDQAgAyAHKQAwNwAwIAxBR2pBdksNACADIAcpADg3ADgLIA0hBQsgAyAMaiEDIAUgCU8NASADIAhJDQALCyAGQQAgAyAIRhshBAsgBAs=';
 const HAPW=`
+let WX=null;try{const bin=atob('${HAPSN}'),a=new Uint8Array(bin.length);for(let i=0;i<a.length;i++)a[i]=bin.charCodeAt(i);WX=new WebAssembly.Instance(new WebAssembly.Module(a),{}).exports}catch(e){WX=null}
+function room(n){const h=WX.heap(),need=h+n+64-WX.memory.buffer.byteLength;if(need>0)WX.memory.grow(Math.ceil(need/65536));return h}
+// several compressed pieces into one output, inside WebAssembly's memory
+function wsnap(list,total){let n=0;for(const c of list)n+=c.length;const h=room(n+total),M=new Uint8Array(WX.memory.buffer);let i=h,o=h+n;
+  for(const c of list){M.set(c,i);const w=WX.dec(i,c.length,o,h+n+total-o);if(!w)throw new Error('damaged HAP frame');i+=c.length;o+=w}
+  return M.slice(h+n,h+n+total)}
 function snappy(src,out,o){let p=0,len=0,sh=0,c;do{c=src[p++];len|=(c&127)<<sh;sh+=7}while(c&128);
   if(!out){out=new Uint8Array(len);o=0}
   const end=o+len;
@@ -2118,11 +2360,12 @@ function complex(b){
     q+=s.hdr+s.size}
   const data=b.subarray(qe),n=comps.length;let total=0;const lens=[];let pos=0;
   for(let i=0;i<n;i++){const st=offs?offs[i]:pos,ch=data.subarray(st,st+sizes[i]);const l=comps[i]===0x0B?snLen(ch):ch.length;lens.push(l);total+=l;pos=st+sizes[i]}
+  if(WX&&comps.every(c=>c===0x0B)){const L=[];pos=0;for(let i=0;i<n;i++){const st=offs?offs[i]:pos;L.push(data.subarray(st,st+sizes[i]));pos=st+sizes[i]}return wsnap(L,total)}
   const out=new Uint8Array(total);let w=0;pos=0;
   for(let i=0;i<n;i++){const st=offs?offs[i]:pos,ch=data.subarray(st,st+sizes[i]);if(comps[i]===0x0B)snappy(ch,out,w);else out.set(ch,w);w+=lens[i];pos=st+sizes[i]}
   return out}
 function tex(u,o){const s=sec(u,o),comp=s.type>>4,fmt=s.type&15,b=u.subarray(o+s.hdr,o+s.hdr+s.size);
-  const data=comp===0xA?b.slice():comp===0xB?snappy(b).out:comp===0xC?complex(b):null;
+  const data=comp===0xA?b.slice():comp===0xB?(WX?wsnap([b],snLen(b)):snappy(b).out):comp===0xC?complex(b):null;
   if(!data)throw new Error('unknown HAP compressor '+comp);return {fmt,data}}
 onmessage=e=>{const {id,buf}=e.data;try{const u=new Uint8Array(buf),s=sec(u,0),out=[];
   if(s.type===0x0D){let o=s.hdr;const end=s.hdr+s.size;while(o<end){const t=sec(u,o);out.push(tex(u,o));o+=t.hdr+t.size}}else out.push(tex(u,0));
@@ -2130,7 +2373,7 @@ onmessage=e=>{const {id,buf}=e.data;try{const u=new Uint8Array(buf),s=sec(u,0),o
 var HAP={gl:null,cv:null,prog:{},ext:{},workers:[],wq:new Map(),wid:0,rr:0,players:new Set(),failed:false};
 function hapWorker(){
   if(!HAP.workers.length){const url=URL.createObjectURL(new Blob([HAPW],{type:'text/javascript'}));
-    const n=Math.max(2,Math.min(4,(navigator.hardwareConcurrency||4)>>1));
+    const n=Math.max(2,Math.min(8,(navigator.hardwareConcurrency||4)-2));
     for(let i=0;i<n;i++){const w=new Worker(url);w.onmessage=e=>{const cb=HAP.wq.get(e.data.id);if(cb){HAP.wq.delete(e.data.id);cb(e.data)}};HAP.workers.push(w)}}
   return HAP.workers[HAP.rr++%HAP.workers.length];
 }
@@ -2139,7 +2382,7 @@ function hapDecode(buf){return new Promise(res=>{const id=++HAP.wid;HAP.wq.set(i
 function hapGL(){
   if(HAP.gl||HAP.failed)return HAP.gl;
   const cv=document.createElement('canvas');cv.width=16;cv.height=16;
-  const gl=cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,preserveDrawingBuffer:false});
+  const opt={alpha:true,premultipliedAlpha:true,antialias:false,depth:false,preserveDrawingBuffer:false},gl=cv.getContext('webgl2',opt)||cv.getContext('webgl',opt);
   if(!gl){HAP.failed=true;return null}
   HAP.ext.s3tc=gl.getExtension('WEBGL_compressed_texture_s3tc');HAP.ext.rgtc=gl.getExtension('EXT_texture_compression_rgtc');HAP.ext.bptc=gl.getExtension('EXT_texture_compression_bptc');
   if(!HAP.ext.s3tc){HAP.failed=true;return null}
@@ -2158,6 +2401,13 @@ function hapGL(){
   HAP.gl=gl;HAP.cv=cv;return gl;
 }
 const HAPFMT={0xB:['s3tc','COMPRESSED_RGB_S3TC_DXT1_EXT',8],0xE:['s3tc','COMPRESSED_RGBA_S3TC_DXT5_EXT',16],0xF:['s3tc','COMPRESSED_RGBA_S3TC_DXT5_EXT',16],0x1:['rgtc','COMPRESSED_RED_RGTC1_EXT',8],0xC:['bptc','COMPRESSED_RGBA_BPTC_UNORM_EXT',16]};
+// Is the graphics card still busy with earlier frames? Then a frame is skipped instead of queued: a queue would
+// grow until the whole window stalls (weak graphics chips, very large videos). Two frames per video may be under way.
+HAP.fl=[];
+function hapBusy(){
+  const gl=HAP.gl;if(!gl||!gl.fenceSync)return false;const now=performance.now();
+  while(HAP.fl.length&&(gl.getSyncParameter(HAP.fl[0].f,gl.SYNC_STATUS)===gl.SIGNALED||now-HAP.fl[0].t>3000))gl.deleteSync(HAP.fl.shift().f);
+  return HAP.fl.length>=2*Math.max(1,[...HAP.players].filter(P=>P.playing).length)}
 // draw one decoded frame into the player's own canvas
 function hapShow(P,texs){
   const gl=hapGL();if(!gl)throw new Error('This computer\'s graphics can\'t show HAP textures');
@@ -2172,6 +2422,7 @@ function hapShow(P,texs){
   gl.uniform2f(gl.getUniformLocation(p,'sc'),P.w/W,P.h/H);
   gl.viewport(0,HAP.cv.height-P.h,P.w,P.h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   P.g.clearRect(0,0,P.w,P.h);P.g.drawImage(HAP.cv,0,0,P.w,P.h,0,0,P.w,P.h);
+  if(gl.fenceSync){HAP.fl.push({f:gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),t:performance.now()});gl.flush()}
 }
 // reading the file: a File/Blob, or a URL served with byte ranges (project and display media servers)
 function hapReader(src){
@@ -2236,7 +2487,7 @@ class HapPlayer{
   play(){if(this.playing)return;if(this.ended&&this.info&&this.t>=this.info.duration-.001)this.t=0;this.ended=false;this.playing=true;this.w0=performance.now();this.v.dispatchEvent(new Event('play'))}
   pause(){if(!this.playing)return;this.t=this.time();this.playing=false;this.v.dispatchEvent(new Event('pause'))}
   seek(t){if(!this.info){this.t=t;return}t=Math.max(0,Math.min(this.info.duration,t));this.t=t;this.w0=performance.now();this.ended=false;
-    this.seekFrom=this.frameAt(t);if(this.seekFrom!==this.shown){this.seekingFlag=true;this.v.dispatchEvent(new Event('seeking'))}}
+    this.seekAt=performance.now();this.seekFrom=this.frameAt(t);if(this.seekFrom!==this.shown){this.seekingFlag=true;this.v.dispatchEvent(new Event('seeking'))}}
   async get(i){
     if(this.cache.has(i)||this.busy.has(i))return;const I=this.info,t0=performance.now();
     const pr=(async()=>{const buf=await this.rd.read(I.pos[i],I.pos[i]+I.sizes[i]);const r=await hapDecode(buf);if(r.err)throw new Error(r.err);this.cache.set(i,r.tex)})();
@@ -2249,15 +2500,15 @@ class HapPlayer{
     // ask for frames far enough ahead to be ready in time (unpacking takes a moment), and the one wanted now
     const lead=this.playing?Math.min(30,Math.ceil(((this.lat||40)/1000)*fps*Math.abs(this.rate))+1):0,ahead=this.playing?4:0;
     if(!this.cache.has(want))this.get(want);
-    for(let k=lead;k<=lead+ahead&&this.busy.size<6;k++){let i=want+k;if(i>=n){if(!this.v.loop)break;i%=n}this.get(i)}
+    for(let k=lead;k<=lead+ahead&&this.busy.size<Math.max(6,HAP.workers.length+2);k++){let i=want+k;if(i>=n){if(!this.v.loop)break;i%=n}this.get(i)}
     // show the frame wanted now, or the newest ready frame before it (a slow computer skips frames, never freezes)
     let best=-1,bd=1e9;for(const k of this.cache.keys()){const d=back(k);if(d<n/2&&d<bd){bd=d;best=k}}
-    if(best>=0&&best!==this.shown&&(this.shown<0||back(this.shown)>=n/2||back(best)<back(this.shown)||this.seekingFlag||!this.playing)){
+    if(best>=0&&best!==this.shown&&(this.shown<0||back(this.shown)>=n/2||back(best)<back(this.shown)||this.seekingFlag||!this.playing)&&!hapBusy()){
       try{hapShow(this,this.cache.get(best))}catch(e){this.err=e.message;this.dead=true;if(typeof toast==='function')toast('HAP: '+e.message);return}
       if(this.playing&&this.shown>=0){const gap=(best-this.shown+n)%n;if(gap>1&&gap<n/2)this.dropped+=gap-1}
       this.shown=best;this.total++;
       if(this.ready<4){this.ready=4;this.v.dispatchEvent(new Event('loadeddata'));this.v.dispatchEvent(new Event('canplay'))}
-      if(this.seekingFlag&&(best-(this.seekFrom||0)+n)%n<n/2){this.seekingFlag=false;this.v.dispatchEvent(new Event('seeked'))} // the first frame at or after the seek
+      if(this.seekingFlag&&((best-(this.seekFrom||0)+n)%n<n/2||performance.now()-(this.seekAt||0)>700)){this.seekingFlag=false;this.v.dispatchEvent(new Event('seeked'))} // the first frame at or after the seek
       if(typeof dirty!=='undefined')dirty=true;
     }
     // let go of frames already passed, and of frames far from the playhead (after a seek)
@@ -2281,6 +2532,137 @@ function hapMaybe(v,src,name,type){
 }
 // stop players whose video is no longer used (called when media is cleared)
 function hapRelease(el){if(el&&el._hap){el._hap.dead=true;HAP.players.delete(el._hap)}}
+
+/* ---------- Media formats ----------
+   StageWall Production plays HAP video, WAV audio and PNG pictures. Any other file that is added, or that an
+   opened show still has, is converted in the background (chromium/convert.js) and swapped in where it was used.
+   Until then Production previews the original; display computers only get the converted file. A video's original
+   is kept in the project's original/ folder, for Export for StageWall Previz (browsers can't play HAP). */
+const MCX={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',mkv:'video/x-matroska',avi:'video/x-msvideo',mxf:'video/mxf',mpg:'video/mpeg',mpeg:'video/mpeg',m2v:'video/mpeg',vob:'video/mpeg',mts:'video/mp2t',m2ts:'video/mp2t',ts:'video/mp2t',wmv:'video/x-ms-wmv',flv:'video/x-flv',ogv:'video/ogg','3gp':'video/3gpp',dv:'video/x-dv',y4m:'video/x-y4m',
+  mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',flac:'audio/flac',aif:'audio/aiff',aiff:'audio/aiff',wma:'audio/x-ms-wma',ac3:'audio/ac3',
+  png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',avif:'image/avif',bmp:'image/bmp',svg:'image/svg+xml',tif:'image/tiff',tiff:'image/tiff',tga:'image/x-tga',psd:'image/x-psd',jp2:'image/jp2',exr:'image/x-exr',dpx:'image/x-dpx'};
+const mcExt=f=>(/\.([^.]+)$/.exec(f&&f.name||'')||[])[1]?.toLowerCase()||'';
+const mcType=f=>f?MCX[mcExt(f)]||f.type||'':'';
+const mcKind=f=>mcExt(f)==='obj'?'model':(mcType(f).split('/')[0]||'');
+const MCV='image/*,video/*,'+Object.entries(MCX).filter(([,t])=>!t.startsWith('audio')).map(([x])=>'.'+x).join(),MCA='audio/*,'+Object.entries(MCX).filter(([,t])=>t.startsWith('audio')).map(([x])=>'.'+x).join();
+var MC={st:new WeakMap(),q:[],run:null,n:0,done:0,total:0};
+const mcOn=()=>!NETP&&!!(window.stagewall&&window.stagewall.convert);
+const mcOf=f=>MC.st.get(f);
+// a file whose place in the project is original/ (it is being, or has to be, converted)
+const mcOriginal=f=>{if(!mcOn())return false;const s=mcOf(f);return s?/wait|conv|bad/.test(s.s):!/^(png|wav|mov|obj)$/.test(mcExt(f))};
+// display computers don't get a new file before it is converted (a show that was opened with it keeps it meanwhile)
+const mcHeld=f=>{if(!mcOn()||mcKind(f)==='model'||f.__opened)return false;const s=mcOf(f);return !s||s.s!=='ok'};
+function mcSend(c){ // what collectMedia() found, without the files that are held back
+  if(!c.files.some(mcHeld))return c;
+  const ix=new Map(),files=[];c.files.forEach((f,i)=>{if(!mcHeld(f)){ix.set(i,files.length);files.push(f)}});
+  const m=o=>Object.fromEntries(Object.entries(o).filter(([,i])=>ix.has(i)).map(([k,i])=>[k,ix.get(i)]));
+  return {files,man:{show:m(c.man.show),screens:m(c.man.screens),audio:m(c.man.audio),vaudio:m(c.man.vaudio||{}),models:c.man.models.map(x=>Object.assign({},x,{i:ix.get(x.i)}))}}}
+async function mcCheck(f){
+  const st={s:'check',p:0};MC.st.set(f,st);const track=[...audioMap.values()].some(a=>a.file===f),k=track?'audio':mcKind(f),x=mcExt(f);let ok=k==='model'||x==='wav'||x==='png';
+  if(!ok&&x==='mov'&&!track)try{const i=await hapParse(hapReader(f));ok=!!i&&/^Hap/.test(i.codec||'')}catch(e){}
+  st.kind=k==='audio'?'audio':k==='image'?'picture':'video';
+  if(ok){st.s='ok';return}
+  st.s='wait';MC.q.push(f);if(!MC.run&&MC.q.length===1){MC.done=0;MC.total=0}MC.total++;mcBar();mcNext();
+}
+function mcScan(){
+  if(!mcOn())return;const files=collectMedia().files,use=new Set(files);
+  for(const f of files)if(!mcOf(f))mcCheck(f);
+  const n=MC.q.length;MC.q=MC.q.filter(f=>use.has(f)||(MC.st.delete(f),false));if(MC.q.length!==n){MC.total-=n-MC.q.length;mcBar()}
+  if(MC.run&&!MC.run.stop&&!use.has(MC.run.f)){MC.run.stop=true;window.stagewall.convert.cancel(MC.run.id)}
+}
+setInterval(()=>{try{mcScan()}catch(e){}},700);
+const mcFmt=k=>k==='audio'?'WAV':k==='picture'?'PNG':'HAP';
+async function mcNext(){
+  if(MC.run||!MC.q.length)return;
+  if(netHolding()){clearTimeout(MC.later);MC.later=setTimeout(mcNext,1000);return} // lining up with display computers that are already playing comes first
+  const f=MC.q.shift(),st=mcOf(f),id='c'+Date.now().toString(36)+(++MC.n),J=MC.run={f,id,t0:Date.now()};st.s='conv';mcBar();
+  let r=null;
+  try{r=await mcConvert(f,st,id);if(r&&r.ok&&!J.stop)await mcSwap(f,mcFile(r,f,st))}catch(e){r={error:String(e&&e.message||e)}}
+  if(r&&r.ok&&!J.stop){st.s='ok';MC.done++;if(r.alphaLost)toast(f.name+' was converted without its transparency: use a ProRes 4444 or HAP Alpha file for that.')}
+  else if(collectMedia().files.includes(f)){st.s='bad';st.err=J.user?'cancelled':r&&r.error||'the converter stopped';MC.total--;
+    // a video without sound, chosen as the audio track
+    if(st.kind==='audio'&&mcKind(f)==='video'){for(const [k,a] of audioMap)if(a.file===f){a.el.pause();audioMap.delete(k)}renderTracks();syncVideos()}
+    toast(J.user?`${f.name} wasn't converted. File ▸ Media Library can convert it later.`:`${f.name} couldn't be converted to ${mcFmt(st.kind)}: ${st.err}.`)}
+  else MC.total--;
+  MC.run=null;mcBar();if(PRJ)prjAutosave();if(MC.q.length)mcNext();else if(MC.done>0){toast(MC.done===1?`${f.name} is ready`:MC.done+' files converted and ready');MC.done=MC.total=0}
+}
+async function mcConvert(f,st,id){
+  const C=window.stagewall.convert;
+  if(st.kind==='picture'){
+    let anim=false;if(mcExt(f)==='gif')try{const d=new ImageDecoder({data:await f.arrayBuffer(),type:'image/gif'});await d.tracks.ready;await d.completed;anim=d.tracks.selectedTrack.frameCount>1;d.close()}catch(e){}
+    if(!anim){const png=await mcPng(f);if(png)return C.png(f.name,await png.arrayBuffer())}
+    else st.kind='video';
+  }
+  let src=mcPath(f);
+  if(!src){const N=32<<20;for(let o=0;o<Math.max(1,f.size);o+=N)src=await C.put(id,await f.slice(o,o+N).arrayBuffer(),o===0)}
+  return C.run({id,src,name:f.name,kind:st.kind});
+}
+// pictures the browser engine can read: drawn at their own size (turned the way the camera held them) and saved as PNG
+function mcPng(f){return new Promise(res=>{const own=!f.__url,u=own?URL.createObjectURL(new Blob([f],{type:mcType(f)})):f.__url,i=new Image();if(!own)i.crossOrigin='anonymous';const end=b=>{if(own)URL.revokeObjectURL(u);res(b)};
+  i.onerror=()=>end(null);i.onload=()=>{const w=i.naturalWidth,h=i.naturalHeight;if(!w||!h||w>16384||h>16384){end(null);return}
+    const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(i,0,0);c.toBlob(end,'image/png')};i.src=u})}
+function mcFile(r,f,st){
+  const url=r.base+(r.rel||r.name).split('/').map(encodeURIComponent).join('/');
+  const n={name:r.name,type:r.type,size:r.size,lastModified:Math.round(r.mtime),__url:url,__path:r.path,arrayBuffer(){return fetch(url).then(q=>q.arrayBuffer())},text(){return fetch(url).then(q=>q.text())}};
+  if(r.rel){n.__rel=r.rel;n.__prj=r.prj}
+  if(st.kind==='video')n.__origFile=f;MC.st.set(n,{s:'ok',kind:st.kind});return n;
+}
+// put the converted file everywhere the original was, once it can show a picture, at the same moment of the show
+async function mcSwap(f,n){
+  const wait=async(t,ms)=>{const e=Date.now()+ms;while(!t()&&Date.now()<e)await new Promise(r=>setTimeout(r,40));return t()};
+  let el=null,au=null;const isAu=[...audioMap.values()].some(a=>a.file===f);
+  if(isAu){au=makeAudio(n);if(!await wait(()=>au.el.readyState>=2||au.el.error,15000)||au.el.error)throw new Error('the converted sound can\'t be played')}
+  if([...showMedia.values()].some(e=>e&&e._file===f)||[...screenMedia.values()].some(m=>m.el&&m.el._file===f)){
+    el=mediaEl(n);
+    if(el.tagName==='VIDEO'){if(!await wait(()=>el._hap&&el.readyState>=1,20000))throw new Error('this computer\'s graphics can\'t show HAP');
+      try{el.currentTime=vt(el,T)}catch(e){}await wait(()=>el.readyState>=4&&!el.seeking,6000)}
+    else if(!await wait(()=>el.complete&&el.naturalWidth>0,15000))throw new Error('the converted picture can\'t be shown')}
+  const old=new Set();
+  if(el){for(const [k,e] of showMedia)if(e&&e._file===f){old.add(e);showMedia.set(k,el)}
+    for(const [k,m] of screenMedia)if(m.el&&m.el._file===f){old.add(m.el);m.el=el;m.name=n.name;if(m.au)m.au.video=el}
+    media=showMedia.get(state.active)||null}
+  if(au)for(const [k,a] of audioMap)if(a.file===f){old.add(a.el);audioMap.set(k,au)}
+  if(au){try{au.el.currentTime=vt(au.el,T)}catch(e){}setVol(au,state.amute?0:state.avol)}
+  else if(el&&el.tagName==='VIDEO')try{const t=vt(el,T);if(Math.abs(el.currentTime-t)>.06)el.currentTime=t}catch(e){}
+  syncVideos();dirty=true;if(typeof LV!=='undefined'&&LV)LV.dirty=true;
+  for(const o of old){hapRelease(o);try{o.pause&&o.pause();if(o.src&&o.src.startsWith('blob:'))URL.revokeObjectURL(o.src);if(o.tagName==='VIDEO'||o.tagName==='AUDIO'){o.removeAttribute('src');o.load()}}catch(e){}}
+  const a=document.activeElement;if(!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))){renderProps();renderList()}renderTracks();
+  netState(); // saves the project and tells the display computers
+}
+// A video's own sound: read from the file once, saved as a WAV in the project, and played as its row on the timeline
+MC.snd=new WeakMap();MC.sq=Promise.resolve();
+function mcVideoSound(file,entry){
+  if(NETP||!file||!entry||entry.au||mcKind(file)!=='video')return;
+  if(!MC.snd.has(file))MC.snd.set(file,MC.sq=MC.sq.then(()=>mcSoundOf(file)).catch(()=>null));
+  return MC.snd.get(file).then(n=>{
+    if(!n||entry.au||![...screenMedia.values()].includes(entry))return;
+    const same=[...screenMedia.values()].find(m=>m.au&&m.au.file===n),au=same?same.au:makeAudio(n,true);entry.au=au;au.video=entry.el;au.el.loop=!!entry.el.loop;
+    au.el.addEventListener('loadedmetadata',()=>{try{au.el.currentTime=entry.el.currentTime||0}catch(e){}syncVideos();lastSig=''},{once:true});
+    syncVideos();lastSig='';netState();if(cur()&&baseEntry(cur())===entry)renderProps()});
+}
+async function mcSoundOf(file){
+  await new Promise(r=>setTimeout(r,300));while(netHolding())await new Promise(r=>setTimeout(r,1000));
+  const C=window.stagewall.convert,id='s'+Date.now().toString(36)+(++MC.n),sep=/\\/.test(PRJ&&PRJ.dir||'')?'\\':'/';
+  // a converted video has no sound any more: its original does
+  let src=file.__orig&&PRJ?PRJ.dir+sep+file.__orig.split('/').join(sep):file.__origFile?mcPath(file.__origFile):mcPath(file);
+  if(!src){const N=32<<20;for(let o=0;o<Math.max(1,file.size);o+=N)src=await C.put(id,await file.slice(o,o+N).arrayBuffer(),o===0)}
+  const r=await C.run({id,src,name:file.name,kind:'audio'});
+  if(!r||!r.ok){if(r&&r.error&&!r.silent)toast(`The sound of ${file.name} couldn't be read: ${r.error}.`);return null}
+  return mcFile(r,file,{kind:'audio'});
+}
+const mcPath=f=>f.__path||window.stagewall.filePath(f)||(PRJ&&f.__rel&&f.__prj===PRJ.dir?PRJ.dir+(/\\/.test(PRJ.dir)?'\\'+f.__rel.split('/').join('\\'):'/'+f.__rel):'');
+function mcAgain(f){const s=mcOf(f);if(s&&s.s==='bad'){MC.st.delete(f);mcScan()}}
+// progress, at the bottom of the window
+function mcBar(p){
+  let b=$('mcbar');const J=MC.run;if(!J&&!MC.q.length){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='mcbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;max-width:min(620px,92vw);padding:9px 12px 9px 14px;border-radius:10px;background:#171c27;border:1px solid #2f3850;color:#e8ecf5;font:13px Inter,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45)';
+    b.innerHTML='<div style="min-width:0;flex:1"><div data-t style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div style="height:5px;margin-top:6px;border-radius:3px;background:#2a3245;overflow:hidden"><i style="display:block;height:100%;width:0;background:#21c7a8"></i></div></div><button data-c>Cancel</button>';
+    b.querySelector('[data-c]').onclick=()=>{const J=MC.run;if(J){J.stop=J.user=true;window.stagewall.convert.cancel(J.id)}};document.body.appendChild(b)}
+  if(!J)return;const st=mcOf(J.f)||{};if(p!=null)st.p=p;const el=(Date.now()-J.t0)/1000,left=st.p>.03&&el>4?el/st.p-el:0;
+  b.querySelector('[data-t]').textContent=`Converting ${MC.total>1?(MC.done+1)+' of '+MC.total+': ':''}${J.f.name} to ${mcFmt(st.kind)}${st.p?' · '+Math.round(st.p*100)+'%':'…'}${left>2?' · '+(left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min')+' left':''}`;
+  b.querySelector('i').style.width=((st.p||0)*100).toFixed(1)+'%';
+}
+setTimeout(()=>{if(mcOn()){window.stagewall.convert.onProgress(m=>{if(MC.run&&MC.run.id===m.id)mcBar(m.p)});$('au-file').accept=MCA+','+MCV.replace('image/*,','').split(',').filter(x=>x==='video/*'||(MCX[x.slice(1)]||'').startsWith('video')).join()}},0);
 
 /* ---------- Show control (StageWall Production) ----------
    OSC and HTTP commands (chromium/control.js) do what the buttons do; MIDI Program Change starts a
@@ -2404,7 +2786,7 @@ function toolUse(u){
   const scr=(c,sid)=>{const sc=c===state.active?state.screens:((state.scenarios.find(x=>x.id===c)||{}).snap||{}).screens||[];return (sc.find(s=>s.id===sid)||state.screens.find(s=>s.id===sid)||{}).name||'a screen'};
   if(u.show)return scn(u.show)+' · show content';
   if(u.audio)return scn(u.audio)+' · audio';
-  if(u.screen){const [c,rest]=u.screen.split(':'),[sid,lay]=String(rest||'').split('#');return scn(c)+' · '+scr(c,sid)+(lay?' · layer':'')}
+  if(u.screen){const [c,rest]=u.screen.split(':'),[sid,lay]=String(rest||'').split('#');return scn(c)+' · '+scr(c,sid)+(lay?' · layer':'')+(u.snd?' · video sound':'')}
   if(u.model)return '3D model';return '';
 }
 function mediaLibraryOpen(){
@@ -2413,14 +2795,15 @@ function mediaLibraryOpen(){
   for(const [c,i] of Object.entries(man.show))uses[i].push({show:c});
   for(const [k,i] of Object.entries(man.screens))uses[i].push({screen:k});
   for(const [c,i] of Object.entries(man.audio))uses[i].push({audio:c});
+  for(const [k,i] of Object.entries(man.vaudio||{}))uses[i].push({screen:k,snd:1});
   man.models.forEach(m=>uses[m.i].push({model:1}));
   const elOf=f=>{for(const v of showMedia.values())if(v&&v._file===f)return v;for(const m of screenMedia.values())if(m.el&&m.el._file===f)return m.el;for(const a of audioMap.values())if(a.file===f)return a.el;return null};
   let total=0;
   const rows=files.map((f,i)=>{total+=f.size||0;const e=elOf(f),w=e&&(e.videoWidth||e.naturalWidth),h=e&&(e.videoHeight||e.naturalHeight),big=(w>4096||h>4096)&&!(e&&e._hap),
-    kind=/\.obj$/i.test(f.name||'')?'3D model':/^audio\//.test(f.type||'')?'Audio':e&&e._hap?'Video ('+e._hap.codec+')':/^video\//.test(f.type||'')?'Video':'Picture';
-    return `<tr><td><b>${esc(f.name||'file')}</b><br><small style="opacity:.7">${esc(kind)}${w?' · '+w+'×'+h:''}${e&&e.duration?' · '+toolDur(e.duration):''} · ${toolSize(f.size||0)}</small>${big?'<br><small style="color:#f5a524">Larger than 4096 px: may not play smoothly on display computers</small>':''}</td>
+    ms=mcOf(f),kind=/\.obj$/i.test(f.name||'')?'3D model':/^audio\//.test(f.type||'')?'Audio':e&&e._hap?'Video ('+e._hap.codec+')':/^video\//.test(f.type||'')?'Video':'Picture';
+    return `<tr><td><b>${esc(f.name||'file')}</b><br><small style="opacity:.7">${esc(kind)}${ms&&ms.s!=='ok'&&ms.s!=='check'?' · '+(ms.s==='bad'?'not converted ('+esc(ms.err)+')':'converting to '+mcFmt(ms.kind)+'…'):''}${w?' · '+w+'×'+h:''}${e&&e.duration?' · '+toolDur(e.duration):''} · ${toolSize(f.size||0)}</small>${big?'<br><small style="color:#f5a524">Larger than 4096 px: may not play smoothly on display computers</small>':''}</td>
       <td style="font-size:12px;opacity:.85">${uses[i].map(u=>esc(toolUse(u))).join('<br>')}</td>
-      <td style="text-align:right"><button data-show="${i}">Show in Folder</button></td></tr>`}).join('');
+      <td style="text-align:right">${ms&&ms.s==='bad'?`<button data-conv="${i}">Convert</button> `:''}<button data-show="${i}">Show in Folder</button></td></tr>`}).join('');
   const miss=(typeof PRJ_MISS!=='undefined'?PRJ_MISS:[]);
   d.innerHTML=`<h3 style="margin:0 0 4px">Media library</h3>
     <p style="margin:0 0 10px;opacity:.75">${files.length} file${files.length===1?'':'s'} · ${toolSize(total)}${PRJ?' · in the project folder of '+esc(PRJ.name):''}</p>
@@ -2430,6 +2813,7 @@ function mediaLibraryOpen(){
   d.querySelectorAll('tr').forEach(r=>r.style.borderTop='1px solid var(--ln,#2a3140)');d.querySelectorAll('td').forEach(t=>t.style.padding='7px 6px');
   d.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
     if(b.hasAttribute('data-x')){d.close();return}
+    if(b.dataset.conv!=null){mcAgain(files[+b.dataset.conv]);d.close();return}
     if(b.dataset.show!=null){const i=+b.dataset.show,f=files[i],rels=PRJ?prjShow().rels:[],sep=/\\/.test(PRJ&&PRJ.dir||'')?'\\':'/';
       const p=f.__path||(window.stagewall.filePath?window.stagewall.filePath(f):'')||(PRJ&&rels[i]?PRJ.dir+sep+rels[i].split('/').join(sep):'');
       if(!p||!window.stagewall.prj||!(await window.stagewall.prj.showFile(p)))toast('This file isn\'t saved on this computer yet. Save the project first.')}});
@@ -3104,10 +3488,19 @@ async function outApply(id){
   OUT.wins.set(id,o);dirty=true;outTitles();o.win.requestAnimationFrame(()=>outTick(id));if(AO.open)aoTree();
 }
 function outReapplyAll(){for(const id of [...OUT.wins.keys()])if(!aoScr(id))outClose(id);Object.keys(OUT.devs).forEach(id=>{if(aoScr(id)&&OUT.devs[id].kind!=='off')outApply(id)})}
+/* A display computer with several outputs: every output shows a frame before the next one is drawn, so the
+   outputs of one computer always carry the same frame (each display refreshes at its own moment). The last
+   output to show the current frame draws the next one. An output that doesn't answer for 60 ms (its display
+   is off or asleep) isn't waited for. */
+const outPaced=()=>NETP&&OUT.wins.size>1&&performance.now()-(OUT.tickAt||0)<120;
 function outTick(id){
-  const o=OUT.wins.get(id);if(!o||o.win.closed)return;
-  if(performance.now()-lastLoopT>120&&(dirty||(playing&&animated()))){drawContent();dirty=false}
-  outDraw(id,o);o.win.requestAnimationFrame(()=>outTick(id));
+  const o=OUT.wins.get(id);if(!o||o.win.closed)return;const now=performance.now();
+  if(!(NETP&&OUT.wins.size>1)){if(now-lastLoopT>120&&(dirty||(playing&&animated()))){drawContent();dirty=false}
+    outDraw(id,o);o.win.requestAnimationFrame(()=>outTick(id));return}
+  OUT.tickAt=now;o.tick=now;o.shown=true;outDraw(id,o);
+  let all=true;for(const w of OUT.wins.values())if(!w.shown&&now-(w.tick||0)<60){all=false;break}
+  if(all){for(const w of OUT.wins.values())w.shown=false;if(dirty||(playing&&animated())){drawContent();dirty=false}}
+  o.win.requestAnimationFrame(()=>outTick(id));
 }
 function outDraw(id,o){
   const w=o.win,c=o.cv,g=o.g,sc=aoScr(id);
@@ -3168,23 +3561,29 @@ var NET={api:window.stagewall&&window.stagewall.net,info:null,players:[],found:[
   dirs:[],base:'',es:null,off:0,rtt:1e9,loadedRev:0,loading:'',assign:{},pendingAssign:null,serr:null,fps:0,conn:'off',dirName:'',stateJ:''};
 const netOn=()=>!!NET.api;
 /* -- shared: keep videos in step with the show clock (both sides correct towards T) -- */
-function netVideoSync(){
-  {const a=curAudio()?.el;if(a&&!a.paused&&isFinite(a.duration)&&a.readyState>=2){const d=a.currentTime-vt(a,T);
+function netVideoSync(hapOnly){
+  if(!hapOnly){const a=curAudio()?.el;if(a&&!a.paused&&isFinite(a.duration)&&a.readyState>=2){const d=a.currentTime-vt(a,T);
     if(Math.abs(d)>.2&&Math.abs(d)<a.duration-.4){try{a.currentTime=vt(a,T)}catch(e){}a.playbackRate=1}else a.playbackRate=Math.abs(d)<.015?1:Math.max(.97,Math.min(1.03,1-d*.5))}}
-  for(const v of liveVids()){if(v.paused||!isFinite(v.duration)||v.readyState<2)continue;
+  for(const v of liveVids()){if(hapOnly&&!v._hap||v.paused||!isFinite(v.duration)||v.readyState<2)continue;
     // drift up to a second is corrected by playing a little faster or slower (up to 8%, invisible);
     // only a video that is far off is moved, which would show as a jump
-    const d=v.currentTime-vt(v,T);
-    if(Math.abs(d)>1&&Math.abs(d)<v.duration-1.2){try{v.currentTime=vt(v,T)}catch(e){}v.playbackRate=1}
+    let d=v.currentTime-vt(v,T);if(v.loop&&Math.abs(d)>v.duration/2)d-=Math.sign(d)*v.duration; // either side of the loop point is close, not far
+    if(v._hap?d<-.25||d>1:Math.abs(d)>1&&Math.abs(d)<v.duration-1.2){/* a HAP video that is behind can catch up at once; one that is ahead waits, and never steps back */try{v.currentTime=vt(v,T)}catch(e){}v.playbackRate=1}
     else v.playbackRate=Math.abs(d)<.008?1:Math.max(.92,Math.min(1.08,1-d*.5))}
+  // a video's sound keeps to its picture: up to 3% faster or slower, which can't be heard as a jump
+  for(const x of videoAudios(state.screens)){const a=x.au.el,v=x.video;if(a.paused||v.paused||a.readyState<2||!isFinite(a.duration))continue;
+    let d=a.currentTime-v.currentTime;if(v.loop&&Math.abs(d)>a.duration/2)d-=Math.sign(d)*a.duration;
+    if(Math.abs(d)<.2)a.playbackRate=Math.abs(d)<.015?1:Math.max(.97,Math.min(1.03,1-d*.5));else a.playbackRate=1}
 }
+// HAP videos run on the computer's clock: without display computers too, they are held to the show's time
+function hapKeep(){setInterval(()=>{if(playing&&!LV&&!netPlayersOnline().length)netVideoSync(true)},250)}
 /* ---------- Director ---------- */
 const netPlayersOnline=()=>NET.players.filter(p=>p.online);
-function netMediaKey(){const {files,man}=collectMedia();return JSON.stringify([files.map(f=>[f.name,f.size,f.lastModified||0]),man])}
+function netMediaKey(){const {files,man}=mcSend(collectMedia());return JSON.stringify([files.map(f=>[f.name,f.size,f.lastModified||0]),man])}
 async function netPublishShow(){
   if(!netOn()||NETP)return;
   const a=act();if(a)a.snap=snap();
-  const {files,man}=collectMedia(),list=[];
+  const {files,man}=mcSend(collectMedia()),list=[];
   for(let i=0;i<files.length;i++){const f=files[i],p=window.stagewall.filePath?window.stagewall.filePath(f):'';
     const e=p?{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,path:p}:{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,buf:await f.arrayBuffer()};
     list.push(e)}
@@ -3689,14 +4088,6 @@ function netPreroll(){
   }catch(e){}
 }
 setInterval(netPreroll,1500);
-// Videos larger than graphics chips usually decode (4096 px for H.264 on many): say so once per file
-const netBigWarned=new Set();
-setInterval(()=>{if(NETP)return;
-  for(const v of new Set([...showMedia.values(),...[...screenMedia.values()].map(m=>m.el)])){
-    if(!v||v.tagName!=='VIDEO'||v._hap||!(v.videoWidth>0))continue;const n=(v._file&&v._file.name)||'A video';
-    if((v.videoWidth>4096||v.videoHeight>4096)&&!netBigWarned.has(n)){netBigWarned.add(n);
-      toast(`${n} is ${v.videoWidth}×${v.videoHeight}. Many graphics chips can't play H.264 video larger than 4096 px smoothly: split it into parts of 4096 px or less (one for each display computer), or use HEVC if every computer supports it.`)}}
-},4000);
 // dropped video frames per minute, from the playing videos (the decoder's own count)
 function netDropRate(){
   let d=0,t=0;try{for(const v of liveVids()){const q=v.getVideoPlaybackQuality&&v.getVideoPlaybackQuality();if(q){d+=q.droppedVideoFrames;t+=q.totalVideoFrames}}}catch(e){}
@@ -3808,7 +4199,8 @@ function netNeeded(){
   for(const sc of outs)for(const sl of sc.slices||[]){if(sl.on===false||!(sl.iw>0))continue;
     for(const [id,b] of L.boxes)if(sl.ix<b.x+b.w&&sl.ix+sl.iw>b.x&&sl.iy<b.y+b.h&&sl.iy+sl.ih>b.y)led.add(String(id))}
   if(!led.size)return out;
-  for(const [k,i] of Object.entries(M.screens||{}))if(led.has(k.slice(k.indexOf(':')+1).split('#')[0]))out.add(i);  // layers too
+  for(const [k,i] of Object.entries(M.screens||{}))if(led.has(k.slice(k.indexOf(':')+1).split('#')[0])){out.add(i);  // layers too
+    if(NET.audioOn!==false&&(M.vaudio||{})[k]!=null)out.add(M.vaudio[k])} // and the sound of those videos
   for(const i of Object.values(M.show||{}))out.add(i);
   return out;
 }
@@ -3825,10 +4217,14 @@ function netAudioEl(f){
 // switch this display's audio on or off (set by the Director)
 // this display's volume, set by the Director; it scales the show's own volume
 function netSetDispVol(v){v=Math.max(0,Math.min(1,+v));if(!isFinite(v))return;NET.vol=v;try{localStorage.setItem('ledviz-netvol',String(v))}catch(e){}
-  for(const au of new Set(audioMap.values()))setVol(au,state.amute?0:(state.avol??1));netStatusPost()}
+  for(const au of new Set(audioMap.values()))setVol(au,state.amute?0:(state.avol??1));syncVideos();netStatusPost()}
 function netSetAudio(on){NET.audioOn=!!on;try{localStorage.setItem('ledviz-netaudio',on?'1':'0')}catch(e){}
-  if(!on){for(const au of new Set(audioMap.values()))au.el.pause();audioMap.clear()}else{NET.aus=new Map()}
+  if(!on){for(const au of new Set(audioMap.values()))au.el.pause();audioMap.clear();for(const m of screenMedia.values())if(m.au){m.au.el.pause();delete m.au}}else{NET.aus=new Map()}
   netEnsureMedia(true);netStatusPost()}
+// give each video on this display its sound
+function netVideoSound(M,byI){
+  if(NET.audioOn===false||!NET.aus)return;
+  for(const [k,i] of Object.entries(M.vaudio||{})){const f=byI.get(i),m=screenMedia.get(k),au=f&&f.h&&NET.aus.get(f.h);if(m&&au){m.au=au;au.video=m.el}}}
 // put the media this computer already has (and plays) straight into the new show, in the same moment
 function netAttachHave(){
   const M=NET.man&&NET.man.man;if(!M)return;const byI=new Map((M.files||[]).map(f=>[f.i,f]));
@@ -3836,6 +4232,7 @@ function netAttachHave(){
   for(const [c,i] of Object.entries(M.show||{})){const e=el(i);if(e)showMedia.set(c,e)}
   for(const [k,i] of Object.entries(M.screens||{})){const e=el(i);if(e)screenMedia.set(k,{el:e,name:byI.get(i).name})}
   if(NET.audioOn!==false)for(const [c,i] of Object.entries(M.audio||{})){const f=byI.get(i);if(f&&f.h&&NET.aus.has(f.h))audioMap.set(c,NET.aus.get(f.h))}
+  netVideoSound(M,byI);
   media=showMedia.get(state.active)||null;
 }
 async function netEnsureMedia(force){
@@ -3855,7 +4252,8 @@ async function netEnsureMedia(force){
     for(const [k,i] of Object.entries(M.screens||{}))if(ni.has(i)){const e=el(i);if(e)screenMedia.set(k,{el:e,name:byI.get(i).name})}
     if(NET.audioOn!==false){NET.aus=NET.aus||new Map();
       for(const [c,i] of Object.entries(M.audio||{})){const f=byI.get(i);if(!f||!ni.has(i)||!NET.have.has(f.h))continue;if(!NET.aus.has(f.h))NET.aus.set(f.h,netAudioEl(f));audioMap.set(c,NET.aus.get(f.h))}
-      unlockAudio();const ca=curAudio();if(ca)setVol(ca,state.amute?0:(state.avol??1))}
+      for(const [k,i] of Object.entries(M.vaudio||{})){const f=byI.get(i);if(f&&ni.has(i)&&NET.have.has(f.h)&&!NET.aus.has(f.h))NET.aus.set(f.h,netAudioEl(f))}
+      netVideoSound(M,byI);unlockAudio();const ca=curAudio();if(ca)setVol(ca,state.amute?0:(state.avol??1))}
     media=showMedia.get(state.active)||null;syncVideos();dirty=true;
   }catch(e){NET.err='Media download failed: '+(e.message||e)}
   NET.fetching=false;NET.dl=null;netScreen();netStatusPost();
@@ -3913,6 +4311,9 @@ async function netDisplayBoot(){
   if(NET.info.director)netConnect('http://'+(NET.info.director.includes(':')?NET.info.director:NET.info.director+':47810'),NET.info.director);else pick();
   // fps, status and clock-keeping
   let fr=0,ft=performance.now();(function f(){fr++;const n=performance.now();if(n-ft>=1000){NET.fps=Math.round(fr*1000/(n-ft));fr=0;ft=n}requestAnimationFrame(f)})();
+  // without Production (closed, minimized or lost) the show runs on this computer's clock, and the videos keep
+  // being held to it: main and backup stay together, and no video stays at a correction speed
+  setInterval(()=>{if(playing&&!netLed()&&!NET.loading)netVideoSync()},250);
   setInterval(netStatusPost,2000);setInterval(netMediaUsage,10000);setTimeout(netMediaUsage,3000);setInterval(()=>{if(NET.conn==='on')netTimeSync()},10000);setInterval(()=>{if(NET.conn==='on'){netApplyClock();netScreen()}},1000);
 }
 /* ---------- start ---------- */
@@ -3933,6 +4334,7 @@ async function netBoot(){
   NET.found=await NET.api.found()||[];
   NET.api.players();
   setInterval(()=>{if(LV&&LV.playing)withLive(netVideoSync);if(netPlayersOnline().length){netClockNow();if(playing&&!LV)netVideoSync()}},250);
+  hapKeep();
   setInterval(netReadopt,3000);
 }
 
@@ -3952,12 +4354,12 @@ function liveVids(){
 }
 function tLen(){let m=0;liveVids().forEach(v=>{if(isFinite(v.duration))m=Math.max(m,v.duration)});const a=curAudio()?.el;if(a&&isFinite(a.duration))m=Math.max(m,a.duration);return m>0?m:30}
 const tOut=()=>Math.min(tLen(),state.tout??Infinity);
-function seekAll(t){if(!NETP&&!NET.following)NET.seekN=(NET.seekN||0)+1;netClockSoon();const sk=lvSkip();liveVids().forEach(v=>{if(sk.has(v))return;try{v.currentTime=vt(v,t)}catch(e){}});const a=curAudio()?.el;if(a&&!sk.has(a)&&isFinite(a.duration)){lastAuSeek=performance.now();try{a.currentTime=vt(a,t)}catch(e){}if(playing&&(!onceMode()||t<a.duration))a.play().catch(()=>{});else a.pause()}}
+function seekAll(t){if(!NETP&&!NET.following)NET.seekN=(NET.seekN||0)+1;netClockSoon();const sk=lvSkip();liveVids().forEach(v=>{if(sk.has(v))return;try{v.currentTime=vt(v,t)}catch(e){}});videoAudios(state.screens).forEach(x=>{if(sk.has(x.au.el))return;try{x.au.el.currentTime=vt(x.video,t)}catch(e){}});setTimeout(syncVideos,60);const a=curAudio()?.el;if(a&&!sk.has(a)&&isFinite(a.duration)){lastAuSeek=performance.now();try{a.currentTime=vt(a,t)}catch(e){}if(playing&&(!onceMode()||t<a.duration))a.play().catch(()=>{});else a.pause()}}
 const fmtT=t=>{const m=Math.floor(t/60),s=t%60;return `${String(m).padStart(2,'0')}:${s.toFixed(1).padStart(4,'0')}`};
 let tickL=0,lastSig='';
 function drawTl(){
   const L=tLen(),i=Math.min(state.tin||0,L),o=tOut(),p=x=>(Math.max(0,Math.min(1,x/L))*100)+'%';
-  const sg=L+'|'+onceMode()+'|'+state.sel+'|'+state.content+'|'+state.amute+'|'+(curAudio()?.name||'')+(curAudio()?.el.duration||0)+'|'+state.screens.map(s=>s.id+s.vis+s.name+clipFor(s).label+(s.layers||[]).map(l=>l.id+l.src+!!l.hide+layerClip(s,l).label).join('/')).join(',');
+  const sg=L+'|'+onceMode()+'|'+state.sel+'|'+state.content+'|'+state.amute+'|'+(curAudio()?.name||'')+(curAudio()?.el.duration||0)+'|'+state.screens.map(s=>s.id+s.vis+s.name+clipFor(s).label+(s.layers||[]).map(l=>l.id+l.src+!!l.hide+!!l.vmute+layerClip(s,l).label+(l.src==='media'&&layerEntry(s,l)?.au?.name||'')).join('/')+!!s.vmute+(s.src==='media'&&baseEntry(s)?.au?.name||'')).join(',');
   if(sg!==lastSig){lastSig=sg;renderTracks()}
   if(L!==tickL){tickL=L;const st=[1,2,5,10,15,30,60,120,300,600].find(s=>L/s<=8)||1200;let h='';for(let t=0;t<=L+1e-6;t+=st)h+=`<i style="left:${t/L*100}%"></i><b style="left:${t/L*100}%;${t/L>.95?'transform:translateX(calc(-100% - 3px))':''}">${t>=60?Math.floor(t/60)+':'+String(Math.round(t%60)).padStart(2,'0'):Math.round(t)+'s'}</b>`;$('tl-ticks').innerHTML=h}
   $('tl-range').style.left=p(i);$('tl-range').style.width=(Math.max(0,o-i)/L*100)+'%';
@@ -3966,6 +4368,9 @@ function drawTl(){
   $('tl-info').textContent=`${fmtT(Math.min(T,L))} / in ${fmtT(i)} · out ${fmtT(o)}${liveVids().length?'':' · no video, 30 s'}`;
   $('tl-bar').setAttribute('aria-valuenow',T.toFixed(1));
   const bar=$('tl-bar'),g=$('tlg'),vh=$('tl-vh');vh.style.left=(bar.offsetLeft+Math.min(1,Math.min(T,L)/L)*bar.clientWidth-1)+'px';vh.style.height=g.scrollHeight+'px';
+  {const now=performance.now();for(const x of videoAudios(state.screens)){const a=x.au.el,v=x.video;
+    if(!a.paused&&!v.paused&&!a.seeking&&Math.abs(a.currentTime-v.currentTime)>.3&&now-(x.au.lastSeek||0)>1500){x.au.lastSeek=now;try{a.currentTime=v.currentTime}catch(e){}}
+    if(a.paused&&playing&&!v.paused&&!v.ended&&!x.muted)syncVideos()}}
   const a=curAudio()?.el,pn=performance.now();if(a&&playing&&!a.paused&&!a.seeking&&isFinite(a.duration)&&(!onceMode()||T<a.duration)){const tg=vt(a,T);if(Math.min(tg,a.duration-tg)>.6&&Math.abs(a.currentTime-tg)>.5&&pn-lastAuSeek>2000){lastAuSeek=pn;try{a.currentTime=tg}catch(e){}}}
 }
 {
@@ -4019,28 +4424,33 @@ function renderTracks(){
     if(d>0&&onceMode()){clips=`<div class="clip" style="left:0;width:${w(Math.min(d,L))};background:${col}">${esc(c.label)}</div>`+(d<L-1e-3?`<div class="clip pat" style="left:${w(d)};width:${w(L-d)};background:${col}55">⏸ hold last frame</div>`:'')}
     else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)clips+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${col}${k?'b0':''}">${k?'↻ loop':esc(c.label)}</div>`}
     else clips=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'55':''}">${esc(c.label)}</div>`;
-    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l);return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)} · layer ${j+2}"><span>↳ Layer ${j+2}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${laneClips(lc,col,L,w,true)}</div>`}).reverse().join('');
-    return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`;
+    const vaRow=(e,muted,tag)=>e?.au?`<div class="tll trk val" data-sid="${esc(s.id)}"><span>♪ Audio</span><button class="va-m" data-vam="${tag}" aria-pressed="${muted}" title="${muted?'Unmute':'Mute'} this video's audio">${muted?'Unmute':'Mute'}</button></div><div class="lane va-lane" style="${muted?'opacity:.35':''}"><canvas class="va-cv" data-vak="${tag}"></canvas><div class="clip" style="left:0;width:${w(Math.min(L,isFinite(e.au.el.duration)?e.au.el.duration:L))};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">${esc(e.au.name)}</div>${(()=>{const d=e.au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">↻ loop</div>`;return h})()}</div>`:'';
+    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)} · layer ${j+2}"><span>↳ Layer ${j+2}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${laneClips(lc,col,L,w,true)}</div>`+vaRow(le,!!l.vmute,esc(s.id)+'#'+esc(l.id))}).reverse().join('');
+    const be=s.src==='media'?baseEntry(s):null;
+    return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`+vaRow(be,!!s.vmute,esc(s.id));
   }).join('');
   const au=curAudio();
   const ar=`<div class="tll trk aud ${inspAudio?'on':''}" title="Show audio details"><span>♪ Audio</span><span class="au">${au?`<button id="au-m" title="Mute">${state.amute?'Unmute':'Mute'}</button><input id="au-v" type="range" min="0" max="1" step="0.05" value="${state.avol}" aria-label="Audio volume"><button id="au-x" title="Remove audio">✕</button>`:`<button id="au-add">+ Add audio</button>`}</span></div>
     <div class="lane" id="au-lane">${au?`<canvas id="au-cv"></canvas><div class="clip" style="left:0;width:${w(isFinite(au.el.duration)?au.el.duration:L)};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">${esc(au.name)}</div>${(()=>{const d=au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">↻ loop</div>`;return h})()}`:''}</div>`;
   $('tl-tracks').innerHTML=rows+ar;
   if(au)drawWave(au);
+  drawVaWaves();
   $('au-add')&&($('au-add').onclick=()=>$('au-file').click());
   $('au-x')&&($('au-x').onclick=()=>{const a=curAudio();if(a){audioMap.delete(state.active);if(![...audioMap.values()].includes(a)){a.el.pause();URL.revokeObjectURL(a.el.src)}}tickL=0;renderTracks();drawTl();netState()});
   $('au-m')&&($('au-m').onclick=()=>{state.amute=!state.amute;syncVideos();renderTracks();commit()});
   $('au-v')&&($('au-v').oninput=e=>{state.avol=+e.target.value;state.amute=false;setVol(curAudio(),state.avol)});
   $('au-v')&&($('au-v').onchange=()=>commit());
 }
-function drawWave(au){
-  const cv=$('au-cv');if(!cv)return;const L=tLen(),r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;
+function vaFromTag(tag){const [sid,lid]=tag.split('#'),s=byId(sid);if(!s)return {};if(lid){const l=(s.layers||[]).find(x=>x.id===lid);return {s,l,e:l&&layerEntry(s,l)}}return {s,e:baseEntry(s)}}
+function drawVaWaves(){document.querySelectorAll('.va-cv').forEach(cv=>{const {e}=vaFromTag(cv.dataset.vak);if(e?.au)drawWave(e.au,cv)})}
+function drawWave(au,cv){
+  cv=cv||$('au-cv');if(!cv)return;const L=tLen(),r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;
   cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);const g=cv.getContext('2d');
   g.fillStyle='rgba(33,199,168,.12)';const d=isFinite(au.el.duration)?au.el.duration:L,W=cv.width*Math.min(1,d/L),H=cv.height;g.fillRect(0,0,W,H);
   if(!au.peaks)return;g.fillStyle='#21c7a8';const n=au.peaks.length;
   for(let x=0;x<W;x++){const p=au.peaks[Math.floor(x/W*n)]||0,h=Math.max(1,p*H*.9);g.fillRect(x,(H-h)/2,1,h)}
 }
-function makeAudio(f){
+function makeAudio(f,direct){
   const el=new Audio();if(f.__url)el.crossOrigin='anonymous';el.src=f.__url||URL.createObjectURL(f);el.preload='auto';el.setAttribute('playsinline','');el.load();
   const au={el,name:f.name,file:f,peaks:null};
   el.onloadedmetadata=()=>{tickL=0;drawTl();if(curAudio()===au)seekAll(T)};
@@ -4049,15 +4459,29 @@ function makeAudio(f){
     for(let i=0;i<n;i++){let m=0;for(let j=i*step,e=Math.min(ch.length,j+step);j<e;j+=8){const v=Math.abs(ch[j]);if(v>m)m=v}pk[i]=m;if(m>mx)mx=m}
     if(mx>0)for(let i=0;i<n;i++)pk[i]/=mx;au.peaks=pk;if(curAudio()===au)drawWave(au);
   }).catch(()=>{});
-  routeAudio(au);return au;
+  if(!direct)routeAudio(au);return au;
 }
-$('au-file').addEventListener('change',e=>{
-  const f=e.target.files[0];e.target.value='';if(!f)return;
+// an audio track: used at once, and converted to WAV in the background when it is something else (scripts/media.js)
+function loadAudio(f){
+  if(!f)return;
   const old=curAudio();if(old&&![...audioMap.entries()].some(([k,v])=>k!==state.active&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
   const au=makeAudio(f);audioMap.set(state.active,au);
   setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps();netState();
+}
+$('au-file').addEventListener('change',e=>{
+  const f0=e.target.files[0];e.target.value='';if(!f0)return;if(mcOn()){loadAudio(f0);return}
+  const sc=state.active;toast('Converting '+f0.name+' to WAV…');
+  anyToWav(f0,p=>{if(p>0)$('hud').textContent=`Converting ${f0.name} to WAV… ${Math.round(p*100)}%`}).then(res=>{
+    if(res.none){toast(res.unsure?'No audio this browser can read in '+f0.name:f0.name+' has no audio');return}
+    const f=/\.wav$/i.test(f0.name)?f0:new File([res.wav],f0.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'});
+    const old=audioMap.get(sc);if(old&&![...audioMap.entries()].some(([k,v])=>k!==sc&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
+    const au=makeAudio(f);audioMap.set(sc,au);
+    if(sc===state.active){setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps()}
+    toast('Audio track: '+f.name);
+  }).catch(err=>toast(err.dolby?f0.name+': Dolby / DTS audio can\'t be read in a browser. Export it again as AAC, MP3 or WAV.':'Couldn\'t read the audio in '+f0.name+' — '+err.message));
 });
 $('tl-tracks').addEventListener('click',e=>{
+  const vm=e.target.closest('[data-vam]');if(vm){const {s,l}=vaFromTag(vm.dataset.vam);const o=l||s;if(o){o.vmute=!o.vmute;syncVideos();commit();renderTracks()}return}
   const ab=e.target.closest('[data-addl]');if(ab){const sc=byId(ab.dataset.addl);if(sc){select(sc.id);addLayer(sc)}return}
   if(e.target.closest('button,input'))return;
   if(e.target.closest('.aud,#au-lane')&&curAudio()){inspAudio=true;renderProps();renderTracks();return}
@@ -4083,10 +4507,10 @@ function renderAudioProps(R){
 }
 // WAV: pass a .wav through untouched, otherwise decode to 16-bit PCM; deliver inside a stored (uncompressed) zip
 async function toWav(file,say){
-  if(/\.wav$/i.test(file.name)||file.type==='audio/wav'||file.type==='audio/x-wav')return new Uint8Array(await file.arrayBuffer());
+  if(!(file instanceof ArrayBuffer)&&/\.wav$/i.test(file.name)||file.type==='audio/wav'||file.type==='audio/x-wav')return new Uint8Array(await file.arrayBuffer());
   say('Converting to WAV…');
   const AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
-  let buf;try{buf=await ac.decodeAudioData(await file.arrayBuffer())}finally{ac.close()}
+  let buf;try{const ab=file instanceof ArrayBuffer?file:await file.arrayBuffer();buf=await new Promise((res,rej)=>{const p=ac.decodeAudioData(ab,res,rej);if(p&&p.then)p.then(res,rej)})}finally{ac.close()}
   const ch=buf.numberOfChannels,sr=buf.sampleRate,n=buf.length,data=n*ch*2,o=new Uint8Array(44+data),dv=new DataView(o.buffer);
   const w=(p,t)=>[...t].forEach((c,i)=>o[p+i]=c.charCodeAt(0));
   w(0,'RIFF');dv.setUint32(4,36+data,true);w(8,'WAVE');w(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,ch,true);
@@ -4149,6 +4573,12 @@ function zipOne(name,data){
   ed.setUint32(0,0x06054b50,true);ed.setUint16(8,1,true);ed.setUint16(10,1,true);ed.setUint32(12,ch.length,true);ed.setUint32(16,lh.length+sz,true);
   return new Blob([lh,data,ch,e],{type:'application/zip'});
 }
+async function dlWavOf(au){
+  if(!au)return;const f=au.file,base=f.name.replace(/\.[^.]+$/,''),wav=new Uint8Array(await f.arrayBuffer());
+  if(standalone){saveFile(base+'.wav',new Blob([wav],{type:'audio/wav'}));return}
+  if(!au.wavZip)au.wavZip=await zipMany([{name:base+'.wav',blob:new Blob([wav],{type:'audio/wav'})}]);
+  saveFile(base+'_wav.zip',au.wavZip);
+}
 async function dlWav(){
   const au=curAudio();if(!au)return;
   if(standalone){const f=au.file,say=t=>{const m=$('p-dlmsg');if(m)m.textContent=t};try{const w=await toWav(f,say);saveFile(f.name.replace(/\.[^.]+$/,'')+'.wav',new Blob([w],{type:'audio/wav'}))}catch(e){say('This audio couldn\'t be turned into WAV here.')}return}const f=au.file,say=t=>{const m=$('p-dlmsg');if(m)m.textContent=t},b=$('ap-wav');
@@ -4160,7 +4590,7 @@ async function dlWav(){
   finally{if($('ap-wav'))$('ap-wav').disabled=false}
 }
 $('tl-tog').onclick=()=>{const g=$('tlg'),c=g.classList.toggle('closed');$('tl-tog').textContent=c?'Tracks ▸':'Tracks ▾';$('tl-tog').setAttribute('aria-expanded',String(!c));drawTl()};
-new ResizeObserver(()=>{const a=curAudio();if(a)drawWave(a)}).observe($('tlg'));
+new ResizeObserver(()=>{const a=curAudio();if(a)drawWave(a);drawVaWaves()}).observe($('tlg'));
 /* show / hide the three panels; remembered in this browser */
 {
   const P={l:'no-l',r:'no-r',b:'no-b'};let hid={};
@@ -4201,11 +4631,11 @@ function calc(src){
 }
 function loop(now){
   if(!LOOPFB)requestAnimationFrame(loop);lastLoopT=performance.now();
-  const dt=Math.min(NETP||LOOPFB?5:.1,(now-last)/1000);last=now;
-  if(playing){T+=dt;if(!(netLed())&&!LV&&!prev)netFollowMedia();const o=tOut();if(T>=o){if(netLed())T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
+  const dt=Math.min(NETP||LOOPFB||mcOn()?5:.1,(now-last)/1000);last=now;
+  if(playing){T+=dt;if(!NETP&&!LV&&!prev)netFollowMedia();const o=tOut();if(T>=o){if(netLed())T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
   if(LV)lvTick(dt);
   if(LOOPFB)return; // the timer only keeps the clock and the scenario logic running; drawing without frames would pile up video frames
-  pvTick(now);if((dirty||(playing&&animated()))&&pvDraw(now,dirty)){drawContent();dirty=false}
+  pvTick(now);if(!outPaced()&&(dirty||(playing&&animated()))&&pvDraw(now,dirty)){drawContent();dirty=false}
   if(LV&&(AO.open||OUT.wins.size)&&(LV.playing||LV.dirty))lvDraw();
   fadeTick(now);
   if(tw){const k=Math.min(1,(now-tw.s)/700),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;camera.position.lerpVectors(tw.p0,tw.p1,e);orbit.target.lerpVectors(tw.t0,tw.t1,e);if(k>=1)tw=null}

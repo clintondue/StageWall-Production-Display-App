@@ -6,3 +6,5 @@ xcuserdata/
 .electron-cache/
 build-display/
 build-windows/
+
+.ffmpeg/
