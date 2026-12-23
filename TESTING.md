@@ -65,6 +65,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 - [ ] HTTP: `http://<production-ip>:47815/go/2` from another computer starts scenario 2; `/status` answers.
 - [ ] OSC from Companion / QLab: `/stagewall/go 3`, `/stagewall/play`, `/stagewall/volume 0.5`.
+- [ ] Display audio from show control: `/stagewall/display/2/audio 0` silences Display 2 and its button shows **Audio off**; `/stagewall/display/2/audio/toggle` from a Companion button turns it back on (one press, one change); `http://<Production>:47815/status` lists it with `"audio": true`.
 - [ ] MIDI Program Change and CC 7 from a controller.
 - [ ] MIDI timecode from a DAW or QLab: Production follows it, and pauses when it stops.
 - [ ] A capture card or camera as **Live input** on a screen shows on the display computer it's plugged into.

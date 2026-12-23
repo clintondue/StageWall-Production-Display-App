@@ -2727,12 +2727,17 @@ function ctlRun(m){
     case 'volume':{const v=Math.max(0,Math.min(1,+m.arg||0));state.avol=v;state.amute=false;setVol(curAudio(),v);if(typeof renderProps==='function'&&inspAudio)renderProps();break}
     case 'display-volume':{const id=netAdopted().find(x=>netNum(x)===+m.display);
       if(id){netSetVol(id,Math.round(Math.max(0,Math.min(1,+m.arg||0))*100));netRender(true)}else toast('Show control: no Display '+m.display);break}
+    case 'display-audio':{const id=netAdopted().find(x=>netNum(x)===+m.display);
+      if(!id){toast('Show control: no Display '+m.display);break}
+      const on=m.arg==='toggle'?!netAudioOn(id):m.arg==='on'?true:m.arg==='off'?false:null;
+      if(on!=null&&on!==netAudioOn(id))netSetAudioFor(id,on);break}
   }
 }
 // what /status answers
 setInterval(()=>{if(NETP||!window.stagewall||!window.stagewall.control)return;const id=ctlLive(),i=state.scenarios.findIndex(c=>c.id===id);
   window.stagewall.control.status({scenario:i<0?null:{number:i+1,name:state.scenarios[i].name},playing:ctlPlaying(),time:+(LV?LV.T:T).toFixed(3),
-    timecode:CTL.tc!=null&&Date.now()-CTL.tcAt<1000?ctlTcText(CTL.tc):null,scenarios:state.scenarios.map((c,k)=>({number:k+1,name:c.name}))})},500);
+    timecode:CTL.tc!=null&&Date.now()-CTL.tcAt<1000?ctlTcText(CTL.tc):null,scenarios:state.scenarios.map((c,k)=>({number:k+1,name:c.name})),
+    displays:netAdopted().filter(id=>netNum(id)).map(id=>{const p=netPlayer(id);return {number:netNum(id),name:p&&p.info&&p.info.name||null,online:!!(p&&p.online),audio:netAudioOn(id),volume:netVol(id)}}).sort((a,b)=>a.number-b.number)})},500);
 if(!NETP&&window.stagewall&&window.stagewall.control)window.stagewall.control.on(ctlRun);
 
 /* MIDI: Program Change n starts scenario n+1, CC 7 is the volume, and MTC (quarter frames and full-frame
@@ -2789,15 +2794,18 @@ async function ctlOpen(){
 function ctlPanel(onlyIfOpen){
   const d=CTL.dlg;if(!d)return;const I=CTL.info||{},ip=(I.ips||[])[0]||'this-computer';
   d.innerHTML=`<h3 style="margin:0 0 4px">Show Control</h3>
-  <p style="margin:0 0 12px;opacity:.75">Start scenarios, play, pause and set volumes from Stream Deck / Companion, QLab, a lighting desk or any system that sends OSC, HTTP or MIDI. Only computers on the local network are answered.</p>
+  <p style="margin:0 0 12px;opacity:.75">Start scenarios, play, pause, set volumes and switch display computers' audio from Stream Deck / Companion, QLab, a lighting desk or any system that sends OSC, HTTP or MIDI. Only computers on the local network are answered.</p>
   <h4 style="margin:10px 0 4px">HTTP · port ${I.http||47815}${I.running&&!I.running.http?' <span style="color:#e5484d">(port in use: not available)</span>':''}</h4>
   <code style="display:block;white-space:pre-wrap;opacity:.9;line-height:1.6">http://${esc(ip)}:${I.http||47815}/go/3     (or /go/Intro: by name)
 /next   /prev   /play   /pause   /toggle
-/volume/80   /display/2/volume/60   /status</code>
+/volume/80   /display/2/volume/60   /status
+/display/2/audio/on   /display/2/audio/off   /display/2/audio/toggle</code>
   <h4 style="margin:12px 0 4px">OSC · UDP port ${I.osc||47816}${I.running&&!I.running.osc?' <span style="color:#e5484d">(port in use: not available)</span>':''}</h4>
   <code style="display:block;white-space:pre-wrap;opacity:.9;line-height:1.6">/stagewall/go 3   /stagewall/next   /stagewall/prev
 /stagewall/play   /stagewall/pause   /stagewall/toggle
-/stagewall/volume 0.8   /stagewall/display/2/volume 0.6</code>
+/stagewall/volume 0.8   /stagewall/display/2/volume 0.6
+/stagewall/display/2/audio 1 (or 0)
+/stagewall/display/2/audio/on   …/audio/off   …/audio/toggle</code>
   ${(I.ips||[]).length>1?`<p style="opacity:.7;margin:6px 0 0">This computer's addresses: ${(I.ips||[]).map(esc).join(', ')}</p>`:''}
   <h4 style="margin:14px 0 4px">MIDI · ${CTL.ins.length?CTL.ins.map(i=>esc(i.name)).join(', '):'no MIDI input connected'}</h4>
   <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="pc"${CTL.set.pc?' checked':''}> Program Change starts a scenario (program 1 = scenario 1)</label>
@@ -3679,7 +3687,9 @@ function netThere(){ // four times a second: what the display on this computer i
   // the audio track's own volume and mute on the timeline apply to the sound on this computer: here, that display
   if(p){const tv=netTrackVol();if(NET.tvSent!==p.id+tv||s&&s.tvol!==undefined&&Math.abs(s.tvol-tv)>.004&&Date.now()-(NET.tvAt||0)>2500){NET.tvSent=p.id+tv;NET.tvAt=Date.now();NET.api.send({t:'tvol',v:tv,to:p.id})}}}
 const netTrackVol=()=>{const f=()=>state.amute?0:(state.avol??1);return typeof LV!=='undefined'&&LV?withLive(f):f()};
-function netToggleAudio(id){const m=netAudioMap();m[id]=!netAudioOn(id);try{localStorage.setItem('ledviz-netaudio',JSON.stringify(m))}catch(e){}netSendAudio(id);netRender(true)}
+function netToggleAudio(id){netSetAudioFor(id,!netAudioOn(id))}
+// the Audio on / off button of a display computer, also set by show control (/display/2/audio/on …)
+function netSetAudioFor(id,on){const m=netAudioMap();m[id]=!!on;try{localStorage.setItem('ledviz-netaudio',JSON.stringify(m))}catch(e){}netSendAudio(id);netRender(true)}
 // volume of each display computer (0–100 %, kept on this Mac; default 100 %)
 function netVolMap(){try{return JSON.parse(localStorage.getItem('ledviz-netvol')||'{}')||{}}catch(e){return {}}}
 function netVol(id){const v=netVolMap()[id];return v==null||!isFinite(v)?100:Math.max(0,Math.min(100,Math.round(v)))}

@@ -1,10 +1,13 @@
 // Show control for StageWall Production: other systems (Stream Deck / Companion, QLab, a lighting desk,
-// a script) start scenarios, play, pause and set volumes over the local network.
+// a script) start scenarios, play, pause, set volumes and switch display computers' audio over the local network.
 //   HTTP  port 47815   GET /go/3  /go/Intro  /next  /prev  /play  /pause  /toggle  /volume/80
-//                      /display/2/volume/60  /status (JSON)
+//                      /display/2/volume/60  /display/2/audio/on  /display/2/audio/off  /display/2/audio/toggle
+//                      /status (JSON)
 //   OSC   port 47816   /stagewall/go 3 (or "Intro")  /stagewall/next  /stagewall/prev  /stagewall/play
 //                      /stagewall/pause  /stagewall/toggle  /stagewall/volume 0.8
 //                      /stagewall/display/2/volume 0.6
+//                      /stagewall/display/2/audio 1 (or 0)   for a control that holds on / off
+//                      /stagewall/display/2/audio/on  /…/audio/off  /…/audio/toggle   for buttons (press only)
 // Only computers on the local network are answered. The page does the work (the same as its buttons).
 const http = require('http'), dgram = require('dgram'), os = require('os');
 const HTTP_PORT = 47815, OSC_PORT = 47816;
@@ -34,6 +37,19 @@ module.exports = function setupControl({ ipcMain, getWin }) {
     if (['next', 'prev', 'play', 'pause', 'toggle'].includes(a)) return run(a);
     if (a === 'volume' && b != null) return run('volume', num(b));
     if (a === 'display' && b != null && c === 'volume' && d != null) return run('display-volume', num(d), { display: +b });
+    if (a === 'display' && b != null && c === 'audio' && d != null) {
+      const v = audioArg(d); if (v == null) return null;
+      return run('display-audio', v, { display: +b });
+    }
+    return null;
+  }
+  // audio on / off / toggle from a word or a number: on, off, toggle, 1, 0, true, false
+  function audioArg(v) {
+    v = String(v).trim().toLowerCase();
+    if (v === 'toggle') return 'toggle';
+    if (v === 'on' || v === 'true') return 'on';
+    if (v === 'off' || v === 'false') return 'off';
+    const n = parseFloat(v); if (isFinite(n)) return n > 0 ? 'on' : 'off';
     return null;
   }
 
@@ -47,7 +63,7 @@ module.exports = function setupControl({ ipcMain, getWin }) {
     if (!parts.length || parts[0] === 'status') { res.writeHead(200, cors); res.end(JSON.stringify(status)); return; }
     // volume as 0–100 (or 0–1)
     const r = fromPath(parts, (v) => { v = parseFloat(v); return v > 1 ? v / 100 : v; });
-    if (r == null) { res.writeHead(404, cors); res.end(JSON.stringify({ error: 'Unknown command', commands: ['/go/<number or name>', '/next', '/prev', '/play', '/pause', '/toggle', '/volume/<0-100>', '/display/<n>/volume/<0-100>', '/status'] })); return; }
+    if (r == null) { res.writeHead(404, cors); res.end(JSON.stringify({ error: 'Unknown command', commands: ['/go/<number or name>', '/next', '/prev', '/play', '/pause', '/toggle', '/volume/<0-100>', '/display/<n>/volume/<0-100>', '/display/<n>/audio/<on|off|toggle>', '/status'] })); return; }
     res.writeHead(r ? 200 : 503, cors); res.end(JSON.stringify({ ok: !!r }));
   });
   srv.on('error', () => { httpOk = false; });
@@ -66,10 +82,12 @@ module.exports = function setupControl({ ipcMain, getWin }) {
       else if (t === 's') { let v; [v, o] = str(b, o); args.push(v); } else if (t === 'T') args.push(1); else if (t === 'F') args.push(0); else break;
     }
     const parts = addr.split('/').filter(Boolean); if (parts[0] === 'stagewall') parts.shift();
-    const needsArg = parts[0] === 'go' || parts[0] === 'volume' || (parts[0] === 'display' && parts[2] === 'volume');
+    const audio = parts[0] === 'display' && parts[2] === 'audio';
+    const needsArg = parts[0] === 'go' || parts[0] === 'volume' || (parts[0] === 'display' && parts[2] === 'volume') || (audio && parts.length === 3);
     if (needsArg && args.length) parts.push(String(args[0]));
     // a button sends 1 when pressed and 0 when let go: act on the press only
     if (['next', 'prev', 'play', 'pause', 'toggle'].includes(parts[0]) && args.length && +args[0] === 0) return;
+    if (audio && parts.length === 4 && ['on', 'off', 'toggle'].includes(String(parts[3]).toLowerCase()) && args.length && +args[0] === 0) return;
     fromPath(parts, (v) => { v = parseFloat(v); return v > 1 ? v / 100 : v; });
   }
   udp.on('message', (b, rinfo) => { if (!local(rinfo.address)) return; try { osc(b); } catch (e) {} });
