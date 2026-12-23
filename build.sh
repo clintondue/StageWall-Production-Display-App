@@ -125,7 +125,7 @@ build_chromium(){
   # the Director can restart or shut down a display Mac (through System Events); macOS asks once
   # live inputs (capture cards, cameras) as screen content
   /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$PL" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string $NAME shows capture cards and cameras on LED screens when a screen's content is a Live input." "$PL"
+  /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string $NAME shows capture cards and cameras on LED screens, as a Live input." "$PL"
   /usr/libexec/PlistBuddy -c "Delete :NSAppleEventsUsageDescription" "$PL" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string $NAME restarts or shuts down this Mac when its Director asks." "$PL"
 }

@@ -28,7 +28,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     }
     return [...out];
   };
-  const info = () => ({ pass: !!cfg.passHash, mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
+  const info = () => ({ hn: os.hostname(), apart: !!process.env.STAGEWALL_TEST_APART, pass: !!cfg.passHash, mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
 
   ipcMain.handle('net-info', () => info());
   ipcMain.handle('net-set', (_e, o) => {
