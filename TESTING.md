@@ -65,6 +65,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 - [ ] HTTP: `http://<production-ip>:47815/go/2` from another computer starts scenario 2; `/status` answers.
 - [ ] OSC from Companion / QLab: `/stagewall/go 3`, `/stagewall/play`, `/stagewall/volume 0.5`.
+- [ ] Production **minimized** (Mac and Windows): from Show Captain, pause, play and Go change the display computers' outputs; with **Follow MIDI timecode** on, running timecode starts them, a timecode jump moves them and stopping it pauses them. Restore Production: nothing jumps. Leave it minimized 10 minutes first on a Mac (App Nap).
 - [ ] MIDI timecode from Show Captain (IAC Driver on a Mac, loopMIDI on Windows) at 25, 30 and 29.97 drop-frame fps: with **Follow MIDI timecode** on, the scenario starts at the set timecode and plays 10 minutes without a jump.
 - [ ] Show Captain at 29.97 non-drop with MTC rate **24 / 25 / 30 fps, exact**: after about 20 seconds Show Control warns to choose 29.97 non-drop; with that choice, 10 minutes without a jump. The same for 23.976.
 - [ ] Display audio from show control: `/stagewall/display/2/audio 0` silences Display 2 and its button shows **Audio off**; `/stagewall/display/2/audio/toggle` from a Companion button turns it back on (one press, one change); `http://<Production>:47815/status` lists it with `"audio": true`.

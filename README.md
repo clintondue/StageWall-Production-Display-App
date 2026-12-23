@@ -302,6 +302,8 @@ Other systems can run the show: Stream Deck with Companion, QLab, a lighting des
 | A display computer's audio on / off | `/display/2/audio/on`, `/display/2/audio/off`, `/display/2/audio/toggle` | `/stagewall/display/2/audio 1` (or `0`), or for a button `/stagewall/display/2/audio/on`, `…/audio/off`, `…/audio/toggle` |
 | What's playing, and each display computer's audio and volume (JSON) | `/status` | |
 
+Show control and MIDI timecode also work while Production is **minimized** or behind other windows. Minimized, Production normally lets the display computers play on their own clock; the first play, pause, Go or moving timecode takes the clock back from where the displays are, so nothing jumps, and the window stays minimized. On a Mac, Production keeps App Nap from slowing it down so commands and timecode are handled on time.
+
 The display number is the one Production gives a display computer when you add it (Display 2). Audio on / off does the same as that display's **Audio on / Audio off** button. Use `/stagewall/display/2/audio` with 1 or 0 from a control that holds its state (a toggle or a cue). Use the `…/audio/on`, `…/audio/off` and `…/audio/toggle` addresses from a button: they act on the press and ignore the release.
 
 **MIDI** (any MIDI input on the Production computer): **Program Change** 1 starts scenario 1, 2 starts scenario 2 and so on, and **Control Change 7** sets the volume. With **Follow MIDI timecode** switched on in Show Control, the playing scenario's time follows incoming MTC, and it plays and pauses with it. Set the timecode at which the scenario starts there.

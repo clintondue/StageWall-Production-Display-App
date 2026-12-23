@@ -143,6 +143,9 @@ function createWindow() {
   if (LOCKED) win.webContents.on('before-input-event', (e, input) => { if (input.type === 'keyDown' && input.key === 'Escape' && win.isFullScreen()) { e.preventDefault(); win.setFullScreen(false); } });
   win.loadFile(path.join(__dirname, 'web', 'index.html'), DISPLAY ? { query: { display: '1' } } : undefined);
   if (DISPLAY) powerSaveBlocker.start('prevent-display-sleep'); // a display computer must not dim or sleep
+  // Production minimized or behind other windows still answers show control (OSC, HTTP) and follows MIDI timecode:
+  // keep macOS App Nap from slowing it down (the screen can still sleep)
+  else powerSaveBlocker.start('prevent-app-suspension');
 
   const wc = win.webContents;
   // Mac touch: tooltips say ⌘ instead of Ctrl

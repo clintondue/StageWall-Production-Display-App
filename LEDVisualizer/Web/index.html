@@ -2716,8 +2716,18 @@ function ctlFind(a){
   return state.scenarios.find(c=>c.name.toLowerCase()===s.toLowerCase())||null;
 }
 function ctlGo(c){if(!c)return false;const b=document.querySelector(`#scn [data-go="${CSS.escape(c.id)}"]`);if(b)b.click();else goScn(c.id);return true}
+/* Production minimized: the display computers run on their own clock (netFreeRun) and take no clock from it.
+   Show control and MIDI timecode still have to reach them, so the first transport command or moving timecode takes
+   the clock back (from where the displays are, so nothing jumps) without bringing the window back. Volumes and
+   audio on / off reach the displays either way. */
+function ctlWake(){
+  if(NETP||!NET.free)return;
+  try{netFollowDisplays(false)}catch(e){}
+  NET.free=false;NET.api.send({t:'follow'});netClockNow();
+}
 function ctlRun(m){
   if(NETP||!m)return;
+  if(!['volume','display-volume','display-audio'].includes(m.cmd))ctlWake();
   const i=state.scenarios.findIndex(c=>c.id===ctlLive());
   switch(m.cmd){
     case 'go':if(!ctlGo(ctlFind(m.arg)))toast('Show control: no scenario '+m.arg);break;
@@ -2773,6 +2783,7 @@ function ctlTc(t){
   CTL.tc=t;const now=Date.now();const moving=CTL.tcPrev!=null&&Math.abs(t-CTL.tcPrev)>1e-6;CTL.tcPrev=t;CTL.tcAt=now;if(moving)CTL.tcMoveAt=now;
   const tl=$('ctl-tc');if(tl)tl.textContent=ctlTcText(t);
   if(!CTL.set.mtc||LV)return;
+  if(moving)ctlWake();
   const want=Math.max(0,t-ctlOff());
   if(!playing&&moving){T=want;seekAll(T);$('b-play').click();return}
   if(playing&&Math.abs(T-want)>0.08){T=want;seekAll(T);netClockSoon&&netClockSoon()}
