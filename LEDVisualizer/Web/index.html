@@ -2703,8 +2703,10 @@ addEventListener('pointerdown',e=>{if(v3m&&!v3m.contains(e.target))v3Close()},tr
    OSC and HTTP commands (chromium/control.js) do what the buttons do; MIDI Program Change starts a
    scenario, MIDI CC 7 sets the volume, and Production can follow MIDI timecode (MTC). The scenario that
    follows the playing one is marked NEXT in the list. */
-var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],set:{pc:true,cc7:true,mtc:false,off:0}};
+var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],code:null,meas:null,set:{pc:true,cc7:true,mtc:false,offTc:'00:00:00:00',mrate:'exact'}};
 try{Object.assign(CTL.set,JSON.parse(localStorage.getItem('stagewall-ctl')||'{}'))}catch(e){}
+// settings saved before 1.3.1 kept the start time in seconds: keep it as timecode text
+if(typeof CTL.set.off==='number'){const t=CTL.set.off,z=n=>String(n).padStart(2,'0');CTL.set.offTc=`${z(Math.floor(t/3600))}:${z(Math.floor(t/60)%60)}:${z(Math.floor(t)%60)}:${z(Math.round((t%1)*25))}`;delete CTL.set.off}
 const ctlSave=()=>{try{localStorage.setItem('stagewall-ctl',JSON.stringify(CTL.set))}catch(e){}};
 const ctlLive=()=>LV?LV.id:state.active;
 const ctlPlaying=()=>LV?!!LV.playing:!!playing;
@@ -2742,29 +2744,74 @@ if(!NETP&&window.stagewall&&window.stagewall.control)window.stagewall.control.on
 
 /* MIDI: Program Change n starts scenario n+1, CC 7 is the volume, and MTC (quarter frames and full-frame
    messages) gives the timecode */
-const MTC_FPS=[24,25,29.97,30];
-function ctlTcText(t){const f=CTL.fps||25,h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=Math.floor(t)%60,fr=Math.floor((t%1)*f+1e-6),z=n=>String(n).padStart(2,'0');return `${z(h)}:${z(m)}:${z(s)}:${z(fr)}`}
-function ctlTcParse(x){const p=String(x||'').split(/[:;.]/).map(Number);if(p.some(isNaN)||!p.length)return 0;while(p.length<4)p.unshift(0);const f=CTL.fps||25;return p[0]*3600+p[1]*60+p[2]+p[3]/f}
+/* MTC rate codes: 0 = 24, 1 = 25, 2 = 29.97 drop-frame, 3 = 30. Code 0 is also sent for 23.976 and code 3 for
+   29.97 non-drop: MIDI timecode can't tell them apart, so Show Control has a choice for it (CTL.set.mrate).
+   Timecode is counted in frames at the nominal rate (24, 25, 30), drop-frame numbers left out, and divided by
+   the real rate, so StageWall's time is real seconds at every rate. */
+function ctlRate(code){
+  const mr=CTL.set.mrate;
+  if(code===1)return {code,nom:25,fps:25,df:false,name:'25 fps'};
+  if(code===2)return {code,nom:30,fps:30000/1001,df:true,name:'29.97 fps drop-frame'};
+  if(code===0)return mr==='23.976'?{code,nom:24,fps:24000/1001,df:false,name:'23.976 fps'}:{code,nom:24,fps:24,df:false,name:'24 fps'};
+  if(code===3)return mr==='29.97'?{code,nom:30,fps:30000/1001,df:false,name:'29.97 fps non-drop'}:{code,nom:30,fps:30,df:false,name:'30 fps'};
+  return {code:null,nom:25,fps:25,df:false,name:'25 fps'}; // nothing received yet
+}
+const ctlR=()=>ctlRate(CTL.code);
+// timecode label -> frame number (drop-frame: frame numbers 00 and 01 are skipped each minute except every tenth)
+function ctlFrames(h,m,s,f,R){const n=(h*3600+m*60+s)*R.nom+f;if(!R.df)return n;const tm=h*60+m;return n-2*(tm-Math.floor(tm/10))}
+function ctlFramesToLabel(n,R){
+  n=Math.max(0,Math.floor(n+1e-6));
+  if(R.df){const D=Math.floor(n/17982),M=n%17982;n+=18*D+(M>=2?2*Math.floor((M-2)/1798):0)}
+  const z=x=>String(x).padStart(2,'0'),N=R.nom;
+  return `${z(Math.floor(n/(N*3600))%24)}:${z(Math.floor(n/(N*60))%60)}:${z(Math.floor(n/N)%60)}${R.df?';':':'}${z(n%N)}`}
+function ctlTcText(t,R){R=R||ctlR();return ctlFramesToLabel(t*R.fps,R)}
+function ctlTcParse(x,R){R=R||ctlR();const p=String(x||'').trim().split(/[:;.]/).map(Number);if(!p.length||p.some(isNaN))return 0;while(p.length<4)p.unshift(0);
+  return ctlFrames(p[0],p[1],p[2],Math.min(p[3],R.nom-1),R)/R.fps}
+// "Timecode at the scenario's start", in real seconds at the incoming rate
+const ctlOff=()=>ctlTcParse(CTL.set.offTc);
 function ctlTc(t){
   CTL.tc=t;const now=Date.now();const moving=CTL.tcPrev!=null&&Math.abs(t-CTL.tcPrev)>1e-6;CTL.tcPrev=t;CTL.tcAt=now;if(moving)CTL.tcMoveAt=now;
   const tl=$('ctl-tc');if(tl)tl.textContent=ctlTcText(t);
   if(!CTL.set.mtc||LV)return;
-  const want=Math.max(0,t-(CTL.set.off||0));
+  const want=Math.max(0,t-ctlOff());
   if(!playing&&moving){T=want;seekAll(T);$('b-play').click();return}
   if(playing&&Math.abs(T-want)>0.08){T=want;seekAll(T);netClockSoon&&netClockSoon()}
 }
+/* Is the 24 or 30 code really 23.976 or 29.97? Time the timecode against the MIDI messages' own clock: over
+   20 seconds of steady running, the 0.1 % difference is about 20 ms. Show Control warns; it never switches by itself. */
+function ctlMeasure(code,frames,at){
+  if(code!==0&&code!==3){CTL.meas=null;return}
+  const R=ctlRate(code),M=CTL.meas;
+  if(!M||M.code!==code){CTL.meas={code,f0:frames,t0:at,fl:frames,tl:at,ratio:null};return}
+  const df=frames-M.fl,dt=(at-M.tl)/1000;M.fl=frames;M.tl=at;
+  if(dt<=0||dt>0.5||Math.abs(df/R.nom-dt)>0.25){Object.assign(M,{f0:frames,t0:at,ratio:null});return} // jumped, stopped or paused: start again
+  const T=(at-M.t0)/1000;if(T<20)return;
+  M.ratio=(frames-M.f0)/R.nom/T; // 1 = exact 24 / 30, 0.999 = 23.976 / 29.97
+  const slow=Math.abs(M.ratio-1000/1001)<0.0004,exact=Math.abs(M.ratio-1)<0.0004,was=M.slow;
+  M.slow=slow?true:exact?false:null;
+  if(M.slow!=null&&M.slow!==was){ctlPanel(true);const w=ctlRateWarn();if(w&&CTL.set.mtc)toast(w)}
+}
+function ctlRateWarn(){
+  const M=CTL.meas;if(!M||M.slow==null)return '';
+  const set=M.code===3?CTL.set.mrate==='29.97':CTL.set.mrate==='23.976';
+  if(M.slow===set)return '';
+  return M.slow?`Incoming MTC runs at ${M.code===3?'29.97 non-drop':'23.976'}, not ${M.code===3?'30':'24'}: choose "${M.code===3?'30 fps code is 29.97 non-drop':'24 fps code is 23.976'}" in Show Control.`
+    :`Incoming MTC runs at exactly ${M.code===3?'30':'24'} fps: choose "24 / 25 / 30 fps, exact" in Show Control.`}
 // timecode stopped: pause with it
 setInterval(()=>{if(CTL.set.mtc&&!LV&&playing&&CTL.tcMoveAt&&Date.now()-CTL.tcMoveAt>400&&Date.now()-CTL.tcMoveAt<5000){$('b-play').click();CTL.tcMoveAt=0}},150);
 function ctlMidi(e){
   const d=e.data;if(!d||!d.length)return;const st=d[0]&0xf0;
   if(st===0xc0&&CTL.set.pc){ctlGo(state.scenarios[d[1]]);return}
   if(st===0xb0&&d[1]===7&&CTL.set.cc7){ctlRun({cmd:'volume',arg:d[2]/127});return}
+  const at=e.timeStamp||(typeof performance!=='undefined'?performance.now():Date.now());
   if(d[0]===0xf1){ // quarter frame: 8 of them make one timecode
     const k=d[1]>>4,v=d[1]&15;CTL.qf[k]=v;
-    if(k===7&&CTL.qf.filter(x=>x!=null).length===8){const q=CTL.qf;CTL.fps=MTC_FPS[(q[7]>>1)&3];
-      const fr=q[0]|(q[1]<<4),s=q[2]|(q[3]<<4),m=q[4]|(q[5]<<4),h=q[6]|((q[7]&1)<<4);ctlTc(h*3600+m*60+s+(fr+2)/CTL.fps)} // +2 frames: a full set takes two frames to arrive
+    if(k===7&&CTL.qf.filter(x=>x!=null).length===8){const q=CTL.qf;CTL.code=(q[7]>>1)&3;const R=ctlR();
+      const n=ctlFrames(q[6]|((q[7]&1)<<4),q[4]|(q[5]<<4),q[2]|(q[3]<<4),q[0]|(q[1]<<4),R);
+      ctlMeasure(CTL.code,n,at);ctlTc((n+1.75)/R.fps)} // +1.75 frames: the last of the 8 is sent 7 quarter frames after the frame it names
     return}
-  if(d[0]===0xf0&&d[1]===0x7f&&d[3]===0x01&&d[4]===0x01){const hr=d[5];CTL.fps=MTC_FPS[(hr>>5)&3];ctlTc((hr&31)*3600+d[6]*60+d[7]+d[8]/CTL.fps)}
+  if(d[0]===0xf0&&d[1]===0x7f&&d[3]===0x01&&d[4]===0x01){const hr=d[5];CTL.code=(hr>>5)&3;const R=ctlR();CTL.meas=null;
+    ctlTc(ctlFrames(hr&31,d[6],d[7],d[8],R)/R.fps)}
 }
 async function ctlMidiStart(){
   if(NETP||CTL.midi||!navigator.requestMIDIAccess)return;
@@ -2787,7 +2834,12 @@ async function ctlOpen(){
   d.style.cssText='background:var(--pn,#161a22);color:var(--tx,#e6e9ef);border:1px solid var(--ln,#2a3140);border-radius:10px;padding:18px 20px;width:560px;max-width:92vw;font-size:13px';
   document.body.appendChild(d);CTL.dlg=d;ctlPanel();d.showModal();
   d.addEventListener('close',()=>{CTL.dlg=null;d.remove()});
-  d.addEventListener('change',e=>{const t=e.target;if(t.dataset.s){CTL.set[t.dataset.s]=t.type==='checkbox'?t.checked:ctlTcParse(t.value);ctlSave()}});
+  d.addEventListener('change',e=>{const t=e.target,k=t.dataset.s;if(!k)return;
+    if(t.type==='checkbox')CTL.set[k]=t.checked;
+    else if(k==='offTc'){const n=String(t.value||'').trim().split(/[:;.]/).map(Number);if(n.length&&!n.some(isNaN)){while(n.length<4)n.unshift(0);
+      CTL.set.offTc=n.slice(-4).map(x=>String(Math.max(0,Math.floor(x))).padStart(2,'0')).join(':')}}
+    else CTL.set[k]=t.value;
+    ctlSave();ctlPanel()});
   d.addEventListener('click',e=>{if(e.target.closest('[data-x]'))d.close()});
   CTL.info=info;ctlPanel();
 }
@@ -2811,7 +2863,14 @@ function ctlPanel(onlyIfOpen){
   <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="pc"${CTL.set.pc?' checked':''}> Program Change starts a scenario (program 1 = scenario 1)</label>
   <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="cc7"${CTL.set.cc7?' checked':''}> Control Change 7 sets the volume</label>
   <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="mtc"${CTL.set.mtc?' checked':''}> Follow MIDI timecode (MTC): the playing scenario's time follows it, and it plays and pauses with it</label>
-  <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">Timecode at the scenario's start <input type="text" data-s="off" value="${ctlTcText(CTL.set.off||0)}" style="width:110px"> · now <b id="ctl-tc">${CTL.tc!=null?ctlTcText(CTL.tc):'—'}</b></label>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">Timecode at the scenario's start <input type="text" data-s="offTc" value="${esc(CTL.set.offTc||'00:00:00:00')}" style="width:110px"> · now <b id="ctl-tc">${CTL.tc!=null?ctlTcText(CTL.tc):'—'}</b></label>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">MTC rate <select data-s="mrate">
+    <option value="exact"${CTL.set.mrate!=='29.97'&&CTL.set.mrate!=='23.976'?' selected':''}>24 / 25 / 30 fps, exact</option>
+    <option value="29.97"${CTL.set.mrate==='29.97'?' selected':''}>30 fps code is 29.97 non-drop</option>
+    <option value="23.976"${CTL.set.mrate==='23.976'?' selected':''}>24 fps code is 23.976</option></select>
+    <span style="opacity:.7">${CTL.code!=null?'receiving '+ctlR().name:''}</span></label>
+  <p style="margin:4px 0 0 24px;opacity:.65">MIDI timecode sends the same code for 30 and 29.97 non-drop, and for 24 and 23.976: choose what the sender runs at. 25 fps and 29.97 drop-frame need no choice.</p>
+  ${ctlRateWarn()?`<p style="margin:6px 0 0 24px;color:#f5a524">⚠ ${esc(ctlRateWarn())}</p>`:''}
   <div style="text-align:right;margin-top:14px"><button data-x>Close</button></div>`;
 }
 

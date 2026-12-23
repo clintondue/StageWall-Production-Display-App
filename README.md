@@ -306,6 +306,8 @@ The display number is the one Production gives a display computer when you add i
 
 **MIDI** (any MIDI input on the Production computer): **Program Change** 1 starts scenario 1, 2 starts scenario 2 and so on, and **Control Change 7** sets the volume. With **Follow MIDI timecode** switched on in Show Control, the playing scenario's time follows incoming MTC, and it plays and pauses with it. Set the timecode at which the scenario starts there.
 
+MTC works at 24, 25, 29.97 drop-frame and 30 fps, and at 23.976 and 29.97 non-drop. MIDI timecode sends the same rate code for 30 and 29.97 non-drop, and for 24 and 23.976, so set **MTC rate** in Show Control to what the sender runs at (the default is 24 / 25 / 30 fps, exact). StageWall times the incoming timecode, and after about 20 seconds Show Control warns if the choice looks wrong; it never changes the rate by itself. Drop-frame timecode (with a ; before the frames) needs no choice.
+
 **Recommended app: Show Captain.** A show-control app for Windows and Mac, with a cue list, a timeline and a page of buttons and faders, all following one master clock. Add an OSC or HTTP command from the table above to a cue, a marker or a button, and send it to the Production computer's address. It can also send the MIDI timecode that StageWall follows.
 
 Download: **[github.com/vx-edgar/ShowCaptain](https://github.com/vx-edgar/ShowCaptain)**
