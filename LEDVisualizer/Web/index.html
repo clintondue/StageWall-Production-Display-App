@@ -2703,7 +2703,7 @@ addEventListener('pointerdown',e=>{if(v3m&&!v3m.contains(e.target))v3Close()},tr
    OSC and HTTP commands (chromium/control.js) do what the buttons do; MIDI Program Change starts a
    scenario, MIDI CC 7 sets the volume, and Production can follow MIDI timecode (MTC). The scenario that
    follows the playing one is marked NEXT in the list. */
-var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],code:null,meas:null,set:{pc:true,cc7:true,mtc:false,offTc:'00:00:00:00',mrate:'exact'}};
+var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],code:null,meas:null,set:{pc:true,cc7:true,mtc:false,offTc:'00:00:00:00',mrate:'exact',tcsrc:'mtc',fade:0}};
 try{Object.assign(CTL.set,JSON.parse(localStorage.getItem('stagewall-ctl')||'{}'))}catch(e){}
 // settings saved before 1.3.1 kept the start time in seconds: keep it as timecode text
 if(typeof CTL.set.off==='number'){const t=CTL.set.off,z=n=>String(n).padStart(2,'0');CTL.set.offTc=`${z(Math.floor(t/3600))}:${z(Math.floor(t/60)%60)}:${z(Math.floor(t)%60)}:${z(Math.round((t%1)*25))}`;delete CTL.set.off}
@@ -2716,6 +2716,29 @@ function ctlFind(a){
   return state.scenarios.find(c=>c.name.toLowerCase()===s.toLowerCase())||null;
 }
 function ctlGo(c){if(!c)return false;const b=document.querySelector(`#scn [data-go="${CSS.escape(c.id)}"]`);if(b)b.click();else goScn(c.id);return true}
+/* Master level of every output: brightness (lvl, 0–1) and blackout (bo, 1 = black), each fading over its own time.
+   Production sets it (show control), sends it to the display computers (t:'master') and keeps it when it restarts,
+   so a blacked-out show doesn't light up by surprise. Each computer fades on its own from the same targets. */
+var MASTER={lvl:{from:1,to:1,t0:0,d:0},bo:{from:0,to:0,t0:0,d:0}};
+function masterVal(c,now){const k=c.d>0?Math.min(1,Math.max(0,(now-c.t0)/c.d)):1;return c.from+(c.to-c.from)*k}
+// what every output is multiplied by now (1 = as composed, 0 = black)
+function masterK(now){now=now??performance.now();return Math.max(0,Math.min(1,masterVal(MASTER.lvl,now)*(1-masterVal(MASTER.bo,now))))}
+function masterApply(t,fadeS){const now=performance.now(),d=Math.max(0,+fadeS||0)*1000;
+  for(const k of ['lvl','bo'])if(t[k]!=null&&isFinite(t[k])){const c=MASTER[k];c.from=masterVal(c,now);c.to=Math.max(0,Math.min(1,+t[k]));c.t0=now;c.d=d}
+  masterBadge()}
+function masterSet(t,fadeS){
+  const f=fadeS==null?(+CTL.set.fade||0):fadeS;masterApply(t,f);
+  if(!NETP){try{localStorage.setItem('stagewall-master',JSON.stringify({lvl:MASTER.lvl.to,bo:MASTER.bo.to}))}catch(e){}netSendMaster(null,f)}
+}
+function netSendMaster(to,fadeS){if(NETP||!NET.api)return;const m={t:'master',lvl:MASTER.lvl.to,bo:MASTER.bo.to,fade:+fadeS||0};if(to)m.to=to;else{NET.mstAt=NET.mstAt||{};for(const p of NET.players||[])NET.mstAt[p.id]=Date.now()}NET.api.send(m)}
+// Production: a badge while the outputs are dimmed or black; click it to bring them back
+function masterBadge(){if(NETP)return;let b=$('master-badge');const lv=MASTER.lvl.to,bo=MASTER.bo.to;
+  if(!bo&&lv>=0.999){if(b)b.remove();return}
+  if(!b){b=document.createElement('button');b.id='master-badge';b.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9999;background:#e5484d;color:#fff;border:0;border-radius:6px;padding:6px 12px;font:600 13px Inter,sans-serif;cursor:pointer';
+    b.title='Outputs dimmed by show control. Click to bring them back to full.';b.onclick=()=>masterSet({lvl:1,bo:0},0);document.body.appendChild(b)}
+  b.textContent=bo?'BLACKOUT · click to bring the outputs back':`Outputs at ${Math.round(lv*100)} % · click for full`}
+if(!NETP){try{const j=JSON.parse(localStorage.getItem('stagewall-master')||'null');if(j)masterApply({lvl:isFinite(+j.lvl)?+j.lvl:1,bo:j.bo?1:0},0)}catch(e){}
+  setTimeout(masterBadge,0)}
 /* Production minimized: the display computers run on their own clock (netFreeRun) and take no clock from it.
    Show control and MIDI timecode still have to reach them, so the first transport command or moving timecode takes
    the clock back (from where the displays are, so nothing jumps) without bringing the window back. Volumes and
@@ -2727,7 +2750,8 @@ function ctlWake(){
 }
 function ctlRun(m){
   if(NETP||!m)return;
-  if(!['volume','display-volume','display-audio'].includes(m.cmd))ctlWake();
+  if(m.cmd==='artnet-tc'){ctlArtnet(m);return}
+  if(!['volume','display-volume','display-audio','blackout','master'].includes(m.cmd))ctlWake();
   const i=state.scenarios.findIndex(c=>c.id===ctlLive());
   switch(m.cmd){
     case 'go':if(!ctlGo(ctlFind(m.arg)))toast('Show control: no scenario '+m.arg);break;
@@ -2739,6 +2763,9 @@ function ctlRun(m){
     case 'volume':{const v=Math.max(0,Math.min(1,+m.arg||0));state.avol=v;state.amute=false;setVol(curAudio(),v);if(typeof renderProps==='function'&&inspAudio)renderProps();break}
     case 'display-volume':{const id=netAdopted().find(x=>netNum(x)===+m.display);
       if(id){netSetVol(id,Math.round(Math.max(0,Math.min(1,+m.arg||0))*100));netRender(true)}else toast('Show control: no Display '+m.display);break}
+    case 'blackout':{const on=m.arg==='toggle'?!MASTER.bo.to:m.arg==='on'?true:m.arg==='off'?false:null;if(on==null)break;
+      masterSet({bo:on?1:0},m.fade);toast(on?'Blackout':'Blackout off');break}
+    case 'master':{const v=Math.max(0,Math.min(1,+m.arg));if(!isFinite(v))break;masterSet({lvl:v},m.fade);toast('Outputs at '+Math.round(v*100)+' %');break}
     case 'display-audio':{const id=netAdopted().find(x=>netNum(x)===+m.display);
       if(!id){toast('Show control: no Display '+m.display);break}
       const on=m.arg==='toggle'?!netAudioOn(id):m.arg==='on'?true:m.arg==='off'?false:null;
@@ -2749,6 +2776,7 @@ function ctlRun(m){
 setInterval(()=>{if(NETP||!window.stagewall||!window.stagewall.control)return;const id=ctlLive(),i=state.scenarios.findIndex(c=>c.id===id);
   window.stagewall.control.status({scenario:i<0?null:{number:i+1,name:state.scenarios[i].name},playing:ctlPlaying(),time:+(LV?LV.T:T).toFixed(3),
     timecode:CTL.tc!=null&&Date.now()-CTL.tcAt<1000?ctlTcText(CTL.tc):null,scenarios:state.scenarios.map((c,k)=>({number:k+1,name:c.name})),
+    blackout:!!MASTER.bo.to,master:+MASTER.lvl.to.toFixed(3),
     displays:netAdopted().filter(id=>netNum(id)).map(id=>{const p=netPlayer(id);return {number:netNum(id),name:p&&p.info&&p.info.name||null,online:!!(p&&p.online),audio:netAudioOn(id),volume:netVol(id)}}).sort((a,b)=>a.number-b.number)})},500);
 if(!NETP&&window.stagewall&&window.stagewall.control)window.stagewall.control.on(ctlRun);
 
@@ -2806,8 +2834,8 @@ function ctlRateWarn(){
   const M=CTL.meas;if(!M||M.slow==null)return '';
   const set=M.code===3?CTL.set.mrate==='29.97':CTL.set.mrate==='23.976';
   if(M.slow===set)return '';
-  return M.slow?`Incoming MTC runs at ${M.code===3?'29.97 non-drop':'23.976'}, not ${M.code===3?'30':'24'}: choose "${M.code===3?'30 fps code is 29.97 non-drop':'24 fps code is 23.976'}" in Show Control.`
-    :`Incoming MTC runs at exactly ${M.code===3?'30':'24'} fps: choose "24 / 25 / 30 fps, exact" in Show Control.`}
+  return M.slow?`Incoming timecode runs at ${M.code===3?'29.97 non-drop':'23.976'}, not ${M.code===3?'30':'24'}: choose "${M.code===3?'30 fps code is 29.97 non-drop':'24 fps code is 23.976'}" in Show Control.`
+    :`Incoming timecode runs at exactly ${M.code===3?'30':'24'} fps: choose "24 / 25 / 30 fps, exact" in Show Control.`}
 // timecode stopped: pause with it
 setInterval(()=>{if(CTL.set.mtc&&!LV&&playing&&CTL.tcMoveAt&&Date.now()-CTL.tcMoveAt>400&&Date.now()-CTL.tcMoveAt<5000){$('b-play').click();CTL.tcMoveAt=0}},150);
 function ctlMidi(e){
@@ -2815,6 +2843,7 @@ function ctlMidi(e){
   if(st===0xc0&&CTL.set.pc){ctlGo(state.scenarios[d[1]]);return}
   if(st===0xb0&&d[1]===7&&CTL.set.cc7){ctlRun({cmd:'volume',arg:d[2]/127});return}
   const at=e.timeStamp||(typeof performance!=='undefined'?performance.now():Date.now());
+  if(CTL.set.tcsrc==='artnet'&&(d[0]===0xf1||d[0]===0xf0))return; // timecode comes from Art-Net
   if(d[0]===0xf1){ // quarter frame: 8 of them make one timecode
     const k=d[1]>>4,v=d[1]&15;CTL.qf[k]=v;
     if(k===7&&CTL.qf.filter(x=>x!=null).length===8){const q=CTL.qf;CTL.code=(q[7]>>1)&3;const R=ctlR();
@@ -2824,6 +2853,20 @@ function ctlMidi(e){
   if(d[0]===0xf0&&d[1]===0x7f&&d[3]===0x01&&d[4]===0x01){const hr=d[5];CTL.code=(hr>>5)&3;const R=ctlR();CTL.meas=null;
     ctlTc(ctlFrames(hr&31,d[6],d[7],d[8],R)/R.fps)}
 }
+/* Art-Net timecode (chromium/control.js listens on UDP 6454 while the source is Art-Net): one packet per frame,
+   sent at the start of the frame it names. Same rate codes, choice and warning as MTC. */
+function ctlArtnet(m){
+  if(CTL.set.tcsrc!=='artnet'||!m.tc)return;const t=m.tc,at=+m.at||performance.now();
+  CTL.code=t.type&3;CTL.from=m.from||'';const R=ctlR();
+  if(t.f>=R.nom||t.s>59||t.m>59)return; // not a timecode
+  const n=ctlFrames(t.h,t.m,t.s,t.f,R);ctlMeasure(CTL.code,n,at);ctlTc(n/R.fps);
+}
+async function ctlArtnetListen(){
+  const c=window.stagewall&&window.stagewall.control;if(NETP||!c||!c.artnet)return;
+  const r=await c.artnet(CTL.set.tcsrc==='artnet').catch(e=>({ok:false,error:String(e&&e.message||e)}));
+  CTL.artErr=r&&!r.ok?r.error||'not available':'';if(CTL.set.tcsrc!=='artnet'){CTL.from='';CTL.tc=null}ctlPanel(true);
+}
+if(!NETP)setTimeout(ctlArtnetListen,1500);
 async function ctlMidiStart(){
   if(NETP||CTL.midi||!navigator.requestMIDIAccess)return;
   try{CTL.midi=await navigator.requestMIDIAccess({sysex:true})}catch(e){try{CTL.midi=await navigator.requestMIDIAccess()}catch(x){return}}
@@ -2849,7 +2892,9 @@ async function ctlOpen(){
     if(t.type==='checkbox')CTL.set[k]=t.checked;
     else if(k==='offTc'){const n=String(t.value||'').trim().split(/[:;.]/).map(Number);if(n.length&&!n.some(isNaN)){while(n.length<4)n.unshift(0);
       CTL.set.offTc=n.slice(-4).map(x=>String(Math.max(0,Math.floor(x))).padStart(2,'0')).join(':')}}
+    else if(k==='fade')CTL.set.fade=Math.max(0,Math.min(60,parseFloat(t.value)||0));
     else CTL.set[k]=t.value;
+    if(k==='tcsrc'){CTL.meas=null;CTL.code=null;CTL.qf=[];ctlArtnetListen()}
     ctlSave();ctlPanel()});
   d.addEventListener('click',e=>{if(e.target.closest('[data-x]'))d.close()});
   CTL.info=info;ctlPanel();
@@ -2862,25 +2907,34 @@ function ctlPanel(onlyIfOpen){
   <code style="display:block;white-space:pre-wrap;opacity:.9;line-height:1.6">http://${esc(ip)}:${I.http||47815}/go/3     (or /go/Intro: by name)
 /next   /prev   /play   /pause   /toggle
 /volume/80   /display/2/volume/60   /status
-/display/2/audio/on   /display/2/audio/off   /display/2/audio/toggle</code>
+/display/2/audio/on   /display/2/audio/off   /display/2/audio/toggle
+/blackout/on   /blackout/off   /blackout/toggle   /blackout/on/2.5   /master/60   /master/60/2</code>
+  <label style="display:flex;gap:8px;align-items:center;margin:8px 0 0">Blackout and master fade when no time is sent <input type="number" data-s="fade" min="0" max="60" step="0.1" value="${+CTL.set.fade||0}" style="width:70px"> s</label>
   <h4 style="margin:12px 0 4px">OSC · UDP port ${I.osc||47816}${I.running&&!I.running.osc?' <span style="color:#e5484d">(port in use: not available)</span>':''}</h4>
   <code style="display:block;white-space:pre-wrap;opacity:.9;line-height:1.6">/stagewall/go 3   /stagewall/next   /stagewall/prev
 /stagewall/play   /stagewall/pause   /stagewall/toggle
 /stagewall/volume 0.8   /stagewall/display/2/volume 0.6
 /stagewall/display/2/audio 1 (or 0)
-/stagewall/display/2/audio/on   …/audio/off   …/audio/toggle</code>
+/stagewall/display/2/audio/on   …/audio/off   …/audio/toggle
+/stagewall/blackout 1 (or 0) [fade s]   /stagewall/blackout/on   …/off   …/toggle
+/stagewall/master 0.6 [fade s]</code>
   ${(I.ips||[]).length>1?`<p style="opacity:.7;margin:6px 0 0">This computer's addresses: ${(I.ips||[]).map(esc).join(', ')}</p>`:''}
   <h4 style="margin:14px 0 4px">MIDI · ${CTL.ins.length?CTL.ins.map(i=>esc(i.name)).join(', '):'no MIDI input connected'}</h4>
   <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="pc"${CTL.set.pc?' checked':''}> Program Change starts a scenario (program 1 = scenario 1)</label>
   <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="cc7"${CTL.set.cc7?' checked':''}> Control Change 7 sets the volume</label>
-  <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="mtc"${CTL.set.mtc?' checked':''}> Follow MIDI timecode (MTC): the playing scenario's time follows it, and it plays and pauses with it</label>
+  <h4 style="margin:14px 0 4px">Timecode</h4>
+  <label style="display:flex;gap:8px;align-items:center;margin:4px 0">Timecode from <select data-s="tcsrc">
+    <option value="mtc"${CTL.set.tcsrc!=='artnet'?' selected':''}>MIDI timecode (MTC), from the MIDI inputs above</option>
+    <option value="artnet"${CTL.set.tcsrc==='artnet'?' selected':''}>Art-Net timecode, UDP port ${I.artnet||6454}</option></select></label>
+  ${CTL.set.tcsrc==='artnet'?`<p style="margin:2px 0 6px;opacity:.75">${CTL.artErr?`<span style="color:#e5484d">Can't listen on UDP port ${I.artnet||6454}: ${esc(CTL.artErr)}</span>`:CTL.from&&CTL.tc!=null&&Date.now()-CTL.tcAt<1500?'Receiving from '+esc(CTL.from):'Listening on UDP port '+(I.artnet||6454)+' · nothing received yet'}</p>`:''}
+  <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="mtc"${CTL.set.mtc?' checked':''}> Follow timecode: the playing scenario's time follows it, and it plays and pauses with it</label>
   <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">Timecode at the scenario's start <input type="text" data-s="offTc" value="${esc(CTL.set.offTc||'00:00:00:00')}" style="width:110px"> · now <b id="ctl-tc">${CTL.tc!=null?ctlTcText(CTL.tc):'—'}</b></label>
-  <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">MTC rate <select data-s="mrate">
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">Timecode rate <select data-s="mrate">
     <option value="exact"${CTL.set.mrate!=='29.97'&&CTL.set.mrate!=='23.976'?' selected':''}>24 / 25 / 30 fps, exact</option>
     <option value="29.97"${CTL.set.mrate==='29.97'?' selected':''}>30 fps code is 29.97 non-drop</option>
     <option value="23.976"${CTL.set.mrate==='23.976'?' selected':''}>24 fps code is 23.976</option></select>
     <span style="opacity:.7">${CTL.code!=null?'receiving '+ctlR().name:''}</span></label>
-  <p style="margin:4px 0 0 24px;opacity:.65">MIDI timecode sends the same code for 30 and 29.97 non-drop, and for 24 and 23.976: choose what the sender runs at. 25 fps and 29.97 drop-frame need no choice.</p>
+  <p style="margin:4px 0 0 24px;opacity:.65">MIDI and Art-Net timecode send the same code for 30 and 29.97 non-drop, and for 24 and 23.976: choose what the sender runs at. 25 fps and 29.97 drop-frame need no choice.</p>
   ${ctlRateWarn()?`<p style="margin:6px 0 0 24px;color:#f5a524">⚠ ${esc(ctlRateWarn())}</p>`:''}
   <div style="text-align:right;margin-top:14px"><button data-x>Close</button></div>`;
 }
@@ -3637,6 +3691,7 @@ function outDraw(id,o){
   g.imageSmoothingEnabled=true;
   if(prev&&outFade<1&&pocv.width===ocv.width&&pocv.height===ocv.height){g.drawImage(pocv,sx,sy,sw,sh,0,0,W,H);g.globalAlpha=outFade}
   g.drawImage(ocv,sx,sy,sw,sh,0,0,W,H);g.globalAlpha=1;
+  {const k=masterK();if(k<1){g.fillStyle=`rgba(0,0,0,${(1-k).toFixed(4)})`;g.fillRect(0,0,W,H)}} // blackout / master brightness
   if(performance.now()<AO.identUntil&&(AO.identScr===id||AO.identScr==='*')){ // Identify: the screen's name on its output (or, on a display computer, the computer's name)
     g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,W,H);g.strokeStyle='#4f7bff';g.lineWidth=Math.max(6,W/120);g.strokeRect(0,0,W,H);
     g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.font=`700 ${Math.round(H/7)}px 'Space Grotesk',sans-serif`;g.fillText(AO.identScr==='*'&&NETP&&NET.info?NET.info.name:sc.name,W/2,H/2-H/16);
@@ -3806,7 +3861,7 @@ async function netRejoin(){
     try{netFollowDisplays(false)}catch(e){}}
   NET.free=false;NET.api.send({t:'follow'});netClockNow();
 }
-function netOnlineNow(){if(!NET.rev||netMediaKey()!==NET.mediaKey)netPublishShow();else{netState();netClockNow()}netAssignAll();netPlayersOnline().forEach(p=>{netSendNum(p.id);netSendAudio(p.id);netSendVol(p.id)})}
+function netOnlineNow(){if(!NET.rev||netMediaKey()!==NET.mediaKey)netPublishShow();else{netState();netClockNow()}netAssignAll();netPlayersOnline().forEach(p=>{netSendNum(p.id);netSendAudio(p.id);netSendVol(p.id);netSendMaster(p.id,0)})}
 // Production just started (and nobody has touched it yet): display computers that kept playing while
 // it was off are followed, not reset: same scenario, same point in time, playing or paused
 NET.bootAt=Date.now();
@@ -3886,7 +3941,9 @@ function netSendNum(id){const n=netNum(id,true);NET.numAt=NET.numAt||{};NET.numA
 // a display whose status shows a missing or wrong number gets it again (the first message can be lost in a reconnect)
 function netCheckNums(){NET.numAt=NET.numAt||{};NET.audAt=NET.audAt||{};for(const p of netPlayersOnline()){const s=p.status||{};if(s.id&&+s.num!==netNum(p.id,true)&&Date.now()-(NET.numAt[p.id]||0)>2500)netSendNum(p.id);
   if(s.id&&s.audio!==undefined&&!!s.audio!==netAudioOn(p.id)&&Date.now()-(NET.audAt[p.id]||0)>2500)netSendAudio(p.id);
-  NET.volAt=NET.volAt||{};if(s.id&&s.vol!==undefined&&Math.abs(s.vol*100-netVol(p.id))>.5&&Date.now()-(NET.volAt[p.id]||0)>2500)netSendVol(p.id)}}
+  NET.volAt=NET.volAt||{};if(s.id&&s.vol!==undefined&&Math.abs(s.vol*100-netVol(p.id))>.5&&Date.now()-(NET.volAt[p.id]||0)>2500)netSendVol(p.id);
+  // a display computer that restarted or missed it gets the blackout / master level again
+  NET.mstAt=NET.mstAt||{};if(s.id&&s.master&&(Math.abs(s.master.lvl-MASTER.lvl.to)>.001||!!s.master.bo!==!!MASTER.bo.to)&&Date.now()-(NET.mstAt[p.id]||0)>2500){NET.mstAt[p.id]=Date.now();netSendMaster(p.id,0)}}}
 // displays this Director added (kept on this Mac); they're added again by themselves after a restart
 function netAdopted(){try{const a=JSON.parse(localStorage.getItem('ledviz-netadopt')||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
 function netSaveAdopted(a){try{localStorage.setItem('ledviz-netadopt',JSON.stringify([...new Set(a)]))}catch(e){}}
@@ -4162,6 +4219,7 @@ async function netMsg(m){
   if(m.t==='audio'){if(NET.audioOn!==!!m.on)netSetAudio(!!m.on);return}
   if(m.t==='tvol'){netSetTrackVol(m.v);return}
   if(m.t==='vol'){netSetDispVol(m.v);return}
+  if(m.t==='master'){masterApply({lvl:m.lvl,bo:m.bo},m.fade);return}
   if(m.t==='hz'){netHzSet(m);return}
   if(m.t==='status-now'){netStatusPost();return}
   if(m.t==='free'){NET.free=true;NET.clock=null;return}   // Production is minimized: keep playing on our own
@@ -4426,7 +4484,7 @@ async function netApplyAssign(){
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
-  const body={drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
+  const body={drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){}

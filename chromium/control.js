@@ -8,14 +8,18 @@
 //                      /stagewall/display/2/volume 0.6
 //                      /stagewall/display/2/audio 1 (or 0)   for a control that holds on / off
 //                      /stagewall/display/2/audio/on  /…/audio/off  /…/audio/toggle   for buttons (press only)
+//                      /stagewall/blackout 1 (or 0) [fade s]   /stagewall/blackout/on|off|toggle [press] [fade s]
+//                      /stagewall/master 0.6 [fade s]   (every output's brightness, 0–1 or 0–100)
+//   HTTP also          /blackout/on  /blackout/off  /blackout/toggle  /blackout/on/2.5 (fade s)  /master/60  /master/60/2
+//   Art-Net timecode (ArtTimeCode, UDP port 6454), only while Show Control's timecode source is Art-Net
 // Only computers on the local network are answered. The page does the work (the same as its buttons).
 const http = require('http'), dgram = require('dgram'), os = require('os');
-const HTTP_PORT = 47815, OSC_PORT = 47816;
+const HTTP_PORT = 47815, OSC_PORT = 47816, ARTNET_PORT = 6454;
 
 module.exports = function setupControl({ ipcMain, getWin }) {
   let status = { scenario: null, playing: false };
   ipcMain.on('control-status', (_e, s) => { status = s || status; });
-  ipcMain.handle('control-info', () => ({ http: HTTP_PORT, osc: OSC_PORT, ips: myIps(), running: { http: !!httpOk, osc: !!oscOk } }));
+  ipcMain.handle('control-info', () => ({ http: HTTP_PORT, osc: OSC_PORT, artnet: ARTNET_PORT, ips: myIps(), running: { http: !!httpOk, osc: !!oscOk, artnet: !!art }, artnetError: artErr }));
 
   const local = (ip) => { ip = String(ip || '').replace(/^::ffff:/, '');
     return ip === '127.0.0.1' || ip === '::1' || /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip) || /^169\.254\./.test(ip) || /^2\./.test(ip) || sameSubnet(ip); };
@@ -37,12 +41,24 @@ module.exports = function setupControl({ ipcMain, getWin }) {
     if (['next', 'prev', 'play', 'pause', 'toggle'].includes(a)) return run(a);
     if (a === 'volume' && b != null) return run('volume', num(b));
     if (a === 'display' && b != null && c === 'volume' && d != null) return run('display-volume', num(d), { display: +b });
+    if (a === 'blackout' && b != null) {
+      const v = audioArg(b); if (v == null) return null;
+      const f = fadeArg(c); if (f === false) return null;
+      return run('blackout', v, { fade: f });
+    }
+    if (a === 'master' && b != null) {
+      const v = parseFloat(b); if (!isFinite(v) || v < 0) return null;
+      const f = fadeArg(c); if (f === false) return null;
+      return run('master', Math.min(1, num(b)), { fade: f });
+    }
     if (a === 'display' && b != null && c === 'audio' && d != null) {
       const v = audioArg(d); if (v == null) return null;
       return run('display-audio', v, { display: +b });
     }
     return null;
   }
+  // a fade time in seconds (none = the default fade), at most 60 s; false = not a time
+  function fadeArg(v) { if (v == null || v === '') return null; v = parseFloat(v); return isFinite(v) && v >= 0 ? Math.min(60, v) : false; }
   // audio on / off / toggle from a word or a number: on, off, toggle, 1, 0, true, false
   function audioArg(v) {
     v = String(v).trim().toLowerCase();
@@ -63,7 +79,7 @@ module.exports = function setupControl({ ipcMain, getWin }) {
     if (!parts.length || parts[0] === 'status') { res.writeHead(200, cors); res.end(JSON.stringify(status)); return; }
     // volume as 0–100 (or 0–1)
     const r = fromPath(parts, (v) => { v = parseFloat(v); return v > 1 ? v / 100 : v; });
-    if (r == null) { res.writeHead(404, cors); res.end(JSON.stringify({ error: 'Unknown command', commands: ['/go/<number or name>', '/next', '/prev', '/play', '/pause', '/toggle', '/volume/<0-100>', '/display/<n>/volume/<0-100>', '/display/<n>/audio/<on|off|toggle>', '/status'] })); return; }
+    if (r == null) { res.writeHead(404, cors); res.end(JSON.stringify({ error: 'Unknown command', commands: ['/go/<number or name>', '/next', '/prev', '/play', '/pause', '/toggle', '/volume/<0-100>', '/display/<n>/volume/<0-100>', '/display/<n>/audio/<on|off|toggle>', '/blackout/<on|off|toggle>[/<fade s>]', '/master/<0-100>[/<fade s>]', '/status'] })); return; }
     res.writeHead(r ? 200 : 503, cors); res.end(JSON.stringify({ ok: !!r }));
   });
   srv.on('error', () => { httpOk = false; });
@@ -88,11 +104,42 @@ module.exports = function setupControl({ ipcMain, getWin }) {
     // a button sends 1 when pressed and 0 when let go: act on the press only
     if (['next', 'prev', 'play', 'pause', 'toggle'].includes(parts[0]) && args.length && +args[0] === 0) return;
     if (audio && parts.length === 4 && ['on', 'off', 'toggle'].includes(String(parts[3]).toLowerCase()) && args.length && +args[0] === 0) return;
+    // blackout and master: value (or button press) first, then an optional fade time in seconds
+    if (parts[0] === 'blackout' || parts[0] === 'master') {
+      if (parts.length === 1) { if (!args.length) return; parts.push(String(args[0])); if (args.length > 1) parts.push(String(args[1])); }
+      else if (parts[0] === 'blackout' && parts.length === 2 && ['on', 'off', 'toggle'].includes(String(parts[1]).toLowerCase())) {
+        if (args.length && +args[0] === 0) return; // button let go
+        if (args.length > 1) parts.push(String(args[1]));
+      }
+      else return;
+    }
     fromPath(parts, (v) => { v = parseFloat(v); return v > 1 ? v / 100 : v; });
   }
   udp.on('message', (b, rinfo) => { if (!local(rinfo.address)) return; try { osc(b); } catch (e) {} });
   udp.on('error', () => { oscOk = false; });
   udp.bind(OSC_PORT, () => { oscOk = true; });
+
+  // Art-Net timecode: OpCode 0x9700 ("Art-Net\0", OpCode low byte first, then version, two spare bytes, frames,
+  // seconds, minutes, hours, type 0 = 24, 1 = 25, 2 = 29.97 drop-frame, 3 = 30). Opened only when chosen, so other
+  // Art-Net software on this computer keeps the port otherwise; shared (reuseAddr) with a sender on the same computer.
+  let art = null, artErr = '';
+  const artPacket = (b) => b.length >= 19 && b.toString('latin1', 0, 8) === 'Art-Net\0' && b[8] === 0x00 && b[9] === 0x97;
+  function artOn() {
+    if (art) return Promise.resolve({ ok: true });
+    return new Promise((resolve) => {
+      const s = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      s.on('message', (b, rinfo) => {
+        if (!local(rinfo.address) || !artPacket(b)) return;
+        const at = Number(process.hrtime.bigint()) / 1e6;
+        run('artnet-tc', null, { tc: { f: b[14], s: b[15], m: b[16], h: b[17] & 31, type: b[18] & 3 }, at, from: rinfo.address });
+      });
+      s.once('error', (e) => { artErr = e.message; try { s.close(); } catch (x) {} art = null; resolve({ ok: false, error: e.message }); });
+      s.bind(ARTNET_PORT, () => { art = s; artErr = ''; try { s.setBroadcast(true); } catch (e) {} resolve({ ok: true }); });
+    });
+  }
+  function artOff() { if (art) { try { art.close(); } catch (e) {} art = null; } return Promise.resolve({ ok: true }); }
+  ipcMain.handle('control-artnet', (_e, on) => (on ? artOn() : artOff()));
+  module.exports._test = { artOn, artOff };
 
   return { close: () => { try { srv.close(); udp.close(); } catch (e) {} } };
 };

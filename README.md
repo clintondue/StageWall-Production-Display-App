@@ -284,7 +284,7 @@ At the top of Display computers (60 Hz by default). Choosing a rate reads every 
 
 ### Network
 
-- **Ports:** 47810 TCP on Production, 47812 TCP on each display computer, 47811 UDP for discovery, and for show control 47815 TCP (HTTP) and 47816 UDP (OSC) on Production.
+- **Ports:** 47810 TCP on Production, 47812 TCP on each display computer, 47811 UDP for discovery, and for show control 47815 TCP (HTTP) and 47816 UDP (OSC) on Production, plus 6454 UDP when the timecode comes from Art-Net.
 - Production only answers computers on the local network (private address ranges, or the same subnet as one of its network ports, such as a 2.x.x.x show network).
 - **Show network password:** on a display computer, **File ▸ Show Network Password** sets one. A Production then has to type it once to add that display computer, and a wrong one is refused. The Production it's already added to stays connected. Without a password, use StageWall on your show network, not a public one.
 
@@ -300,15 +300,21 @@ Other systems can run the show: Stream Deck with Companion, QLab, a lighting des
 | Production's volume | `/volume/80` | `/stagewall/volume 0.8` |
 | A display computer's volume | `/display/2/volume/60` | `/stagewall/display/2/volume 0.6` |
 | A display computer's audio on / off | `/display/2/audio/on`, `/display/2/audio/off`, `/display/2/audio/toggle` | `/stagewall/display/2/audio 1` (or `0`), or for a button `/stagewall/display/2/audio/on`, `…/audio/off`, `…/audio/toggle` |
-| What's playing, and each display computer's audio and volume (JSON) | `/status` | |
+| Blackout on / off (optional fade in seconds) | `/blackout/on`, `/blackout/off`, `/blackout/toggle`, `/blackout/on/2.5` | `/stagewall/blackout 1` (or `0`), `/stagewall/blackout 1 2.5`; for a button `/stagewall/blackout/on`, `…/off`, `…/toggle` |
+| Master brightness of every output (optional fade) | `/master/60`, `/master/60/2` | `/stagewall/master 0.6`, `/stagewall/master 0.6 2` |
+| What's playing, blackout, master, and each display computer's audio and volume (JSON) | `/status` | |
 
 Show control and MIDI timecode also work while Production is **minimized** or behind other windows. Minimized, Production normally lets the display computers play on their own clock; the first play, pause, Go or moving timecode takes the clock back from where the displays are, so nothing jumps, and the window stays minimized. On a Mac, Production keeps App Nap from slowing it down so commands and timecode are handled on time.
+
+**Blackout and master brightness** act on every output: Production's own and every display computer's. They fade over the time you send, or over **Blackout and master fade when no time is sent** in Show Control (0 s at first). Blackout off returns to the master level, not necessarily full. While the outputs are dimmed or black, a red bar at the top of Production says so; click it to bring them back to full. Production keeps the setting when it restarts, so a blacked-out show doesn't light up by surprise, and a display computer that restarts gets it again.
 
 The display number is the one Production gives a display computer when you add it (Display 2). Audio on / off does the same as that display's **Audio on / Audio off** button. Use `/stagewall/display/2/audio` with 1 or 0 from a control that holds its state (a toggle or a cue). Use the `…/audio/on`, `…/audio/off` and `…/audio/toggle` addresses from a button: they act on the press and ignore the release.
 
 **MIDI** (any MIDI input on the Production computer): **Program Change** 1 starts scenario 1, 2 starts scenario 2 and so on, and **Control Change 7** sets the volume. With **Follow MIDI timecode** switched on in Show Control, the playing scenario's time follows incoming MTC, and it plays and pauses with it. Set the timecode at which the scenario starts there.
 
-MTC works at 24, 25, 29.97 drop-frame and 30 fps, and at 23.976 and 29.97 non-drop. MIDI timecode sends the same rate code for 30 and 29.97 non-drop, and for 24 and 23.976, so set **MTC rate** in Show Control to what the sender runs at (the default is 24 / 25 / 30 fps, exact). StageWall times the incoming timecode, and after about 20 seconds Show Control warns if the choice looks wrong; it never changes the rate by itself. Drop-frame timecode (with a ; before the frames) needs no choice.
+**Art-Net timecode:** set **Timecode from** in Show Control to **Art-Net timecode** and Production listens for ArtTimeCode on UDP port 6454, from any computer on the show network (Show Captain sends it as broadcast). No MIDI connection is needed, and it can come from the same computer. The port is only opened while Art-Net is chosen, so other Art-Net software on this computer keeps it otherwise. Show Control shows the address it comes from.
+
+MTC and Art-Net timecode work at 24, 25, 29.97 drop-frame and 30 fps, and at 23.976 and 29.97 non-drop. MIDI timecode sends the same rate code for 30 and 29.97 non-drop, and for 24 and 23.976, so set **Timecode rate** in Show Control to what the sender runs at (the default is 24 / 25 / 30 fps, exact). StageWall times the incoming timecode, and after about 20 seconds Show Control warns if the choice looks wrong; it never changes the rate by itself. Drop-frame timecode (with a ; before the frames) needs no choice.
 
 **Recommended app: Show Captain.** A show-control app for Windows and Mac, with a cue list, a timeline and a page of buttons and faders, all following one master clock. Add an OSC or HTTP command from the table above to a cue, a marker or a button, and send it to the Production computer's address. It can also send the MIDI timecode that StageWall follows.
 
@@ -343,6 +349,10 @@ Use **Open Anyway** (macOS 15 and later) or right-click ▸ **Open** (macOS 12 t
 Click **More info** ▸ **Run anyway**.
 
 ---
+
+## Tests
+
+`node tests/run.js` runs the quick tests (show control, timecode, blackout, the page) in about a minute, with plain Node 22 and no packages. `node tests/run.js --app` also runs StageWall Production and StageWall Display for real and checks every command and both timecodes with Production's window open and minimized (Linux, Xvfb, openbox, xdotool, `ELECTRON=…`). The compatibility tests use Show Captain's own sending code. GitHub runs them all on every push. See `tests/README.md`.
 
 ## Build the installers yourself
 

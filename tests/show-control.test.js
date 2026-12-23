@@ -1,0 +1,48 @@
+// Show control (chromium/control.js): OSC and HTTP commands as Show Captain sends them, and what reaches the page.
+const dgram = require('dgram');
+const { ok, done, wait, showCaptain, startControl } = require('./lib');
+const SC = showCaptain(), { runStep } = SC.commands(), TC = SC.TC;
+const { got } = startControl();
+const norm = (m) => (m ? JSON.parse(JSON.stringify(m, (k, v) => (typeof v === 'number' && k !== 'at' ? +v.toFixed(4) : v))) : null);
+const osc = async (address, args = '') => { got.length = 0; const r = await runStep({ type: 'osc', host: '127.0.0.1', port: 47816, address, args }); await wait(50); return r; };
+const http = async (p) => { got.length = 0; const r = await runStep({ type: 'http', method: 'GET', url: 'http://127.0.0.1:47815' + p }); await wait(40); return r; };
+const one = (name, want) => ok(name, JSON.stringify(norm(got[0] || null)) === JSON.stringify(want) && got.length <= 1, got);
+
+(async () => {
+  await wait(300);
+  console.log('Scenarios, transport and volume (OSC):');
+  for (const [a, args, want] of [
+    ['/stagewall/go', '3', { cmd: 'go', arg: '3' }], ['/stagewall/go', 'Intro', { cmd: 'go', arg: 'Intro' }], ['/stagewall/go', '"Main show"', { cmd: 'go', arg: 'Main show' }],
+    ['/stagewall/next', '', { cmd: 'next' }], ['/stagewall/prev', '1', { cmd: 'prev' }], ['/stagewall/play', '', { cmd: 'play' }],
+    ['/stagewall/pause', '', { cmd: 'pause' }], ['/stagewall/toggle', '', { cmd: 'toggle' }],
+    ['/stagewall/volume', '0.8', { cmd: 'volume', arg: 0.8 }], ['/stagewall/volume', '80', { cmd: 'volume', arg: 0.8 }],
+    ['/stagewall/display/2/volume', '0.6', { cmd: 'display-volume', arg: 0.6, display: 2 }]]) { await osc(a, args); one(`${a} ${args}`.trim(), want); }
+  { got.length = 0; const u = dgram.createSocket('udp4'); for (const v of [1, 0]) u.send(Buffer.from(TC.oscMessage('/stagewall/play', [{ t: 'i', v }])), 47816, '127.0.0.1'); await wait(80); u.close(); ok('press (1) and release (0) of a button: one play', got.length === 1); }
+
+  console.log('Display audio:');
+  for (const [a, args, want] of [
+    ['/stagewall/display/2/audio', '1', { cmd: 'display-audio', arg: 'on', display: 2 }], ['/stagewall/display/2/audio', '0', { cmd: 'display-audio', arg: 'off', display: 2 }],
+    ['/stagewall/display/3/audio', 'f:1', { cmd: 'display-audio', arg: 'on', display: 3 }], ['/stagewall/display/2/audio', 'off', { cmd: 'display-audio', arg: 'off', display: 2 }],
+    ['/stagewall/display/2/audio/toggle', '1', { cmd: 'display-audio', arg: 'toggle', display: 2 }], ['/stagewall/display/2/audio/toggle', '0', null],
+    ['/stagewall/display/2/audio/off', '', { cmd: 'display-audio', arg: 'off', display: 2 }], ['/stagewall/display/2/audio', '', null]]) { await osc(a, args); one(`${a} ${args}`.trim(), want); }
+
+  console.log('Blackout and master brightness:');
+  for (const [a, args, want] of [
+    ['/stagewall/blackout', '1', { cmd: 'blackout', arg: 'on', fade: null }], ['/stagewall/blackout', '0 2.5', { cmd: 'blackout', arg: 'off', fade: 2.5 }],
+    ['/stagewall/blackout/toggle', '1', { cmd: 'blackout', arg: 'toggle', fade: null }], ['/stagewall/blackout/toggle', '0', null],
+    ['/stagewall/blackout/on', '', { cmd: 'blackout', arg: 'on', fade: null }], ['/stagewall/blackout/off', '1 3', { cmd: 'blackout', arg: 'off', fade: 3 }],
+    ['/stagewall/blackout', '', null], ['/stagewall/master', '0.6', { cmd: 'master', arg: 0.6, fade: null }],
+    ['/stagewall/master', '40 1.5', { cmd: 'master', arg: 0.4, fade: 1.5 }], ['/stagewall/master', 'f:1', { cmd: 'master', arg: 1, fade: null }],
+    ['/stagewall/master', '-1', null], ['/stagewall/master', '0.5 120', { cmd: 'master', arg: 0.5, fade: 60 }]]) { await osc(a, args); one(`${a} ${args}`.trim(), want); }
+  { got.length = 0; const u = dgram.createSocket('udp4'); for (const v of [0, 0.25, 1]) u.send(Buffer.from(TC.oscMessage('/stagewall/master', [{ t: 'f', v }])), 47816, '127.0.0.1'); await wait(100); u.close();
+    ok('a Show Captain fader drives master 0 / 0.25 / 1', JSON.stringify(got.map((m) => m.arg)) === '[0,0.25,1]', got.map((m) => m.arg)); }
+
+  console.log('HTTP (Show Captain HTTP request step):');
+  for (const [p, want] of [['/go/2', { cmd: 'go', arg: '2' }], ['/go/Main%20show', { cmd: 'go', arg: 'Main show' }], ['/volume/50', { cmd: 'volume', arg: 0.5 }],
+    ['/display/2/audio/off', { cmd: 'display-audio', arg: 'off', display: 2 }], ['/display/4/audio/toggle', { cmd: 'display-audio', arg: 'toggle', display: 4 }],
+    ['/blackout/on', { cmd: 'blackout', arg: 'on', fade: null }], ['/blackout/off/2', { cmd: 'blackout', arg: 'off', fade: 2 }],
+    ['/master/60', { cmd: 'master', arg: 0.6, fade: null }], ['/master/25/4', { cmd: 'master', arg: 0.25, fade: 4 }]]) { const r = await http(p); one('GET ' + p, want); ok('  and Show Captain reports it as done', r.ok, r); }
+  for (const p of ['/display/2/audio/loud', '/blackout/maybe', '/master/50/slow', '/nothing']) { const r = await http(p); ok('GET ' + p + ': nothing sent, Show Captain shows it failed', !got.length && !r.ok, r); }
+  { const r = await http('/status'); ok('GET /status answers', r.ok, r); }
+  done('show control');
+})();

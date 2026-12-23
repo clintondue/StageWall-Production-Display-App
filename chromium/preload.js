@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('stagewall', {
   // show control: commands from OSC / HTTP, and what is playing for /status
-  control: { on: (cb) => { ipcRenderer.on('control', (_e, m) => cb(m)); }, status: (s) => ipcRenderer.send('control-status', s), info: () => ipcRenderer.invoke('control-info') },
+  control: { on: (cb) => { ipcRenderer.on('control', (_e, m) => cb(m)); }, status: (s) => ipcRenderer.send('control-status', s), info: () => ipcRenderer.invoke('control-info'), artnet: (on) => ipcRenderer.invoke('control-artnet', !!on) },
   // this app's version and build code (see build.js)
   build: (() => { try { return ipcRenderer.sendSync('build-info'); } catch (e) { return null; } })(),
   displays: () => ipcRenderer.invoke('displays'),
