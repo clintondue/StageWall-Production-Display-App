@@ -1,14 +1,17 @@
 #!/bin/bash
 # Builds the Windows (64-bit) version. Runs on a Mac or Linux; needs curl, unzip, zip and Node.js.
-#   ./build-windows.sh                →  build-windows/StageWall Production Setup.exe (+ portable .zip)
-#   ROLE=display ./build-windows.sh   →  build-windows/StageWall Display Setup.exe   (+ portable .zip)
+#   ./build-windows.sh                →  build-windows/StageWall Production Setup.exe, which installs both apps, and
+#                                        StageWall Display Setup.exe, which installs only Display (+ a portable .zip of each)
+#   ROLE=display ./build-windows.sh   →  only build-windows/StageWall Display Setup.exe (+ portable .zip)
 # The Setup.exe needs NSIS (makensis): on a Mac  brew install makensis ; on Linux  apt install nsis.
 # Without it you still get the portable zip.
 set -euo pipefail
 cd "$(dirname "$0")"
 ROLE="${ROLE:-production}"
 if [ "$ROLE" = display ]; then NAME="StageWall Display"; PKGJSON="chromium/package.display.json"; NSIFLAG="-DDISPLAY"
-else NAME="StageWall Production"; PKGJSON="chromium/package.json"; NSIFLAG=""; fi
+else NAME="StageWall Production"; PKGJSON="chromium/package.json"; NSIFLAG="-DDISPLAYSETUP=$(pwd)/build-windows/StageWall Display Setup.exe"; fi
+# StageWall Production's Setup.exe installs StageWall Display too, so that one is built first
+if [ "$ROLE" != display ]; then ROLE=display "./$(basename "$0")"; echo; fi
 VERSION="$(grep -m1 '"version"' "$PKGJSON" | sed -E 's/.*"([0-9.]+)".*/\1/')"
 EV="33.2.1"; ESHA="c325a6d905c67107e166267813ea2151ae7fd316c0a88de0081db0b9851a9946"
 CACHE=".electron-cache"; ZIP="$CACHE/electron-v$EV-win32-x64.zip"; OUT="build-windows"; DIR="$OUT/$NAME"
@@ -38,7 +41,7 @@ if [ "$ROLE" != display ]; then ./build-ffmpeg.sh win64; mkdir -p "$DIR/resource
 
 if command -v makensis >/dev/null; then
   echo "▸ Making the installer"
-  makensis -V2 -DNAME="$NAME" -DVERSION="$VERSION" -DSRC="$(pwd)/$DIR" -DOUTFILE="$(pwd)/$OUT/$NAME Setup.exe" $NSIFLAG installer/windows/setup.nsi
+  makensis -V2 -DNAME="$NAME" -DVERSION="$VERSION" -DSRC="$(pwd)/$DIR" -DOUTFILE="$(pwd)/$OUT/$NAME Setup.exe" "$NSIFLAG" installer/windows/setup.nsi
   echo "✓ $OUT/$NAME Setup.exe"
 else
   echo "  (no makensis: skipping Setup.exe; install NSIS to get it)"

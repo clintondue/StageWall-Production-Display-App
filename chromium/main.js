@@ -74,7 +74,7 @@ try { require('./gpu.js')({ ipcMain, send: (ch, v) => { if (win && !win.isDestro
 const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED,
   screenAway: LOCKED ? () => { if (!ghost) awayShown = true; remoteAway = true; toGhost(false); } : null,
   screenBack: LOCKED ? () => { remoteAway = false; if (awayShown) showScreen(); awayShown = false; } : null });
-const DISPLAY = NET.mode === 'display';
+const DISPLAY = LOCKED; // Production always edits the show; display computers run StageWall Display
 // project folders in Documents/StageWall (Production only)
 const PRJ = LOCKED ? null : require('./project.js')({ app, ipcMain });
 // other video, audio and pictures become HAP, WAV and PNG
@@ -216,36 +216,25 @@ app.on('session-created', (s) => s.on('will-download', (_e, item) => {
   item.setSaveDialogOptions({ defaultPath: path.join(app.getPath('downloads'), item.getFilename()) });
 }));
 
-function setMode(mode) {
-  const { dialog } = require('electron');
-  const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Restart', 'Cancel'], defaultId: 0, cancelId: 1,
-    message: mode === 'display' ? 'Switch this computer to Display Computer Mode?' : 'Switch this computer to Director Mode?',
-    detail: mode === 'display' ? 'StageWall restarts and waits for a Director on the network. It then shows the outputs the Director assigns to this computer\'s displays. Save your show first.' : 'StageWall restarts as the editing app (Director).' });
-  if (r !== 0) { Menu.setApplicationMenu(menu()); return; }
-  NET.mode = mode;
-  require('fs').writeFileSync(require('path').join(app.getPath('userData'), 'stagewall-net.json'), JSON.stringify(Object.assign({}, NET, { mode }), null, 1));
-  app.relaunch(); app.exit(0);
-}
-
 function menu() {
-  const run = (js) => () => win && win.webContents.executeJavaScript(js).catch(() => {});
+  const run = (js) => () => win && win.webContents.executeJavaScript(js, true).catch((e) => console.error('menu:', e && e.message));
+  // a page function by name (window.stagewallMenu in the page): the page's own functions can't be reached from here
+  const cmd = (name) => { const f = run(`window.stagewallMenu(${JSON.stringify(name)})`); return () => { if (win && win.isMinimized() && !LOCKED) win.restore(); return f(); }; };
   return Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { label: 'File', submenu: [
       ...(DISPLAY ? [] : [{ label: 'Save Show…', click: run("document.getElementById('b-save')?.click()") },
-        { label: 'Export for StageWall Previz…', accelerator: 'CmdOrCtrl+Shift+E', click: run("typeof prjExportPreviz==='function'&&prjExportPreviz()") },
+        { label: 'Export for StageWall Previz…', accelerator: 'CmdOrCtrl+Shift+E', click: cmd('previz') },
         ...(LOCKED ? [] : [{ label: 'Start StageWall Display with Production', type: 'checkbox', checked: startLocalDisplay(),
           click: (mi) => { try { fs.writeFileSync(localPrefFile(), JSON.stringify({ start: mi.checked })); } catch (e) {} if (mi.checked) launchLocalDisplay(); } }]),
-        { label: 'Restore a Previous Version…', click: run("typeof prjHistoryOpen==='function'&&prjHistoryOpen()") },
-        { label: 'Show Control (OSC, HTTP, MIDI)…', click: run("typeof ctlOpen==='function'&&ctlOpen()") },
-        { label: 'Media Library…', click: run("typeof mediaLibraryOpen==='function'&&mediaLibraryOpen()") },
-        { label: 'Export Pixel Maps…', click: run("typeof pixelMapExport==='function'&&pixelMapExport()") },
+        { label: 'Restore a Previous Version…', click: cmd('history') },
+        { label: 'Show Control (OSC, HTTP, MIDI)…', click: cmd('control') },
+        { label: 'Media Library…', click: cmd('library') },
+        { label: 'Export Pixel Maps…', click: cmd('pixelmaps') },
         ...(PRJ ? [{ label: 'Show Project Folder', click: () => { const d = PRJ.current() || PRJ.root(); try { require('fs').mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }] : []),
-        { type: 'separator' }]),
-      ...(LOCKED ? [] : [{ label: 'Director Mode (edit the show)', type: 'radio', checked: !DISPLAY, click: () => { if (DISPLAY) setMode('director'); } },
-      { label: 'Display Computer Mode (show outputs for a Director)', type: 'radio', checked: DISPLAY, click: () => { if (!DISPLAY) setMode('display'); } }]),
+        ]),
       // StageWall Display: minimize its own screen (its output windows keep playing); it leaves full screen first
-      ...(LOCKED ? [{ type: 'separator' }, { label: 'Show Network Password…', click: () => { showScreen(); run("typeof netPassDialog==='function'&&netPassDialog()")(); } },
+      ...(LOCKED ? [{ label: 'Show Network Password…', click: () => { showScreen(); cmd('password')(); } },
         { label: 'Minimize', accelerator: 'CmdOrCtrl+M', click: minimizeScreen },
         { label: 'Start at Login', type: 'checkbox', checked: (() => { try { return app.getLoginItemSettings().openAtLogin; } catch (e) { return false; } })(),
           click: (mi) => { try { app.setLoginItemSettings({ openAtLogin: mi.checked }); } catch (e) {} } }] : []),

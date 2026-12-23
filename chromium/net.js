@@ -14,7 +14,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
   try { Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile, 'utf8'))); } catch (e) {}
   if (!cfg.id) cfg.id = crypto.randomBytes(6).toString('hex');
   if (!cfg.name) cfg.name = os.hostname().replace(/\.local$/i, '');
-  if (locked) cfg.mode = 'display'; // StageWall Display: always a display computer
+  cfg.mode = locked ? 'display' : 'director'; // set by the app itself (older versions could switch Production to display mode)
   const save = () => { try { fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 1)); } catch (e) {} };
   save();
   const send = (ch, data) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, data); };
@@ -35,10 +35,6 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     if (o && typeof o.name === 'string' && o.name.trim()) cfg.name = o.name.trim().slice(0, 60);
     if (o && typeof o.director === 'string') cfg.director = o.director.trim().slice(0, 100);
     save(); return info();
-  });
-  ipcMain.handle('net-mode', (_e, mode) => {
-    if ((mode !== 'director' && mode !== 'display') || locked) return info();
-    cfg.mode = mode; save(); app.relaunch(); app.exit(0); return info();
   });
 
   // local network only: private ranges, or the same subnet as one of this computer's network ports

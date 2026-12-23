@@ -3,7 +3,8 @@
 #
 #   build/StageWall Production.app          the app itself
 #   build/StageWall-Production-<ver>.dmg    disk image: drag the app to Applications
-#   build/StageWall-Production-<ver>.pkg    installer: step-by-step, installs into /Applications
+#   build/StageWall-Production-<ver>.pkg    installer: step-by-step, installs StageWall Production and
+#                                           StageWall Display into /Applications
 #
 # Needs only Apple's Command Line Tools (xcode-select --install), not the full Xcode.
 #
@@ -49,6 +50,14 @@ notarize(){ # notarize a .zip/.dmg/.pkg and staple the ticket when possible
   echo "  notarizing $(basename "$1") (this takes a few minutes)…"
   xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait
 }
+
+# StageWall Production's .pkg installs StageWall Display too, so that app is built first (for the same processor)
+WITH=""
+if [ "$ROLE" != display ]; then
+  step "Building StageWall Display for the installer"
+  ROLE=display APP_ONLY=1 "./$(basename "$0")"
+  WITH="build-display/StageWall Display.app"
+fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -151,6 +160,7 @@ else
   echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
 fi
 codesign --verify --deep --strict "$APP"
+if [ -n "${APP_ONLY:-}" ]; then exit 0; fi   # (only the app, for StageWall Production's installer)
 
 # ---------------------------------------------------------------- .dmg
 step "Making the disk image"
@@ -216,9 +226,11 @@ fi
 step "Making the installer package"
 ROOT="$OUT/pkg-root"; mkdir -p "$ROOT"
 cp -R "$APP" "$ROOT/"
+[ -z "$WITH" ] || cp -R "$WITH" "$ROOT/"
 pkgbuild --analyze --root "$ROOT" "$OUT/component.plist" >/dev/null
 # always install into /Applications, even if a copy of the app exists somewhere else
 plutil -replace 0.BundleIsRelocatable -bool NO "$OUT/component.plist"
+[ -z "$WITH" ] || plutil -replace 1.BundleIsRelocatable -bool NO "$OUT/component.plist"
 pkgbuild --quiet --root "$ROOT" --component-plist "$OUT/component.plist" \
   --identifier "$BUNDLE_ID.pkg" --version "$VERSION" \
   --install-location /Applications "$OUT/component.pkg"

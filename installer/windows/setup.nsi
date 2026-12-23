@@ -1,8 +1,10 @@
 ; Windows installer for StageWall Production / StageWall Display (built by build-windows.sh with makensis).
 ; makensis -DNAME="StageWall Display" -DSRC=<app folder> -DOUTFILE=<setup.exe> -DVERSION=1.0.0 [-DDISPLAY] setup.nsi
+; StageWall Production's installer also carries StageWall Display's (-DDISPLAYSETUP=<its setup.exe>) and installs both.
 Unicode true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "Sections.nsh"
 
 Name "${NAME}"
 OutFile "${OUTFILE}"
@@ -24,7 +26,7 @@ VIAddVersionKey "LegalCopyright" "clintondue"
 !ifdef DISPLAY
   !define MUI_WELCOMEPAGE_TEXT "This installs ${NAME}, the display-computer app for StageWall Production.$\r$\n$\r$\nIt finds the StageWall Production Director on your network, downloads the show and shows the output screens the Director assigns to this PC's displays, in sync.$\r$\n$\r$\nClick Next to continue."
 !else
-  !define MUI_WELCOMEPAGE_TEXT "This installs ${NAME}, the LED screen previsualization and output mapping app.$\r$\n$\r$\nClick Next to continue."
+  !define MUI_WELCOMEPAGE_TEXT "This installs ${NAME}, the LED screen previsualization and output mapping app, together with StageWall Display, which plays the outputs on this PC's own displays and can keep the show running when Production is closed.$\r$\n$\r$\nClick Next to continue."
 !endif
 ; started through Explorer, so it runs as the normal user: Windows doesn't let files be dragged from
 ; Explorer into a program that runs as administrator (which this installer does)
@@ -81,12 +83,38 @@ Section "Desktop shortcut" SecDesk
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${NAME}.exe" "" "$INSTDIR\StageWall.ico"
 SectionEnd
 
+!ifdef DISPLAYSETUP
+Section "StageWall Display (required)" SecBoth
+  SectionIn RO
+  DetailPrint "Installing StageWall Display..."
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=StageWall Display Setup.exe" "${DISPLAYSETUP}"
+  ; quietly, with its own shortcuts and its own entry in Installed apps. On Production's computer it isn't set to start with Windows
+  ClearErrors
+  ExecWait '"$PLUGINSDIR\StageWall Display Setup.exe" /S /WITHPRODUCTION' $0
+  IfErrors +2
+  StrCmp $0 0 +2
+    MessageBox MB_OK|MB_ICONEXCLAMATION "StageWall Production is installed, but StageWall Display couldn't be installed. Please run StageWall Display Setup." /SD IDOK
+  SetOutPath "$INSTDIR"
+SectionEnd
+!endif
+
 !ifdef DISPLAY
 Section "Start automatically when Windows starts" SecStart
   SetShellVarContext all
   CreateShortcut "$SMSTARTUP\${NAME}.lnk" "$INSTDIR\${NAME}.exe" "" "$INSTDIR\StageWall.ico"
   SetShellVarContext current
 SectionEnd
+
+; installed by StageWall Production's setup: don't add it to Windows' startup (one that is already there stays)
+Function .onInit
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/WITHPRODUCTION" $R1
+  IfErrors done
+  !insertmacro UnselectSection ${SecStart}
+  done:
+FunctionEnd
 !endif
 
 Section "Uninstall"
@@ -110,5 +138,8 @@ LangString DESC_Desk ${LANG_ENGLISH} "A shortcut on the desktop."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesk} $(DESC_Desk)
 !ifdef DISPLAY
   !insertmacro MUI_DESCRIPTION_TEXT ${SecStart} "Opens ${NAME} when this PC starts, so it's ready for the Director without anyone touching it."
+!endif
+!ifdef DISPLAYSETUP
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecBoth} "Plays the outputs on this PC's displays, and keeps playing when Production is closed. Installed as its own app."
 !endif
 !insertmacro MUI_FUNCTION_DESCRIPTION_END

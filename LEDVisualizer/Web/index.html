@@ -1267,8 +1267,8 @@ $('sc-add').onclick=()=>{
   const a=act();a.snap=snap();
   let n=state.scenarios.length+1;while(state.scenarios.some(c=>c.name==='Scenario '+n))n++;
   let k=1;while(state.scenarios.some(c=>c.id==='c'+k))k++;
-  const c={id:'c'+k,name:'Scenario '+n,snap:snap(),end:'loop'};copyMedia(a.id,c.id);
-  state.scenarios.splice(state.scenarios.indexOf(a)+1,0,c);if(LV||playing)cueScn(c.id);else state.active=c.id;renderAll();commit();
+  const c={id:'c'+k,name:'Scenario '+n,snap:snap(),end:'loop'};Object.assign(c.snap,{content:'black',tin:0,tout:null,avol:1,amute:false});c.snap.screens.forEach(s=>{s.src='';s.layers=[]});
+  state.scenarios.splice(state.scenarios.indexOf(a)+1,0,c);if(LV||playing)cueScn(c.id);else{T=0;applySnap(c)}renderAll();commit();
   startRename(c.id);
 };
 let delTimer=0;
@@ -2891,6 +2891,14 @@ async function pixelMapExport(){
   const r=await api.saveFiles({title:'Choose where to save the pixel maps',folder:(PRJ?PRJ.name:'StageWall')+' pixel maps',files});
   if(r&&r.ok)toast(`Saved ${outs.length} pixel map${outs.length>1?'s':''} and Slices.csv`);else if(r&&r.error)toast(r.error);
 }
+
+/* ---------- The app's own menus ----------
+   The menu lives outside the page and can't see the page's functions, so it calls these by name. */
+window.stagewallMenu=name=>{
+  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,library:mediaLibraryOpen,pixelmaps:pixelMapExport,password:netPassDialog}[name];
+  const bad=e=>{console.error('menu '+name,e);toast("That didn't work: "+(e&&e.message||e))};
+  if(!F){bad(new Error('unknown command '+name));return false}
+  try{Promise.resolve(F()).catch(bad)}catch(e){bad(e)}return true};
 
 
 /* ---------- Output Mapping window (laid out like Resolume Arena's Advanced Output) ---------- */

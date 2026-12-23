@@ -27,7 +27,11 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 - **Releases** (right side of this page): installers published for a version.
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-installers**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
 
-On a Mac, the .pkg and the .dmg install the same app; use whichever you prefer. Pick **AppleSilicon** for an M1 or later Mac ( ▸ About This Mac shows *Chip: Apple M…*) and **Intel** for an Intel Mac.
+**Which one to install:**
+- **On the control computer:** StageWall Production's installer (`Setup.exe` on Windows, `.pkg` on a Mac). It installs **both** StageWall Production and StageWall Display.
+- **On display computers:** StageWall Display's installer. It installs **only** StageWall Display.
+
+On a Mac, a `.dmg` holds just the one app it's named after, to drag to Applications. Pick **AppleSilicon** for an M1 or later Mac ( ▸ About This Mac shows *Chip: Apple M…*) and **Intel** for an Intel Mac.
 
 ## System requirements
 
@@ -59,10 +63,10 @@ On a Mac used as a **display computer**, StageWall Display needs permission once
 
 ### Windows
 
-1. Run **StageWall Production Setup.exe** or **StageWall Display Setup.exe**.
+1. Run **StageWall Production Setup.exe** (installs Production and Display) or **StageWall Display Setup.exe** (installs only Display).
 2. The installers aren't code-signed, so Windows SmartScreen may say it protected your PC: click **More info** ▸ **Run anyway**.
 3. Choose the options and install. Each app installs into Program Files, with Start menu and desktop shortcuts. Setup also lets the app through **Windows Firewall** on private networks.
-   - **StageWall Display Setup** can also start it automatically when Windows starts, which is useful for unattended display computers.
+   - **StageWall Display Setup** can also start it automatically when Windows starts, which is useful for unattended display computers. StageWall Production Setup leaves that off.
 4. If Windows asks whether to allow the app on networks, allow **Private networks**.
 
 Your show network should be set to **Private** in Windows (Settings ▸ Network & internet ▸ your connection ▸ Network profile type), or Windows Firewall may block it.
@@ -81,7 +85,7 @@ The build code comes from the app's own code, so StageWall Production and StageW
 **On one computer:** install StageWall Production, open it, and start building. Add LED screens, load media onto them, and press **Go** to play a scenario.
 
 **With display computers:**
-1. Install **StageWall Display** on every display computer. Install it on the Production computer too if that computer's own monitors should show outputs.
+1. Install **StageWall Display** on every display computer. The Production computer already has it, for outputs on its own monitors.
 2. Open StageWall Display. It goes full screen, black with the StageWall logo, and its status line shows whether it's connected.
 3. In StageWall Production, open **Display computers** (top bar). Every StageWall Display on the network is listed; click **Add**. It gets a display number (Display 1, 2, 3…), shown on its screen.
 4. Open **Output Mapping**, select an output screen, and under **Device** pick a display of a display computer.
@@ -188,6 +192,7 @@ Good to know:
 
 - **Go** (or a scenario's number key, 1–9) plays a scenario from its start on everything: the outputs, the display computers and Production's own view. The playing scenario shows as a solid blue row with ▶.
 - **Clicking another scenario's name** opens it for editing while the show keeps running. Production's view and timeline show the scenario you clicked, while the outputs and display computers keep playing the one you pressed Go on. Your edits reach the outputs when you press Go on that scenario.
+- **Add** makes a new scenario that starts black: the same screens in the same places, with no media or audio yet.
 - **Add** while the show plays works the same way: the new scenario opens for editing, and the playing one keeps running without a blank frame.
 - While you edit, the **play button** pauses and resumes the playing scenario, and **Go** on another scenario puts that one on the outputs; you keep editing. Clicking the playing scenario's name brings you back to it.
 
@@ -342,7 +347,7 @@ The workflow `.github/workflows/build-macos.yml` runs on GitHub's Macs every tim
 
 | Double-click | Builds |
 |---|---|
-| `Make Installer (Chromium).command` | StageWall Production for Mac (.pkg and .dmg in `build/`) |
+| `Make Installer (Chromium).command` | StageWall Production for Mac (.pkg with both apps, and .dmg, in `build/`) |
 | `Make Display Installer.command` | StageWall Display for Mac (in `build-display/`) |
 | `Make Windows App.command` | StageWall Production and StageWall Display for Windows (Setup.exe and a portable .zip of each, in `build-windows/`) |
 | `Make Installer.command` | A lighter Mac-only edition on Apple's WebKit engine, without display computers |
