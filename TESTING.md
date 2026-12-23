@@ -37,7 +37,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Go between scenarios: no black or frozen frame.
 - [ ] Add a scenario while playing: no black frame on the outputs.
 - [ ] A video larger than 4096 px: Production warns about it.
-- [ ] A HAP Q file at the wall's full size plays smoothly on a display computer (Media Library shows *Video (HAP …)*); a HAP Alpha file shows what's behind it.
+- [ ] A HAP file at the wall's full size plays smoothly on a display computer (Media Library shows *Video (HAP …)*); a HAP Alpha file shows what's behind it.
 - [ ] Mac and Windows: add an MP4, a ProRes, an MP3 and a JPEG. Each is converted (progress at the bottom), then shows as HAP, WAV or PNG in Media Library, and reaches the display computer.
 - [ ] A video with sound: its ♪ Audio row appears, lips match on Production and on a display computer, and Mute works on both.
 - [ ] While the show plays, converting a long 4K file doesn't disturb the outputs.

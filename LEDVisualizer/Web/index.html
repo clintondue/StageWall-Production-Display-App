@@ -2534,7 +2534,7 @@ function hapMaybe(v,src,name,type){
 function hapRelease(el){if(el&&el._hap){el._hap.dead=true;HAP.players.delete(el._hap)}}
 
 /* ---------- Media formats ----------
-   StageWall Production plays HAP video, WAV audio and PNG pictures. Any other file that is added, or that an
+   StageWall Production plays HAP video (HAP, or HAP Alpha with transparency), WAV audio and PNG pictures. Any other file that is added, or that an
    opened show still has, is converted in the background (chromium/convert.js) and swapped in where it was used.
    Until then Production previews the original; display computers only get the converted file. A video's original
    is kept in the project's original/ folder, for Export for StageWall Previz (browsers can't play HAP). */
@@ -2559,7 +2559,7 @@ function mcSend(c){ // what collectMedia() found, without the files that are hel
   return {files,man:{show:m(c.man.show),screens:m(c.man.screens),audio:m(c.man.audio),vaudio:m(c.man.vaudio||{}),models:c.man.models.map(x=>Object.assign({},x,{i:ix.get(x.i)}))}}}
 async function mcCheck(f){
   const st={s:'check',p:0};MC.st.set(f,st);const track=[...audioMap.values()].some(a=>a.file===f),k=track?'audio':mcKind(f),x=mcExt(f);let ok=k==='model'||x==='wav'||x==='png';
-  if(!ok&&x==='mov'&&!track)try{const i=await hapParse(hapReader(f));ok=!!i&&/^Hap/.test(i.codec||'')}catch(e){}
+  if(!ok&&x==='mov'&&!track)try{const i=await hapParse(hapReader(f));const c=i&&i.codec||'';ok=/^Hap/.test(c)&&!/^Hap[YM]/.test(c);st.q=/^Hap[YM]/.test(c)}catch(e){} // HAP and HAP Alpha are used as they are; HAP Q is converted
   st.kind=k==='audio'?'audio':k==='image'?'picture':'video';
   if(ok){st.s='ok';return}
   st.s='wait';MC.q.push(f);if(!MC.run&&MC.q.length===1){MC.done=0;MC.total=0}MC.total++;mcBar();mcNext();
@@ -2593,7 +2593,8 @@ async function mcConvert(f,st,id){
     if(!anim){const png=await mcPng(f);if(png)return C.png(f.name,await png.arrayBuffer())}
     else st.kind='video';
   }
-  let src=mcPath(f);
+  // a HAP Q file this app made earlier is made again from the video it came from
+  let src=st.q&&f.__orig&&PRJ&&await window.stagewall.prj.has(f.__orig)?PRJ.dir+(/\\/.test(PRJ.dir)?'\\'+f.__orig.split('/').join('\\'):'/'+f.__orig):mcPath(f);
   if(!src){const N=32<<20;for(let o=0;o<Math.max(1,f.size);o+=N)src=await C.put(id,await f.slice(o,o+N).arrayBuffer(),o===0)}
   return C.run({id,src,name:f.name,kind:st.kind});
 }
@@ -2605,7 +2606,7 @@ function mcFile(r,f,st){
   const url=r.base+(r.rel||r.name).split('/').map(encodeURIComponent).join('/');
   const n={name:r.name,type:r.type,size:r.size,lastModified:Math.round(r.mtime),__url:url,__path:r.path,arrayBuffer(){return fetch(url).then(q=>q.arrayBuffer())},text(){return fetch(url).then(q=>q.text())}};
   if(r.rel){n.__rel=r.rel;n.__prj=r.prj}
-  if(st.kind==='video')n.__origFile=f;MC.st.set(n,{s:'ok',kind:st.kind});return n;
+  if(st.kind==='video'){if(f.__orig)n.__orig=f.__orig;else if(!st.q)n.__origFile=f}MC.st.set(n,{s:'ok',kind:st.kind});return n;
 }
 // put the converted file everywhere the original was, once it can show a picture, at the same moment of the show
 async function mcSwap(f,n){

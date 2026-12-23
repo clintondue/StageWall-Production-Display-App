@@ -132,10 +132,11 @@ StageWall Production plays three kinds of media, and converts everything else to
 
 | You add | It becomes |
 |---|---|
-| Video: MP4, MOV (H.264, HEVC, ProRes, DNxHD…), MKV, WebM, AVI, MXF, MPEG, MTS, WMV, animated GIF | **HAP Q** (.mov), or **HAP Alpha** if it has transparency |
+| Video: MP4, MOV (H.264, HEVC, ProRes, DNxHD…), MKV, WebM, AVI, MXF, MPEG, MTS, WMV, animated GIF | **HAP** (.mov), or **HAP Alpha** if it has transparency |
 | Audio: MP3, M4A, AAC, FLAC, OGG, AIFF, WMA, or a video file | **WAV** (24-bit if the source is, otherwise 16-bit) |
 | Pictures: JPEG, WebP, GIF, BMP, SVG, TIFF, TGA, PSD | **PNG** |
-| HAP (.mov), WAV and PNG | Used as they are |
+| HAP Q and HAP Q Alpha | **HAP** and **HAP Alpha** |
+| HAP and HAP Alpha (.mov), WAV and PNG | Used as they are |
 
 - **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. It uses at most half of the processor.
 - **Display computers only get the converted file**, so a new video appears on the outputs once it's ready. Convert before the show, not during it.
@@ -150,12 +151,12 @@ StageWall Production plays three kinds of media, and converts everything else to
 - **Download video audio as WAV** in the screen's inspector saves it as a file.
 - The scenario's own audio track is separate. You can also choose a video file for it: only its sound is used.
 
-**Disk and network.** HAP files are much larger than H.264, because they are made to play smoothly instead of being small. HAP Q needs up to about this much; simple content needs less:
+**Disk and network.** HAP files are much larger than H.264, because they are made to play smoothly instead of being small. HAP needs up to about this much (HAP Alpha up to twice as much); simple content needs less:
 
 | Video | At 25 fps | One minute |
 |---|---|---|
-| 1920 × 1080 | 50 MB/s | 3 GB |
-| 3840 × 2160 | 200 MB/s | 12 GB |
+| 1920 × 1080 | 26 MB/s | 1.6 GB |
+| 3840 × 2160 | 104 MB/s | 6.2 GB |
 
 Keep projects and display computers on an SSD, NVMe for 4K and larger, and use a wired network: 1 Gb/s copies about 6 GB a minute, 10 Gb/s about ten times that.
 

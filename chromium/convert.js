@@ -99,7 +99,7 @@ module.exports = ({ app, ipcMain, prj }) => {
         const n = place(W.dir, stemOf(p.name), '.png', new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null; return fin(done(W, n, { type: 'image/png' }));
       }
       if (v.w > 16384 || v.h > 16384) return fin({ error: `it is ${v.w}×${v.h}; the largest is 16384 px on a side` });
-      const W = where('video'), pw = Math.ceil(v.w / 4) * 4, ph = Math.ceil(v.h / 4) * 4, est = pw * ph * v.fps * I.dur * 0.6;
+      const W = where('video'), pw = Math.ceil(v.w / 4) * 4, ph = Math.ceil(v.h / 4) * 4, est = pw * ph * v.fps * I.dur * (v.alpha ? 0.6 : 0.35);
       if (est > free(W.dir) - 1e9) return fin({ error: `it needs about ${gb(est)} and the drive has ${gb(free(W.dir))} free` });
       const vf = [];
       // video that doesn't say its colour standard: HD and larger is BT.709, smaller is BT.601, as players take it
@@ -108,7 +108,7 @@ module.exports = ({ app, ipcMain, prj }) => {
       if (pw !== v.w || ph !== v.h) vf.push(`pad=${pw}:${ph}`, `fillborders=right=${pw - v.w}:bottom=${ph - v.h}:mode=smear`);
       part = path.join(W.dir, id + '.converting.mov');
       const mp = pw * ph / 1e6, r = await run(['-y', '-threads', String(cores), '-i', p.src, '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', vf.join(','), '-fps_mode', 'cfr', '-r', rate(v.fps),
-        '-c:v', 'hap', '-format', v.alpha ? 'hap_alpha' : 'hap_q', '-chunks', String(mp > 16 ? 16 : mp > 4 ? 8 : 4), '-threads', String(cores), '-map_metadata', '-1', '-progress', 'pipe:1', '-f', 'mov', part], prog, id);
+        '-c:v', 'hap', '-format', v.alpha ? 'hap_alpha' : 'hap', '-chunks', String(mp > 16 ? 16 : mp > 4 ? 8 : 4), '-threads', String(cores), '-map_metadata', '-1', '-progress', 'pipe:1', '-f', 'mov', part], prog, id);
       if (cancelled.has(id)) return fin({ cancelled: true }); if (r.code !== 0) return fin({ error: why(r.err) });
       if (pw !== v.w || ph !== v.h) setSize(part, v.w, v.h);
       const n = place(W.dir, stemOf(p.name), '.mov', new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null;
