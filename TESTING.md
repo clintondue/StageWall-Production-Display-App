@@ -79,6 +79,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 ## 7. Files
 
 - [ ] File ▸ Export for StageWall Previz: the .zip opens complete in the web version.
+- [ ] Double-click a layer's name on the timeline, change its X, Y, Width and Height: the LED outputs follow. Delete layer, then Undo: it is back with its media.
 - [ ] File ▸ Media Library: sizes and uses are right; Show in Folder works; a missing file can be found again.
 - [ ] File ▸ Export Pixel Maps: one picture per output and Slices.csv match Output Mapping.
 - [ ] Mac: macOS asks for camera access the first time a Live input is used.

@@ -198,7 +198,7 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 #credit b{color:var(--ink);font-weight:600}
 #tc.low{color:var(--pink)}
 .lyr{border:1px solid var(--ln);border-radius:8px;padding:8px;margin-bottom:8px;background:#0f1218}
-.lyh{display:flex;align-items:center;gap:4px;margin-bottom:6px}.lyh b{font-size:13px}.lyh .sp{flex:1}
+.lyh{display:flex;align-items:center;gap:4px;margin-bottom:6px}.lyh b{font-size:13px}.lyh .lyn{flex:1;min-width:0;min-height:30px;font-weight:600;font-size:13px}.lyh .lyn::placeholder{color:var(--ink);opacity:.85}
 .lyh button{min-height:28px;padding:0 8px}.lyh button:disabled{opacity:.35}.lyh label.chk{min-height:28px;font-size:12px;margin-right:4px}
 .lyr select{width:100%}
 .tll.lyl{padding-left:14px;color:var(--mu)}
@@ -691,13 +691,13 @@ function drawInto(){
     cx.restore();
   });
   L.forEach((s,i)=>{
-    if(!s.layers||!s.layers.length||adv())return;const {x,y,w,h}=atlas.get(s.id);
+    if(!s.layers||!s.layers.length||adv())return;const {x,y,w,h}=atlas.get(s.id),A0={x,y,w,h};
     for(const l of s.layers){
-      if(l.hide)continue;
-      cx.save();cx.beginPath();cx.rect(x,y,w,h);cx.clip();
+      if(l.hide)continue;const {x,y,w,h}=lyRect(s,l,A0);
+      cx.save();cx.beginPath();cx.rect(A0.x,A0.y,A0.w,A0.h);cx.clip();lyClip(l,{x,y,w,h});
       if(l.src==='deck'){const v=dkVideo(s,l);if(v)FX.media(x,y,w,h,T,v,l.fit||'contain')}
       else if(l.src==='media')slDraw(x,y,w,h,s,l);
-      else if(l.src==='test')testCard(s,i);
+      else if(l.src==='test'){if(l.box){cx.translate(x,y);cx.scale(w/A0.w,h/A0.h);cx.translate(-A0.x,-A0.y)}testCard(s,i)}
       else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(x,y,w,h)}
       else (FX[l.src]||FX.black)(x,y,w,h,T,l.text);
       cx.restore();
@@ -923,8 +923,8 @@ function drawComp(){
     L.forEach(s=>{if(!s.src)return;const b=fb.get(s.id);cx.save();cx.beginPath();cx.rect(b.x,b.y,b.w,b.h);cx.clip();cx.fillStyle='#000';cx.fillRect(b.x,b.y,b.w,b.h);
       if(s.src==='test')compCard(s,b);else if(s.src==='live')FX.media(b.x,b.y,b.w,b.h,T,liveEl(s.dev),s.fit);else if(s.src==='media')FX.media(b.x,b.y,b.w,b.h,T,screenMedia.get(mk2(s.id))?.el,s.fit);else (FX[s.src]||FX.black)(b.x,b.y,b.w,b.h,T,s.text);cx.restore()});
     // layers, drawn on top of each screen's content (from the web version: s.layers)
-    L.forEach(s=>{if(!s.layers||!s.layers.length)return;const b=fb.get(s.id);
-      for(const l of s.layers){if(l.hide)continue;cx.save();cx.beginPath();cx.rect(b.x,b.y,b.w,b.h);cx.clip();
+    L.forEach(s=>{if(!s.layers||!s.layers.length)return;const B0=fb.get(s.id);
+      for(const l of s.layers){if(l.hide)continue;const b=lyRect(s,l,B0);cx.save();cx.beginPath();cx.rect(B0.x,B0.y,B0.w,B0.h);cx.clip();lyClip(l,b);
         if(l.src==='deck'){const v=dkVideo(s,l);if(v)FX.media(b.x,b.y,b.w,b.h,T,v,l.fit||'contain')}
         else if(l.src==='media')slDraw(b.x,b.y,b.w,b.h,s,l);
         else if(l.src==='test')compCard(s,b);
@@ -1037,7 +1037,7 @@ function renderProps(){
   <h3>Position, metres</h3><div class="g3">${F('x','X')}${F('y','Y')}${F('z','Z')}</div>
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
-  <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="live">Live input (camera or capture card)</option><option value="black">Black</option></select>
+  <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="live">Live input (camera or capture card)</option>${state.content==='black'?'':'<option value="black">Black</option>'}</select>
   ${s.src==='live'?`<label style="margin-top:8px">Input<select id="p-dev" data-k="dev">${liveOptions(s.dev)}</select></label><p class="note" style="margin-top:6px">Each computer shows its own input of this name: a display computer, the capture card plugged into it.</p>`:''}
   ${s.src==='crawl'?`<label style="margin-top:8px">Crawl text<input id="p-text" data-k="text" type="text" placeholder="Type the text to scroll"></label>`:''}
   <span class="file" style="display:flex;margin-top:8px"><button tabindex="-1" style="width:100%">Load media for this screen</button><input id="p-file" type="file" accept="${MCV}${SLX}" aria-label="Load media for this screen"></span>
@@ -1045,12 +1045,13 @@ function renderProps(){
   <p id="p-mname" class="note" style="margin-top:6px"></p>
   <h3>Layers <span class="hint" style="font-weight:400">· drawn on top of the content above</span></h3>
   <div id="lyrs">${(s.layers||[]).map((l,i)=>{const m=screenMedia.get(lkey(s,l));return `<div class="lyr" data-li="${i}">
-    <div class="lyh"><b>Layer ${i+2}</b><span class="sp"></span><label class="chk" title="Show this layer"><input type="checkbox" data-lf="show" ${l.hide?'':'checked'}>On</label><button data-lm="-1" aria-label="Move layer down" ${i===0?'disabled':''}>↓</button><button data-lm="1" aria-label="Move layer up" ${i===s.layers.length-1?'disabled':''}>↑</button><button data-lx aria-label="Remove layer ${i+2}">✕</button></div>
+    <div class="lyh"><input type="text" class="lyn" data-lf="name" value="${esc(l.name||'')}" placeholder="Layer ${i+2}" maxlength="60" aria-label="Name of layer ${i+2}" title="Name of this layer"><label class="chk" title="Show this layer"><input type="checkbox" data-lf="show" ${l.hide?'':'checked'}>On</label><button data-lm="-1" aria-label="Move layer down" ${i===0?'disabled':''}>↓</button><button data-lm="1" aria-label="Move layer up" ${i===s.layers.length-1?'disabled':''}>↑</button></div>
     <select data-lf="src" aria-label="Layer ${i+2} content">${(l.src==='deck'?[['deck',dkApp(l.kind)+', live'],...LSRC]:LSRC).map(([v,t])=>`<option value="${v}" ${l.src===v?'selected':''}>${t}</option>`).join('')}</select>${l.src==='deck'?dkRow(s,l,i):''}
     ${l.src==='crawl'?`<label style="margin-top:6px">Crawl text<input type="text" data-lf="text" value="${esc(l.text??'Live tonight')}" placeholder="Type the text to scroll" aria-label="Layer ${i+2} crawl text"></label>`:''}
     ${l.src==='media'?`<span class="file" style="display:flex;margin-top:6px"><button tabindex="-1" style="width:100%">${m?'Replace media':'Load media'}</button><input type="file" accept="${MCV}${SLX}" data-lfile aria-label="Load media for layer ${i+2}"></span>
     <label style="margin-top:6px">Fit<select data-lf="fit"><option value="contain" ${l.fit!=='cover'&&l.fit!=='stretch'?'selected':''}>Fit (letterbox)</option><option value="cover" ${l.fit==='cover'?'selected':''}>Fill (crop)</option><option value="stretch" ${l.fit==='stretch'?'selected':''}>Stretch</option></select></label>
     ${l.pages?slRow(l):''}<p class="note" style="margin-top:4px">${m?'Loaded: '+esc(l.pages?l.deck||m.name:m.name):'No media loaded. Transparent PNGs and letterboxed media let the layers below show through.'}</p>`:''}
+    ${lyBoxHtml(s,l,i)}<button data-lx class="danger" style="width:100%;margin-top:8px" title="Remove this layer from the screen (Undo brings it back)">Delete layer</button>
   </div>`}).join('')}</div>
   <button id="ly-add" style="width:100%">+ Add layer</button>
   <h3>Download</h3>
@@ -1060,7 +1061,7 @@ function renderProps(){
   <h3>Brightness</h3><label class="rng"><input id="p-bright" data-k="bright" type="range" min="0" max="150" aria-label="Brightness"></label>
   <dl id="calc" class="calc"></dl>
   <div class="row"><button id="b-dup">Duplicate</button><button id="b-del" class="danger">Delete</button></div>`;
-  for(const el of R.querySelectorAll('[data-k]')){const k=el.dataset.k;if(el.type==='checkbox')el.checked=s[k];else el.value=s[k]}
+  for(const el of R.querySelectorAll('[data-k]')){const k=el.dataset.k;if(el.type==='checkbox')el.checked=s[k];else el.value=k==='src'&&s[k]==='black'&&state.content==='black'?'':s[k]}
   $('b-dup').onclick=dup;$('b-del').onclick=del;
   wireCurve(s);
   {const ps=$('p-pitchsel'),pi=$('p-pitch'),known=PITCHES.includes(+s.pitch);
@@ -1149,21 +1150,21 @@ function wireLayers(s){
   $('ly-add').onclick=()=>addLayer(s);
   const box=$('lyrs');if(!box)return;
   const L=e=>{const d=e.target.closest('[data-li]');return d?s.layers[+d.dataset.li]:null};
-  box.onchange=e=>{const l=L(e);if(!l)return;const t=e.target;if((l.pages||l.src==='deck')&&slEdit(l,t,s))return;
+  box.onchange=e=>{const l=L(e);if(!l)return;const t=e.target;if(t.dataset.lb){lyBoxIn(s,l,t);commit();return}if(t.dataset.lf==='name'){t.value=t.value.trim();lyRename(s,l,t.value);commit();renderTracks();return}if((l.pages||l.src==='deck')&&slEdit(l,t,s))return;
     if(t.matches('[data-lfile]')){loadLayerMedia(s,l,t.files[0]);t.value='';return}
     const f=t.dataset.lf;if(!f)return;
     if(f==='text'){l.text=t.value;dirty=true;commit();renderTracks();return}
     if(f==='show')l.hide=!t.checked;else l[f]=t.value;
     if(f==='src'&&(t.value!=='media'||l.kind))dropLayerMedia(s,l);
     syncVideos();dirty=true;renderProps();renderTracks();commit()};
-  box.oninput=e=>{const t=e.target;if(t.dataset.lf!=='text')return;const l=L(e);if(l){l.text=t.value;dirty=true}};
-  box.onclick=e=>{const sb=e.target.closest('button[data-slb]');if(sb){slEdit(L(e),sb,s);return}const b=e.target.closest('button[data-lm],button[data-lx]');if(!b)return;const i=+b.closest('[data-li]').dataset.li,l=s.layers[i];
-    if(b.dataset.lx!==undefined){dropLayerMedia(s,l);s.layers.splice(i,1)}
+  box.oninput=e=>{const t=e.target;if(t.dataset.lb){lyBoxIn(s,L(e),t);return}if(t.dataset.lf==='name'){lyRename(s,L(e),t.value);return}if(t.dataset.lf!=='text')return;const l=L(e);if(l){l.text=t.value;dirty=true}};
+  box.onclick=e=>{const ba=e.target.closest('button[data-lba]');if(ba){lyBoxAct(s,L(e),ba.dataset.lba);return}const sb=e.target.closest('button[data-slb]');if(sb){slEdit(L(e),sb,s);return}const b=e.target.closest('button[data-lm],button[data-lx]');if(!b)return;const i=+b.closest('[data-li]').dataset.li,l=s.layers[i];
+    if(b.dataset.lx!==undefined)lyDelete(s,l);
     else{const j=i+ +b.dataset.lm;if(j<0||j>=s.layers.length)return;[s.layers[i],s.layers[j]]=[s.layers[j],s.layers[i]]}
     syncVideos();dirty=true;renderProps();renderTracks();commit()};
 }
 function renderCalc(){
-  const s=cur(),c=$('calc');if(!s||!c)return;
+  const s=cur(),c=$('calc');if(!s||!c)return;lyBoxFill();
   const area=mW(s)*mH(s);
   const rows=[['Size',`${mW(s).toFixed(2)} × ${mH(s).toFixed(2)} m`],['Panel',`${ppx(s)}×${ppy(s)} px`],['Panels',fmt(s.pw*s.ph)],['Area',area.toFixed(2)+' m²'],['Power max / avg',`${fmt(Math.round(area*WMAX_M2))} / ${fmt(Math.round(area*WAVG_M2))} W`],['Weight',fmt(Math.round(area*KG_M2))+' kg'],['Min viewing',`${s.pitch.toFixed(1)} m`],['Ideal viewing',`${(s.pitch*3).toFixed(1)} m+`]];
   c.innerHTML=`<div class="big">${resW(s)} × ${resH(s)} px</div>`+rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')+`<dt style="grid-column:1/-1;font-size:11px;margin-top:4px">Power and weight use typical cabinet figures: ${KG_M2} kg/m², ${WMAX_M2} W/m² max.</dt>`;
@@ -1388,7 +1389,7 @@ const LSRC=[['media','Media'],['test','Test pattern'],['bars','Colour bars'],['s
 function layerEls(s,pre){const k=(pre||state.active)+':'+s.id+'#';return (s.layers||[]).filter(l=>l.src==='media').map(l=>screenMedia.get(k+l.id+slSuffix(l))?.el).filter(Boolean)}
 function addLayer(s){
   s.layers=Array.isArray(s.layers)?s.layers:[];
-  let n=1;while(s.layers.some(l=>l.id==='L'+n))n++;
+  let n=1;while(s.layers.some(l=>l.id==='L'+n)||lyBin.has(mk2(s.id)+'#L'+n))n++;
   s.layers.push({id:'L'+n,src:'media',fit:'contain'});
   dirty=true;renderProps();renderTracks();commit();
 }
@@ -1743,7 +1744,7 @@ function dlFrame(){
 let hist=[],hi=-1;
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
 function commit(){scrPosSync();if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save();netState()}
-function load(st){queueMicrotask(lvAfterLoad);POSB=null;queueMicrotask(scrBase);
+function load(st){queueMicrotask(lvAfterLoad);POSB=null;queueMicrotask(scrBase);queueMicrotask(lyBack);
   const base=sample();
   st=Object.assign(base,st||{});
   st.out={w:+st.out?.w||3840,h:+st.out?.h||2160};
@@ -3230,7 +3231,7 @@ async function slRun(cid,sid,lid,file){
   // the scenario it was added to may not be the open one any more
   const c=state.scenarios.find(x=>x.id===cid),open=cid===state.active,S=c&&(open?state.screens:c.snap&&c.snap.screens||[]).find(x=>x.id===sid);if(!S)return;
   S.layers=Array.isArray(S.layers)?S.layers:[];let L=lid&&S.layers.find(x=>x.id===lid);if(lid&&!L)return;
-  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k))k++;L={id:'L'+k,src:'media',fit:'contain'};S.layers.push(L)}
+  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k)||lyBin.has(cid+':'+sid+'#L'+k))k++;L={id:'L'+k,src:'media',fit:'contain'};S.layers.push(L)}
   const key=cid+':'+sid+'#'+L.id;slDrop(key);delete L.kind;delete L.n;
   Object.assign(L,{src:'media',pages:files.length,pg:1,auto:+L.auto||0,deck:file.name});
   files.forEach((f,i)=>screenMedia.set(key+'@'+(i+1),{el:mediaEl(f),name:file.name+' · '+(i+1)+' / '+files.length}));
@@ -3775,7 +3776,7 @@ async function dkOffer(to,key){
 function dkWatch(key,host,l){
   const r={mode:'watch',key,host,kind:dkE(l),t0:performance.now(),asked:performance.now(),say:`Waiting for ${dkApp(dkE(l))} on ${dkName(host)}…`};DK.on.set(key,r);dkSend(host,{k:'want',key})}
 async function dkRtc(from,d){
-  if(!d||typeof d!=='object')return;const key=String(d.key||''),r=DK.on.get(key);
+  if(!d||typeof d!=='object')return;if(/^rc-/.test(d.k)){rcRtc(from,d);return}const key=String(d.key||''),r=DK.on.get(key);
   if(d.k==='want')return dkOffer(from,key);
   if(d.k==='answer'){const o=DK.out.get(from+'|'+key);if(o)await o.pc.setRemoteDescription({type:'answer',sdp:d.sdp}).catch(()=>{});return}
   if(d.k==='at'){if(!NETP)dkAt(from,key,d.slide,d.slides,d.step);return}
@@ -3859,7 +3860,7 @@ async function dkAdd(cid,sid,lid,file){
   const f=mcFile(Object.assign({type:'application/octet-stream'},K),null,{kind:'deck'});f.__sub=kind;
   const c=state.scenarios.find(x=>x.id===cid),S=c&&(cid===state.active?state.screens:c.snap&&c.snap.screens||[]).find(x=>x.id===sid);if(!S)return;
   S.layers=Array.isArray(S.layers)?S.layers:[];let L=lid&&S.layers.find(x=>x.id===lid);if(lid&&!L)return;
-  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k))k++;L={id:'L'+k,fit:'contain'};S.layers.push(L)}
+  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k)||lyBin.has(cid+':'+sid+'#L'+k))k++;L={id:'L'+k,fit:'contain'};S.layers.push(L)}
   const lk=cid+':'+sid+'#'+L.id;dkOff(lk);slDrop(lk);for(const x of ['pages','auto'])delete L[x];Object.assign(L,{src:'deck',kind,deck:K.name,pg:1,n:0});
   screenMedia.set(lk,{el:dkHold(f),name:K.name});if(LV&&LV.id===cid){LV.st=null;LV.dirty=true}
   dirty=true;renderProps();renderList();renderTracks();commit();const E=dkE(L),h=dkHost(E);
@@ -5017,7 +5018,33 @@ function netRender(force){
       <small>${esc([f.app,f.os,f.host].filter(Boolean).join(' · '))} · ${other?'In use by '+esc(f.dirName||'another Director'):'Free'}</small></div>`}).join(''):''})()}
   <button id="netp-om" style="margin-top:6px">Open Output Mapping</button>`;
 }
-/* remote control: a window with the display computer's screen, and our mouse and keyboard on it */
+/* remote control: a window with the display computer's screen, and our mouse and keyboard on it.
+   The picture is live video (WebRTC) from the display computer's page; one that can't do that sends pictures one by one (/screen.mjpg) */
+const RC={in:new Map(),out:new Map()};
+async function rcRtc(from,d){
+  const v=String(d.v||'');
+  if(!NETP){const f=RC.in.get(v);if(f)f(d);return}
+  if(from!=='prod')return;const o=RC.out.get(v);
+  if(d.k==='rc-want'){if(!o)rcSend(v,d).catch(e=>{console.error('remote control',e);rcEnd(v);dkSend('prod',{k:'rc-no',v})})}
+  else if(d.k==='rc-answer'){if(o&&o.pc)await o.pc.setRemoteDescription({type:'answer',sdp:rcFast(String(d.sdp))}).catch(()=>rcEnd(v))}
+  else if(d.k==='rc-bye')rcEnd(v)}
+// sharp from the first second: without it the video begins at a very low quality
+const rcFast=sdp=>{const m=/a=rtpmap:(\d+) VP8\/90000\r\n/.exec(sdp);return m?sdp.replace(m[0],m[0]+`a=fmtp:${m[1]} x-google-start-bitrate=12000;x-google-min-bitrate=1500\r\n`):sdp};
+function rcEnd(v){const o=RC.out.get(v);if(!o)return;RC.out.delete(v);clearInterval(o.t);if(o.stream)o.stream.getTracks().forEach(t=>t.stop());if(o.pc)o.pc.close();window.stagewall.net.screen.watch(v,false)}
+async function rcSend(v,d){
+  const S=window.stagewall.net.screen,o={at:performance.now()};RC.out.set(v,o);S.watch(v,true);
+  const src=await S.source(d.d);if(!src)throw new Error('no screen to show');if(RC.out.get(v)!==o)return;
+  const w=Math.max(640,Math.min(1920,+d.w||1920,src.w)),k=w/src.w;
+  o.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'desktop',chromeMediaSourceId:src.id,maxWidth:Math.round(w),maxHeight:Math.round(src.h*k),maxFrameRate:30}}});
+  if(RC.out.get(v)!==o){o.stream.getTracks().forEach(t=>t.stop());return}
+  const pc=o.pc=new RTCPeerConnection({iceServers:[]}),tr=o.stream.getVideoTracks()[0];tr.contentHint='motion';const sd=pc.addTrack(tr,o.stream);
+  tr.onended=()=>{dkSend('prod',{k:'rc-no',v});rcEnd(v)};
+  try{const C=RTCRtpSender.getCapabilities('video').codecs,h=C.filter(c=>/vp8/i.test(c.mimeType));if(h.length)pc.getTransceivers()[0].setCodecPreferences([...h,...C.filter(c=>!h.includes(c))])}catch(e){}
+  let lost=0;o.t=setInterval(()=>{const c=pc.connectionState,now=performance.now();if(c==='connected')lost=0;else if(!lost)lost=now;
+    if(/failed|closed/.test(c)||lost&&now-lost>(c==='disconnected'?4000:12000))rcEnd(v);else S.watch(v,true)},2000);
+  await pc.setLocalDescription(await pc.createOffer());
+  try{const p=sd.getParameters();p.degradationPreference='maintain-resolution';if(p.encodings&&p.encodings[0])Object.assign(p.encodings[0],{maxBitrate:25e6,maxFramerate:30});await sd.setParameters(p)}catch(e){}
+  await dkIce(pc);dkSend('prod',{k:'rc-offer',v,sdp:pc.localDescription.sdp})}
 function netRemote(id){
   const p=netPlayer(id),f=NET.found.find(x=>x.id===id),host=f?f.host:p&&p.ip;
   if(!p||!p.online||!host){toast('That display computer isn\'t connected');return}
@@ -5025,40 +5052,62 @@ function netRemote(id){
   const w=window.open('','stagewall-remote-'+id+'-'+Date.now(),'width=1280,height=820');if(!w){toast('The remote control window could not open');return}
   const d=w.document;d.open();d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Remote control · ${esc(name)}</title><style>
 html,body{margin:0;height:100%;background:#000;color:#e8ebf2;font:13px Inter,system-ui,sans-serif;overflow:hidden}
-header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#151820;border-bottom:1px solid #262b37;flex-wrap:wrap}
+body{display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#151820;border-bottom:1px solid #262b37;flex-wrap:wrap;flex:none}
 header b{font:600 14px 'Space Grotesk',Inter,sans-serif;margin-right:6px}
 button{background:#1b1f29;color:#e8ebf2;border:1px solid #262b37;border-radius:6px;min-height:28px;padding:0 10px;cursor:pointer;font:inherit}button.on{background:#4f7bff;border-color:#4f7bff}
 #st{margin-left:auto;color:#8a93a6}#st.err{color:#ff8fab}
-main{position:absolute;top:46px;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center}
-img{max-width:100%;max-height:100%;object-fit:contain;cursor:default;outline:none;user-select:none;-webkit-user-drag:none}
-img.live{cursor:crosshair}
-</style></head><body><header><b>${esc(name)}</b><span id="tabs"></span><span id="st">Connecting…</span></header><main><img id="scr" tabindex="0" alt="Screen of ${esc(name)}"></main></body></html>`);d.close();
-  const img=d.getElementById('scr'),st=d.getElementById('st'),tabs=d.getElementById('tabs');let disp=null,q=[],held=new Set(),btns=new Set(),lastMove=null;
+#scr{flex:1;min-height:0;position:relative;outline:none;cursor:default;user-select:none}#scr.live{cursor:crosshair}
+#scr>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none;pointer-events:none}#scr>[hidden]{display:none}
+</style></head><body><header><b>${esc(name)}</b><span id="tabs"></span><span id="st">Connecting…</span></header><main id="scr" tabindex="0" aria-label="Screen of ${esc(name)}"><video id="vid" muted autoplay playsinline hidden></video><img id="pic" alt="" hidden></main></body></html>`);d.close();
+  const scr=d.getElementById('scr'),vid=d.getElementById('vid'),pic=d.getElementById('pic'),st=d.getElementById('st'),tabs=d.getElementById('tabs');
+  let disp=null,q=[],held=new Set(),btns=new Set(),lastMove=null,cur=null,tries=0,gone=false;
   const displays=(p.status&&p.status.displays||[]).slice();if(!displays.length)displays.push({id:'',label:'Screen',primary:true});
-  const pick=ds=>{disp=ds;tabs.innerHTML=displays.length>1?displays.map(x=>`<button data-d="${esc(x.id)}" class="${x.id===ds.id?'on':''}">${esc(x.label||'Display')}</button>`).join(' '):'';
-    const W=Math.min(2560,Math.round((w.innerWidth||1280)*(w.devicePixelRatio||1)));img.src=`${base}/screen.mjpg?dir=${encodeURIComponent(dir)}&d=${encodeURIComponent(ds.id)}&w=${W}&t=${Date.now()}`;st.className='';st.textContent='Connecting…'};
+  const say=(t,bad)=>{st.className=bad?'err':'';st.textContent=t},live=()=>{scr.classList.add('live');say('Live · click the picture, then use your mouse and keyboard on '+(p.info&&p.info.name||'it'))};
+  const wide=()=>Math.round((w.innerWidth||1280)*(w.devicePixelRatio||1));
+  const drop=()=>{const c=cur;cur=null;if(!c)return;w.clearTimeout(c.t);RC.in.delete(c.v);if(c.pc)c.pc.close();dkSend(id,{k:'rc-bye',v:c.v});vid.srcObject=null};
+  // pictures one by one: an older StageWall Display, or a network that lets no video through
+  const stills=()=>{drop();vid.hidden=true;pic.hidden=false;pic.src=`${base}/screen.mjpg?dir=${encodeURIComponent(dir)}&d=${encodeURIComponent(disp.id)}&w=${Math.min(2560,wide())}&t=${Date.now()}`};
+  pic.onload=()=>{if(!pic.hidden)live()};
+  pic.onerror=()=>{if(pic.hidden)return;scr.classList.remove('live');say(os==='macOS'?'Can\'t see its screen. On that Mac, allow StageWall Display in System Settings → Privacy & Security → Screen Recording (and Accessibility for control), then relaunch it.':'Can\'t see its screen right now.',1)};
+  const video=()=>{
+    drop();const c=cur={v:Date.now().toString(36)+Math.random().toString(36).slice(2,8)},off=ms=>{w.clearTimeout(c.t);c.t=w.setTimeout(()=>{if(cur===c)stills()},ms)};off(5000);
+    RC.in.set(c.v,async m=>{
+      if(cur!==c)return;if(m.k==='rc-no'){stills();return}
+      if(m.k!=='rc-offer'||c.pc)return;const pc=c.pc=new RTCPeerConnection({iceServers:[]});
+      pc.ontrack=e=>{try{e.receiver.jitterBufferTarget=0}catch(x){}vid.srcObject=new w.MediaStream([e.track]);vid.play().catch(()=>{});
+        vid.requestVideoFrameCallback(()=>{if(cur!==c)return;w.clearTimeout(c.t);c.ok=true;tries=0;pic.hidden=true;pic.removeAttribute('src');vid.hidden=false;live()})};
+      pc.onconnectionstatechange=()=>{if(cur!==c)return;const s=pc.connectionState;
+        if(s==='disconnected'||s==='failed'){say('Reconnecting…');w.clearTimeout(c.t);c.t=w.setTimeout(()=>{if(cur===c&&pc.connectionState!=='connected'){if(++tries>3)stills();else video()}},s==='failed'?300:2500)}
+        else if(s==='connected'&&c.ok){w.clearTimeout(c.t);live()}};
+      try{await pc.setRemoteDescription({type:'offer',sdp:m.sdp});await pc.setLocalDescription(await pc.createAnswer());await dkIce(pc);if(cur===c)dkSend(id,{k:'rc-answer',v:c.v,sdp:pc.localDescription.sdp})}catch(e){console.error('remote control',e);if(cur===c)stills()}});
+    dkSend(id,{k:'rc-want',v:c.v,d:disp.id,w:wide()})};
+  const pick=ds=>{disp=ds;tries=0;tabs.innerHTML=displays.length>1?displays.map(x=>`<button data-d="${esc(x.id)}" class="${x.id===ds.id?'on':''}">${esc(x.label||'Display')}</button>`).join(' '):'';
+    scr.classList.remove('live');say('Connecting…');if((netPlayer(id)||p).status?.rc)video();else stills()};
   tabs.addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b)pick(displays.find(x=>x.id===b.dataset.d))});
-  img.onload=()=>{img.classList.add('live');st.className='';st.textContent='Live · click the picture, then use your mouse and keyboard on '+(p.info&&p.info.name||'it')};
-  img.onerror=()=>{img.classList.remove('live');st.className='err';st.textContent=os==='macOS'?'Can\'t see its screen. On that Mac, allow StageWall Display in System Settings → Privacy & Security → Screen Recording (and Accessibility for control), then relaunch it.':'Can\'t see its screen right now.'};
   pick(displays.find(x=>x.primary)||displays[0]);
   // where in the picture: 0..1 of the remote display (the picture is letterboxed to fit)
-  const at=e=>{const r=img.getBoundingClientRect(),iw=img.naturalWidth||1,ih=img.naturalHeight||1,k=Math.min(r.width/iw,r.height/ih),dw=iw*k,dh=ih*k,ox=r.left+(r.width-dw)/2,oy=r.top+(r.height-dh)/2;
+  const at=e=>{const r=scr.getBoundingClientRect(),v=!vid.hidden,iw=(v?vid.videoWidth:pic.naturalWidth)||1,ih=(v?vid.videoHeight:pic.naturalHeight)||1,k=Math.min(r.width/iw,r.height/ih),dw=iw*k,dh=ih*k,ox=r.left+(r.width-dw)/2,oy=r.top+(r.height-dh)/2;
     return {x:(e.clientX-ox)/dw,y:(e.clientY-oy)/dh}};
-  const send=()=>{const ev=q;q=[];if(lastMove){ev.unshift(lastMove);lastMove=null}if(!ev.length)return;
-    fetch(base+'/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir,d:disp&&disp.id,ev})}).then(r=>{netRead(r);if(r.status===403){st.className='err';st.textContent='This display computer no longer accepts control from this Director.'}}).catch(()=>{st.className='err';st.textContent='Lost the connection to the display computer.'})};
-  const timer=w.setInterval(send,30);
-  img.addEventListener('mousemove',e=>{const a=at(e);lastMove={t:'m',x:a.x,y:a.y}});
-  img.addEventListener('mousedown',e=>{e.preventDefault();img.focus();const a=at(e);q.push({t:'m',x:a.x,y:a.y},{t:'d',b:e.button});btns.add(e.button)});
-  d.addEventListener('mouseup',e=>{if(!btns.has(e.button))return;btns.delete(e.button);if(lastMove){q.push(lastMove);lastMove=null}q.push({t:'u',b:e.button})});
-  img.addEventListener('contextmenu',e=>e.preventDefault());
-  img.addEventListener('wheel',e=>{e.preventDefault();q.push({t:'w',dy:e.deltaY,dx:e.deltaX})},{passive:false});
+  // what we do goes out at once, one message at a time and in order; what happens meanwhile goes together in the next
+  let busy=false;
+  const send=()=>{if(busy)return;const ev=q.splice(0,200);if(!q.length&&lastMove){ev.push(lastMove);lastMove=null}if(!ev.length)return;busy=true;
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
+    fetch(base+'/input',{method:'POST',signal:c.signal,headers:{'Content-Type':'text/plain'},body:JSON.stringify({dir,d:disp&&disp.id,ev})}).then(r=>{netRead(r);if(r.status===403)say('This display computer no longer accepts control from this Director.',1)}).catch(()=>{if(!gone)say('Lost the connection to the display computer.',1)}).finally(()=>{clearTimeout(t);busy=false;send()})};
+  const put=(...e)=>{if(lastMove){q.push(lastMove);lastMove=null}q.push(...e);send()};
+  scr.addEventListener('mousemove',e=>{const a=at(e);lastMove={t:'m',x:a.x,y:a.y};send()});
+  scr.addEventListener('mousedown',e=>{e.preventDefault();scr.focus();const a=at(e);if(a.x<0||a.y<0||a.x>1||a.y>1)return;lastMove=null;put({t:'m',x:a.x,y:a.y},{t:'d',b:e.button});btns.add(e.button)});
+  d.addEventListener('mouseup',e=>{if(!btns.has(e.button))return;btns.delete(e.button);put({t:'u',b:e.button})});
+  scr.addEventListener('contextmenu',e=>e.preventDefault());
+  scr.addEventListener('wheel',e=>{e.preventDefault();put({t:'w',dy:e.deltaY,dx:e.deltaX})},{passive:false});
   // keys: by physical key; on a Windows computer, ⌘ is sent as Ctrl so ⌘C / ⌘V copy and paste there
   const code=c=>os==='Windows'&&/^Meta(Left|Right)$/.test(c)?c.replace('Meta','Control'):c;
-  d.addEventListener('keydown',e=>{if(d.activeElement!==img)return;e.preventDefault();held.add(e.code);q.push({t:'k',c:code(e.code)})});
-  d.addEventListener('keyup',e=>{if(!held.has(e.code))return;e.preventDefault();held.delete(e.code);q.push({t:'ku',c:code(e.code)})});
+  d.addEventListener('keydown',e=>{if(d.activeElement!==scr)return;e.preventDefault();held.add(e.code);put({t:'k',c:code(e.code)})});
+  d.addEventListener('keyup',e=>{if(!held.has(e.code))return;e.preventDefault();held.delete(e.code);put({t:'ku',c:code(e.code)})});
   // leaving the window lets go of every key and button, so nothing stays pressed over there
-  w.addEventListener('blur',()=>{held.forEach(c=>q.push({t:'ku',c:code(c)}));held.clear();btns.forEach(b=>q.push({t:'u',b}));btns.clear();send()});
-  w.addEventListener('pagehide',()=>{w.clearInterval(timer);img.src=''});
+  const free=()=>{const L=[];held.forEach(c=>L.push({t:'ku',c:code(c)}));held.clear();btns.forEach(b=>L.push({t:'u',b}));btns.clear();if(L.length)put(...L)};
+  w.addEventListener('blur',free);
+  w.addEventListener('pagehide',()=>{gone=true;free();drop();pic.hidden=true;pic.src=''});
 }
 const netPct=d=>d&&d.total?Math.min(100,Math.round(d.bytes/d.total*100)):0;
 const netSpeed=b=>!b?'':b>=1e6?(b*8/1e6).toFixed(b>=1e8?0:1)+' Mbit/s':Math.round(b*8/1e3)+' kbit/s';
@@ -5427,7 +5476,7 @@ function netRead(r){r.arrayBuffer().catch(()=>{})}
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
-  const body={drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
+  const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}))}catch(e){}
@@ -5516,7 +5565,7 @@ const fmtT=t=>{const m=Math.floor(t/60),s=t%60;return `${String(m).padStart(2,'0
 let tickL=0,lastSig='';
 function drawTl(){
   const L=tLen(),i=Math.min(state.tin||0,L),o=tOut(),p=x=>(Math.max(0,Math.min(1,x/L))*100)+'%';
-  const sg=L+'|'+onceMode()+'|'+state.sel+'|'+state.content+'|'+state.amute+'|'+(curAudio()?.name||'')+(curAudio()?.el.duration||0)+'|'+state.screens.map(s=>s.id+s.vis+s.name+clipFor(s).label+(s.layers||[]).map(l=>l.id+l.src+!!l.hide+!!l.vmute+layerClip(s,l).label+(l.src==='media'&&layerEntry(s,l)?.au?.name||'')).join('/')+!!s.vmute+(s.src==='media'&&baseEntry(s)?.au?.name||'')).join(',');
+  const sg=L+'|'+onceMode()+'|'+state.sel+'|'+state.content+'|'+state.amute+'|'+(curAudio()?.name||'')+(curAudio()?.el.duration||0)+'|'+state.screens.map(s=>s.id+s.vis+s.name+clipFor(s).label+(s.layers||[]).map(l=>l.id+(l.name||'')+l.src+!!l.hide+!!l.vmute+layerClip(s,l).label+(l.src==='media'&&layerEntry(s,l)?.au?.name||'')).join('/')+!!s.vmute+(s.src==='media'&&baseEntry(s)?.au?.name||'')).join(',');
   if(sg!==lastSig){lastSig=sg;renderTracks()}
   if(L!==tickL){tickL=L;const st=[1,2,5,10,15,30,60,120,300,600].find(s=>L/s<=8)||1200;let h='';for(let t=0;t<=L+1e-6;t+=st)h+=`<i style="left:${t/L*100}%"></i><b style="left:${t/L*100}%;${t/L>.95?'transform:translateX(calc(-100% - 3px))':''}">${t>=60?Math.floor(t/60)+':'+String(Math.round(t%60)).padStart(2,'0'):Math.round(t)+'s'}</b>`;$('tl-ticks').innerHTML=h}
   $('tl-range').style.left=p(i);$('tl-range').style.width=(Math.max(0,o-i)/L*100)+'%';
@@ -5583,9 +5632,9 @@ function renderTracks(){
     else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)clips+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${col}${k?'b0':''}">${k?'↻ loop':esc(c.label)}</div>`}
     else clips=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'55':''}">${esc(c.label)}</div>`;
     const vaRow=(e,muted,tag)=>e?.au?`<div class="tll trk val" data-sid="${esc(s.id)}"><span>♪ Audio</span><button class="va-m" data-vam="${tag}" aria-pressed="${muted}" title="${muted?'Unmute':'Mute'} this video's audio">${muted?'Unmute':'Mute'}</button></div><div class="lane va-lane" style="${muted?'opacity:.35':''}"><canvas class="va-cv" data-vak="${tag}"></canvas><div class="clip" style="left:0;width:${w(Math.min(L,isFinite(e.au.el.duration)?e.au.el.duration:L))};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">${esc(e.au.name)}</div>${(()=>{const d=e.au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">↻ loop</div>`;return h})()}</div>`:'';
-    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)} · layer ${j+2}"><span>↳ Layer ${j+2}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${laneClips(lc,col,L,w,true)}</div>`+vaRow(le,!!l.vmute,esc(s.id)+'#'+esc(l.id))}).reverse().join('');
+    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" data-lid="${esc(l.id)}" title="${esc(s.name)} · ${esc(lyName(l,j))}. Double-click for its properties"><span>↳ ${esc(lyName(l,j))}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${laneClips(lc,col,L,w,true)}</div>`+vaRow(le,!!l.vmute,esc(s.id)+'#'+esc(l.id))}).reverse().join('');
     const be=s.src==='media'?baseEntry(s):null;
-    return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`+vaRow(be,!!s.vmute,esc(s.id));
+    return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}. Double-click for its properties"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`+vaRow(be,!!s.vmute,esc(s.id));
   }).join('');
   const au=curAudio();
   const ar=`<div class="tll trk aud ${inspAudio?'on':''}" title="Show audio details"><span>♪ Audio</span><span class="au">${au?`<button id="au-m" title="Mute">${state.amute?'Unmute':'Mute'}</button><input id="au-v" type="range" min="0" max="1" step="0.05" value="${state.avol}" aria-label="Audio volume"><button id="au-x" title="Remove audio">✕</button>`:`<button id="au-add">+ Add audio</button>`}</span></div>
@@ -5644,6 +5693,85 @@ $('tl-tracks').addEventListener('click',e=>{
   if(e.target.closest('button,input'))return;
   if(e.target.closest('.aud,#au-lane')&&curAudio()){inspAudio=true;renderProps();renderTracks();return}
   const t=e.target.closest('[data-sid]');if(t)select(t.dataset.sid)});
+/* ---------- Properties in a pop-up window ----------
+   Double-click a screen's or a layer's name on the timeline. The window holds the Inspector's own controls (#props moves into
+   it and back), so everything works as it does there; for a layer only that layer's controls show. It follows the selection. */
+const PW={on:false,sid:null,lid:null,pos:null};
+function pwOpen(sid,lid,x,y){
+  const s=byId(sid);if(!s)return;let d=$('pw');
+  if(!d){
+    const st=document.createElement('style');st.textContent=`
+#pw{position:fixed;z-index:58;width:330px;max-width:calc(100vw - 16px);max-height:min(640px,calc(100vh - 16px));display:flex;flex-direction:column;background:var(--pn);border:1px solid var(--ln);border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+#pw[hidden]{display:none}
+#pw .pwh{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--ln);cursor:move;touch-action:none;user-select:none;flex:none}
+#pw .pwh b{flex:1;font:600 14px 'Space Grotesk',Inter,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pw .pwh button{min-height:28px;padding:0 9px}
+#pw .pwb{overflow:auto;padding:12px 14px 14px}
+#props.one>*:not(#lyrs){display:none!important}#props.one .lyr:not(.me){display:none}#props.one .lyr{border:0;padding:0;margin:0;background:none}
+#tl-tracks .trk[data-sid]:not(.val){cursor:pointer}`;document.head.appendChild(st);
+    d=document.createElement('div');d.id='pw';d.hidden=true;d.setAttribute('role','dialog');
+    d.innerHTML='<div class="pwh"><b id="pw-t"></b><button id="pw-x" aria-label="Close properties">✕</button></div><div class="pwb"></div>';document.body.appendChild(d);
+    const n=document.createElement('div');n.id='pw-note';n.hidden=true;n.innerHTML='<p class="note">These properties are open in the pop-up window.</p><button id="pw-back">Show them here</button>';$('props').before(n);
+    $('pw-x').onclick=$('pw-back').onclick=pwClose;
+    // drag it by its title
+    const h=d.querySelector('.pwh');let g=null;
+    h.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=d.getBoundingClientRect();g=[e.clientX-r.left,e.clientY-r.top];h.setPointerCapture(e.pointerId)});
+    h.addEventListener('pointermove',e=>{if(g)pwPlace(e.clientX-g[0],e.clientY-g[1])});
+    for(const k of ['pointerup','pointercancel'])h.addEventListener(k,()=>{g=null});
+    addEventListener('resize',()=>{if(PW.on)pwPlace(...PW.pos)});
+    addEventListener('keydown',e=>{if(PW.on&&e.key==='Escape'&&!document.querySelector('dialog[open]')){e.preventDefault();e.stopPropagation();pwClose()}},true);
+    new MutationObserver(()=>{if(PW.on)pwSync()}).observe($('props'),{childList:true});
+    d.addEventListener('input',e=>{if(e.target.id==='p-name')pwTitle()})}
+  if(state.sel!==sid||inspAudio)select(sid);
+  PW.sid=sid;PW.lid=lid||null;const was=PW.on;PW.on=true;
+  if(!was){d.querySelector('.pwb').appendChild($('props'));$('pw-note').hidden=false;d.hidden=false}
+  pwSync();if(!PW.on)return;d.querySelector('.pwb').scrollTop=0;
+  d.style.maxHeight=Math.max(320,Math.min(640,$('tl').getBoundingClientRect().top-24))+'px'; // (the timeline stays in sight)
+  if(!was){const r=d.getBoundingClientRect();if(PW.pos)pwPlace(...PW.pos);else pwPlace(x+16,Math.min(y-24,$('tl').getBoundingClientRect().top-12)-r.height)}else pwPlace(...PW.pos)}
+function pwPlace(x,y){const d=$('pw'),r=d.getBoundingClientRect();PW.pos=[Math.max(8,Math.min(innerWidth-r.width-8,x)),Math.max(8,Math.min(innerHeight-Math.min(r.height,innerHeight-16)-8,y))];d.style.left=PW.pos[0]+'px';d.style.top=PW.pos[1]+'px'}
+function pwClose(){
+  if(!PW.on)return;const f=document.activeElement,d=$('pw');if(f&&d.contains(f))f.blur(); // (what was being typed is kept)
+  PW.on=false;PW.lid=null;const p=$('props');p.classList.remove('one');$('pw-note').after(p);$('pw-note').hidden=true;d.hidden=true}
+function pwTitle(){const s=cur(),j=PW.lid&&s?(s.layers||[]).findIndex(l=>l.id===PW.lid):-1,t=j>=0?`${lyName(s.layers[j],j)} · ${s.name}`:s?s.name:modelById(state.sel)?.name||'Properties';$('pw-t').textContent=t;$('pw').setAttribute('aria-label','Properties of '+t)}
+// after every redraw of the Inspector: the right layer, or everything when another screen was chosen
+function pwSync(){
+  const s=cur(),p=$('props');if(PW.lid&&(!s||s.id!==PW.sid||inspAudio))PW.lid=null;
+  if(!s&&!modelById(state.sel)){pwClose();return}
+  if(PW.lid){const j=(s.layers||[]).findIndex(l=>l.id===PW.lid);if(j<0){pwClose();return}p.querySelectorAll('.lyr').forEach(e=>e.classList.toggle('me',+e.dataset.li===j))}
+  if(s)PW.sid=s.id;p.classList.toggle('one',!!PW.lid);pwTitle();if(PW.pos)pwPlace(...PW.pos)}
+// the first click redraws the rows, so the second one is counted here instead of waiting for a dblclick on a row that is gone
+$('tl-tracks').addEventListener('click',e=>{
+  if(e.detail!==2||e.target.closest('button,input'))return;const t=e.target.closest('.trk[data-sid]');
+  if(t&&!t.classList.contains('val'))pwOpen(t.dataset.sid,t.dataset.lid,e.clientX,e.clientY)});
+/* ---------- A layer's size and position ----------
+   l.box = {x,y,w,h} in the screen's pixels, from its top left corner; without it the layer covers the whole screen. */
+function lyRect(s,l,b){const o=l.box;if(!o)return b;const kx=b.w/resW(s),ky=b.h/resH(s);return {x:b.x+o.x*kx,y:b.y+o.y*ky,w:Math.max(1,o.w*kx),h:Math.max(1,o.h*ky)}}
+function lyClip(l,b){if(l.box){cx.beginPath();cx.rect(b.x,b.y,b.w,b.h);cx.clip()}}
+const lyBoxHtml=(s,l,i)=>`<div class="lbx" style="margin-top:8px"><div class="g2">${[['x','X'],['y','Y'],['w','Width'],['h','Height']].map(([k,t])=>`<label>${t}, px<input type="number" step="1" data-lb="${k}"${k==='w'||k==='h'?' min="1"':''} aria-label="Layer ${i+2} ${t.toLowerCase()} in pixels"></label>`).join('')}</div><div class="scrow"><button data-lba="fill" title="Cover the whole screen">Fill screen</button><button data-lba="centre" title="Put it in the middle of the screen">Centre</button></div></div>`;
+const lyBox=(s,l)=>l.box||{x:0,y:0,w:resW(s),h:resH(s)};
+function lyBoxPut(s,l,o){if(o.x===0&&o.y===0&&o.w===resW(s)&&o.h===resH(s))delete l.box;else l.box=o;dirty=true;if(LV){LV.st=null;LV.dirty=true}}
+function lyBoxIn(s,l,el){const v=Math.round(parseFloat(el.value)),k=el.dataset.lb;if(!l||!isFinite(v)||(k==='w'||k==='h')&&v<1)return;lyBoxPut(s,l,Object.assign({},lyBox(s,l),{[k]:v}))}
+function lyBoxAct(s,l,a){
+  if(a==='fill')delete l.box;else{const o=lyBox(s,l);lyBoxPut(s,l,{x:Math.round((resW(s)-o.w)/2),y:Math.round((resH(s)-o.h)/2),w:o.w,h:o.h})}
+  dirty=true;if(LV){LV.st=null;LV.dirty=true}lyBoxFill();commit()}
+// the numbers, also after the screen itself got another size
+function lyBoxFill(){const s=cur();if(!s||!s.layers)return;document.querySelectorAll('#lyrs [data-lb]').forEach(e=>{const l=s.layers[+e.closest('[data-li]').dataset.li];if(l&&e!==document.activeElement)e.value=lyBox(s,l)[e.dataset.lb]})}
+/* A deleted layer's media is kept a while (the last 12 layers), so Undo brings back the layer with its media */
+var lyBin=new Map();
+function lyDelete(s,l){
+  const key=mk2(s.id)+'#'+l.id,E=[...screenMedia].filter(([k])=>k===key||k.startsWith(key+'@'));
+  if(l.src==='deck'&&typeof dkOff==='function')dkOff(key);
+  for(const [k,m] of E){screenMedia.delete(k);if(!inUse(m.el)){m.el.pause?.();m.au?.el.pause()}}
+  if(E.length){lyBin.set(key,E);if(lyBin.size>12){const [k0,L]=lyBin.entries().next().value;lyBin.delete(k0);for(const [,m] of L){stopVA(m);if(!inUse(m.el)&&m.el.src?.startsWith('blob:'))URL.revokeObjectURL(m.el.src)}}}
+  s.layers.splice(s.layers.indexOf(l),1)}
+function lyBack(){
+  let n=0;for(const c of state.scenarios)for(const s of (c.id===state.active?state.screens:c.snap&&c.snap.screens)||[])for(const l of s.layers||[]){
+    const key=c.id+':'+s.id+'#'+l.id,E=lyBin.get(key);if(!E)continue;lyBin.delete(key);for(const [k,m] of E)if(!screenMedia.has(k)){screenMedia.set(k,m);n++}}
+  if(n){syncVideos();dirty=true;if(LV){LV.st=null;LV.dirty=true}renderProps();renderTracks();netState()}}
+/* A layer's name: what was typed, or "Layer 2" and so on by its place */
+const lyName=(l,j)=>(l.name||'').trim()||'Layer '+(j+2);
+function lyRename(s,l,v){if(!l)return;if(v.trim())l.name=v;else delete l.name;
+  const j=s.layers.indexOf(l),e=document.querySelector(`#tl-tracks .lyl[data-sid="${CSS.escape(s.id)}"][data-lid="${CSS.escape(l.id)}"] span`);if(e)e.textContent='↳ '+lyName(l,j);if(PW.on)pwTitle()}
 const AU_OK=/\.(mp3|m4a)$/i;
 function renderAudioProps(R){
   const au=curAudio(),d=au.el.duration,f=au.file,ext=(f.name.split('.').pop()||'').toLowerCase();

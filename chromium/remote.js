@@ -1,5 +1,6 @@
 // Remote desktop for display computers: the Director that added a display computer can see its screens
-// (MJPEG over HTTP) and use its mouse and keyboard. Screens are captured with Electron's desktopCapturer;
+// and use its mouse and keyboard. The picture is live video, sent by the page (WebRTC, net_page.js rc…): here it only gets
+// the screen's capture id. Where that can't work, pictures one by one (MJPEG over HTTP) from Electron's desktopCapturer;
 // input goes through the system: Windows (user32 via a PowerShell helper), macOS (CoreGraphics events via
 // a JavaScript-for-Automation helper; needs Accessibility and Screen Recording permission) and Linux (xdotool).
 const { desktopCapturer, screen } = require('electron');
@@ -69,9 +70,12 @@ function run(){var fh=$.NSFileHandle.fileHandleWithStandardInput,buf='';
     child.stderr.on('data', (d) => onError && onError(String(d).slice(0, 300)));
   };
   const line = (s) => { if (dead) return; if (!child) start(); try { child.stdin.write(s + '\n'); } catch (e) {} };
-  const xdo = (...a) => execFile('xdotool', a, (err) => { if (err && onError) onError(err.code === 'ENOENT' ? 'xdotool is not installed' : err.message); });
+  const X = []; let xb = false; // one after the other: two at once can overtake each other
+  const xgo = () => { if (xb || !X.length) return; xb = true; execFile('xdotool', X.shift(), (err) => { xb = false; if (err && onError) onError(err.code === 'ENOENT' ? 'xdotool is not installed' : err.message); xgo(); }); };
+  const xdo = (...a) => { if (a[0] === 'mousemove' && X.length && X[X.length - 1][0] === 'mousemove') X.pop(); X.push(a); xgo(); };
   const WINB = [[0x02, 0x04], [0x20, 0x40], [0x08, 0x10]];
   return {
+    warm() { if (!child && !dead) start(); }, // its helper takes a second or more to start: before the first click, not with it
     move(x, y) { x = Math.round(x); y = Math.round(y); if (plat === 'linux') xdo('mousemove', String(x), String(y)); else line(`M ${x} ${y}`); },
     button(b, isDown) {
       b = Math.max(0, Math.min(2, b | 0));
@@ -106,17 +110,32 @@ module.exports = function setupRemote({ isAllowed, onError, onViewing }) {
     const b = d.bounds, p = { x: b.x + Math.max(0, Math.min(1, nx)) * (b.width - 1), y: b.y + Math.max(0, Math.min(1, ny)) * (b.height - 1) };
     return process.platform === 'win32' && screen.dipToScreenPoint ? screen.dipToScreenPoint(p) : p;
   };
-  // GET /screen.mjpg?dir=&d=&w=  → live picture of one display, about 8 frames a second
+  // the page shows a display as live video: `watch` keeps saying so every 2 seconds, so a page that went away counts as closed
+  const live = new Map(); let liveT = null;
+  const count = (n) => { const was = viewers; viewers = Math.max(0, viewers + n); if (!was && viewers) { try { getInj().warm(); } catch (e) {} if (onViewing) onViewing(true); } else if (was && !viewers && onViewing) onViewing(false); };
+  function watch(id, on) {
+    id = String(id);
+    if (on) { if (!live.has(id)) count(1); live.set(id, Date.now()); } else if (live.delete(id)) count(-1);
+    if (live.size && !liveT) liveT = setInterval(() => { for (const [k, t] of live) if (Date.now() - t > 7000) { live.delete(k); count(-1); } if (!live.size) { clearInterval(liveT); liveT = null; } }, 2000);
+    return true;
+  }
+  async function source(id) {
+    const d = displayById(id), L = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+    const s = L.find((x) => String(x.display_id) === String(d.id)) || (L.length === 1 ? L[0] : null);
+    return s ? { id: s.id, w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor) } : null;
+  }
+  // GET /screen.mjpg?dir=&d=&w=  → pictures of one display, up to 12 a second, never more than the network takes
   function stream(req, res, q) {
     if (!isAllowed(q.get('dir'))) { res.writeHead(403); res.end(); return; }
     const d = displayById(q.get('d')), maxW = Math.max(320, Math.min(2560, +q.get('w') || 1600));
     const k = Math.min(1, maxW / (d.size.width * d.scaleFactor)), tw = Math.round(d.size.width * d.scaleFactor * k), th = Math.round(d.size.height * d.scaleFactor * k);
     res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=swframe', 'Cache-Control': 'no-store', Connection: 'close', 'Access-Control-Allow-Origin': '*' });
-    let open = true; viewers++; if (viewers === 1 && onViewing) onViewing(true);
-    req.on('close', () => { open = false; viewers = Math.max(0, viewers - 1); if (!viewers && onViewing) onViewing(false); });
+    let open = true; count(1);
+    req.on('close', () => { open = false; count(-1); });
     const loop = async () => {
       while (open) {
         const t0 = Date.now();
+        if (res.writableLength > 0) { await new Promise((r) => setTimeout(r, 10)); continue; } // the last picture is still on its way: a new one would only queue behind it
         try {
           const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: tw, height: th } });
           const s = srcs.find((x) => String(x.display_id) === String(d.id)) || srcs[0];
@@ -125,7 +144,7 @@ module.exports = function setupRemote({ isAllowed, onError, onViewing }) {
             res.write(`--swframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpg.length}\r\n\r\n`); res.write(jpg); res.write('\r\n');
           }
         } catch (e) { onError && onError('Screen capture failed: ' + e.message); }
-        await new Promise((r) => setTimeout(r, Math.max(15, 125 - (Date.now() - t0))));
+        await new Promise((r) => setTimeout(r, Math.max(15, 80 - (Date.now() - t0))));
       }
     };
     loop();
@@ -142,5 +161,5 @@ module.exports = function setupRemote({ isAllowed, onError, onViewing }) {
     }
     return true;
   }
-  return { stream, input, stop: () => inj && inj.stop() };
+  return { stream, input, watch, source, stop: () => inj && inj.stop() };
 };

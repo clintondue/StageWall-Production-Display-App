@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('stagewall', {
   },
   // Director and display computers (net.js)
   net: {
+    screen: { source: (d) => ipcRenderer.invoke('remote-source', d), watch: (id, on) => ipcRenderer.send('remote-watch', id, on) },
     info: () => ipcRenderer.invoke('net-info'),
     set: (o) => ipcRenderer.invoke('net-set', o),
     show: (p) => ipcRenderer.invoke('dir-show', p),

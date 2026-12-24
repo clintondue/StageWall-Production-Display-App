@@ -45,7 +45,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     if (!i || i.family !== 'IPv4' || i.internal) return false; const m = 2 ** 32 - n4(i.netmask);
     return n4(ip) - (n4(ip) % m) === n4(i.address) - (n4(i.address) % m); });
   const isLocal = (ip) => { ip = String(ip || '').replace(/^::ffff:/, ''); return ip === '127.0.0.1' || ip === '::1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|fe80:|fc|fd)/i.test(ip) || sameSubnet(ip); };
-  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Range', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Range', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Max-Age': '7200', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' };
   const json = (res, code, obj) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, cors)); res.end(JSON.stringify(obj)); };
   const udp = () => { const u = dgram.createSocket({ type: 'udp4', reuseAddr: true }); u.on('error', () => {}); return u; };
   const beaconTo = (sock, obj) => { const b = Buffer.from(JSON.stringify(obj)); for (const a of bcasts()) sock.send(b, BEACON_PORT, a, () => {}); };
@@ -350,6 +350,8 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     };
     const remote = require('./remote.js')({ isAllowed: (id) => !!mine.id && String(id || '') === mine.id,
       onError: (m) => send('disp-error', 'Remote control: ' + m), onViewing: viewing });
+    ipcMain.handle('remote-source', (_e, d) => (mine.id ? remote.source(d).catch(() => null) : null));
+    ipcMain.on('remote-watch', (_e, id, on) => { if (!on || mine.id) remote.watch(id, !!on); });
     // a Director adds this display (connect) or lets it go (release)
     const srv = http.createServer((req, res) => {
       const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');

@@ -129,6 +129,9 @@ Documents/StageWall/Gala Night/
 - **Screens are shared by all scenarios.** Adding, duplicating, deleting or renaming a screen, changing its size (panels, panel size, pixel pitch, curve), or moving or turning it applies to every scenario. Each scenario keeps its own content and media for each screen.
 - **Curved screens:** a screen's **Curve** can be a **Single curve** (one angle across the whole screen) or **Multiple points**. With multiple points, the screen is split into sections, each with its own number of panels and its own angle. Positive angles wrap toward the audience, negative away.
 - **Layers and crawl text:** each screen can stack layers on top of its content (Inspector ▸ Layers ▸ **+ Add layer**). A layer can be media, a test pattern, colour bars, a hue sweep, rings, a text crawl or black, each with its own fit. A layer can be shown or hidden and moved up or down. Layers appear as their own timeline rows and reach the 3D view, the outputs and the display computers.
+- **Layer names:** type a name in the box at the top of a layer. The timeline shows it. An empty box goes back to Layer 2, Layer 3 and so on.
+- **Layer size and position:** every layer has its own **X**, **Y**, **Width** and **Height** in the screen's pixels, measured from the screen's top left corner. **Fill screen** covers the whole screen again, **Centre** puts the layer in the middle. What hangs over the edge of the screen is cut off. **Delete layer** removes the layer; Undo brings it back with its media.
+- **Properties in a pop-up window:** double-click a screen's or a layer's name on the timeline. For a layer the window shows only that layer. Drag it by its title; Esc or ✕ closes it.
 - **Live input:** a screen's content can be **Live input (camera or capture card)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
 - **Media formats:** the show runs on HAP video, WAV audio and PNG pictures. Anything else you add is converted by itself. See [Media formats](#media-formats).
 - **NDI sources** can be shown through a Live input. See [Showing an NDI source](#showing-an-ndi-source).
@@ -282,7 +285,7 @@ What a computer can report about its graphics card:
 From its card you can:
 - **Identify** it: show the computer's name on its outputs.
 - Switch **Audio on / Audio off** and set its **Volume**. Each display computer plays the show's audio, and the sound of the videos it shows, from its own sound output, in sync. The timeline's volume only changes the sound on the Production computer. **When StageWall Display runs on the same computer as Production, the sound comes from StageWall Display**, so it goes on when Production is closed; Production is silent meanwhile, and plays the sound itself again if that display stops or its audio is off. There, the timeline's volume and mute control the display's sound too.
-- Use **Remote control**: see its screens live and use its mouse and keyboard. On a Windows display computer, ⌘ is sent as Ctrl.
+- Use **Remote control**: see its screens as live video (up to 30 pictures a second) and use its mouse and keyboard. On a Windows display computer, ⌘ is sent as Ctrl.
 - **Relaunch app**, **Restart computer** or **Shut down** it.
 - **Clear unused media**: delete media files the current show doesn't use.
 - **Update StageWall Display**, shown when the display computer runs a different build than Production. It downloads Production's build over the network (every file checked), restarts on it (its outputs are dark for a few seconds) and rejoins the show. The update is kept in StageWall Display's own data folder until you install a new StageWall Display by hand. A StageWall Display installed before build codes were added doesn't report its build and can't be updated this way; install the new one by hand once.
@@ -451,7 +454,7 @@ The automatic tests can't measure real playback or the Mac- and Windows-only par
 chromium/                      App shell (Electron), the same for Mac and Windows
   main.js                      Windows, menus, tray, StageWall Display mode
   net.js                       Production and display computers: show server, discovery, media, updates
-  remote.js                    Remote control: screen capture, mouse and keyboard
+  remote.js                    Remote control: screen capture, mouse and keyboard (the live video is in the page)
   project.js                   Project folders in Documents/StageWall
   hz.js, native/               Reading and setting display refresh rates
   build.js                     The build code shown in Help ▸ About
