@@ -36,7 +36,6 @@ export d to o as PDF
 close d saving no
 end tell
 end run`;
-  const KEY_PPT = KEY_MAC.replace('as PDF', 'as Microsoft PowerPoint'); // p.to 'pptx': a Keynote file becomes a PowerPoint file
   function office() {
     if (process.env.STAGEWALL_SOFFICE) return process.env.STAGEWALL_SOFFICE;
     const L = WIN ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map((d) => path.join(d, 'LibreOffice', 'program', 'soffice.exe'))
@@ -51,7 +50,7 @@ end run`;
   async function convert(p) {
     const name = path.basename(String(p.name || p.path || '')), ext = (EXT.exec(name) || [])[0];
     if (!ext) return { error: 'this isn\'t a PowerPoint or Keynote file' };
-    const KEY = ext.toLowerCase() === '.key', X = KEY && p.to === 'pptx' ? 'pptx' : 'pdf';
+    const KEY = ext.toLowerCase() === '.key', X = 'pdf';
     // PowerPoint on a Mac may only open and save without asking in its own folder
     const box = path.join(app.getPath('home'), 'Library', 'Group Containers', 'UBF8T346G9.Office');
     const base = MAC && !KEY && hasApp('Microsoft PowerPoint') && fs.existsSync(box) ? box : app.getPath('temp'), dir = fs.mkdtempSync(path.join(base, 'stagewall-slides-')); let dir2 = null;
@@ -67,13 +66,13 @@ end run`;
         if (!done && hasApp('Keynote')) { // not in PowerPoint's folder
           dir2 = fs.mkdtempSync(path.join(app.getPath('temp'), 'stagewall-slides-')); const s2 = path.join(dir2, path.basename(src)), o2 = path.join(dir2, 'slides.' + X);
           fs.cpSync(src, s2, { recursive: true }); await exec('/usr/bin/open', ['-gj', '-a', 'Keynote'], { timeout: 60000 }); // out of the way: hidden, behind the outputs
-          done = await got('Keynote', exec('/usr/bin/osascript', ['-e', X === 'pptx' ? KEY_PPT : KEY_MAC, s2, o2]), o2); } }
+          done = await got('Keynote', exec('/usr/bin/osascript', ['-e', KEY_MAC, s2, o2]), o2); } }
       const so = !done && office();
       if (so) done = await got('LibreOffice', exec(so, ['-env:UserInstallation=' + require('url').pathToFileURL(path.join(dir, 'profile')).href, '--headless', '--convert-to', X, '--outdir', dir, src]));
       const own = !done && require('./player.js').can(); if (own) done = await got('StageWall', require('./player.js').convert(src, out, X));
       if (done) return { ok: true, pdf: fs.readFileSync(out), rough: KEY && (!!so || !!own) && !TEST };
       console.error('slides:', tried.join(' | '));
-      if (KEY) return { error: MAC ? (hasApp('Keynote') ? 'Keynote couldn\'t convert it. In Keynote, choose File ▸ Export To ▸ PowerPoint and add that' : 'Keynote isn\'t installed on this Mac. Install it, or add a Mac that has it in Display computers') : 'Windows has no Keynote. Add a Mac that has it: install StageWall Display on it and add it in Display computers. Or export the presentation from Keynote as PowerPoint (File ▸ Export To ▸ PowerPoint; also on iCloud.com) and add that', detail: tried.join(' | ') };
+      if (KEY) return { error: MAC ? (hasApp('Keynote') ? 'Keynote couldn\'t convert it. In Keynote, choose File ▸ Export To ▸ PDF and add that' : 'Keynote isn\'t installed on this Mac. Install it, or add a Mac that has it in Display computers') : 'Windows has no Keynote. Add a Mac that has it: install StageWall Display on it and add it in Display computers. Or export the presentation from Keynote as a PDF', detail: tried.join(' | ') };
       const none = !tried.length || (WIN && !so && /80040154|class not registered|New-Object|Cannot create|Retrieving the COM/i.test(tried.join()));
       return { error: none ? 'PowerPoint isn\'t installed on this computer. Save the presentation as a PDF and add that' : 'PowerPoint couldn\'t convert it. Save the presentation as a PDF and add that', detail: tried.join(' | ') };
     } catch (e) { return { error: String(e.message) }; } finally { for (const d of [dir, dir2]) if (d) fs.rm(d, { recursive: true, force: true, maxRetries: 3 }, () => {}); }

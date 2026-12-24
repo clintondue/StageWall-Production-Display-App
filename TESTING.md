@@ -19,7 +19,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [ ] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [ ] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [ ] Help ▸ About shows version 1.3 and the same build code on every computer.
+- [ ] Help ▸ About shows version 1.3.1 and the same build code on every computer.
 - [ ] Help ▸ Check for Updates answers (up to date, or a newer release).
 
 ## 2. Display computers
@@ -94,12 +94,14 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] A display PC without PowerPoint: add a .pptx with transitions, click animations, a video and sound. It plays, → goes one click further, the video plays with its sound.
 - [ ] The same file on main and backup: both on the same step after ten clicks.
 - [ ] The text uses the right fonts on every display PC.
+- [ ] Go on a scenario with a .pptx: slide 1 shows at once, without a black frame, also right after another presentation.
 - [ ] **Play with ▸ PowerPoint**, with PowerPoint installed: Windows display with PowerPoint: drop a .pptx with transitions, an animation, a video and sound on a screen. It plays on the output as in PowerPoint, and → goes one click further.
 - [ ] The PowerPoint window never covers an output, also on a display computer whose monitors are all outputs.
 - [ ] A presentation of your own that was already open in PowerPoint stays open.
 - [ ] Main and backup: both on the same slide after ten changes.
 - [ ] A display without PowerPoint shows the picture of one that has it, in the right colours.
-- [ ] Add a .key file on Windows with a Mac that has Keynote: it becomes a .pptx, plays, and looks right. The same on a Mac Production with Keynote.
+- [ ] Add a real .key file on Windows: colours, pictures, bullets one by one, transitions and a video play. Compare each slide with Keynote.
+- [ ] **Play with ▸ Keynote** with a Mac that has it: the live picture arrives on the Windows displays.
 - [ ] Close Production: the presentation stays on. Open it again: still on, same slide.
 - [ ] Change scenario and come back with Go: PDF and PowerPoint start at slide 1.
 - [ ] A PDF fades from page to page on the outputs.

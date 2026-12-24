@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.3 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.3.1 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is an LED-screen previsualization and playback system. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.3.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.3.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Releases** (right side of this page): installers published for a version.
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-installers**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
@@ -200,17 +200,18 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 **PowerPoint files play inside StageWall. PowerPoint doesn't have to be installed.** StageWall has its own presentation player (LibreOffice's slide engine), without a window of its own. Every display computer plays the file itself, and all of them stay on the same step.
 
 - **→ goes to the next click**, as in PowerPoint: slide transitions, shapes and bullets that come and go one by one, and slides with timings.
+- **It shows at once on Go.** Every computer opens the presentations of the coming scenarios ahead of time and keeps them waiting at slide 1. How many depends on its memory: about 2 with 8 GB, 5 with 16 GB, 8 with 32 GB. The layer says **Ready** in the inspector.
 - **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. Use MP4 (H.264), MP3 or WAV; other kinds don't play.
 - **Not everything looks the same as in PowerPoint.** Fly In, Zoom and similar effects become a fade, 3D transitions and Morph become a simple one, and emphasis effects (spin, pulse) are left out. Install the presentation's fonts on every display computer. Go through each file once before the show.
 - **When it must be exactly PowerPoint:** set **Play with** on the layer to **PowerPoint**. The real program then plays the file on every display computer that has it, and sends its live picture to those that don't. Its sound comes straight from that computer, not through StageWall's volume; if main and backup both run it, open only one at the mixer. PowerPoint must be activated, and on a Mac StageWall needs **Screen Recording** and **Automation** in System Settings ▸ Privacy & Security.
 
-**Keynote files become PowerPoint files** when you add them, and then play like any other. The original stays in the project's `keynote` folder and the PowerPoint file goes in `ppt`. Keynote itself does the conversion:
+**Keynote files play inside StageWall too, on Windows and Mac. Keynote doesn't have to be installed.** The .key file stays a Keynote file: it is kept in the project's `keynote` folder, sent to the display computers as it is, and opened there by StageWall itself.
 
-- **On a Mac with Keynote**, Production does it by itself.
-- **On Windows**, a Mac on the show network does it: install Keynote and StageWall Display on it and add it in **Display computers** (it needs no outputs).
-- **Without such a Mac**, StageWall converts it itself, only roughly: check every slide. Better, export the file from Keynote yourself: **File ▸ Export To ▸ PowerPoint**.
-- PowerPoint doesn't have every Keynote effect (Magic Move, for example), so check the transitions and fonts after adding a file.
-
+- Backgrounds, text and bullets, shapes, pictures, tables, charts, videos and sounds, builds (also bullet by bullet) and transitions are taken over. It works with files from Keynote 2013 and later.
+- **Not everything looks the same as in Keynote.** Magic Move, 3D transitions and most moving builds become a fade, action builds other than Move are left out, 3D charts and moving backgrounds stand flat or still. The layer says in the inspector what is different in your file.
+- **Fonts:** Mac fonts such as Helvetica Neue and SF Pro aren't on Windows; StageWall takes the nearest one and names the missing fonts in the inspector. Install the fonts on every display computer, or use one that all of them have.
+- **When it must be exactly Keynote:** set **Play with** on the layer to **Keynote**. A Mac on the show network with Keynote and StageWall Display then plays the file and sends its live picture to the others.
+- A Keynote file that is a folder: save it as a single file first (**File ▸ Advanced ▸ Change File Type**).
 
 - **Go** starts a scenario's slides at the first one.
 - **PDF files** need no other program. Pages fade into each other: set **Fade between pages (seconds)** on the layer (0.5 to start with, 0 = at once). Their pages are saved as pictures beside the file, all displays get all of them, and pages can change by themselves every few seconds.
@@ -406,7 +407,7 @@ Click **More info** ▸ **Run anyway**.
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's Macs every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts ▸ StageWall-installers**. Pushing a version tag such as `v1.3.0` also publishes them as a GitHub Release, which is what **Check for Updates** looks at.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's Macs every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts ▸ StageWall-installers**. Pushing a version tag such as `v1.3.1` also publishes them as a GitHub Release, which is what **Check for Updates** looks at.
 
 ### On a Mac
 
@@ -457,7 +458,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   control.js                   Show control: HTTP and OSC
   gpu.js                       Graphics-card temperature and load
   convert.js                   Converting media to HAP, WAV and PNG
-  slides.js                    PowerPoint and Keynote files to PDF, for still pages; Keynote files to PowerPoint
+  slides.js                    PowerPoint and Keynote files to PDF, for still pages
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   player.js                    StageWall's presentation player (drives LibreOffice's slide engine)
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system

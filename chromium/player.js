@@ -28,6 +28,7 @@ class Show {
     for (const f of testFonts()) args.push('--font-file', f);
     const kid = this.kid = spawn(path.join(d, 'bin', EXE), args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: Object.assign({}, process.env, { SAL_DISABLE_PRINTERLIST: '1', SAL_DISABLE_DEFAULTPRINTER: '1' }) });
     let err = ''; const ready = new Promise((res, rej) => { this.ready = res; this.failed = rej; });
+    if (this.p.hold) { this.held = true; this.prio(true); }
     kid.stdin.on('error', () => {}); kid.stderr.on('data', (x) => { err = (err + x).slice(-2000); });
     kid.stdout.on('data', (x) => this.data(x));
     const gone = () => { const m = /"error":"([^"]*)"/.exec(err); this.failed(new Error(m ? m[1] : 'the presentation player stopped')); for (const f of this.wait.values()) f(null); this.wait.clear(); if (!this.dead) { this.dead = true; this.tell({ t: 'gone' }); } this.clean(); };
@@ -57,7 +58,7 @@ class Show {
   report() { const a = this.at(), j = a.slide + '/' + a.step; if (j !== this.said) { this.said = j; this.tell(a); } }
   async to(k) { k = Math.max(0, Math.min(this.count - 1, k)); clearTimeout(this.auto); this.k = this.want = k; this.cmdAt = Date.now(); this.still = false; this.said = ''; await this.sharp(false); await this.pr('goto', { part: k }); this.report(); this.wake(); this.plan(); }
   // the next step comes by itself ("after previous")
-  plan() { clearTimeout(this.auto); const s = this.steps && this.steps[this.k + 1]; if (s && s.auto != null && s.slide === this.steps[this.k].slide) this.auto = setTimeout(() => { if (!this.dead) this.to(this.k + 1); }, s.auto); }
+  plan() { clearTimeout(this.auto); if (this.held) return; const s = this.steps && this.steps[this.k + 1]; if (s && s.auto != null && s.slide === this.steps[this.k].slide) this.auto = setTimeout(() => { if (!this.dead) this.to(this.k + 1); }, s.auto); }
   async cmd(c) {
     if (this.steps) { if (c === 'next') { if (this.k < this.count - 1) return this.to(this.k + 1); return; }
       if (c === 'prev') { let k = this.k - 1; while (k > 0 && this.steps[k + 1] && this.steps[k + 1].auto != null) k--; return this.k > 0 ? this.to(k) : undefined; }
@@ -67,6 +68,13 @@ class Show {
   }
   // a slide that stands still is drawn once more at the screen's full size
   async sharp(on) { if (!this.p.big || !!on === !!this.isBig) return; this.isBig = on; const [w, h] = on ? this.p.big : [this.p.w, this.p.h]; if ((await this.pr('resize', { pixelWidth: w, pixelHeight: h })).ok) { this.w = w; this.h = h; } }
+  // held: open and waiting at its first step, drawn and then asleep, so Go shows it at once
+  async hold(on) {
+    if (this.dead || this.held === on) return; this.held = on; this.prio(on); clearTimeout(this.auto);
+    if (on ? this.k !== 0 : this.k !== 0 || this.steps && this.steps[0] && this.steps[0].adv) return this.steps ? this.to(0) : this.cmd(1);
+    this.cmdAt = Date.now(); this.said = ''; this.still = false; this.report(); this.wake(); this.plan();
+  }
+  prio(low) { try { os.setPriority(this.kid.pid, low ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch (e) {} }
   wake() { const f = this.nap; this.nap = null; if (f) f(); }
   ack() { const f = this.onAck; this.onAck = null; if (f) f(); }
   async loop() {
@@ -78,6 +86,7 @@ class Show {
       if (!same) { quiet = t0; this.last = f.px; this.still = false; await new Promise((r) => { const t = setTimeout(r, 1000); this.onAck = () => { clearTimeout(t); r(); }; this.tell({ t: 'frame', w: f.pixelWidth, h: f.pixelHeight, step: this.k }, f.px); }); }
       const calm = Date.now() - Math.max(quiet, this.cmdAt);
       if (calm > (quiet > this.cmdAt ? 350 : 1100) && !this.still) { this.still = true; this.tell({ t: 'still', step: this.k }); if (this.p.big && !this.isBig) { await this.sharp(true); continue; } }
+      if (this.held && this.still && (!this.p.big || this.isBig)) { await new Promise((r) => { this.nap = r; }); continue; }
       const pause = calm > 1200 ? 200 : Math.max(0, 15 - (Date.now() - t0));
       if (pause) await new Promise((r) => { const t = setTimeout(r, pause); this.nap = () => { clearTimeout(t); r(); }; });
     }
@@ -101,6 +110,9 @@ module.exports = {
   has: (id) => shows.has(id),
   async start(p, tell) { const old = shows.get(p.id); if (old) old.close(); const s = new Show(p, (m, px) => tell(Object.assign({ id: p.id }, m), px)); shows.set(p.id, s); try { const r = await s.open(); return Object.assign({ ok: true }, r); } catch (e) { s.close(); if (shows.get(p.id) === s) shows.delete(p.id); return { error: String(e.message || e) }; } },
   cmd: (id, c) => { const s = shows.get(id); return s ? s.cmd(c).then(() => true) : false; },
+  hold: (id, on) => { const s = shows.get(id); if (s) return s.hold(!!on); },
+  // how many files may be open at once on this computer (each takes about 300 MB)
+  room: () => Math.max(2, Math.min(8, Math.floor(os.totalmem() / 1073741824 / 3))),
   ack: (id) => { const s = shows.get(id); if (s) s.ack(); },
   stop: (id) => { const s = shows.get(id); if (s) { shows.delete(id); s.close(); } },
   all: () => { for (const s of shows.values()) { s.dead = true; try { s.kid.kill('SIGKILL'); } catch (e) {} if (s.dir) try { fs.rmSync(s.dir, { recursive: true, force: true }); } catch (e) {} } shows.clear(); },

@@ -120,7 +120,7 @@ module.exports = function setupDeck({ app, ipcMain, getWin, fileOf }) {
     else if (MAC) canV = { ppt: hasApp('Microsoft PowerPoint'), keynote: hasApp('Keynote') };
     else if (WIN) { let p = false; try { execFileSync('reg', ['query', 'HKCR\\PowerPoint.Application\\CLSID', '/ve'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); p = true; } catch (e) {} canV = { ppt: p, keynote: false }; }
     else canV = { ppt: false, keynote: false };
-    canV.play = player.can(); // StageWall's own player
+    canV.play = player.can(); canV.room = player.room(); // StageWall's own player
     return canV;
   };
   const runs = new Map(); // id → { kind, dir, hwnd, before, title, slide, slides }
@@ -202,6 +202,7 @@ module.exports = function setupDeck({ app, ipcMain, getWin, fileOf }) {
   ipcMain.handle('deck-start', (_e, p) => (p && p.kind === 'play' ? player.start(p, (m, px) => (px ? raw(m, px) : tell(m))) : turn(() => start(p || {}))));
   ipcMain.handle('deck-cmd', (_e, id, c) => (player.has(id) ? player.cmd(id, c) : typeof c === 'object' ? false : turn(() => cmd(id, c))));
   ipcMain.handle('deck-stop', (_e, id) => (player.has(id) ? player.stop(id) : turn(() => stop(id))));
+  ipcMain.handle('deck-hold', (_e, id, on) => player.hold(id, on));
   ipcMain.on('deck-ack', (_e, id) => player.ack(id));
   // the file itself, for the page to prepare
   ipcMain.handle('deck-bytes', async (_e, p) => { const f = p.hash ? fileOf && fileOf(p.hash) : p.path; if (!f || !fs.existsSync(f)) return null; return fs.promises.readFile(f); });
