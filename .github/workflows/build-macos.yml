@@ -1,13 +1,13 @@
 # Builds every installer on GitHub's own computers, so you don't need a Mac yourself:
 #   StageWall Production and StageWall Display for Mac (.pkg and .dmg, for Intel and for Apple silicon) and for Windows (Setup.exe)
 #  • Every push to main: Actions tab ▸ latest "Build installers" run ▸ "Artifacts" ▸ StageWall-Windows, StageWall-Mac-Intel, StageWall-Mac-AppleSilicon
-#  • Push a tag such as v1.0 to also publish a Release with all installers attached
+#  • When the version in chromium/package.json is new, the run also publishes a Release (such as v1.3.2) with all the installers:
+#    that is what Help ▸ Check for Updates finds. The same version is never published twice
 #  • Or run it by hand: Actions ▸ Build installers ▸ Run workflow
 name: Build installers
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: write
@@ -42,11 +42,6 @@ jobs:
         with:
           name: StageWall-Mac-${{ matrix.name }}
           path: dist/*
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
   windows:
     name: Windows
     runs-on: ubuntu-latest
@@ -64,8 +59,39 @@ jobs:
         with:
           name: StageWall-Windows
           path: dist/*
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  release:
+    name: Release (when the version is new)
+    needs: [mac, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Is this version published already?
+        run: |
+          V=$(node -p "require('./chromium/package.json').version")
+          mkdir -p /tmp/b/web && cp chromium/*.js /tmp/b/ && cp LEDVisualizer/Web/index.html /tmp/b/web/
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          echo "build=$(node -p "require('/tmp/b/build.js').of('/tmp/b').build")" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GH_REPO/releases/tags/v$V" >/dev/null 2>&1; then echo "new=no" >> "$GITHUB_OUTPUT"; echo "v$V is published already"; else echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.new == 'yes'
+        uses: actions/download-artifact@v4
         with:
-          files: dist/*
+          pattern: StageWall-*
+          merge-multiple: true
+          path: dist
+      - if: steps.v.outputs.new == 'yes'
+        name: Publish
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+          BUILD: ${{ steps.v.outputs.build }}
+        run: |
+          ls -la dist
+          [ "$(ls dist | wc -l)" = 10 ] || { echo "10 installers expected"; exit 1; }
+          { echo "Build $BUILD"; echo; git log -1 --format=%b | grep -v '^Co-Authored-By:'; } > /tmp/notes.md
+          # everything is uploaded first and shown last, so nobody finds half a release
+          gh release create "$TAG" dist/* --draft --target "$GITHUB_SHA" --title "StageWall ${TAG#v}" --notes-file /tmp/notes.md
+          gh release edit "$TAG" --draft=false --latest

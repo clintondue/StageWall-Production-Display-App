@@ -26,28 +26,76 @@ const NAME = PKG.productName || 'StageWall Production';
 // code, wherever it was built) and when it was built; global.STAGEWALL_INSTALLED is set when an update runs
 const BUILD = Object.assign(require('./build.js').of(__dirname), { version: PKG.version, updated: !!global.STAGEWALL_INSTALLED });
 ipcMain.on('build-info', (e) => { e.returnValue = BUILD; });
-// Updates: StageWall Production looks at the repository's latest release (quietly a minute after it starts,
-// or from Help ▸ Check for Updates) and says when a newer version is there to download
+// Updates: StageWall Production looks at the repository's latest release (quietly a minute after it starts, or from
+// Help ▸ Check for Updates), downloads the installer for this computer, checks it and opens it
 const RELEASES = 'https://github.com/clintondue/StageWall-Production-Display-App/releases/latest';
-const newer = (a, b) => { const x = String(a).replace(/^v/, '').split('.').map(Number), y = String(b).replace(/^v/, '').split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+const RELEASE_API = 'https://api.github.com/repos/clintondue/StageWall-Production-Display-App/releases/latest';
+const verOf = (t) => { const m = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(t)); return m ? [+m[1], +m[2], +(m[3] || 0)] : [0, 0, 0]; }; // also from names like StageWall-v1.3.0
+const newer = (a, b) => { const x = verOf(a), y = verOf(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+const verText = (t) => verOf(t).join('.');
+const sizeText = (n) => Math.round(n / 1e6) + ' MB';
 function latestRelease() {
   return new Promise((resolve) => {
     try {
       const { net } = require('electron');
-      const r = net.request({ url: 'https://api.github.com/repos/clintondue/StageWall-Production-Display-App/releases/latest', headers: { 'User-Agent': 'StageWall', Accept: 'application/vnd.github+json' } });
-      const b = []; r.on('response', (res) => { res.on('data', (d) => b.push(d)); res.on('end', () => { try { const j = JSON.parse(Buffer.concat(b).toString('utf8')); resolve(j && j.tag_name ? { tag: j.tag_name, url: j.html_url || RELEASES } : null); } catch (e) { resolve(null); } }); });
+      const r = net.request({ url: RELEASE_API, headers: { 'User-Agent': 'StageWall', Accept: 'application/vnd.github+json' } });
+      const b = []; r.on('response', (res) => { res.on('data', (d) => b.push(d)); res.on('end', () => { try { const j = JSON.parse(Buffer.concat(b).toString('utf8'));
+        resolve(j && j.tag_name ? { tag: j.tag_name, url: String(j.html_url || '').startsWith('https://github.com/') ? j.html_url : RELEASES, at: Date.parse(j.published_at) || 0, build: (/\bbuild:?\s*`?([0-9a-f]{7})\b/i.exec(j.body || '') || [])[1] || '', file: installerOf(j.assets || []) } : null); } catch (e) { resolve(null); } }); });
       r.on('error', () => resolve(null)); setTimeout(() => resolve(null), 10000); r.end();
     } catch (e) { resolve(null); }
   });
 }
+// the installer for this computer. GitHub writes the spaces in a file's name as dots
+function installerOf(assets) {
+  const chip = process.arch === 'arm64' || app.runningUnderARM64Translation ? 'AppleSilicon' : 'Intel';
+  const want = process.platform === 'win32' ? /^StageWall.Production.Setup.*\.exe$/i : process.platform === 'darwin' ? new RegExp('^StageWall.Production.*-' + chip + '\\.pkg$', 'i') : null;
+  const a = want && assets.find((x) => want.test(x.name)); if (!a || !/^https:\/\/github\.com\/clintondue\/StageWall-Production-Display-App\/releases\/download\//i.test(a.browser_download_url || '')) return null;
+  return { name: path.basename(a.name), url: a.browser_download_url, size: a.size, sha: (/^sha256:([0-9a-f]{64})$/.exec(a.digest || '') || [])[1] || '' };
+}
+// into Downloads, with a small progress window (closing it cancels); what arrived is checked against GitHub's own fingerprint
+function fetchInstaller(f) {
+  const fs = require('fs'), crypto = require('crypto'), { net } = require('electron'), to = path.join(app.getPath('downloads'), f.name), part = to + '.part';
+  return new Promise((resolve, reject) => {
+    const w = new BrowserWindow({ width: 440, height: 150, useContentSize: true, resizable: false, minimizable: true, maximizable: false, fullscreenable: false, title: 'Downloading the update', backgroundColor: '#151820', autoHideMenuBar: true, parent: win || undefined, webPreferences: { sandbox: true } });
+    w.setMenuBarVisibility(false);
+    w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!DOCTYPE html><title>Downloading the update</title><style>body{margin:0;padding:22px 24px;background:#151820;color:#e8ebf2;font:14px Inter,"Segoe UI",system-ui,sans-serif;user-select:none}#b{height:8px;border-radius:4px;background:#262b37;overflow:hidden;margin:16px 0 12px}#i{height:100%;width:0;background:#4f7bff}small{color:#8a93a6}</style><div>Downloading StageWall Production…</div><div id="b"><div id="i"></div></div><small id="t">Connecting…</small>'));
+    let got = 0, done = false, shown = 0, last = Date.now(); const h = crypto.createHash('sha256'), out = fs.createWriteStream(part);
+    const end = (err) => { if (done) return; done = true; clearInterval(stall); try { rq.abort(); } catch (e) {} if (win) win.setProgressBar(-1); if (!w.isDestroyed()) w.destroy();
+      out.end(() => { if (!err && got !== f.size) err = new Error('the download is not complete'); if (!err && f.sha && h.digest('hex') !== f.sha) err = new Error('the file that arrived is damaged');
+        if (err) { fs.rm(part, { force: true }, () => {}); return reject(err); } fs.rename(part, to, (e) => (e ? reject(e) : resolve(to))); }); };
+    const stall = setInterval(() => { if (Date.now() - last > 60000) end(new Error('the connection stopped')); }, 5000);
+    out.on('error', (e) => end(e)); w.on('close', () => end(Object.assign(new Error('cancelled'), { cancelled: true })));
+    const rq = net.request({ url: f.url, headers: { 'User-Agent': 'StageWall' } });
+    rq.on('error', (e) => end(e));
+    rq.on('response', (res) => { if (res.statusCode !== 200) return end(new Error('GitHub answered ' + res.statusCode));
+      res.on('data', (d) => { if (done) return; got += d.length; last = Date.now(); h.update(d); out.write(d); if (last - shown < 150) return; shown = last; const p = Math.min(1, got / f.size);
+        if (win) win.setProgressBar(p); w.webContents.executeJavaScript(`document.getElementById('i').style.width='${(p * 100).toFixed(1)}%';document.getElementById('t').textContent='${sizeText(got)} of ${sizeText(f.size)}'`).catch(() => {}); });
+      res.on('end', () => end()); res.on('error', (e) => end(e)); });
+    rq.end();
+  });
+}
+let updating = false;
 async function checkUpdates(loud) {
-  const { dialog } = require('electron');
-  const r = await latestRelease();
-  if (!r) { if (loud) dialog.showMessageBox(win || undefined, { type: 'info', message: 'Couldn\'t check for updates', detail: 'GitHub didn\'t answer. Check the internet connection, or look at ' + RELEASES, buttons: ['OK'] }); return; }
-  if (newer(r.tag, PKG.version)) {
-    const ok = await dialog.showMessageBox(win || undefined, { type: 'info', message: `${NAME} ${r.tag.replace(/^v/, '')} is available`, detail: `You have ${String(PKG.version).replace(/\.0$/, '')}. Download the installer for your computer from the release page, then update the display computers from Display computers.`, buttons: ['Open the Release Page', 'Later'], defaultId: 0, cancelId: 1 });
-    if (ok.response === 0) shell.openExternal(r.url);
-  } else if (loud) dialog.showMessageBox(win || undefined, { type: 'info', message: `${NAME} is up to date`, detail: `Version ${String(PKG.version).replace(/\.0$/, '')} · build ${BUILD.build}`, buttons: ['OK'] });
+  const { dialog } = require('electron'), fs = require('fs'), ask = (o) => dialog.showMessageBox(win || undefined, Object.assign({ type: 'info' }, o)).then((r) => r.response);
+  if (updating) return; const r = await latestRelease(), LATER = path.join(app.getPath('userData'), 'update-later.txt');
+  if (!r) { if (loud) ask({ message: 'Couldn\'t check for updates', detail: 'GitHub didn\'t answer. Check the internet connection, or look at ' + RELEASES, buttons: ['OK'] }); return; }
+  const up = newer(r.tag, PKG.version), other = !up && !newer(PKG.version, r.tag) && r.build && r.build !== BUILD.build && r.at > Date.parse(BUILD.date.replace(' ', 'T'));
+  if (!up && !(loud && other)) { if (loud) ask({ message: `${NAME} is up to date`, detail: `Version ${verText(PKG.version)} · build ${BUILD.build}`, buttons: ['OK'] }); return; }
+  if (!loud) { try { if (fs.readFileSync(LATER, 'utf8') === r.tag) return; } catch (e) {} } // it was put off: only the menu asks again
+  updating = true;
+  try {
+    const B = r.file ? ['Download and Install', 'Open the Release Page', 'Later'] : ['Open the Release Page', 'Later'];
+    const c = B[await ask({ message: `${NAME} ${verText(r.tag)} is available`, detail: `You have ${verText(PKG.version)}, build ${BUILD.build}.${r.file ? ` The new installer is ${sizeText(r.file.size)} and goes into your Downloads folder.` : ' Download the installer for your computer from the release page.'}`, buttons: B, defaultId: 0, cancelId: B.length - 1 })];
+    if (c === 'Later') { try { fs.writeFileSync(LATER, r.tag); } catch (e) {} return; }
+    if (c !== 'Download and Install') { shell.openExternal(r.url); return; }
+    let file; try { file = await fetchInstaller(r.file); } catch (e) {
+      if (!e.cancelled && await ask({ type: 'warning', message: 'The update couldn\'t be downloaded', detail: (/^net::/.test(e.message) ? 'The connection to GitHub was lost' : String(e.message || e).replace(/^./, (c) => c.toUpperCase())) + '.', buttons: ['OK', 'Open the Release Page'], defaultId: 0, cancelId: 0 }) === 1) shell.openExternal(r.url); return; }
+    const saved = await (win ? win.webContents.executeJavaScript('window.stagewallSave?window.stagewallSave():false').catch(() => false) : false);
+    const go = await ask({ type: saved ? 'info' : 'warning', message: `StageWall ${verText(r.tag)} is ready to install`, detail: (saved ? 'Your project is saved. ' : 'This show isn\'t saved in a project folder: choose Not Now and save it first if you want to keep it. ') + 'StageWall Production closes, and so does StageWall Display if it runs on this computer. Don\'t do this during a show.\n\nAfterwards, update the display computers in Display computers ▸ Update StageWall Display.', buttons: ['Install Now', 'Not Now'], defaultId: saved ? 0 : 1, cancelId: 1 });
+    if (go !== 0) { shell.showItemInFolder(file); return; }
+    const err = await shell.openPath(file); if (err) { await ask({ type: 'warning', message: 'The installer didn\'t open', detail: err + '\nOpen it yourself: ' + file, buttons: ['OK'] }); shell.showItemInFolder(file); return; }
+    setTimeout(() => app.quit(), 1500);
+  } finally { updating = false; }
 }
 function showAbout() {
   const { dialog } = require('electron');

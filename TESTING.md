@@ -19,7 +19,8 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [ ] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [ ] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [ ] Help ▸ About shows version 1.3.1 and the same build code on every computer.
+- [ ] Help ▸ About shows version 1.3.2 and the same build code on every computer.
+- [ ] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [ ] Help ▸ Check for Updates answers (up to date, or a newer release).
 
 ## 2. Display computers

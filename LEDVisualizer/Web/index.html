@@ -2029,6 +2029,8 @@ async function prjHistoryOpen(){
     PRJ=null;const o=await prjOpenRead(rd);toast('Restored the version from '+fmt(v.at)+(o&&o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing`:''));
   });
 }
+// before an update is installed (main.js): the open project is saved. false: there is no project to save to
+window.stagewallSave=async()=>{if(!PRJ)return false;clearTimeout(prjAutosave.t);await prjSave(false);await PRJBUSY;return true};
 
 /* ---------- System refresh rate (StageWall Production) ----------
    One refresh rate for the whole system (default 60 Hz). Choosing it checks every display: this
