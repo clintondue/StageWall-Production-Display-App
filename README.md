@@ -2,7 +2,7 @@
 
 **Version 1.3.3 · for Mac (Apple silicon and Intel) and Windows**
 
-StageWall Production is an LED-screen previsualization and playback system. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
+StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
 It comes as two apps, each for **macOS and Windows**:
 
@@ -234,7 +234,7 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 - **Add** while the show plays works the same way: the new scenario opens for editing, and the playing one keeps running without a blank frame.
 - While you edit, the **play button** pauses and resumes the playing scenario, and **Go** on another scenario puts that one on the outputs; you keep editing. Clicking the playing scenario's name brings you back to it.
 
-### Output Mapping
+### Wall Patch (Output Mapping)
 
 Click **Output Mapping** in the top bar to open it in its own window. The **3D stage shows the Composition**: each LED screen shows its own real-size area of it. The **outputs** are what goes to your devices.
 
@@ -261,7 +261,7 @@ Click **Output Mapping** in the top bar to open it in its own window. The **3D s
 
 ---
 
-## Display computers
+## Screen Deck (Display computers)
 
 ### StageWall Display
 
