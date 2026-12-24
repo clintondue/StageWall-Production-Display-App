@@ -72,7 +72,7 @@ end run`;
       const own = !done && require('./player.js').can(); if (own) done = await got('StageWall', require('./player.js').convert(src, out, X));
       if (done) return { ok: true, pdf: fs.readFileSync(out), rough: KEY && (!!so || !!own) && !TEST };
       console.error('slides:', tried.join(' | '));
-      if (KEY) return { error: MAC ? (hasApp('Keynote') ? 'Keynote couldn\'t convert it. In Keynote, choose File ▸ Export To ▸ PDF and add that' : 'Keynote isn\'t installed on this Mac. Install it, or add a Mac that has it in Display computers') : 'Windows has no Keynote. Add a Mac that has it: install StageWall Display on it and add it in Display computers. Or export the presentation from Keynote as a PDF', detail: tried.join(' | ') };
+      if (KEY) return { error: MAC ? (hasApp('Keynote') ? 'Keynote couldn\'t convert it. In Keynote, choose File ▸ Export To ▸ PDF and add that' : 'Keynote isn\'t installed on this Mac. Install it, or add a Mac that has it in Screen Deck') : 'Windows has no Keynote. Add a Mac that has it: install StageWall Display on it and add it in Screen Deck. Or export the presentation from Keynote as a PDF', detail: tried.join(' | ') };
       const none = !tried.length || (WIN && !so && /80040154|class not registered|New-Object|Cannot create|Retrieving the COM/i.test(tried.join()));
       return { error: none ? 'PowerPoint isn\'t installed on this computer. Save the presentation as a PDF and add that' : 'PowerPoint couldn\'t convert it. Save the presentation as a PDF and add that', detail: tried.join(' | ') };
     } catch (e) { return { error: String(e.message) }; } finally { for (const d of [dir, dir2]) if (d) fs.rm(d, { recursive: true, force: true, maxRetries: 3 }, () => {}); }

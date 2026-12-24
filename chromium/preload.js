@@ -1,4 +1,4 @@
-// Gives the page the computer's displays (Output Mapping "Device" menu) and the Director / display-computer link.
+// Gives the page the computer's displays (Wall Patch "Device" menu) and the Director / display-computer link.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('stagewall', {
   // show control: commands from OSC / HTTP, and what is playing for /status

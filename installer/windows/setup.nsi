@@ -26,7 +26,7 @@ VIAddVersionKey "LegalCopyright" "clintondue"
 !ifdef DISPLAY
   !define MUI_WELCOMEPAGE_TEXT "This installs ${NAME}, the display-computer app for StageWall Production.$\r$\n$\r$\nIt finds the StageWall Production Director on your network, downloads the show and shows the output screens the Director assigns to this PC's displays, in sync.$\r$\n$\r$\nClick Next to continue."
 !else
-  !define MUI_WELCOMEPAGE_TEXT "This installs ${NAME}, the LED screen previsualization and output mapping app, together with StageWall Display, which plays the outputs on this PC's own displays and can keep the show running when Production is closed.$\r$\n$\r$\nClick Next to continue."
+  !define MUI_WELCOMEPAGE_TEXT "This installs ${NAME}, the Virtual Stage and Wall Patch app for LED screens, together with StageWall Display, which plays the outputs on this PC's own displays and can keep the show running when Production is closed.$\r$\n$\r$\nClick Next to continue."
 !endif
 ; started through Explorer, so it runs as the normal user: Windows doesn't let files be dragged from
 ; Explorer into a program that runs as administrator (which this installer does)

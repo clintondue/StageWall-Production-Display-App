@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
-<meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage, in the spirit of media-server software such as disguise d3. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in an Output Mapping window modelled on Resolume Arena's Advanced Output: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
+<meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage, in the spirit of media-server software such as disguise d3. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in an Wall Patch window modelled on Resolume Arena's Advanced Output: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <style>
 :root{color-scheme:dark;--bg:#0e1015;--pn:#151820;--pn2:#1b1f29;--ln:#262b37;--ink:#e8ebf2;--mu:#8a93a6;--acc:#4f7bff;--pink:#ff5c8a;--bad:#ff4d4d}
@@ -50,8 +50,8 @@ header h1 b{color:var(--acc)}
   <h1><b>StageWall</b> Production</h1>
   <select id="cam" aria-label="Camera"><option value="">Camera…</option><option value="fit">Fit all screens (F)</option><option value="foh">Front of house</option><option value="wide">Wide</option><option value="side">Side</option><option value="top">Top</option></select>
   <div class="seg" title="Gizmo mode (W / E)"><button id="m-move" class="on">Move</button><button id="m-rot">Rotate</button></div>
-  <button id="b-ao" title="Output mapping: output screens, slices and devices, like Resolume Arena's Advanced Output. Opens in its own window.">Output Mapping</button>
-  <button id="b-net" hidden title="Display computers on the network: other Macs and PCs that show outputs for this Director">Display computers</button>
+  <button id="b-ao" title="Wall Patch: output screens, slices and devices, like Resolume Arena's Advanced Output. Opens in its own window.">Wall Patch</button>
+  <button id="b-net" hidden title="Screen Deck: the display computers on the network, other Macs and PCs that show outputs for this Director">Screen Deck</button>
   <span class="sp"></span>
   <div class="seg" id="panes" title="Show or hide panels"><button id="pv-l" class="on" aria-pressed="true" aria-label="Left panel" title="Left panel ( [ )"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="1" width="6" height="14" rx="1" fill="currentColor"/></svg></button><button id="pv-b" class="on" aria-pressed="true" aria-label="Bottom panel" title="Bottom panel ( \ )"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="10" width="18" height="5" rx="1" fill="currentColor"/></svg></button><button id="pv-r" class="on" aria-pressed="true" aria-label="Right panel" title="Right panel ( ] )"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="1" width="6" height="14" rx="1" fill="currentColor"/></svg></button></div>
   <button id="b-undo" title="Undo (Ctrl+Z)">Undo</button><button id="b-redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
@@ -317,7 +317,7 @@ function sample(){
 }
 
 let state=null, dirty=true, playing=true, T=0, media=null;
-// Output Mapping editor state, and helpers used across the page
+// Wall Patch editor state, and helpers used across the page
 const AO={open:false,mode:'tr',view:null,drag:null,fitted:true,split:true};
 const adv=()=>!!state; // output mapping is always on in the Mac app
 let outFade=1,lastLoopT=0; // crossfade level for the video outputs; time of the last main-loop frame
@@ -2118,9 +2118,9 @@ async function netHzSet(m){
 }
 setTimeout(async()=>{if(NETP||!window.stagewall||!window.stagewall.hz)return;try{SR.canLocal=await window.stagewall.hz.can()}catch(e){}},0);
 
-/* ---------- Calculations in the Output Mapping window ----------
+/* ---------- Calculations in the Wall Patch window ----------
    The main window's number boxes take calculations through the web version's code (calc() and the
-   number-box upgrade). The Output Mapping window is a separate window, so the same handling is
+   number-box upgrade). The Wall Patch window is a separate window, so the same handling is
    installed there too: a calculation is held back while typed and worked out on Enter or leaving. */
 function calcInstall(W){
   if(!W||W.__calc)return;W.__calc=1;
@@ -2161,7 +2161,7 @@ function scrBase(){if(!state||!Array.isArray(state.screens))return;
 
 /* ---------- Edit while live ----------
    Go puts a scenario on the outputs. Clicking another scenario's name opens it here for editing while
-   the outputs (output windows, Output Mapping, display computers) keep playing the Go scenario on its own
+   the outputs (output windows, Wall Patch, display computers) keep playing the Go scenario on its own
    clock. LV is that live scenario while another one is being edited (null when they are the same). */
 var LV=null,LVPASS=false,LVNONE=new Set();
 function lvState(){
@@ -2273,7 +2273,7 @@ function pvApply(force){
 function pvSet(m){PV.mode=m;try{localStorage.setItem('ledviz-pv',m)}catch(e){}pvApply(true);if(typeof netRender==='function')netRender(true)}
 // draw the composition (and upload it for the 3D view) this frame?
 function pvDraw(now,edited){
-  if(PV.eff==='full'||NETP||LV||AO.open)return true; // the Output Mapping editor shows the outputs live
+  if(PV.eff==='full'||NETP||LV||AO.open)return true; // the Wall Patch editor shows the outputs live
   if(PV.eff==='off'&&playing&&!edited&&now-PV.camAt>600)return false;
   if(!edited&&now-PV.lastDraw<31)return false;
   PV.lastDraw=now;PV.need=true;return true;
@@ -2293,17 +2293,17 @@ function pvBadge(){
   if(!PV.badge){
     const b=document.createElement('button');b.id='pv-badge';b.type='button';
     b.style.cssText='position:absolute;left:10px;bottom:10px;z-index:5;font:500 11px Inter,sans-serif;color:#cfd6e4;background:rgba(15,18,24,.78);border:1px solid var(--ln);border-radius:6px;padding:4px 8px;min-height:0;cursor:pointer';
-    b.title='3D preview quality. Click to change (Auto, Full, Light, Off)';
-    b.addEventListener('click',()=>{const o=['auto','full','light','off'];pvSet(o[(o.indexOf(PV.mode)+1)%o.length]);toast('3D preview: '+pvText())});
+    b.title='Virtual Stage quality. Click to change (Auto, Full, Light, Off)';
+    b.addEventListener('click',()=>{const o=['auto','full','light','off'];pvSet(o[(o.indexOf(PV.mode)+1)%o.length]);toast('Virtual Stage: '+pvText())});
     if(getComputedStyle(vp).position==='static')vp.style.position='relative';
     vp.appendChild(b);PV.badge=b;
   }
-  PV.badge.textContent='3D preview: '+pvText();
+  PV.badge.textContent='Virtual Stage: '+pvText();
   PV.badge.style.display=PV.eff==='full'&&PV.mode!=='full'?'none':'';
 }
 const pvText=()=>PV.mode==='auto'?(PV.eff==='light'?'Light (display computers connected)':'Full'):PV.mode==='off'?'Off (still while playing; move the view to refresh)':pvLabel[PV.mode];
 function pvControls(){
-  return `<label class="lim" title="How much of this computer's graphics card the 3D view uses. Auto: Light while a display computer is connected">3D preview<select id="netp-pv">${['auto','full','light','off'].map(m=>`<option value="${m}"${m===PV.mode?' selected':''}>${m==='auto'?'Auto (Light with displays)':m==='light'?'Light (30 fps, lower resolution)':m==='off'?'Off while playing':'Full'}</option>`).join('')}</select></label>`;
+  return `<label class="lim" title="How much of this computer's graphics card the 3D stage uses. Auto: Light while a display computer is connected">Virtual Stage<select id="netp-pv">${['auto','full','light','off'].map(m=>`<option value="${m}"${m===PV.mode?' selected':''}>${m==='auto'?'Auto (Light with displays)':m==='light'?'Light (30 fps, lower resolution)':m==='off'?'Off while playing':'Full'}</option>`).join('')}</select></label>`;
 }
 orbit.addEventListener('change',()=>{PV.camAt=performance.now();PV.need=true});
 try{tc.addEventListener('change',()=>{PV.camAt=performance.now();PV.need=true})}catch(e){}
@@ -3418,7 +3418,7 @@ if(!NETP){
   const st=document.createElement('style');st.textContent='#sl-bar{display:inline-flex;align-items:center;gap:4px;margin-left:8px}#sl-bar[hidden]{display:none}#sl-bar button{width:34px;padding:0;font-size:17px}#sl-n{min-width:58px;text-align:center;font:600 14px \'Space Grotesk\',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}';document.head.appendChild(st);
   $('sl-p').onclick=()=>slGo('prev');$('sl-x').onclick=()=>slGo('next');
   // the arrows, and Page Up / Page Down that most clickers send: they change the slide while there are slides on the outputs, also when the timeline
-  // was clicked last (Shift + arrow still moves the playhead there); not while typing, in a dialog or in Output Mapping
+  // was clicked last (Shift + arrow still moves the playhead there); not while typing, in a dialog or in Wall Patch
   const KEYS={ArrowRight:'next',PageDown:'next',ArrowLeft:'prev',PageUp:'prev'};
   addEventListener('keydown',e=>{const to=KEYS[e.key],t=e.target;if(!to||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
     if(t.closest&&t.closest('input,textarea,select,dialog,[contenteditable]')||typeof aoEl!=='undefined'&&aoEl&&aoEl.contains(t))return;
@@ -3950,7 +3950,7 @@ function dkLine(){
 /* the layer in the inspector */
 function dkSay(key){
   const r=DK.on.get(key),l=(([c,r])=>{const [s,i]=r.split('#');return dkLayer(c,s,i)})([key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)]);if(!l)return '';const E=dkE(l),A=dkApp(E),h=dkHost(E);
-  if(!h)return l.eng==='app'&&l.kind==='keynote'?'No computer of this show has Keynote. Add a Mac that has it in Display computers, or play it with StageWall.':l.eng==='app'?'No computer of this show has PowerPoint. Install it on the display computers, or on this one, or play it with StageWall.':'The presentation player isn\'t on this computer. Install StageWall again with its setup.';
+  if(!h)return l.eng==='app'&&l.kind==='keynote'?'No computer of this show has Keynote. Add a Mac that has it in Screen Deck, or play it with StageWall.':l.eng==='app'?'No computer of this show has PowerPoint. Install it on the display computers, or on this one, or play it with StageWall.':'The presentation player isn\'t on this computer. Install StageWall again with its setup.';
   if(!dkLive().has(key))if(E==='play'){const w=DK.warm.get(key);return w&&w.ok?'Ready: it shows at once on Go.':w?w.say:'Plays when this scenario is on the outputs.'}return `Plays live in ${A} on ${dkName(h)} when this scenario is on the outputs.`;
   if(r&&r.say)return r.say;const all=netPlayersOnline().filter(p=>p.status&&p.status.deck&&p.status.deck[E]).map(p=>dkName(p.id));if(E==='play')return `Slide ${l.pg||1}${l.n?' of '+l.n:''}`+(r&&r.note?' · '+r.note:'');
   return `Slide ${l.pg||1}${l.n?' of '+l.n:''} · live in ${A} on ${all.length?all.join(', '):dkName(h)}`}
@@ -4046,7 +4046,7 @@ function mediaRelink(m,file){
 // File ▸ Export Pixel Maps
 async function pixelMapExport(){
   const api=window.stagewall&&window.stagewall.prj;if(!api||!api.saveFiles){toast('Exporting isn\'t available here.');return}
-  const outs=state.ao.screens.filter(sc=>sc.w>0&&sc.h>0);if(!outs.length){toast('There are no outputs yet: add them in Output Mapping.');return}
+  const outs=state.ao.screens.filter(sc=>sc.w>0&&sc.h>0);if(!outs.length){toast('There are no outputs yet: add them in Wall Patch.');return}
   const files=[],csv=[['Output','Output width','Output height','Device','Slice','On','Composition X','Composition Y','Composition width','Composition height','Output X','Output Y','Output width','Output height','Rotation','Flip H','Flip V','Corner pins','Mask','Soft edge'].join(',')];
   const q=v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
   outs.forEach((sc,oi)=>{
@@ -4081,7 +4081,7 @@ window.stagewallMenu=name=>{
   try{Promise.resolve(F()).catch(bad)}catch(e){bad(e)}return true};
 
 /* ---------- Prepare Show (StageWall Production) ----------
-   Display computers ▸ Prepare Show, or File ▸ Prepare Show: converts the media that still needs it, sends every
+   Screen Deck ▸ Prepare Show, or File ▸ Prepare Show: converts the media that still needs it, sends every
    display computer everything its outputs need, and has each one open its files. The window follows along and says
    when the show is ready, or what is in the way. Nothing in it stops or changes a show that is playing. */
 var PS={t:0,req:0,sent:new Map(),last:'',at:0,rates:null};
@@ -4098,7 +4098,7 @@ function psLook(){
   else if(!bad.length&&!miss.length)add('ok','Media',files.length?(files.length===1?'1 file, in the format the displays play':files.length+' files, all in the format the displays play'):'This show has no media files');
   // 2 outputs
   const outs=state.ao.screens.filter(s=>s.w>0&&s.h>0),none=outs.filter(s=>!OUT.devs[s.id]);
-  if(!outs.length)add('warn','No outputs yet','Add output screens in Output Mapping',{b:['om','Open']});
+  if(!outs.length)add('warn','No outputs yet','Add output screens in Wall Patch',{b:['om','Open']});
   else if(none.length)add('warn',none.length===1?'An output has no display':none.length+' outputs have no display',some(none.map(s=>s.name)),{b:['om','Open']});
   for(const s of outs){const d=OUT.devs[s.id];if(d&&d.kind==='display'&&!OUT.displays.some(x=>String(x.id)===String(d.id)))add('bad',s.name,'Its display is not connected to this computer',{b:['om','Open']})}
   // 3 display computers
@@ -4136,7 +4136,7 @@ function psLook(){
     const live=nd.filter(x=>x.on).length,have=`${a.need===1?'1 file ready':a.need?a.need+' files ready':'Show loaded'}${live?` · ${live} NDI source${live>1?'s':''}`:''}${mine.length?` · ${mine.length} output${mine.length>1?'s':''} open`:''}`;
     if(W.length)add('warn',nm,have+' · '+W.join(' · '),off.length?{b:['rates','Refresh rates…']}:old?{b:['net','Update…']}:{});else add('ok',nm,have);
   }
-  if(!ids.size&&!outs.some(s=>OUT.devs[s.id]))add('warn','No display computers','Add them in Display computers',{b:['net','Open']});
+  if(!ids.size&&!outs.some(s=>OUT.devs[s.id]))add('warn','No display computers','Add them in Screen Deck',{b:['net','Open']});
   return R;
 }
 function psDraw(){
@@ -4185,7 +4185,7 @@ async function netDoPrep(m){
 }
 
 
-/* ---------- Output Mapping window (laid out like Resolume Arena's Advanced Output) ---------- */
+/* ---------- Wall Patch window (laid out like Resolume Arena's Advanced Output) ---------- */
 // top: presets and the Composition / Output Transformation tabs; left: screens and their
 // slices; middle: canvas; right: properties of the selected screen or slice. Opens in its own window.
 const AOCSS=`#ao{position:absolute;inset:0;display:flex;flex-direction:column;background:#0b0d12;z-index:2;color:var(--ink)}
@@ -4247,10 +4247,10 @@ function aoBuild(){
     <span id="ao-pname" hidden style="display:flex;gap:6px"><input id="ao-pin" type="text" placeholder="Preset name" aria-label="Preset name"><button id="ao-pok" class="on">Save</button><button id="ao-pcancel">Cancel</button></span>
     <div class="seg ao-tabs"><button data-tab="in" title="Choose which part of the composition each slice shows">Composition</button><button data-tab="out">Output Transformation</button></div>
     <span class="sp"></span><span id="ao-msg" role="status" style="font-size:12px;color:var(--mu)"></span>
-    <label id="ao-splitl"><input id="ao-split" type="checkbox" style="accent-color:var(--acc)">3D view</label>
+    <label id="ao-splitl"><input id="ao-split" type="checkbox" style="accent-color:var(--acc)">Virtual Stage</label>
     <button id="ao-x">Close</button></div>
   <div class="ao-main"><aside id="ao-tree" aria-label="Screens and slices"></aside>
-    <div id="ao-stage"><div id="ao-tools"></div><canvas id="ao-cv" tabindex="0" aria-label="Output mapping canvas"></canvas><div id="ao-tip"></div></div>
+    <div id="ao-stage"><div id="ao-tools"></div><canvas id="ao-cv" tabindex="0" aria-label="Wall Patch canvas"></canvas><div id="ao-tip"></div></div>
     <aside id="ao-side" aria-label="Properties"></aside></div>`;
   vpw.appendChild(aoEl);aoCv=aoQ('ao-cv');aoG=aoCv.getContext('2d');aoEvents();
 }
@@ -4280,7 +4280,7 @@ function aoMakeWin(){
   let w=null;
   try{w=window.open('','stagewall-ao','width=1320,height=820');if(!w)return null;w.document.body}catch(e){try{w&&w.close()}catch(_){}return null}
   const d=w.document;d.open();d.write('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title></title></head><body class="ao-win"></body></html>');d.close();
-  d.title='Output Mapping · '+(document.title||'StageWall Production');
+  d.title='Wall Patch · '+(document.title||'StageWall Production');
   const base=d.createElement('base');base.href=location.href;d.head.appendChild(base);
   document.querySelectorAll('link[rel=stylesheet],style').forEach(n=>d.head.appendChild(d.importNode(n,true)));
   try{calcInstall(w)}catch(e){}
@@ -4890,7 +4890,7 @@ function aoLedSide(P){
 /* ---------- Director and display computers ----------
    Director (normal mode): publishes the show to display computers on the network: the show with its media
    (when it changes), every edit, Go, play / pause and the clock, and which output screen each of their
-   displays shows (Output Mapping → Device). Display computer (?display=1): hides the editor, shows a status
+   displays shows (Wall Patch → Device). Display computer (?display=1): hides the editor, shows a status
    screen, loads what the Director sends, follows its clock and opens the assigned outputs full screen. */
 var NETP=/[?&]display=1/.test(location.search);
 var NET={api:window.stagewall&&window.stagewall.net,info:null,players:[],found:[],tries:{},rev:0,mediaKey:'',stT:0,clT:0,lastClock:'',err:'',
@@ -4942,7 +4942,7 @@ function netShowState(){const a=act();if(a)a.snap=snap();const P=JSON.parse(JSON
 function netClockNow(){if(!netOn()||NETP||netHolding()||NET.free)return;const sk=NET.seekN||0,m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now(),sk}:{t:'clock',T,playing,active:state.active,at:Date.now(),sk};NET.api.send(m)} // sk counts your seeks, which displays follow at once
 function netClockSoon(){if(!netOn()||NETP)return;clearTimeout(NET.clT);NET.clT=setTimeout(netClockNow,30)}
 function netGo(id,hold){if(!netOn()||NETP)return;if(NET.goSent!==id)NET.api.send({t:'go',id,hold:!!hold,at:Date.now()});netClockNow()} // (goSent: they know already, tcroute.js)
-// Output Mapping: output screens shown on display computers
+// Wall Patch: output screens shown on display computers
 function netAssignAll(){if(!netOn()||NETP||netHolding())return; // not before Production has taken over the displays' outputs
   const all={};
   for(const [sid,d] of Object.entries(OUT.devs))if(d&&d.kind==='remote'&&aoScr(sid))(all[d.player]=all[d.player]||{})[sid]=String(d.display);
@@ -5181,7 +5181,7 @@ function netBuildPanel(){
 #netp .pc.bad{border-color:#e5484d}#b-net .cnt.bad{background:#e5484d;color:#fff}
 #b-net .cnt{display:inline-block;min-width:16px;padding:0 4px;margin-left:6px;border-radius:8px;background:#21c7a8;color:#06231d;font-size:11px;font-weight:700;line-height:16px}`;
   document.head.appendChild(st);
-  const d=document.createElement('div');d.id='netp';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Display computers');document.body.appendChild(d);
+  const d=document.createElement('div');d.id='netp';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Screen Deck');document.body.appendChild(d);
   d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='netp-x'){netPanel(false);return}
     if(b.id==='netp-srchk'){srCheck(false,true);return}
@@ -5204,7 +5204,7 @@ function netBuildPanel(){
   d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-bk')netBackupSet(e.target.value);if(e.target.id==='netp-sr')srSet(e.target.value)});
 }
 function netPanel(on){netBuildPanel();const d=$('netp'),o=on??d.hidden;d.hidden=!o;$('b-net').classList.toggle('on',o);if(o)netRender(true)}
-function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().length;b.title=n?n+' display computer'+(n>1?'s':'')+' connected':'Display computers on the network';const bad=Object.values(NET.health||{}).filter(h=>h.msg).length;b.innerHTML='Display computers'+(n?`<span class="cnt">${n}</span>`:'')+(bad?`<span class="cnt bad" title="${bad} display computer${bad>1?'s need':' needs'} attention">⚠ ${bad}</span>`:'')}
+function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().length;b.title=n?n+' display computer'+(n>1?'s':'')+' connected':'Screen Deck: the display computers on the network';const bad=Object.values(NET.health||{}).filter(h=>h.msg).length;b.innerHTML='Screen Deck'+(n?`<span class="cnt">${n}</span>`:'')+(bad?`<span class="cnt bad" title="${bad} display computer${bad>1?'s need':' needs'} attention">⚠ ${bad}</span>`:'')}
 function netRender(force){
   netBtn();const d=$('netp');if(!d||d.hidden)return;const I=NET.info||{};
   if(NET.volDrag&&!force)return; // don't rebuild the panel under a volume slider being dragged
@@ -5217,8 +5217,8 @@ function netRender(force){
   {const f=document.activeElement;if(f&&d.contains(f)&&((f.tagName==='SELECT'&&NET.selOpen)||(f.tagName==='INPUT'&&!/^(range|checkbox|radio|button)$/.test(f.type))||f.tagName==='TEXTAREA')){NET.renderLater=true;return}}
   const rk=JSON.stringify([NET.bk,NET.bkState,(NET.others||[]).map(o=>o.id+o.name),NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips,NET.gpu&&[NET.gpu.temp,NET.gpu.load,NET.gpu.name]]);if(!force&&rk===NET.rk)return;NET.rk=rk;
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
-  d.innerHTML=`<div class="wh"><b>Display computers</b><button id="netp-x" aria-label="Close">✕</button></div>
-  <div class="note">This computer is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Output Mapping</b> → screen → <b>Device</b>.</div>
+  d.innerHTML=`<div class="wh"><b>Screen Deck</b><button id="netp-x" aria-label="Close">✕</button></div>
+  <div class="note">This computer is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Wall Patch</b> → screen → <b>Device</b>.</div>
   
 
   ${srControls()}
@@ -5244,7 +5244,7 @@ function netRender(force){
   ${(()=>{const ad=new Set(netAdopted()),on=new Set(netPlayersOnline().map(p=>p.id)),A=NET.found.filter(f=>!ad.has(f.id)&&!on.has(f.id));
     return A.length?A.map(f=>{const other=f.dir&&f.dir!==(NET.info&&NET.info.id);return `<div class="pc"><div class="t"><span class="ndot ${other?'warn':'on'}"></span><b>${esc(f.name)}</b><button data-id="${esc(f.id)}" data-a="add"${other?` data-other="${esc(f.dirName||'another Director')}"`:''}>${other?'Take over':'Add'}</button></div>
       <small>${esc([f.app,f.os,f.host].filter(Boolean).join(' · '))} · ${other?'In use by '+esc(f.dirName||'another Director'):'Free'}</small></div>`}).join(''):''})()}
-  <div style="display:flex;gap:8px;margin-top:8px"><button id="netp-prep" class="pri" title="Convert the media, copy it to every display computer and check that everything is ready">Prepare Show</button><button id="netp-om">Open Output Mapping</button></div>`;
+  <div style="display:flex;gap:8px;margin-top:8px"><button id="netp-prep" class="pri" title="Convert the media, copy it to every display computer and check that everything is ready">Prepare Show</button><button id="netp-om">Open Wall Patch</button></div>`;
 }
 /* remote control: a window with the display computer's screen, and our mouse and keyboard on it.
    The picture is live video (WebRTC) from the display computer's page; one that can't do that sends pictures one by one (/screen.mjpg) */
@@ -5445,7 +5445,7 @@ async function netMsg(m){
   if(m.t==='identify'){AO.identUntil=performance.now()+(m.until||3000);AO.identScr=m.scr||'*';NET.identName=true;return}
 }
 // the timeline's volume and mute are for the Production computer only: a display computer plays at full
-// show level, scaled only by its own Volume (set in Production → Display computers)
+// show level, scaled only by its own Volume (set in Production → Screen Deck)
 const netKeep=()=>((NET.man&&NET.man.man&&NET.man.man.files)||[]).map(f=>f.h).filter(Boolean);
 async function netMediaUsage(){if(!NETP||!NET.api||!NET.api.mediaUsage||!NET.loadedRev||NET.loading)return;try{NET.cache=await NET.api.mediaUsage(netKeep())}catch(e){}}
 async function netDoClean(m){
@@ -5514,7 +5514,7 @@ function netDropRate(){
   const per=Math.round((d-L.d)*60000/(now-L.at));NET.dropR=per;NET.dropF=t>L.t?(d-L.d)/(t-L.t):0;return per;
 }
 // Health: Production watches every display computer it uses and says so when one drops out, falls out of
-// sync, stutters or drops frames (once per problem; the card and the Display computers button stay marked)
+// sync, stutters or drops frames (once per problem; the card and the Screen Deck button stay marked)
 function netHealth(){
   if(NETP||!netOn())return;NET.health=NET.health||{};const now=Date.now();
   for(const id of netAdopted()){const p=NET.players.find(x=>x.id===id),h=NET.health[id]=NET.health[id]||{},s=(p&&p.status)||{};
@@ -5771,7 +5771,7 @@ async function netBoot(){
   NET.api.onPlayers(l=>{(l||[]).forEach(srStatus);(l||[]).forEach(p=>{const c=p.status&&p.status.cleanRes;if(c&&NET.cleanWait&&NET.cleanWait.has(c.req)){const f=NET.cleanWait.get(c.req);NET.cleanWait.delete(c.req);f(c)}});const had=netPlayersOnline().map(p=>p.id).join();NET.players=l||[];{const a=netAdopted(),n=netPlayersOnline().map(p=>p.id).filter(id=>!a.includes(id));if(n.length)netSaveAdopted(a.concat(n))}const now=netPlayersOnline().map(p=>p.id).join();
     if(now&&now!==had){if(netFresh()){clearTimeout(NET.adoptT);NET.adoptT=setTimeout(netAdoptStart,1200)}else{NET.hold=false;netOnlineNow()}}
     netRender();netCheckNums();
-    // Output Mapping only needs redrawing when a computer comes, goes, is renamed or changes displays
+    // Wall Patch only needs redrawing when a computer comes, goes, is renamed or changes displays
     const k=JSON.stringify(NET.players.map(p=>[p.id,p.online,p.info&&p.info.name,(p.status&&p.status.displays||[]).map(d=>[d.id,d.label,d.width,d.height])]));
     if(k!==NET.pk){NET.pk=k;if(AO.open){aoSide();aoTree()}}});
   NET.api.limit(netLimit());

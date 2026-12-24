@@ -91,7 +91,7 @@ async function checkUpdates(loud) {
     let file; try { file = await fetchInstaller(r.file); } catch (e) {
       if (!e.cancelled && await ask({ type: 'warning', message: 'The update couldn\'t be downloaded', detail: (/^net::/.test(e.message) ? 'The connection to GitHub was lost' : String(e.message || e).replace(/^./, (c) => c.toUpperCase())) + '.', buttons: ['OK', 'Open the Release Page'], defaultId: 0, cancelId: 0 }) === 1) shell.openExternal(r.url); return; }
     const saved = await (win ? win.webContents.executeJavaScript('window.stagewallSave?window.stagewallSave():false').catch(() => false) : false);
-    const go = await ask({ type: saved ? 'info' : 'warning', message: `StageWall ${verText(r.tag)} is ready to install`, detail: (saved ? 'Your project is saved. ' : 'This show isn\'t saved in a project folder: choose Not Now and save it first if you want to keep it. ') + 'StageWall Production closes, and so does StageWall Display if it runs on this computer. Don\'t do this during a show.\n\nAfterwards, update the display computers in Display computers ▸ Update StageWall Display.', buttons: ['Install Now', 'Not Now'], defaultId: saved ? 0 : 1, cancelId: 1 });
+    const go = await ask({ type: saved ? 'info' : 'warning', message: `StageWall ${verText(r.tag)} is ready to install`, detail: (saved ? 'Your project is saved. ' : 'This show isn\'t saved in a project folder: choose Not Now and save it first if you want to keep it. ') + 'StageWall Production closes, and so does StageWall Display if it runs on this computer. Don\'t do this during a show.\n\nAfterwards, update the display computers in Screen Deck ▸ Update StageWall Display.', buttons: ['Install Now', 'Not Now'], defaultId: saved ? 0 : 1, cancelId: 1 });
     if (go !== 0) { shell.showItemInFolder(file); return; }
     const err = await shell.openPath(file); if (err) { await ask({ type: 'warning', message: 'The installer didn\'t open', detail: err + '\nOpen it yourself: ' + file, buttons: ['OK'] }); shell.showItemInFolder(file); return; }
     setTimeout(() => app.quit(), 1500);
@@ -205,10 +205,10 @@ function createWindow() {
     "for(const el of document.querySelectorAll('[title]'))el.title=el.title.replace(/Ctrl\\+/g,'⌘')").catch(() => {}));
   // anything on the web opens in the default browser
   wc.setWindowOpenHandler(({ url, frameName, features }) => {
-    // the Output Mapping editor opens in its own window
+    // the Wall Patch editor opens in its own window
     if (frameName === 'stagewall-ao' && (url === 'about:blank' || url === '')) {
       return { action: 'allow', overrideBrowserWindowOptions: {
-        width: 1180, height: 780, minWidth: 820, minHeight: 520, title: 'Output Mapping',
+        width: 1180, height: 780, minWidth: 820, minHeight: 520, title: 'Wall Patch',
         backgroundColor: '#0b0d12', webPreferences: { backgroundThrottling: false, spellcheck: false } } };
     }
     // remote control of a display computer
@@ -240,7 +240,7 @@ function createWindow() {
   wc.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); } });
   // if the page's renderer crashes (e.g. a huge video), come back instead of a blank window
   wc.on('render-process-gone', () => { if (win) win.reload(); });
-  // closing the main window also closes the Output Mapping window
+  // closing the main window also closes the Wall Patch window
   win.on('closed', () => { win = null; BrowserWindow.getAllWindows().forEach((w) => w.close()); });
 }
 

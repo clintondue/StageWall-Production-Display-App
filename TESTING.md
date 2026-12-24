@@ -23,11 +23,11 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [ ] Help ▸ Check for Updates answers (up to date, or a newer release).
 
-## 2. Display computers
+## 2. Screen Deck
 
 - [ ] Display computers appear in Production and can be added; each shows its number.
 - [ ] With a **show network password** set on a display computer (File ▸ Show Network Password), Production asks for it once; a wrong one is refused.
-- [ ] Output Mapping ▸ Device lists each display of each display computer.
+- [ ] Wall Patch ▸ Device lists each display of each display computer.
 - [ ] **Update StageWall Display** appears for a display computer on another build and brings it to Production's build.
 
 ## 3. Playback quality (watch the LED wall or the outputs)
@@ -56,12 +56,12 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Close Production while playing: displays keep playing; reopen it: it lines up with no jump.
 - [ ] Minimize Production: displays keep playing; restore it: it follows them.
 - [ ] Minimize StageWall Display: it leaves the screen, its outputs keep playing smoothly.
-- [ ] Task Manager / Activity Monitor: GPU use on the Production computer drops while a display computer is connected (light 3D preview).
+- [ ] Task Manager / Activity Monitor: GPU use on the Production computer drops while a display computer is connected (light Virtual Stage).
 
 ## 5. Reliability
 
 - [ ] Kill StageWall Display's page (or force-quit its helper process): it comes back by itself and rejoins.
-- [ ] Unplug a display computer's network: Production warns, and the card and Display computers button are marked; plug it back: it rejoins.
+- [ ] Unplug a display computer's network: Production warns, and the card and Screen Deck button are marked; plug it back: it rejoins.
 - [ ] File ▸ Restore a Previous Version: an earlier version opens; the one you left is listed too.
 
 - [ ] Graphics card on each display card: Windows with NVIDIA shows name, temperature and load (compare with Task Manager); Windows with AMD/Intel and Mac show the load.
@@ -87,7 +87,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] File ▸ Export for StageWall Previz: the .zip opens complete in the web version.
 - [ ] Double-click a layer's name on the timeline, change its X, Y, Width and Height: the LED outputs follow. Delete layer, then Undo: it is back with its media.
 - [ ] File ▸ Media Library: sizes and uses are right; Show in Folder works; a missing file can be found again.
-- [ ] File ▸ Export Pixel Maps: one picture per output and Slices.csv match Output Mapping.
+- [ ] File ▸ Export Pixel Maps: one picture per output and Slices.csv match Wall Patch.
 - [ ] Mac: macOS asks for camera access the first time a Live input is used.
 
 ## Timecode

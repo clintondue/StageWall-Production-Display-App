@@ -87,8 +87,8 @@ The build code comes from the app's own code, so StageWall Production and StageW
 **With display computers:**
 1. Install **StageWall Display** on every display computer. The Production computer already has it, for outputs on its own monitors.
 2. Open StageWall Display. It goes full screen, black with the StageWall logo, and its status line shows whether it's connected.
-3. In StageWall Production, open **Display computers** (top bar). Every StageWall Display on the network is listed; click **Add**. It gets a display number (Display 1, 2, 3…), shown on its screen.
-4. Open **Output Mapping**, select an output screen, and under **Device** pick a display of a display computer.
+3. In StageWall Production, open **Screen Deck** (top bar). Every StageWall Display on the network is listed; click **Add**. It gets a display number (Display 1, 2, 3…), shown on its screen.
+4. Open **Wall Patch**, select an output screen, and under **Device** pick a display of a display computer.
 5. Press **Go**. The show, its media and every change reach the display computers by themselves.
 
 ---
@@ -234,9 +234,9 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 - **Add** while the show plays works the same way: the new scenario opens for editing, and the playing one keeps running without a blank frame.
 - While you edit, the **play button** pauses and resumes the playing scenario, and **Go** on another scenario puts that one on the outputs; you keep editing. Clicking the playing scenario's name brings you back to it.
 
-### Wall Patch (Output Mapping)
+### Wall Patch
 
-Click **Output Mapping** in the top bar to open it in its own window. The **3D stage shows the Composition**: each LED screen shows its own real-size area of it. The **outputs** are what goes to your devices.
+Click **Wall Patch** in the top bar to open it in its own window. The **3D stage shows the Composition**: each LED screen shows its own real-size area of it. The **outputs** are what goes to your devices.
 
 - **Screens (outputs):** add as many as you need with **+ Screen**. Each one has:
   - its own resolution;
@@ -257,11 +257,11 @@ Click **Output Mapping** in the top bar to open it in its own window. The **3D s
 
 - **From Production to StageWall Previz:** **File ▸ Export for StageWall Previz…** (Cmd/Ctrl+Shift+E) saves one **.zip** with the show and all its media. Open it in Previz with **Open** and everything is there, media included. A project's own .json also opens in Previz, but without its media: a .json never contains media files.
 - **From StageWall Previz to Production:** save in Previz (a show with media saves as a .zip) and **Open** it in Production. Production makes a project folder for it and copies the media in.
-- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Output Mapping, but it keeps the mapping in the file.
+- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Wall Patch, but it keeps the mapping in the file.
 
 ---
 
-## Screen Deck (Display computers)
+## Screen Deck
 
 ### StageWall Display
 
@@ -273,7 +273,7 @@ StageWall Display fills its main screen: black, with the StageWall logo and its 
 
 ### Controlling display computers from Production
 
-In **Display computers** (top bar), each added display computer has a card showing:
+In **Screen Deck** (top bar), each added display computer has a card showing:
 - its displays (resolution, refresh rate, colour depth) and which output each one shows;
 - whether the show is loaded, and how closely it's in sync;
 - its **storage**: free space, how much StageWall's media takes, and how much the current show doesn't use;
@@ -299,7 +299,7 @@ Only the Production a display computer is added to can control or update it. **R
 
 ### Prepare Show
 
-**Prepare Show** (at the bottom of Display computers, or in the File menu) gets everything ready and tells you when it is:
+**Prepare Show** (at the bottom of Screen Deck, or in the File menu) gets everything ready and tells you when it is:
 
 1. It converts the media that still needs it. Files whose conversion was cancelled or failed are tried once more.
 2. It sends every display computer the media its outputs need. Each one looks on its disk again, fetches what is missing and opens every file.
@@ -318,18 +318,18 @@ The window says **Ready for the show**, or lists what to fix with a button that 
 - **Smooth sync:** a display computer that drifts from Production's clock catches up by playing up to 8% faster or slower, which you can't see, instead of jumping. Only when you seek, press Go, or it is more than a second off does it jump to the right frame.
 - **Outputs in step:** when a display computer has several outputs, all outputs are drawn together and change picture together; every output shows a frame before the next one is drawn, and the next one is only drawn between two refreshes, so its outputs carry the same frame. Set the displays to the same refresh rate: the slowest one sets the pace. For seams that are exact to the refresh, lock the displays together as well (NVIDIA Mosaic, or a sync card).
 - **Preloading:** the videos of the scenarios that aren't playing wait, paused, on their first frame, so Go starts them at once with no black or frozen frame.
-- **3D preview:** while a display computer is connected, Production's 3D view switches by itself to a lighter preview (30 frames a second, lower resolution) to save the Production computer's graphics card. What the display computers show doesn't change.
+- **Virtual Stage:** while a display computer is connected, Production's 3D view switches by itself to a lighter preview (30 frames a second, lower resolution) to save the Production computer's graphics card. What the display computers show doesn't change.
 
 ### Health and safety nets
 
 - **Health:** each display computer's card shows its frame rate and dropped video frames next to its sync. Production warns as soon as a display computer drops off the network, falls more than half a second out of sync, plays below 24 frames a second, drops many frames, or its graphics card reaches 85 °C. The card is marked red, and the **Display computers** button shows ⚠ with the count.
 - **Watchdog:** if StageWall Display's page crashes, or stops responding for 8 seconds, it restarts by itself and rejoins the show.
 - **Start at Login:** StageWall Display's File menu can start it when you log in (Mac and Windows), for unattended display computers.
-- **Backup Production:** a second Production can stand by for the main one. Open the same project on it (copy the project folder), and in its **Display computers** panel set **Backup for** to the main Production. It watches the main one every second and learns its display computers. If the main one stops answering for 3 seconds, the backup adds those display computers and takes over at the exact frame they're playing, without a jump. It then stays in charge until you choose otherwise.
+- **Backup Production:** a second Production can stand by for the main one. Open the same project on it (copy the project folder), and in its **Screen Deck** panel set **Backup for** to the main Production. It watches the main one every second and learns its display computers. If the main one stops answering for 3 seconds, the backup adds those display computers and takes over at the exact frame they're playing, without a jump. It then stays in charge until you choose otherwise.
 
 ### System refresh rate
 
-At the top of Display computers (60 Hz by default). Choosing a rate reads every display's refresh rate, on Production and on every display computer, and lists any that differ. **Check displays** opens the list at any time. Tick the displays to change and press **Change**; on Windows this uses the display settings, on a Mac its display modes. Each row shows the new rate, or the reason the system gave if it didn't change. The change stays after a restart.
+At the top of Screen Deck (60 Hz by default). Choosing a rate reads every display's refresh rate, on Production and on every display computer, and lists any that differ. **Check displays** opens the list at any time. Tick the displays to change and press **Change**; on Windows this uses the display settings, on a Mac its display modes. Each row shows the new rate, or the reason the system gave if it didn't change. The change stays after a restart.
 
 ### Network
 
@@ -452,7 +452,7 @@ ENGINE=chromium ./build.sh
 
 ### Updating the page from the web version
 
-The app's page is `LEDVisualizer/Web/index.html`, built from the same page as StageWall Previz. StageWall Production adds Output Mapping and the display-computer features, and works offline: the web version's CDN links are replaced with local copies.
+The app's page is `LEDVisualizer/Web/index.html`, built from the same page as StageWall Previz. StageWall Production adds Wall Patch and the display-computer features, and works offline: the web version's CDN links are replaced with local copies.
 
 | Web version | StageWall Production |
 |---|---|
