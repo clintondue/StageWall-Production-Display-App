@@ -2449,11 +2449,11 @@ function hapReader(src){
   if(typeof Blob!=='undefined'&&src instanceof Blob)return {size:async()=>src.size,read:(a,b)=>src.slice(a,b).arrayBuffer()};
   const url=src.__url||src.url||src;let total=null;
   const read=async(a,b)=>{const r=await fetch(url,{headers:{Range:`bytes=${a}-${b-1}`},cache:'no-store'});
-    if(r.status!==206&&r.status!==200)throw new Error('the file couldn\'t be read ('+r.status+')');
+    if(r.status!==206&&r.status!==200){r.arrayBuffer().catch(()=>{});throw new Error('the file couldn\'t be read ('+r.status+')')}
     const cr=r.headers.get('Content-Range');if(cr){const m=/\/(\d+)$/.exec(cr);if(m)total=+m[1]}
     const buf=await r.arrayBuffer();return r.status===200?buf.slice(a,b):buf};
   return {size:async()=>{if(total==null)await read(0,16);
-    if(total==null){const r=await fetch(url,{method:'HEAD',cache:'no-store'});total=+r.headers.get('Content-Length')||null} // when Content-Range isn't readable
+    if(total==null){const r=await fetch(url,{method:'HEAD',cache:'no-store'});total=+r.headers.get('Content-Length')||null;r.arrayBuffer().catch(()=>{})} // when Content-Range isn't readable
     return total},read};
 }
 // the QuickTime / MP4 container: the video track's codec, size, and where each frame is
@@ -3257,7 +3257,7 @@ function slShow(){dirty=true;slTick()}
 // Go: a scenario's slides start at the first one, on every computer (each does this when it plays the Go)
 function slFirst(id){
   const c=state.scenarios.find(x=>x.id===id),S=id===state.active?state.screens:c&&c.snap&&c.snap.screens||[];let n=0;
-  for(const s of S)for(const l of s.layers||[])if(l.src==='deck'||l.pages&&l.src==='media'){n++;l.pg=1;if(l.src==='deck'&&typeof dkDo==='function')dkDo(id+':'+s.id+'#'+l.id,1)}
+  for(const s of S)for(const l of s.layers||[])if(l.src==='deck'||l.pages&&l.src==='media'){n++;l.pg=1;if(l.src==='deck'&&typeof dkDo==='function'){const k=id+':'+s.id+'#'+l.id,r=DK.on.get(k);DK.q.delete(k);if(r&&r.ok)dkDo(k,1)}}
   if(n&&typeof dkTick==='function')setTimeout(()=>{try{dkTick()}catch(e){console.error('deck',e)}},0);
   if(n&&!NETP)netState()}
 // has a page changed (by hand or by the clock)? draw it, and have its neighbours decoded so the next change is instant
@@ -3658,7 +3658,7 @@ function knChart(c,ty,cols,W,notes){
 const dkIs=f=>/\.(pptx?|ppsx?|odp|key)$/i.test(f&&f.name||''),dkKind=n=>/\.key$/i.test(n||'')?'keynote':'ppt',dkApp=k=>k==='keynote'?'Keynote':k==='play'?'StageWall':'PowerPoint';
 // what plays a layer: StageWall's own player, unless it is set to PowerPoint or Keynote, or no computer has the player
 const dkE=l=>{const a=l.kind==='keynote'?'keynote':'ppt';return l.eng==='app'||!dkHost('play')&&dkHost(a)?a:'play'};
-var DK={can:{ppt:false,keynote:false},ready:false,hosts:{},sent:'',on:new Map(),out:new Map(),at:new Map(),want:new Map(),crash:new Map(),warm:new Map(),post:new Map()};
+var DK={can:{ppt:false,keynote:false},ready:false,hosts:{},sent:'',on:new Map(),out:new Map(),at:new Map(),want:new Map(),crash:new Map(),warm:new Map(),post:new Map(),q:new Map()};
 const dkGet=k=>DK.on.get(k)||DK.warm.get(k);
 const dkApi=()=>window.stagewall&&window.stagewall.deck;
 // stands where a picture's element would be: it only carries the file
@@ -3679,7 +3679,7 @@ function dkHost(kind){
   if(kind==='play'&&DK.can.play)return 'prod';return dkFirst(kind)}
 function dkFirst(kind){
   const P=netPlayersOnline().filter(x=>x.status&&x.status.deck&&x.status.deck[kind]),p=P.find(x=>x.id===DK.hosts[kind])||P[0];return p?p.id:DK.can[kind]?'prod':null}
-function dkSend(to,d){if(NETP){if(NET.base)fetch(NET.base+'/rtc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:dkMe(),to,d})}).catch(()=>{})}
+function dkSend(to,d){if(NETP){if(NET.base)fetch(NET.base+'/rtc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:dkMe(),to,d})}).then(netRead).catch(()=>{})}
   else if(NET.api)NET.api.send({t:'rtc',to,from:'prod',d})}
 function dkVid(stream){const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=stream;v.play().catch(()=>{});
   const f=()=>{v._n=(v._n||0)+1;v._at=performance.now();dirty=true;if(LV)LV.dirty=true;v.requestVideoFrameCallback(f)};v.requestVideoFrameCallback(f);return v}
@@ -3711,7 +3711,7 @@ async function dkRun(key,s,l,warm){
   try{
     const e=screenMedia.get(key),f=e&&e.el&&e.el._file;if(!f)return fail('Waiting for the file…',true);
     if(r.kind==='play'){await dkPlay(r,key,s,l,f,fail);return}
-    const p={id:key,kind:l.kind,name:l.deck||f.name,w:Math.min(4096,Math.max(1280,resW(s))),h:Math.min(2304,Math.max(720,resH(s))),at:l.pg||1};
+    const p={id:key,kind:l.kind,name:l.deck||f.name,w:Math.min(4096,Math.max(1280,resW(s))),h:Math.min(2304,Math.max(720,resH(s))),at:dkFrom(key,l)};
     if(f.h)p.hash=f.h;else p.path=f.__path||window.stagewall.filePath(f);
     const a=await dkApi().start(p);if(r.dead){dkApi().stop(key);return}
     if(!a||!a.ok)return fail(a&&a.later?'Waiting for the file…':dkApp(l.kind)+': '+(a&&a.error||'it didn\'t open'),a&&a.later);
@@ -3719,7 +3719,7 @@ async function dkRun(key,s,l,warm){
     if(r.dead)return;if(!id)return fail('its window wasn\'t found'+(NET.info&&NET.info.os==='macOS'?'. Allow Screen Recording for StageWall in the Mac\'s privacy settings':''));
     r.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'desktop',chromeMediaSourceId:id,maxWidth:4096,maxHeight:4096,maxFrameRate:60}}});
     if(r.dead){r.stream.getTracks().forEach(t=>t.stop());return}
-    r.video=dkVid(r.stream);r.ok=true;r.say='';r.stream.getVideoTracks()[0].onended=()=>{if(!r.dead)dkOff(key)};
+    r.video=dkVid(r.stream);r.ok=true;r.say='';dkRan(key);r.stream.getVideoTracks()[0].onended=()=>{if(!r.dead)dkOff(key)};
     for(const [k,w] of DK.want)if(w.key===key){DK.want.delete(k);dkOffer(w.from,key)}
   }catch(e){fail(String(e&&e.message||e))}}
 /* StageWall's own player (chromium/player.js): the file is prepared here (pptx.js), its pictures arrive one by one, and videos and sounds are added on top */
@@ -3731,9 +3731,9 @@ async function dkPlay(r,key,s,l,f,fail){
   // it moves at 1080p at most; a slide that stands still is drawn at the size of the screen
   const R=q&&q.ratio||16/9,box=(W,H)=>{const w=Math.min(W,H*R);return [Math.round(w/2)*2,Math.round(w/R/2)*2]},W=resW(s),H=resH(s),k=Math.max(1,1280/W/1,0),lo=box(Math.min(1920,Math.max(1280,W*k)),1080),hi=box(Math.min(4096,W),Math.min(2304,Math.max(H,W/R)));
   r.media=(q&&q.media||[]).map(m=>Object.assign({},m));r.base=document.createElement('canvas');r.cv=document.createElement('canvas');r.g=r.cv.getContext('2d',{alpha:false});
-  const a=await dkApi().start({id:key,kind:'play',data:q?q.data:b,format:x?'pptx':/\.odp$/i.test(name)?'odp':'ppt',steps:q&&q.steps,slides:q&&q.slides,w:lo[0],h:lo[1],big:hi[0]>lo[0]*1.1?hi:null,at:r.warm?1:l.pg||1,hold:r.warm});
+  const ahead=r.warm,a=await dkApi().start({id:key,kind:'play',data:q?q.data:b,format:x?'pptx':/\.odp$/i.test(name)?'odp':'ppt',steps:q&&q.steps,slides:q&&q.slides,w:lo[0],h:lo[1],big:hi[0]>lo[0]*1.1?hi:null,at:ahead?1:dkFrom(key,l),hold:ahead});
   if(r.dead){dkApi().stop(key);return}if(!a||!a.ok)return fail('It couldn\'t be opened: '+(a&&a.error||'the player didn\'t start'));
-  r.ok=true;r.say='';r.video=r.cv;if(!r.warm)dkApi().hold(key,false); // (Go came while it was opening)
+  r.ok=true;r.say='';r.video=r.cv;if(!r.warm){dkApi().hold(key,false);dkRan(key,ahead?dkFrom(key,(dkLive().get(key)||{l}).l):0)} // (Go came while it was opening)
   for(const [k,w] of DK.want)if(w.key===key){DK.want.delete(k);dkOffer(w.from,key)}}
 function dkFrame(m,px){const r=dkGet(m.id);if(!r||!r.base)return;const c=r.base;if(c.width!==m.w||c.height!==m.h){c.width=m.w;c.height=m.h;r.bg=c.getContext('2d',{alpha:false})}
   r.bg.putImageData(new ImageData(new Uint8ClampedArray(px.buffer,px.byteOffset,px.byteLength),m.w,m.h),0,0);r.frames=(r.frames||0)+1;dkMix(r)}
@@ -3792,7 +3792,7 @@ function dkTick(){
     if(r.mode==='watch'&&(!(r.video&&r.video.videoWidth)?now-r.asked>5000:/failed|closed|disconnected/.test(r.pc&&r.pc.connectionState)&&now-r.asked>4000)){r.asked=now;dkSend(r.host,{k:'want',key})}}
   for(const [key,{s,l}] of L){if(DK.on.has(key)||performance.now()-(DK.crash.get(key)??-1e9)<8000)continue;const e=dkE(l),h=dkHost(e);if(!h)continue;
     // opened ahead: it's there at once
-    const w=DK.warm.get(key);if(w&&h===dkMe()&&w.kind===e&&w.fid===dkFid(key)&&!w.err){DK.warm.delete(key);w.warm=false;DK.on.set(key,w);if(w.ok){dkApi().hold(key,false);if((l.pg||1)>1)dkApi().cmd(key,l.pg);dkMedia(w);dkMix(w)}continue}if(w)dkOff(key);
+    const w=DK.warm.get(key);if(w&&h===dkMe()&&w.kind===e&&w.fid===dkFid(key)&&!w.err){DK.warm.delete(key);w.warm=false;DK.on.set(key,w);if(w.ok){dkApi().hold(key,false);dkRan(key,dkFrom(key,l));dkMedia(w);dkMix(w)}continue}if(w)dkOff(key);
     if(h===dkMe()){
       // a display computer runs it for its own outputs, or because it's the one the others look at; Production, when nobody else can
       if(NETP&&!screenMedia.has(key))continue;
@@ -3805,7 +3805,17 @@ function dkTick(){
 }
 /* slides: every computer that runs the file gets the command at once */
 function dkCmd(key,c){if(!NETP&&NET.api)NET.api.send({t:'dk',key,c});dkDo(key,c)}
-function dkDo(key,c){const r=DK.on.get(key);if(r&&r.mode==='run'&&r.ok)dkApi().cmd(key,c)}
+function dkDo(key,c){
+  const r=DK.on.get(key);if(r&&r.mode==='run'&&r.ok){dkApi().cmd(key,c);return}
+  // the file is still opening: the commands wait for it, and it starts from the slide the show was on at the first of them
+  const x=(!r||r.mode==='run')&&dkLive().get(key);if(!x){DK.q.delete(key);return}
+  let q=dkQ(key);if(!q)DK.q.set(key,q={pg:x.l.pg||1,L:[]});q.t=performance.now();
+  if(c!=='next'&&c!=='prev')q.L.length=0;q.L.push(c);if(q.L.length>200)q.L.shift()}
+function dkQ(key){const q=DK.q.get(key);if(q&&performance.now()-q.t>90000){DK.q.delete(key);return null}return q}
+// where a file starts when it opens now
+const dkFrom=(key,l)=>{const q=dkQ(key);return q?q.pg:l.pg||1};
+// it's open: first the slide it was asked for (when it was opened ahead, at slide 1), then what came meanwhile
+function dkRan(key,pg){const q=dkQ(key);DK.q.delete(key);if(pg>1)dkApi().cmd(key,pg);if(q)for(const c of q.L)dkApi().cmd(key,c)}
 // where a show is, told by the program on computer `from`
 function dkAt(from,key,slide,slides,step){
   DK.at.set(from+'|'+key,{slide,slides,step,t:performance.now()});if(NETP){const r=DK.on.get(key);if(r)r.at=[slide,slides,step];dkSend('prod',{k:'at',key,slide,slides,step});return}
@@ -5031,7 +5041,7 @@ img.live{cursor:crosshair}
   const at=e=>{const r=img.getBoundingClientRect(),iw=img.naturalWidth||1,ih=img.naturalHeight||1,k=Math.min(r.width/iw,r.height/ih),dw=iw*k,dh=ih*k,ox=r.left+(r.width-dw)/2,oy=r.top+(r.height-dh)/2;
     return {x:(e.clientX-ox)/dw,y:(e.clientY-oy)/dh}};
   const send=()=>{const ev=q;q=[];if(lastMove){ev.unshift(lastMove);lastMove=null}if(!ev.length)return;
-    fetch(base+'/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir,d:disp&&disp.id,ev})}).then(r=>{if(r.status===403){st.className='err';st.textContent='This display computer no longer accepts control from this Director.'}}).catch(()=>{st.className='err';st.textContent='Lost the connection to the display computer.'})};
+    fetch(base+'/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir,d:disp&&disp.id,ev})}).then(r=>{netRead(r);if(r.status===403){st.className='err';st.textContent='This display computer no longer accepts control from this Director.'}}).catch(()=>{st.className='err';st.textContent='Lost the connection to the display computer.'})};
   const timer=w.setInterval(send,30);
   img.addEventListener('mousemove',e=>{const a=at(e);lastMove={t:'m',x:a.x,y:a.y}});
   img.addEventListener('mousedown',e=>{e.preventDefault();img.focus();const a=at(e);q.push({t:'m',x:a.x,y:a.y},{t:'d',b:e.button});btns.add(e.button)});
@@ -5262,7 +5272,7 @@ async function netBackupTick(){
   try{NET.others=await NET.api.others()}catch(e){NET.others=[]}
   if(!NET.bk||NET.bkInCharge)return;
   const o=NET.others.find(x=>x.id===NET.bk.id)||NET.bkHost;let alive=false;
-  if(o){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),1500);const r=await fetch(`http://${o.host}:${o.port}/hello`,{signal:c.signal,cache:'no-store'});clearTimeout(t);alive=r.ok}catch(e){}}
+  if(o){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),1500);const r=await fetch(`http://${o.host}:${o.port}/hello`,{signal:c.signal,cache:'no-store'});clearTimeout(t);alive=r.ok;netRead(r)}catch(e){}}
   if(alive){NET.bkHost=o;NET.bkMissed=0;if(NET.bkState!=='ok'){NET.bkState='ok';netRender(true)}
     // remember the main Production's display computers
     const ds=NET.found.filter(f=>f.dir===NET.bk.id).map(f=>f.id);if(ds.length&&JSON.stringify(ds)!==JSON.stringify(NET.bkDisplays)){NET.bkDisplays=ds;try{localStorage.setItem('stagewall-backup-displays',JSON.stringify(ds))}catch(e){}}
@@ -5408,13 +5418,15 @@ async function netApplyAssign(){
   clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),300);
   netScreen();netStatusPost();
 }
+// an answer that is never read keeps 2 MB each: always read it, also when nothing in it is needed
+function netRead(r){r.arrayBuffer().catch(()=>{})}
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
   const body={drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
-  try{await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){}
+  try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}))}catch(e){}
 }
 // resolution as the system shows it, plus the real pixels of a scaled (Retina / HiDPI) screen
 function netRes(d,short){const lw=d.bounds?d.bounds.width:d.lw,lh=d.bounds?d.bounds.height:d.lh,sc=d.scale||1;
