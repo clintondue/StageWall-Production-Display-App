@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.3.3 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.3.4 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.3.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.3.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.3.4-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.3.4-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Releases** (right side of this page): installers published for a version.
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
@@ -428,7 +428,7 @@ Click **More info** ▸ **Run anyway**.
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.3`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.4`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
 
 ### On a Mac
 
