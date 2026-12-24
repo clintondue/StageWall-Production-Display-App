@@ -25,7 +25,7 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 | **StageWall Display** | `StageWall-Display-1.3.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Releases** (right side of this page): installers published for a version.
-- **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-installers**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
+- **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
 
 **Which one to install:**
 - **On the control computer:** StageWall Production's installer (`Setup.exe` on Windows, `.pkg` on a Mac). It installs **both** StageWall Production and StageWall Display.
@@ -407,7 +407,7 @@ Click **More info** ▸ **Run anyway**.
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's Macs every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts ▸ StageWall-installers**. Pushing a version tag such as `v1.3.1` also publishes them as a GitHub Release, which is what **Check for Updates** looks at.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. Pushing a version tag such as `v1.3.1` also publishes them as a GitHub Release, which is what **Check for Updates** looks at.
 
 ### On a Mac
 

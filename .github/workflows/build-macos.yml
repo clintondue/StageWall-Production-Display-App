@@ -1,9 +1,8 @@
-# Builds every installer on GitHub's own Macs, so you don't need a Mac build yourself:
-#   StageWall Production (Mac .pkg/.dmg), StageWall Display (Mac .pkg/.dmg) and both Windows Setup.exe.
-#  • Every push to main: Actions tab ▸ latest run ▸ "Artifacts" ▸ StageWall-installers
+# Builds every installer on GitHub's own computers, so you don't need a Mac yourself:
+#   StageWall Production and StageWall Display for Mac (.pkg and .dmg, for Intel and for Apple silicon) and for Windows (Setup.exe)
+#  • Every push to main: Actions tab ▸ latest "Build installers" run ▸ "Artifacts" ▸ StageWall-Windows, StageWall-Mac-Intel, StageWall-Mac-AppleSilicon
 #  • Push a tag such as v1.0 to also publish a Release with all installers attached
 #  • Or run it by hand: Actions ▸ Build installers ▸ Run workflow
-# The Mac apps are built for Intel (ELECTRON_ARCH=x64), which also run on Apple silicon Macs.
 name: Build installers
 on:
   push:
@@ -13,33 +12,57 @@ on:
 permissions:
   contents: write
 jobs:
-  build:
+  mac:
+    name: Mac (${{ matrix.name }})
+    # GitHub's Intel Macs build both kinds; its Apple silicon Macs are often all taken
     runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Intel, arch: x64 }
+          - { name: AppleSilicon, arch: arm64 }
     steps:
       - uses: actions/checkout@v4
       # the media converter (ffmpeg) is built from source once and kept between runs
       - uses: actions/cache@v4
         with:
           path: .ffmpeg
-          key: ffmpeg-${{ hashFiles('build-ffmpeg.sh') }}
-      - run: brew install nasm meson ninja mingw-w64
-      # Mac: Intel and Apple silicon (native) builds of both apps; everything is collected in dist/
-      - name: StageWall Production for Mac (Apple silicon)
-        run: ENGINE=chromium ELECTRON_ARCH=arm64 FILE_SUFFIX=-AppleSilicon ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
-      - name: StageWall Production for Mac (Intel)
-        run: ENGINE=chromium ELECTRON_ARCH=x64 FILE_SUFFIX=-Intel ./build.sh && mv build/*.dmg build/*.pkg dist/
-      - name: StageWall Display for Mac (Apple silicon)
-        run: ROLE=display ELECTRON_ARCH=arm64 FILE_SUFFIX=-AppleSilicon ./build.sh && mv build-display/*.dmg build-display/*.pkg dist/
-      - name: StageWall Display for Mac (Intel)
-        run: ROLE=display ELECTRON_ARCH=x64 FILE_SUFFIX=-Intel ./build.sh && mv build-display/*.dmg build-display/*.pkg dist/
-      - name: Windows installers
+          key: ffmpeg-mac-${{ matrix.arch }}-${{ hashFiles('build-ffmpeg.sh') }}
+      - name: Build tools
         run: |
-          brew install makensis
-          ./build-windows.sh   # both: Production's installer contains Display
-          mv build-windows/*Setup.exe dist/
+          python3 -m pip install --break-system-packages --user meson ninja
+          echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+          command -v nasm || HOMEBREW_NO_AUTO_UPDATE=1 brew install nasm
+      - name: StageWall Production
+        run: ENGINE=chromium ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
+      - name: StageWall Display
+        run: ROLE=display ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mv build-display/*.dmg build-display/*.pkg dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: StageWall-installers
+          name: StageWall-Mac-${{ matrix.name }}
+          path: dist/*
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+  windows:
+    name: Windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .ffmpeg
+          key: ffmpeg-win64-${{ hashFiles('build-ffmpeg.sh') }}
+      - name: Build tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build nsis zip unzip >/dev/null
+      - name: StageWall Production and StageWall Display # Production's installer contains Display
+        run: ./build-windows.sh && mkdir -p dist && mv build-windows/*Setup.exe dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StageWall-Windows
           path: dist/*
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
