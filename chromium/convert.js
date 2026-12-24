@@ -1,6 +1,7 @@
 // Media conversion (StageWall Production): video becomes HAP (.mov), audio becomes WAV and pictures become PNG,
-// with the ffmpeg this app carries (bin/ffmpeg, built by build-ffmpeg.sh). One file at a time, on at most half the
-// processor and below normal priority, so a running show comes first. Files are written next to their final
+// with the ffmpeg this app carries (bin/ffmpeg, built by build-ffmpeg.sh). One file at a time, below normal
+// priority. The HAP encoder is StageWall's own faster one (converter/): it takes the usual YUV pictures as they are. While a show plays on this same computer ("easy") it uses a single thread for
+// each step and only the time nothing else wants, and the page can hold it for a few seconds when frames are dropped. Files are written next to their final
 // place as .part files and renamed once complete.
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
@@ -9,7 +10,47 @@ module.exports = ({ app, ipcMain, prj }) => {
   const WIN = process.platform === 'win32';
   const BIN = process.env.STAGEWALL_FFMPEG || path.join(__dirname, 'bin', WIN ? 'ffmpeg.exe' : 'ffmpeg');
   const SHARED = path.join(app.getPath('userData'), 'converted'), TMP = path.join(app.getPath('userData'), 'convert-in');
-  const cores = Math.max(1, Math.floor(os.cpus().length / 2));
+  // with no show playing here it may use every core (below normal priority, so the window stays quick); with one, a single
+  // thread for each step. (Without -filter_threads the colour step alone would always take every core.)
+  let easy = false; const each = () => (easy ? 1 : Math.max(1, Math.min(16, os.cpus().length)));
+  const P = os.constants.priority, all = new Set(), held = new Set();
+  const rank = (p) => { try { os.setPriority(p.pid, easy ? P.PRIORITY_LOW : P.PRIORITY_BELOW_NORMAL); } catch (e) {} };
+  // stop and go on: a signal on a Mac; on Windows a small helper, which ends a waiting converter should StageWall go away
+  let helper = null, noHold = false;
+  function holder() {
+    if (helper || noHold) return helper;
+    const ps = `$ErrorActionPreference='SilentlyContinue'
+Add-Type -TypeDefinition @"
+using System;using System.Runtime.InteropServices;
+public static class SWH{
+ [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h);
+ [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr h);
+}
+"@
+$P=@{}
+while(($l=[Console]::In.ReadLine()) -ne $null){ $a=$l.Split(' '); $i=[int]$a[1]
+ if($a[0] -eq 'S' -and -not $P[$i]){ $q=[Diagnostics.Process]::GetProcessById($i); if($q -and $q.ProcessName -like 'ffmpeg*'){ $P[$i]=$q; [void][SWH]::NtSuspendProcess($q.Handle) } }
+ if($a[0] -eq 'R' -and $P[$i]){ [void][SWH]::NtResumeProcess($P[$i].Handle); $P.Remove($i) } }
+foreach($q in $P.Values){ $q.Kill() }`;
+    try {
+      helper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+      helper.on('error', () => { helper = null; noHold = true; }); helper.on('exit', () => { helper = null; noHold = true; held.clear(); }); helper.stdin.on('error', () => {});
+      try { os.setPriority(helper.pid, P.PRIORITY_BELOW_NORMAL); } catch (e) {}
+    } catch (e) { helper = null; noHold = true; }
+    return helper;
+  }
+  // should StageWall crash while the converter waits, nothing would ever wake it: this small script ends it then
+  function watchdog(p) {
+    if (p.dog) return; try { p.dog = spawn('/bin/sh', ['-c', 'while kill -0 $1 2>/dev/null && kill -0 $2 2>/dev/null; do sleep 3; done; kill -9 $2 2>/dev/null', 'sh', String(process.pid), String(p.pid)], { stdio: 'ignore', detached: true }); p.dog.on('error', () => {}); p.dog.unref(); } catch (e) {}
+  }
+  function hold(on) {
+    for (const p of on ? all : [...held]) {
+      if (on === held.has(p) || p.exitCode !== null) continue;
+      try { if (WIN) { const h = holder(); if (!h) return; h.stdin.write((on ? 'S ' : 'R ') + p.pid + '\n'); } else { if (on) watchdog(p); p.kill(on ? 'SIGSTOP' : 'SIGCONT'); } if (on) held.add(p); else held.delete(p); } catch (e) {}
+    }
+  }
+  ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; for (const p of all) rank(p); if (!v) hold(false); else if (WIN && all.size) holder(); });
+  ipcMain.on('conv-hold', (_e, v) => hold(!!v && easy));
   const kids = new Map(), cancelled = new Set(); let jobs = 0; // a video's sound is read alongside a conversion
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
   const cleanParts = (d) => { try { for (const n of fs.readdirSync(d)) if (/\.converting\.(mov|wav|png)$/.test(n)) fs.rmSync(path.join(d, n), { force: true }); } catch (e) {} };
@@ -20,11 +61,11 @@ module.exports = ({ app, ipcMain, prj }) => {
       let err = '', out = '', p;
       try { p = spawn(BIN, ['-hide_banner', '-nostdin', ...args], { windowsHide: true }); } catch (e) { resolve({ code: -1, err: String(e.message) }); return; }
       if (id != null) kids.set(id, p);
-      try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) {}
+      if (p.pid) { all.add(p); rank(p); }
       p.stdout.on('data', (d) => { out += d; let k; while ((k = out.indexOf('\n')) >= 0) { if (onLine) onLine(out.slice(0, k)); out = out.slice(k + 1); } });
       p.stderr.on('data', (d) => { err = (err + d).slice(-60000); });
-      p.on('error', (e) => { kids.delete(id); resolve({ code: -1, err: String(e.message) }); });
-      p.on('close', (code) => { kids.delete(id); resolve({ code, err }); });
+      p.on('error', (e) => { kids.delete(id); all.delete(p); resolve({ code: -1, err: String(e.message) }); });
+      p.on('close', (code) => { kids.delete(id); all.delete(p); held.delete(p); resolve({ code, err }); });
     });
   }
   // what is in a file, from ffmpeg's own description of it
@@ -116,14 +157,17 @@ module.exports = ({ app, ipcMain, prj }) => {
       if (v.w > 16384 || v.h > 16384) return fin({ error: `it is ${v.w}×${v.h}; the largest is 16384 px on a side` });
       const W = where('video'), pw = Math.ceil(v.w / 4) * 4, ph = Math.ceil(v.h / 4) * 4, est = pw * ph * v.fps * I.dur * (v.alpha ? 0.6 : 0.35);
       if (est > free(W.dir) - 1e9) return fin({ error: `it needs about ${gb(est)} and the drive has ${gb(free(W.dir))} free` });
+      // the encoder does the colours of ordinary video itself, together with the packing: twice as fast. Everything else (transparency,
+      // RGB, sizes that have to be padded) is turned into RGBA first
+      const direct = !v.alpha && pw === v.w && ph === v.h && /^yuvj?4(20|22|44)p(10le|12le)?$/.test(v.pix), hd = v.h >= 720 || v.w >= 1280;
       const vf = [];
       // video that doesn't say its colour standard: HD and larger is BT.709, smaller is BT.601, as players take it
-      if (!v.rgb) vf.push(`scale=${v.matrix ? '' : 'in_color_matrix=' + (v.h >= 720 || v.w >= 1280 ? 'bt709' : 'bt601') + ':'}flags=accurate_rnd+full_chroma_int+full_chroma_inp+bicubic`);
-      vf.push('format=rgba');
+      if (!v.rgb && !direct) vf.push(`scale=${v.matrix ? '' : 'in_color_matrix=' + (hd ? 'bt709' : 'bt601') + ':'}flags=accurate_rnd+full_chroma_int+full_chroma_inp+bicubic`);
+      if (!direct) vf.push('format=rgba');
       if (pw !== v.w || ph !== v.h) vf.push(`pad=${pw}:${ph}`, `fillborders=right=${pw - v.w}:bottom=${ph - v.h}:mode=smear`);
       part = path.join(W.dir, id + '.converting.mov');
-      const mp = pw * ph / 1e6, r = await run(['-y', '-threads', String(cores), '-i', p.src, '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', vf.join(','), '-fps_mode', 'cfr', '-r', rate(v.fps),
-        '-c:v', 'hap', '-format', v.alpha ? 'hap_alpha' : 'hap', '-chunks', String(mp > 16 ? 16 : mp > 4 ? 8 : 4), '-threads', String(cores), '-map_metadata', '-1', '-progress', 'pipe:1', '-f', 'mov', part], prog, id);
+      const mp = pw * ph / 1e6, th = String(each()), r = await run(['-y', '-threads', th, '-i', p.src, '-map', '0:v:0', '-an', '-sn', '-dn', '-filter_threads', th, ...(direct ? ['-yuvmatrix', v.matrix ? '2' : hd ? '1' : '6'] : ['-vf', vf.join(',')]), '-fps_mode', 'cfr', '-r', rate(v.fps),
+        '-c:v', 'hap', '-format', v.alpha ? 'hap_alpha' : 'hap', '-chunks', String(mp > 16 ? 16 : mp > 4 ? 8 : 4), '-threads', th, '-map_metadata', '-1', '-progress', 'pipe:1', '-f', 'mov', part], prog, id);
       if (cancelled.has(id)) return fin({ cancelled: true }); if (r.code !== 0) return fin({ error: why(r.err) });
       if (pw !== v.w || ph !== v.h) setSize(part, v.w, v.h);
       const n = place(W.dir, stemOf(p.name), '.mov', new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null;
@@ -135,5 +179,5 @@ module.exports = ({ app, ipcMain, prj }) => {
     if (/Decoder .* not found|Unknown decoder|unsupported codec|could not find codec/i.test(err)) return 'its format isn\'t supported';
     const l = err.trim().split('\n').reverse().find((x) => /error|invalid|fail/i.test(x)); return l ? l.replace(/^\[[^\]]*\]\s*/, '').slice(0, 140) : 'the converter stopped';
   }
-  app.on('will-quit', () => { for (const c of kids.values()) try { c.kill('SIGKILL'); } catch (e) {} });
+  app.on('will-quit', () => { for (const c of all) try { c.kill('SIGKILL'); } catch (e) {} });
 };

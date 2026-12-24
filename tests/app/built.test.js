@@ -1,0 +1,59 @@
+// The built StageWall Production, run for real: a PowerPoint file plays with its own player, a video is converted to HAP,
+// and the NDI receiver starts. The cloud build runs this on a Mac, where the player can't be tried any other way.
+//   node tests/app/built.test.js "build/StageWall Production.app"        (Mac)
+//   node tests/app/built.test.js <electron> <app folder>                 (Linux; STAGEWALL_PLAYER = the player's folder)
+// It works on a copy, with its own settings and its own Documents folder. Pictures go to $SHOTS if set.
+const fs = require('fs'), path = require('path'), os = require('os'), { spawn, execFileSync } = require('child_process');
+const lib = require('../lib'), { done, wait } = lib;
+const CI = !!process.env.GITHUB_ACTIONS, ok = (name, good, detail) => { lib.ok(name, good, detail); if (CI) console.log(`::${good ? 'notice' : 'error'} title=${os.platform()} ${os.release()}::${good ? 'ok' : 'FAILED'}: ${name}${!good && detail !== undefined ? ' ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 600).replace(/\n/g, ' | ') : ''}`); return good; };
+const [, , a, b] = process.argv; if (!a) { console.log('Which app?'); process.exit(2); }
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-built-')), MAC = /\.app\/?$/.test(a), PORT = 9321;
+let exe, dir, args = [];
+if (MAC) { const app = path.join(TMP, 'StageWall Production.app'); execFileSync('ditto', [a, app]); exe = path.join(app, 'Contents', 'MacOS', fs.readdirSync(path.join(app, 'Contents', 'MacOS'))[0]); dir = path.join(app, 'Contents', 'Resources', 'app'); }
+else { exe = a; dir = path.join(TMP, 'app'); fs.cpSync(b, dir, { recursive: true }); args = [dir, '--no-sandbox']; }
+// a way in for the test, in the copy only
+const page = path.join(dir, 'web', 'index.html'), src = fs.readFileSync(page, 'utf8'), at = src.indexOf('<script>\n{\n') + '<script>\n{\n'.length;
+fs.writeFileSync(page, src.slice(0, at) + 'window.__e=s=>eval(s);\n' + src.slice(at));
+const home = path.join(TMP, 'home'); fs.mkdirSync(path.join(home, 'Documents'), { recursive: true });
+const log = fs.openSync(path.join(TMP, 'log.txt'), 'w');
+const app = spawn(exe, [...args, '--remote-debugging-port=' + PORT, '--user-data-dir=' + path.join(TMP, 'data'), '--use-mock-keychain', '--use-fake-ui-for-media-stream', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], { env: Object.assign({}, process.env, { HOME: home, STAGEWALL_NO_UPDATE: '1', STAGEWALL_NO_UPDATE_CHECK: '1' }), stdio: ['ignore', log, log] });
+const quit = () => { try { app.kill('SIGKILL'); } catch (e) {} }; process.on('exit', quit);
+const over = setTimeout(() => { ok('finished in time', false); show(); process.exit(1); }, 420000);
+const show = () => { try { console.log(fs.readFileSync(path.join(TMP, 'log.txt'), 'utf8').split('\n').slice(-25).join('\n')); } catch (e) {} };
+
+let ws, n = 0; const wait4 = new Map(), errs = [];
+const cdp = (method, params) => new Promise((res) => { const id = ++n; wait4.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
+const E = async (js) => { const r = await cdp('Runtime.evaluate', { expression: `(async()=>window.__e(${JSON.stringify('(async()=>{' + js + '})()')}))()`, awaitPromise: true, returnByValue: true }); if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception.description); return r.result.result.value; };
+const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = await f(); if (v) return v; } catch (e) {} await wait(300); } return null; };
+const shot = async (name) => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); if (process.env.SHOTS && r.result) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); fs.writeFileSync(path.join(process.env.SHOTS, name + '.png'), Buffer.from(r.result.data, 'base64')); } };
+const load = async (file) => { const d = await cdp('DOM.getDocument'), q = await cdp('DOM.querySelector', { nodeId: d.result.root.nodeId, selector: '#p-file' }); await cdp('DOM.setFileInputFiles', { nodeId: q.result.nodeId, files: [path.join(__dirname, 'media', file)] }); };
+// the slide's picture, small: brightness of 16 × 9 places, to see that it isn't empty and that it changes
+const pic = () => E(`const [k,r]=[...DK.on][0]||[];if(!r)return null;const v=r.cv||r.video;if(!v||!v.width)return null;const c=document.createElement('canvas');c.width=16;c.height=9;const x=c.getContext('2d');x.drawImage(v,0,0,16,9);const d=x.getImageData(0,0,16,9).data,R=[];for(let i=0;i<d.length;i+=4)R.push(d[i]+d[i+1]+d[i+2]);return R.join()`);
+
+(async () => {
+  const t = await until(async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((x) => x.type === 'page' && /index\.html/.test(x.url)), 60000);
+  if (!ok('the app starts', t)) { show(); done('built app'); }
+  ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { const f = wait4.get(m.id); wait4.delete(m.id); if (f) f(m); } else if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception && m.params.exceptionDetails.exception.description || m.params.exceptionDetails.text); };
+  await cdp('Runtime.enable'); await cdp('Page.enable'); await until(() => E('return !!state&&DK.ready'), 30000); await wait(1500);
+  await E(`document.querySelectorAll('dialog[open]').forEach(d=>d.close());const r=await PRJAPI.create('Test');newProject();PRJ={dir:r.dir,file:r.file,name:r.name};state.screens.push(mk({name:'LED',pw:16,ph:9,x:0,y:3,z:-3,pitch:5,src:'black'}));state.sel=state.screens[0].id;syncScreens();renderAll();commit();await prjSave(false)`);
+  ok('StageWall\'s presentation player is there', (await E('return !!DK.can.play')) === true, await E('return JSON.stringify(DK.can)'));
+
+  await load('slides.pptx');
+  const on = await until(() => E('return [...DK.on.values()].some(r=>r.ok)'), 90000); ok('a PowerPoint file opens', on, await E('return JSON.stringify([...DK.on.values()].map(r=>[r.mode,r.ok,r.err]))'));
+  const full = (p) => p && new Set(p.split(',')).size > 1, p1 = await until(async () => { const p = await pic(); return full(p) && p; }, 20000); ok('its first slide has a picture', p1, await pic()); await shot('slide-1');
+  const key = async (k, c) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: c, nativeVirtualKeyCode: c }); };
+  await E('document.activeElement&&document.activeElement.blur()');
+  const step = () => E('const r=[...DK.on.values()][0];return r?r.slide+"/"+r.step:""'), s1 = await step();
+  let last = p1, changed = 0, steps = new Set([s1]); for (let i = 0; i < 4; i++) { await key('ArrowRight', 39); await wait(2500); const p = await pic(); if (p && p !== last) changed++; last = p; steps.add(await step()); }
+  ok('the right arrow goes on, click by click', steps.size >= 4, [...steps].join(' ')); ok('and the picture changes with it', changed >= 2, changed); await shot('slide-later');
+  await key('ArrowLeft', 37); await wait(1500); ok('the left arrow goes back', (await step()) !== [...steps].pop(), await step());
+
+  await E(`state.screens.push(mk({name:'Video',pw:16,ph:9,x:6,y:3,z:-3,pitch:5,src:'black'}));state.sel=state.screens[1].id;syncScreens();renderAll();commit()`);
+  await load('clip.mp4');
+  ok('an MP4 is converted to HAP and plays', await until(() => E('return liveVids().some(v=>v._hap&&v.readyState>=2)'), 90000), await E('return JSON.stringify([...screenMedia.values()].map(m=>[m.name,(mcOf(m.el._file)||{}).s,(mcOf(m.el._file)||{}).err]))'));
+  ok('its sound became a WAV', await until(() => E('return collectMedia().files.some(f=>/\\.wav$/i.test(f.name))'), 20000), await E('return collectMedia().files.map(f=>f.name).join()'));
+  const nd = await E('return JSON.stringify(await window.stagewall.ndi.sources())'); ok('the NDI receiver runs (' + nd + ')', !/helper/.test(nd), nd);
+  await shot('video'); ok('no errors in the page', !errs.length, errs.slice(0, 3));
+  clearTimeout(over); quit(); done('built app');
+})().catch((e) => { ok('the test ran to its end', false, String(e && e.stack || e)); show(); process.exit(1); });

@@ -19,7 +19,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [ ] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [ ] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [ ] Help ▸ About shows version 1.3.2 and the same build code on every computer.
+- [ ] Help ▸ About shows version 1.3.3 and the same build code on every computer.
 - [ ] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [ ] Help ▸ Check for Updates answers (up to date, or a newer release).
 
@@ -45,6 +45,11 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Mac and Windows: double-click a screen in the 3D view and load a video; drag another from Finder or Explorer onto a screen.
 - [ ] While the show plays, converting a long 4K file doesn't disturb the outputs.
 - [ ] Windows laptop with two graphics chips: smooth with High performance set (README ▸ Troubleshooting).
+
+- [ ] A display computer with two or more outputs: film a video with fast sideways movement across them in slow motion; both sides of the seam change together.
+- [ ] Follow timecode: film the LED wall next to the timecode display; the next scenario starts on its timecode. Adjust **Switch scenarios earlier by** if the wall is late.
+- [ ] **Prepare Show** with a new project: it converts, copies and says **Ready for the show**. Unplug an output's display: it says which one.
+- [ ] Production and Display on one computer: the display's *StageWall media* storage doesn't grow by the size of the project.
 
 ## 4. Production on and off
 
@@ -75,7 +80,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] MIDI Program Change and CC 7 from a controller.
 - [ ] MIDI timecode from a DAW or QLab: Production follows it, and pauses when it stops.
 - [ ] A capture card or camera as **Live input** on a screen shows on the display computer it's plugged into.
-- [ ] An NDI source through NDI Webcam Input (Windows) and NDI Virtual Input (Mac) shows as a Live input.
+- [ ] NDI (Windows and Mac, with NDI Tools installed, none of its programs running): a source from another computer is in the Input list, shows on the display computers with the right colours, and comes back after its sender restarts. A see-through source shows what is behind it. A computer without NDI Tools says so.
 
 ## 7. Files
 

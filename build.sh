@@ -111,7 +111,7 @@ build_chromium(){
   local RES="$APP/Contents/Resources" PL="$APP/Contents/Info.plist"
   rm -f "$RES/default_app.asar"
   mkdir -p "$RES/app"
-  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
   # refresh-rate helper (CoreGraphics), for System refresh rate; skipped if Swift isn't installed
@@ -120,6 +120,10 @@ build_chromium(){
     case "$ARCH" in arm64) ST=arm64-apple-macos11;; *) ST=x86_64-apple-macos10.15;; esac
     swiftc -O -target "$ST" -o "$RES/app/bin/swhz" chromium/native/swhz.swift || echo "  (the refresh-rate helper didn't build; System refresh rate can read rates but not change them)"
   else echo "  (Swift isn't installed: System refresh rate can read rates but not change them)"; fi
+  # the NDI receiver: uses the NDI runtime installed on the Mac, brings none
+  case "$ARCH" in arm64) NT=arm64-apple-macos11;; *) NT=x86_64-apple-macos10.15;; esac
+  if command -v clang >/dev/null 2>&1; then clang -O3 -target "$NT" -o "$RES/app/bin/swndi" chromium/native/swndi.c || echo "  (the NDI receiver didn't build)"
+  else echo "  (no clang: this build can't receive NDI)"; fi
   # the presentation player
   case "$ARCH" in arm64) FT=mac-arm64;; *) FT=mac-x64;; esac
   ./build-player.sh $FT; cp -R ".electron-cache/player-$FT" "$RES/player"
@@ -138,6 +142,9 @@ build_chromium(){
   # live inputs (capture cards, cameras) as screen content
   /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$PL" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string $NAME shows capture cards and cameras on LED screens, as a Live input." "$PL"
+  # NDI sources announce themselves with Bonjour
+  /usr/libexec/PlistBuddy -c "Delete :NSBonjourServices" "$PL" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :NSBonjourServices array" -c "Add :NSBonjourServices:0 string _ndi._tcp" "$PL"
   # LTC timecode comes in as sound
   /usr/libexec/PlistBuddy -c "Delete :NSMicrophoneUsageDescription" "$PL" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string $NAME reads LTC timecode from an audio input." "$PL"
@@ -151,14 +158,14 @@ xattr -cr "$APP" 2>/dev/null || true
 step "Signing the app"
 if [ "$ENGINE" = chromium ]; then ENT="chromium/entitlements.plist"; else ENT="$SRC/LEDVisualizer.entitlements"; fi
 if [ -n "$DEV_ID_APP" ]; then
-  for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$FF"; done
+  for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/swndi" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$FF"; done
   codesign --force --deep --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$APP"
   if [ -n "$NOTARY_PROFILE" ]; then
     ditto -c -k --keepParent "$APP" "$OUT/app.zip"; notarize "$OUT/app.zip"; rm "$OUT/app.zip"
     xcrun stapler staple "$APP"
   fi
 elif [ "$ENGINE" = chromium ]; then
-  for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --sign - "$FF"; done
+  for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/swndi" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --sign - "$FF"; done
   codesign --force --deep --sign - "$APP"
   echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
 else

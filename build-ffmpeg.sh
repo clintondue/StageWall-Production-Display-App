@@ -2,10 +2,11 @@
 # Builds the media converter StageWall Production carries: a small ffmpeg (LGPL 2.1, no GPL or nonfree parts) that
 # reads the usual video, audio and picture formats and writes HAP, WAV and PNG. Usage: ./build-ffmpeg.sh <target>
 #   win64 (needs mingw-w64) · mac-arm64 · mac-x64 (on a Mac) · linux (for the tests)
-# Needs: nasm, meson, ninja, cmake, curl. The result is .ffmpeg/<target>/ffmpeg(.exe); it is built once and reused.
+# StageWall's own faster HAP encoder (converter/) is patched in.
+# Needs: python3, nasm, meson, ninja, cmake, curl. The result is .ffmpeg/<target>/ffmpeg(.exe); it is built once and reused.
 set -e
 T="$1"; cd "$(dirname "$0")"; ROOT="$PWD"; OUT="$ROOT/.ffmpeg/$T"
-FFV=7.1.1; SNV=1.2.1; DAV=1.5.0; REV=2
+FFV=7.1.1; SNV=1.2.1; DAV=1.5.0; REV=3
 EXE=ffmpeg; [ "$T" = win64 ] && EXE=ffmpeg.exe
 if [ -f "$OUT/$EXE" ] && [ "$(cat "$OUT/rev" 2>/dev/null)" = "$FFV-$REV" ]; then echo "✓ converter ready ($T)"; exit 0; fi
 W="${TMPDIR:-/tmp}/sw-ffmpeg-$T"; rm -rf "$W"; mkdir -p "$W" "$OUT"; P="$W/pre"; mkdir -p "$P"; cd "$W"
@@ -33,12 +34,12 @@ echo "• snappy"; cmake -S sn -B sn/b $CM -DCMAKE_BUILD_TYPE=Release -DCMAKE_IN
 echo "• dav1d"; (cd dv && cp ../x.ini . 2>/dev/null; meson setup b $MES --buildtype release --default-library static --prefix "$P" --libdir lib -Denable_tools=false -Denable_tests=false && ninja -C b install) > dv.log 2>&1 || { tail -20 dv.log; exit 1; }
 if [ "$T" = win64 ]; then echo "• zlib"; get madler/zlib/archive/refs/tags/v1.3.1.tar.gz z.tgz z
   (cd z && for f in adler32 crc32 deflate inffast inflate inftrees trees zutil compress uncompr; do $CC -O3 -c $f.c -o $f.o; done && $X-ar rcs "$P/lib/libz.a" *.o && mkdir -p "$P/include" && cp zlib.h zconf.h "$P/include/"); fi
-echo "• ffmpeg"; cd ff
+echo "• ffmpeg"; python3 "$ROOT/converter/patch.py" "$W/ff" "$T"; cd ff
 PKG_CONFIG_LIBDIR="$P/lib/pkgconfig" ./configure $FC --prefix="$P" --pkg-config-flags=--static --extra-cflags="$CF -I$P/include" --extra-ldflags="$LF -L$P/lib" --extra-libs="$XL" \
   --disable-autodetect --enable-zlib --enable-libsnappy --enable-libdav1d --disable-shared --enable-static --disable-doc --disable-debug --disable-network --disable-devices --disable-ffplay --disable-ffprobe \
   --disable-encoders --enable-encoder=hap,png,pcm_s16le,pcm_s24le --disable-muxers --enable-muxer=mov,wav,image2,null --disable-protocols --enable-protocol=file,pipe \
   --disable-filters --enable-filter=scale,pad,fillborders,format,fps,aresample,aformat,null,anull,transpose,hflip,vflip,rotate,crop,setsar --disable-bsfs --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe_split,av1_frame_merge > conf.log 2>&1 || { tail -5 conf.log; tail -30 ffbuild/config.log; exit 1; }
 grep -E "^License" conf.log; make -j$J ffmpeg$( [ "$T" = win64 ] && echo .exe ) > make.log 2>&1 || { grep -E "error|undefined" make.log | head; tail -10 make.log; exit 1; }
 cp $EXE "$OUT/$EXE"; case "$T" in win64) $X-strip "$OUT/$EXE";; mac-*) strip "$OUT/$EXE";; linux) strip "$OUT/$EXE";; esac
-{ echo "StageWall Production uses this ffmpeg $FFV to convert media to HAP, WAV and PNG. It is a separate program."; echo "Licence: GNU LGPL 2.1 or later (below). Source: https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n$FFV.tar.gz"; echo "Includes snappy $SNV (BSD, https://github.com/google/snappy) and dav1d $DAV (BSD, https://github.com/videolan/dav1d), and on Windows zlib 1.3.1 (zlib licence, https://github.com/madler/zlib)."; echo "Built with build-ffmpeg.sh in the StageWall Production source; you may replace it with your own build."; echo; cat COPYING.LGPLv2.1; echo; echo "--- snappy ---"; cat ../sn/COPYING; echo; echo "--- dav1d ---"; cat ../dv/COPYING; } > "$OUT/ffmpeg-LICENSE.txt"
+{ echo "StageWall Production uses this ffmpeg $FFV to convert media to HAP, WAV and PNG. It is a separate program."; echo "Its HAP encoder was made faster by StageWall: the changes are in the converter folder of https://github.com/clintondue/StageWall-Production-Display-App (also LGPL 2.1 or later)."; echo "Licence: GNU LGPL 2.1 or later (below). Source: https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n$FFV.tar.gz"; echo "Includes snappy $SNV (BSD, https://github.com/google/snappy) and dav1d $DAV (BSD, https://github.com/videolan/dav1d), and on Windows zlib 1.3.1 (zlib licence, https://github.com/madler/zlib)."; echo "Built with build-ffmpeg.sh in the StageWall Production source; you may replace it with your own build."; echo; cat COPYING.LGPLv2.1; echo; echo "--- snappy ---"; cat ../sn/COPYING; echo; echo "--- dav1d ---"; cat ../dv/COPYING; } > "$OUT/ffmpeg-LICENSE.txt"
 echo "$FFV-$REV" > "$OUT/rev"; ls -la "$OUT"; cd /; rm -rf "$W"

@@ -28,7 +28,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .ffmpeg
-          key: ffmpeg-mac-${{ matrix.arch }}-${{ hashFiles('build-ffmpeg.sh') }}
+          key: ffmpeg-mac-${{ matrix.arch }}-${{ hashFiles('build-ffmpeg.sh', 'converter/**') }}
       - name: Build tools
         run: |
           python3 -m pip install --break-system-packages --user meson ninja
@@ -36,6 +36,19 @@ jobs:
           command -v nasm || HOMEBREW_NO_AUTO_UPDATE=1 brew install nasm
       - name: StageWall Production
         run: ENGINE=chromium ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
+      # run it for real, once, on the Mac it was built for: PowerPoint in the built-in player, a conversion, the NDI receiver.
+      # Its results show as notes on the run; a failure doesn't hold back the installers
+      - name: Try the app on this Mac
+        if: matrix.arch == 'x64'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: SHOTS=dist-shots node tests/app/built.test.js "$(ls -d build/*.app | head -1)"
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'x64'
+        with:
+          name: Mac-test-pictures
+          path: dist-shots/*
+          if-no-files-found: ignore
       - name: StageWall Display
         run: ROLE=display ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mv build-display/*.dmg build-display/*.pkg dist/
       - uses: actions/upload-artifact@v4
@@ -50,7 +63,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .ffmpeg
-          key: ffmpeg-win64-${{ hashFiles('build-ffmpeg.sh') }}
+          key: ffmpeg-win64-${{ hashFiles('build-ffmpeg.sh', 'converter/**') }}
       - name: Build tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build nsis zip unzip >/dev/null
       - name: StageWall Production and StageWall Display # Production's installer contains Display

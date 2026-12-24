@@ -119,6 +119,7 @@ let awayShown = false, remoteAway = false;
 if (!LOCKED) { try { require('./control.js')({ ipcMain, getWin: () => win }); } catch (e) { console.error('show control', e); } }
 // graphics-card temperature and load, every 5 seconds
 try { require('./gpu.js')({ ipcMain, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } }); } catch (e) { console.error('gpu readings', e); }
+try { require('./ndi.js')({ app, ipcMain, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } }); } catch (e) { console.error('ndi', e); }
 const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED,
   screenAway: LOCKED ? () => { if (!ghost) awayShown = true; remoteAway = true; toGhost(false); } : null,
   screenBack: LOCKED ? () => { remoteAway = false; if (awayShown) showScreen(); awayShown = false; } : null });
@@ -284,6 +285,7 @@ function menu() {
         { label: 'Restore a Previous Version…', click: cmd('history') },
         { label: 'Show Control (OSC, HTTP, MIDI)…', click: cmd('control') },
         { label: 'Media Library…', click: cmd('library') },
+        { label: 'Prepare Show…', click: cmd('prepare') },
         { label: 'Export Pixel Maps…', click: cmd('pixelmaps') },
         ...(PRJ ? [{ label: 'Show Project Folder', click: () => { const d = PRJ.current() || PRJ.root(); try { require('fs').mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }] : []),
         ]),
@@ -412,6 +414,8 @@ function launchLocalDisplay() {
 app.whenReady().then(() => {
   if (!LOCKED && !process.env.STAGEWALL_NO_UPDATE_CHECK) setTimeout(() => checkUpdates(false), 60000);
   // a monitor added, removed or rearranged: Windows may move the hidden window back into view
+  // the outputs come before other work on this computer (Windows lets a program raise itself; elsewhere this does nothing)
+  if (LOCKED && process.platform === 'win32') { const os = require('os'), up = () => { for (const m of app.getAppMetrics()) try { if (os.getPriority(m.pid) !== os.constants.priority.PRIORITY_ABOVE_NORMAL) os.setPriority(m.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch (e) {} }; setTimeout(up, 3000); setInterval(up, 10000); }
   if (LOCKED) for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => setTimeout(keepOffScreen, 300));
   if (!ONLY) return;
   HZ = require('./hz.js')({ screen });

@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('stagewall', {
     put: (id, buf, first) => ipcRenderer.invoke('conv-put', id, buf, first),
     png: (name, buf, sub) => ipcRenderer.invoke('conv-png', name, buf, sub),
     deck: (kind, p) => ipcRenderer.invoke('conv-deck', kind, p),
+    easy: (v) => ipcRenderer.send('conv-easy', v),
+    hold: (v) => ipcRenderer.send('conv-hold', v),
     cancel: (id) => ipcRenderer.invoke('conv-cancel', id),
     onProgress: (cb) => { ipcRenderer.on('conv-progress', (_e, m) => cb(m)); },
   },
@@ -44,12 +46,21 @@ contextBridge.exposeInMainWorld('stagewall', {
     historyRestore: (file, name) => ipcRenderer.invoke('prj-history-restore', file, name),
     onExportProgress: (cb) => { ipcRenderer.removeAllListeners('prj-export-progress'); ipcRenderer.on('prj-export-progress', (_e, f) => cb(f)); },
   },
+  // NDI sources (ndi.js)
+  ndi: {
+    sources: () => ipcRenderer.invoke('ndi-sources'),
+    open: (name) => ipcRenderer.invoke('ndi-open', name),
+    close: (id) => ipcRenderer.send('ndi-close', id),
+    reset: () => ipcRenderer.send('ndi-reset'),
+    on: (cb) => { ipcRenderer.removeAllListeners('ndi'); ipcRenderer.on('ndi', (_e, m) => cb(m)); },
+  },
   // Director and display computers (net.js)
   net: {
     screen: { source: (d) => ipcRenderer.invoke('remote-source', d), watch: (id, on) => ipcRenderer.send('remote-watch', id, on) },
     info: () => ipcRenderer.invoke('net-info'),
     set: (o) => ipcRenderer.invoke('net-set', o),
     show: (p) => ipcRenderer.invoke('dir-show', p),
+    paths: (l) => ipcRenderer.send('dir-paths', l),
     send: (m) => ipcRenderer.send('dir-send', m),
     players: () => ipcRenderer.invoke('dir-players'),
     forget: (id) => ipcRenderer.send('dir-forget', id),

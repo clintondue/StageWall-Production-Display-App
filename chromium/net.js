@@ -51,9 +51,11 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
   const beaconTo = (sock, obj) => { const b = Buffer.from(JSON.stringify(obj)); for (const a of bcasts()) sock.send(b, BEACON_PORT, a, () => {}); };
 
   // SHA-256 of a file, streamed (media is identified by its content, so nothing is sent twice)
-  const hashFile = (file) => new Promise((resolve, reject) => {
-    const h = crypto.createHash('sha256'); fs.createReadStream(file, { highWaterMark: 1 << 20 })
-      .on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject); });
+  const hashFile = async (file) => { const h = crypto.createHash('sha256'); for await (const d of fs.createReadStream(file, { highWaterMark: 1 << 20 })) { h.update(d); await calm(d.length, 80e6); } return h.digest('hex'); };
+  // while a show plays on this same computer (conv-easy), big files are read and copied here at an even, modest speed
+  let easy = false, calmT = 0; ipcMain.on('conv-easy', (_e, v) => { easy = !!v; });
+  const calm = async (n, rate) => { if (!easy) return; const now = Date.now(); calmT = Math.max(calmT, now) + n / rate * 1000; if (calmT - now > 8) await new Promise((r) => setTimeout(r, Math.min(1000, calmT - now))); };
+  const isMe = (ip) => ip === '127.0.0.1' || ip === '::1' || Object.values(os.networkInterfaces()).flat().some((i) => i && i.address === ip);
 
   /* ---------- Director ---------- */
   if (cfg.mode === 'director') {
@@ -63,8 +65,8 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     const acquire = async (n) => { if (!(limitMbit > 0)) return; while (tokens < Math.min(n, limitMbit * 125000 / 4)) { await new Promise((r) => setTimeout(r, 20)); if (!(limitMbit > 0)) return; } tokens -= n; };
     const pump = async (file, res, start, end) => {
       const rs = fs.createReadStream(file, { highWaterMark: 64 * 1024, start, end });
-      res.on('close', () => rs.destroy());
-      try { for await (const chunk of rs) { await acquire(chunk.length); if (res.destroyed) break; if (!res.write(chunk)) await new Promise((r) => res.once('drain', r)); } res.end(); }
+      res.on('close', () => rs.destroy()); const own = isMe(String(res.socket && res.socket.remoteAddress || '').replace(/^::ffff:/, ''));
+      try { for await (const chunk of rs) { await acquire(chunk.length); if (own) await calm(chunk.length, 50e6); if (res.destroyed) break; if (!res.write(chunk)) await new Promise((r) => res.once('drain', r)); } res.end(); }
       catch (e) { try { res.destroy(); } catch (_) {} }
     };
     ipcMain.on('dir-limit', (_e, v) => { limitMbit = Math.max(0, +v || 0); tokens = 0; });
@@ -127,6 +129,9 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         return;
       }
       if (u.pathname === '/manifest') return show.manifest ? json(res, 200, show.manifest) : json(res, 404, { error: 'no show yet' });
+      // StageWall Display on this same computer uses Production's own file instead of a copy
+      const wm = u.pathname.match(/^\/where\/([0-9a-f]{64})$/);
+      if (wm) { const f = isMe(ip) && show.files.find((x) => x && x.h === wm[1]); if (!f || !f.file || f.file.startsWith(tmpDir)) return json(res, 404, {}); fs.stat(f.file, (err, st) => (err ? json(res, 404, {}) : json(res, 200, { file: f.file, size: st.size, mtime: st.mtimeMs, host: os.hostname() }))); return; }
       const hm = u.pathname.match(/^\/blob\/([0-9a-f]{64})$/);
       if (hm) {
         const f = show.files.find((x) => x && x.h === hm[1]);
@@ -254,6 +259,8 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       show = { rev, files, manifest };
       all({ t: 'show', rev, mh: manifest.mh || '' }); return rev;
     }
+    ipcMain.on('dir-paths', (_e, l) => { for (const x of l || []) { const f = show.files[x.i]; if (!f || !x.path || f.file === x.path) continue; try { if (fs.statSync(x.path).size !== fs.statSync(f.file).size) continue; } catch (e) { continue; }
+      const was = f.file; f.file = x.path; if (was.startsWith(tmpDir)) fs.rm(was, { force: true }, () => {}); } });
     ipcMain.on('dir-send', (_e, msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'state') lastState = msg;
@@ -292,14 +299,35 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     // media cache on disk, by content hash: a file downloads once and stays across restarts
     const cacheDir = path.join(app.getPath('userData'), 'media-cache');
     try { fs.mkdirSync(cacheDir, { recursive: true }); } catch (e) {}
-    const cached = (h) => /^[0-9a-f]{64}$/.test(h) && fs.existsSync(path.join(cacheDir, h)) ? path.join(cacheDir, h) : null;
+    // <hash> is the file itself: a download, or a second name of Production's own file when both run on this computer and
+    // it's on the same drive (no space used, and it stays when Production's name for it goes). <hash>.ref is a note of where
+    // Production's file is, for another drive; it counts as long as that file hasn't changed.
+    const refs = new Map();
+    const refOf = (h) => { let r = refs.get(h); if (r === undefined) { try { r = JSON.parse(fs.readFileSync(path.join(cacheDir, h + '.ref'), 'utf8')); } catch (e) { r = null; } refs.set(h, r); } if (!r) return null;
+      try { const st = fs.statSync(r.file); if (st.size === r.size && Math.abs(st.mtimeMs - r.mtime) < 2) return r.file; } catch (e) {} return null; };
+    const cached = (h) => { if (!/^[0-9a-f]{64}$/.test(h)) return null; const f = path.join(cacheDir, h); return fs.existsSync(f) ? f : refOf(h); };
+    let mineNow = null; setInterval(async () => { const m = mineNow; if (m) for (const f of m.list) { let n = 0; try { n = fs.statSync(path.join(cacheDir, f.h)).nlink; } catch (e) { continue; } if (n < 2) await share(m.base, f.h); } }, 20000);
+    const share = (base, h) => new Promise((done) => {
+      const r = http.get(base + '/where/' + h, { timeout: 4000 }, (res) => { let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => {
+        try { if (res.statusCode !== 200) return done(false); const w = JSON.parse(b), st = fs.statSync(w.file); if (w.host !== os.hostname() || st.size !== w.size || Math.abs(st.mtimeMs - w.mtime) > 2) return done(false);
+          const to = path.join(cacheDir, h);
+          if (fs.existsSync(to)) { // a copy from before the file had its place in the project: the shared one takes over
+            const a = fs.statSync(to); if (a.ino === st.ino && a.dev === st.dev) return done(true); if (a.size !== st.size) return done(false);
+            const t2 = to + '.part'; try { fs.rmSync(t2, { force: true }); fs.linkSync(w.file, t2); fs.renameSync(t2, to); return done(true); } catch (e) { try { fs.rmSync(t2, { force: true }); } catch (_) {} }
+            if (st.dev === a.dev) return done(false); // being read just now: next time
+            fs.writeFileSync(to + '.ref', JSON.stringify({ file: w.file, size: w.size, mtime: w.mtime })); refs.delete(h); if (refOf(h)) fs.rmSync(to, { force: true }); return done(true);
+          }
+          try { fs.linkSync(w.file, to); return done(true); } catch (e) { if (e.code === 'EEXIST') return done(true); }
+          fs.writeFileSync(to + '.ref', JSON.stringify({ file: w.file, size: w.size, mtime: w.mtime })); refs.delete(h); done(!!refOf(h));
+        } catch (e) { done(false); } }); });
+      r.on('timeout', () => r.destroy()); r.on('error', () => done(false)); });
     let job = 0;
     // download the files missing from the cache, 3 at a time, reporting progress; returns what's ready
     // media kept on this display: how much the current show doesn't use, and clearing it (Production's
     // "Clear unused media"); keep = the content hashes of the show's files. Files still downloading stay.
     const mediaUsage = (keep) => {
       const K = new Set(keep || []); let total = 0, unused = 0, n = 0;
-      try { for (const f of fs.readdirSync(cacheDir)) { if (!/^[0-9a-f]{64}$/.test(f)) continue; const sz = fs.statSync(path.join(cacheDir, f)).size; total += sz; if (!K.has(f)) { unused += sz; n++; } } } catch (e) {}
+      try { for (const f of fs.readdirSync(cacheDir)) { if (!/^[0-9a-f]{64}$/.test(f)) continue; const st = fs.statSync(path.join(cacheDir, f)); if (st.nlink > 1) continue; const sz = st.size; total += sz; if (!K.has(f)) { unused += sz; n++; } } } catch (e) {}
       // the drive the media is kept on: free and total space
       let disk = null;
       try { const st = fs.statfsSync(cacheDir); disk = { free: st.bavail * st.bsize, size: st.blocks * st.bsize }; } catch (e) {}
@@ -308,12 +336,17 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     ipcMain.handle('disp-media-usage', (_e, keep) => mediaUsage(keep));
     ipcMain.handle('disp-clean', (_e, keep) => {
       const K = new Set(keep || []); let n = 0, bytes = 0;
+      try { for (const f of fs.readdirSync(cacheDir)) if (/^[0-9a-f]{64}\.ref$/.test(f) && !K.has(f.slice(0, 64))) { fs.rmSync(path.join(cacheDir, f), { force: true }); refs.delete(f.slice(0, 64)); } } catch (e) {}
       try { for (const f of fs.readdirSync(cacheDir)) { if (!/^[0-9a-f]{64}$/.test(f) || K.has(f)) continue; const p = path.join(cacheDir, f), sz = fs.statSync(p).size; try { fs.unlinkSync(p); n++; bytes += sz; } catch (e) {} } } catch (e) {}
       return { deleted: n, bytes, usage: mediaUsage(keep) };
     });
     ipcMain.handle('disp-fetch', async (_e, p) => {
       const my = ++job, base = String(p && p.base || ''), list = (Array.isArray(p && p.files) ? p.files : []).filter((f) => /^[0-9a-f]{64}$/.test(f.h));
       if (!/^http:\/\/[^/]+$/.test(base)) return { ok: false, error: 'bad request' };
+      // Production on this same computer: its files are used where they are
+      let here = false; try { const ip = new URL(base).hostname; here = ip === '127.0.0.1' || ip === 'localhost' || Object.values(os.networkInterfaces()).flat().some((i) => i && i.address === ip); } catch (e) {}
+      let shared = 0; if (here && !process.env.STAGEWALL_TEST_APART) for (const f of list) if (!cached(f.h) && await share(base, f.h)) shared++;
+      if (here && !process.env.STAGEWALL_TEST_APART) mineNow = { base, list }; else mineNow = null;
       const need = list.filter((f) => !cached(f.h)), total = need.reduce((a, f) => a + (+f.size || 0), 0);
       let got = 0, done = 0, failed = [], t0 = Date.now(), lastT = t0, lastB = 0, speed = 0;
       const report = (force) => { const now = Date.now(); if (!force && now - lastT < 400) return; speed = (got - lastB) / Math.max(.001, (now - lastT) / 1000); lastT = now; lastB = got;
@@ -331,7 +364,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       });
       const queue = need.slice(); const workers = Array.from({ length: Math.min(3, queue.length) }, async () => { while (queue.length && my === job) await one(queue.shift()); });
       report(true); await Promise.all(workers); report(true);
-      return { ok: !failed.length, failed, ready: list.filter((f) => cached(f.h)).map((f) => f.h), downloaded: need.length - failed.length, bytes: got, seconds: (Date.now() - t0) / 1000 };
+      return { ok: !failed.length, failed, ready: list.filter((f) => cached(f.h)).map((f) => f.h), shared, downloaded: need.length - failed.length, bytes: got, seconds: (Date.now() - t0) / 1000 };
     });
     // remote desktop: only the Director this display is connected to may watch or control it
     // while the Director has remote control, the StageWall Display screen gets out of the way (minimized),

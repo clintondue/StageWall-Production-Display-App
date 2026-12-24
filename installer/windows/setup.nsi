@@ -63,6 +63,8 @@ Section "${NAME} (required)" SecApp
   ; Windows Firewall: let it talk on private networks (finding the Director, the show, the clock)
   nsExec::Exec 'netsh advfirewall firewall delete rule name="${NAME}"'
   nsExec::Exec 'netsh advfirewall firewall add rule name="${NAME}" dir=in action=allow program="$INSTDIR\${NAME}.exe" enable=yes profile=private,domain'
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="${NAME} NDI"'
+  nsExec::Exec 'netsh advfirewall firewall add rule name="${NAME} NDI" dir=in action=allow program="$INSTDIR\resources\app\bin\swndi.exe" enable=yes profile=private,domain'
   ; Add/Remove Programs
   !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
   WriteRegStr HKLM "${UNINST}" "DisplayName" "${NAME}"
@@ -121,6 +123,7 @@ Section "Uninstall"
   nsExec::Exec 'taskkill /F /IM "${NAME}.exe"'
   Sleep 500
   nsExec::Exec 'netsh advfirewall firewall delete rule name="${NAME}"'
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="${NAME} NDI"'
   Delete "$DESKTOP\${NAME}.lnk"
   SetShellVarContext all
   Delete "$SMSTARTUP\${NAME}.lnk"

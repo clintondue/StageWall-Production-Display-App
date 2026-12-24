@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.3.2 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.3.3 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is an LED-screen previsualization and playback system. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.3.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.3.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.3.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.3.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Releases** (right side of this page): installers published for a version.
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
@@ -132,9 +132,9 @@ Documents/StageWall/Gala Night/
 - **Layer names:** type a name in the box at the top of a layer. The timeline shows it. An empty box goes back to Layer 2, Layer 3 and so on.
 - **Layer size and position:** every layer has its own **X**, **Y**, **Width** and **Height** in the screen's pixels, measured from the screen's top left corner. **Fill screen** covers the whole screen again, **Centre** puts the layer in the middle. What hangs over the edge of the screen is cut off. **Delete layer** removes the layer; Undo brings it back with its media.
 - **Properties in a pop-up window:** double-click a screen's or a layer's name on the timeline. For a layer the window shows only that layer. Drag it by its title; Esc or ✕ closes it.
-- **Live input:** a screen's content can be **Live input (camera or capture card)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
+- **Live input:** a screen's content can be **Live input (camera, capture card, NDI)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
 - **Media formats:** the show runs on HAP video, WAV audio and PNG pictures. Anything else you add is converted by itself. See [Media formats](#media-formats).
-- **NDI sources** can be shown through a Live input. See [Showing an NDI source](#showing-an-ndi-source).
+- **NDI sources** on the network can be a Live input too, received by StageWall itself. See [Showing an NDI source](#showing-an-ndi-source).
 - **Number boxes take calculations:** for example `18*0.5`, `3840/128` or `(6+4)*2` (`x`, `×` and `÷` work too). Press **Enter** or leave the box to apply it. **↑ / ↓** step the value, and Shift makes the steps 10× larger.
 
 ### Media formats
@@ -149,12 +149,14 @@ StageWall Production plays three kinds of media, and converts everything else to
 | HAP Q and HAP Q Alpha | **HAP** and **HAP Alpha** |
 | HAP and HAP Alpha (.mov), WAV and PNG | Used as they are |
 
-- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. It uses at most half of the processor.
+- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. Its HAP encoder is StageWall's own, more than twice as fast as FFmpeg's.
 - **Display computers only get the converted file**, so a new video appears on the outputs once it's ready. Convert before the show, not during it.
 - **Projects from before** are converted when you open them. Display computers keep playing the old files until the new ones are ready.
 - **Size and frame rate** stay the same. Nothing is scaled. The largest video is 16384 px on a side.
 - **Originals** are kept in the project's **original** folder, because browsers can't play HAP: **Export for StageWall Previz** sends the original videos. If you don't use Previz, you can delete that folder to save space.
 - **If a file can't be converted**, Production says why. **File ▸ Media Library** shows it as *not converted*, with a **Convert** button to try again.
+
+A show playing on the same computer comes before converting. The converter then uses only the processor time nothing else needs, and waits a few seconds when frames are dropped (the bar says **waiting for the show**), so it takes longer. For the smoothest show, convert your media beforehand or run StageWall Display on its own computer.
 
 **A video's sound.** HAP carries no sound, so a video's own sound is saved as a WAV and gets its own **♪ Audio** row under that video on the timeline (layers too).
 - It plays, pauses, loops and seeks with its video, on Production and on the display computers that show the video.
@@ -180,19 +182,22 @@ The converter is a separate program, [ffmpeg](https://ffmpeg.org) (LGPL 2.1), in
 
 ### Showing an NDI source
 
-StageWall doesn't receive NDI by itself. The free [NDI Tools](https://ndi.video/tools/) turn an NDI source into a camera, and StageWall shows that camera as a **Live input**.
+StageWall receives NDI itself. It uses the NDI software already on the computer, so install the free [NDI Tools](https://ndi.video/tools/) once **on every computer that shows the source**: each display computer, and Production to see it in the preview. No NDI program has to run.
 
-1. Install NDI Tools **on every computer that shows the source**: each display computer, and Production if you want to see it in the preview.
-2. Start the tool and pick the NDI source:
-   - **Windows:** **NDI Webcam Input**. Right-click its icon in the system tray and choose the source.
-   - **Mac:** **NDI Virtual Input**. The first time, it asks to install its camera extension; allow it. Then choose the source from its icon in the menu bar.
-3. In Production, select the screen, set its content to **Live input (camera or capture card)** and pick the NDI camera in the inspector.
+1. Select the screen and set its content to **Live input (camera, capture card, NDI)**.
+2. Under **Input**, choose the source from **NDI sources on the network**.
 
 Good to know:
-- The camera's name must be the same on each computer. Mac and Windows name it differently, so with a mix of both, choose **First input on each computer** and leave no other camera connected.
-- The picture passes through one more program, so expect some delay, and display computers don't show it frame-locked to each other. For content that must match across screens, play files.
-- If the camera doesn't show up on a Mac, update NDI Tools and macOS first: NDI lists known problems with Virtual Input on some versions.
-- Set the tool to start with the computer on unattended display computers.
+- Every display computer receives the source directly from the network, not through Production, and goes on when Production closes.
+- Sources that keep transparency (a lower third, for example) show what is behind the screen's content.
+- The sources of all scenarios are connected ahead of time, up to four per display computer, so they are there at Go.
+- If a source stops, its last picture stays on the screen, and it comes back by itself. **Prepare Show** says which sources send nothing.
+- The picture comes without sound. Send the sound to your mixer directly.
+- NDI is live: display computers don't show it frame-locked to each other. For content that must match across screens, play files.
+- One full-HD source at 60 fps needs roughly 150 Mbit/s, 4K about 250 to 400. Use a wired 1 Gb/s network or faster.
+- The source must be in the same network (or set up in NDI Access Manager). On a Mac, allow **Local Network** when macOS asks.
+
+NDI® is a registered trademark of Vizrt NDI AB.
 
 ### Slides (PDF, PowerPoint and Keynote)
 
@@ -292,15 +297,26 @@ From its card you can:
 
 Only the Production a display computer is added to can control or update it. **Remove** lets a display computer go.
 
+### Prepare Show
+
+**Prepare Show** (at the bottom of Display computers, or in the File menu) gets everything ready and tells you when it is:
+
+1. It converts the media that still needs it. Files whose conversion was cancelled or failed are tried once more.
+2. It sends every display computer the media its outputs need. Each one looks on its disk again, fetches what is missing and opens every file.
+3. It checks that each output is open on a connected display, the refresh rates, StageWall Display's build, free space, the graphics card's temperature and the NDI sources.
+
+The window says **Ready for the show**, or lists what to fix with a button that takes you there. You can keep working, and nothing it does stops a show that is playing. Opening every file can't tell you how the content looks: play each scenario once as well.
+
 ### How the show reaches display computers
 
 - Everything is sent automatically: the show, every edit, Go, play and pause, seeking and the clock.
 - Each display computer downloads only the media its own outputs need. Files are identified by their content (SHA-256), checked after download and kept on its disk, so nothing downloads twice, even after a restart. They only receive HAP, WAV and PNG files, plus 3D models.
+- **One copy on a shared computer:** when StageWall Display runs on the Production computer, it uses the project's own media files instead of copying them. If the project is on the same drive as the Display's storage, the files keep playing there even if you delete the project. On another drive, that drive has to stay connected.
 - When the show changes (a new scenario or a setting), display computers keep playing the videos they already have; only new media is loaded.
 - **If Production closes or is minimized,** display computers keep playing on their own clock: the scenario loops or moves to the next one as set, and videos are held to that clock, so a main and a backup display computer stay together. When Production opens again with the same project, it first loads its own media. It then lines up on the exact frame the display computers are playing and takes charge without a jump. Clicking around while it starts doesn't interrupt this; pressing play, pause or Go puts you in charge right away.
 - **StageWall Display on the Production computer** is added by itself and drives that computer's own monitors like any display computer. Production doesn't start it unless you switch on **File ▸ Start StageWall Display with Production**.
 - **Smooth sync:** a display computer that drifts from Production's clock catches up by playing up to 8% faster or slower, which you can't see, instead of jumping. Only when you seek, press Go, or it is more than a second off does it jump to the right frame.
-- **Outputs in step:** when a display computer has several outputs, every output shows a frame before the next one is drawn, and the next one is only drawn between two refreshes, so its outputs carry the same frame. Set the displays to the same refresh rate: the slowest one sets the pace. For seams that are exact to the refresh, lock the displays together as well (NVIDIA Mosaic, or a sync card).
+- **Outputs in step:** when a display computer has several outputs, all outputs are drawn together and change picture together; every output shows a frame before the next one is drawn, and the next one is only drawn between two refreshes, so its outputs carry the same frame. Set the displays to the same refresh rate: the slowest one sets the pace. For seams that are exact to the refresh, lock the displays together as well (NVIDIA Mosaic, or a sync card).
 - **Preloading:** the videos of the scenarios that aren't playing wait, paused, on their first frame, so Go starts them at once with no black or frozen frame.
 - **3D preview:** while a display computer is connected, Production's 3D view switches by itself to a lighter preview (30 frames a second, lower resolution) to save the Production computer's graphics card. What the display computers show doesn't change.
 
@@ -362,6 +378,8 @@ The **Timecode** button by the play button opens **Timecode routing**, where eac
 
 When the timecode reaches a start, that scenario goes to the outputs and display computers, at the exact place in it, also after a jump. **If the timecode stops or is lost, the show keeps playing** on its own clock, and follows again as soon as the timecode is back. A looping scenario repeats until the next start; one that plays once stops at its end. Pressing **Go** on another scenario overrides the timecode until it reaches the next start. The start times are saved in the project; the source and Follow are kept on this computer.
 
+Production sends the change to the next scenario a moment ahead of its timecode, and every display computer makes it at that moment by the shared clock. The LED processors and the wall need time too: to make up for that, set **Switch scenarios earlier by** in Show Control (0 to 400 ms).
+
 While **Follow timecode** is on, the **timecode reader** shows in the middle of the bottom bar: the incoming timecode in green, or in orange when it stops, and then the scenario's own time. With Follow off, it is hidden.
 
 | Source | How it comes in |
@@ -410,7 +428,7 @@ Click **More info** ▸ **Run anyway**.
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.2`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.3`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
 
 ### On a Mac
 
@@ -463,6 +481,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   convert.js                   Converting media to HAP, WAV and PNG
   slides.js                    PowerPoint and Keynote files to PDF, for still pages
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
+  ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer
   player.js                    StageWall's presentation player (drives LibreOffice's slide engine)
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
 LEDVisualizer/Web/             The app's page (index.html) with three.js, pdf.js and fonts

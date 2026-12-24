@@ -1037,8 +1037,8 @@ function renderProps(){
   <h3>Position, metres</h3><div class="g3">${F('x','X')}${F('y','Y')}${F('z','Z')}</div>
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
-  <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="live">Live input (camera or capture card)</option>${state.content==='black'?'':'<option value="black">Black</option>'}</select>
-  ${s.src==='live'?`<label style="margin-top:8px">Input<select id="p-dev" data-k="dev">${liveOptions(s.dev)}</select></label><p class="note" style="margin-top:6px">Each computer shows its own input of this name: a display computer, the capture card plugged into it.</p>`:''}
+  <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="live">Live input (camera, capture card, NDI)</option>${state.content==='black'?'':'<option value="black">Black</option>'}</select>
+  ${s.src==='live'?`<label style="margin-top:8px">Input<select id="p-dev" data-k="dev">${liveOptions(s.dev)}</select></label><p class="note" style="margin-top:6px">${liveNote(s)}</p>`:''}
   ${s.src==='crawl'?`<label style="margin-top:8px">Crawl text<input id="p-text" data-k="text" type="text" placeholder="Type the text to scroll"></label>`:''}
   <span class="file" style="display:flex;margin-top:8px"><button tabindex="-1" style="width:100%">Load media for this screen</button><input id="p-file" type="file" accept="${MCV}${SLX}" aria-label="Load media for this screen"></span>
   <label style="margin-top:8px">Fit media<select id="p-fit" data-k="fit"><option value="cover">Fill (crop)</option><option value="contain">Fit (letterbox)</option><option value="stretch">Stretch</option></select></label>
@@ -1061,7 +1061,7 @@ function renderProps(){
   <h3>Brightness</h3><label class="rng"><input id="p-bright" data-k="bright" type="range" min="0" max="150" aria-label="Brightness"></label>
   <dl id="calc" class="calc"></dl>
   <div class="row"><button id="b-dup">Duplicate</button><button id="b-del" class="danger">Delete</button></div>`;
-  for(const el of R.querySelectorAll('[data-k]')){const k=el.dataset.k;if(el.type==='checkbox')el.checked=s[k];else el.value=k==='src'&&s[k]==='black'&&state.content==='black'?'':s[k]}
+  for(const el of R.querySelectorAll('[data-k]')){const k=el.dataset.k;if(el.type==='checkbox')el.checked=s[k];else el.value=k==='src'&&s[k]==='black'&&state.content==='black'?'':k==='dev'?s[k]||'':s[k]}
   $('b-dup').onclick=dup;$('b-del').onclick=del;
   wireCurve(s);
   {const ps=$('p-pitchsel'),pi=$('p-pitch'),known=PITCHES.includes(+s.pitch);
@@ -1309,13 +1309,13 @@ $('props').addEventListener('input',e=>{
   const el=e.target,md=modelById(state.sel);
   if(md&&el.dataset.mk){const q=el.dataset.mk;let v=el.type==='checkbox'?el.checked:(el.type==='text'&&!el.dataset.calc||q==='unit')?el.value:parseFloat(el.value);if(typeof v==='number'&&!isFinite(v))return;if(q==='scale')v=Math.max(.001,v);md[q]=v;applyModel(md);renderMCalc(md);renderModels();return}
   const k=el.dataset.k,s=cur();if(!s||!k)return;
-  let v=el.type==='checkbox'?el.checked:(el.type==='text'&&!el.dataset.calc||k==='src'||k==='fit')?el.value:parseFloat(el.value);
+  let v=el.type==='checkbox'?el.checked:(el.type==='text'&&!el.dataset.calc||k==='src'||k==='fit'||k==='dev')?el.value:parseFloat(el.value);
   if(typeof v==='number'&&!isFinite(v))return;
   if(k==='pw'||k==='ph')v=Math.max(1,Math.min(200,Math.round(v)));
   if(k==='panW'||k==='panH')v=Math.max(50,Math.min(2000,v));
   if(k==='pitch')v=Math.max(.5,Math.min(40,v));
   if(k==='curve')v=Math.max(-360,Math.min(360,v));
-  s[k]=v;if(SIZEK.includes(k))shareSize(s);syncScreens();dirty=true;renderCalc();renderList();renderStats();if(k==='src'){renderProps();$('p-src')?.focus()}
+  s[k]=v;if(SIZEK.includes(k))shareSize(s);syncScreens();dirty=true;renderCalc();renderList();renderStats();if(k==='src'||k==='dev'){renderProps();$('p-'+k)?.focus();commit()}
 });
 $('props').addEventListener('change',e=>{commit();const s=cur();if(e.target.id==='p-curve'&&s&&!!$('cv-one')!==canMulti(s)){renderProps();$('p-curve')?.focus()}});
 
@@ -1900,7 +1900,7 @@ function prjSave(loud){
     for(const f of files)if(f.__deck){media.push(f.__deck);delete f.__deck}
     const r=await PRJAPI.save({file:PRJ.file,json:JSON.stringify(show),media});
     if(!r||r.error){toast('The project couldn\'t be saved');return}
-    files.forEach((f,i)=>{if(r.rels[i]){f.__rel=r.rels[i];f.__prj=PRJ.dir}});
+    files.forEach((f,i)=>{if(r.rels[i]){f.__rel=r.rels[i];f.__prj=PRJ.dir}});try{netPaths()}catch(e){}
     let more=false;own.forEach((f,i)=>{const x=r.rels[files.length+i];if(x&&!f.__orig){f.__orig=x;more=true}});if(more)prjAutosave();
     if(loud)toast('Saved '+PRJ.name+' in Documents/StageWall/'+PRJ.name);
   }).catch(()=>{if(loud)toast('The project couldn\'t be saved')});
@@ -2310,9 +2310,10 @@ try{tc.addEventListener('change',()=>{PV.camAt=performance.now();PV.need=true})}
 addEventListener('resize',()=>{PV.camAt=performance.now()});
 queueMicrotask(()=>pvApply(true));
 
-/* ---------- Live inputs: capture cards and cameras as a screen's content ----------
+/* ---------- Live inputs: capture cards, cameras and NDI sources as a screen's content ----------
    A screen's content can be "Live input": the input of that name on each computer that shows it, so a
-   display computer shows the capture card plugged into it (and Production its own, for the preview). */
+   display computer shows the capture card plugged into it (and Production its own, for the preview).
+   An NDI source ("ndi:" and its name) comes over the network to each computer that shows it. */
 var LIVE={els:new Map(),devs:[],asked:false,loading:false};
 async function liveDevices(){
   try{
@@ -2325,13 +2326,69 @@ async function liveDevices(){
 function liveOptions(cur){
   if(!LIVE.devs.length&&!LIVE.loading){LIVE.loading=true;liveDevices().then(()=>{if(LIVE.devs.length&&typeof renderProps==='function')renderProps()})}
   const L=LIVE.devs;
-  return `<option value="">First input on each computer</option>`+L.map(d=>`<option value="${esc(d.label)}">${esc(d.label)}</option>`).join('')+
-    (cur&&!L.some(d=>d.label===cur)?`<option value="${esc(cur)}">${esc(cur)} (not on this computer)</option>`:'');
+  const N=ndiOn()?NDI.list:[],nd=cur&&cur.startsWith('ndi:')?cur.slice(4):'';if(ndiOn()&&!NETP)ndiLook();
+  return `<option value="">First camera or capture card on each computer</option>`+L.map(d=>`<option value="${esc(d.label)}">${esc(d.label)}</option>`).join('')+
+    (cur&&!nd&&!L.some(d=>d.label===cur)?`<option value="${esc(cur)}">${esc(cur)} (not on this computer)</option>`:'')+
+    (ndiOn()||nd?`<optgroup label="NDI sources on the network">${N.map(n=>`<option value="ndi:${esc(n)}">${esc(n)}</option>`).join('')}${nd&&!N.includes(nd)?`<option value="ndi:${esc(nd)}">${esc(nd)} (not on the network now)</option>`:''}${!N.length&&!nd?`<option disabled>${NDI.err==='runtime'?'NDI is not installed':NDI.known?'None found yet':'Looking…'}</option>`:''}</optgroup>`:'');
 }
+/* NDI. The helper in chromium/ndi.js receives it; a worker turns its pictures into a video track */
+var NDI={list:[],err:null,known:false,at:0,ids:new Map(),k:0};
+const ndiOn=()=>!!(window.stagewall&&window.stagewall.ndi);
+async function ndiLook(){ // while the list is on the screen
+  if(Date.now()-NDI.at<15000)return;NDI.at=Date.now();try{ndiList(await window.stagewall.ndi.sources())}catch(e){}}
+function ndiList(r){const j=JSON.stringify([NDI.list,NDI.err,NDI.known]);NDI.list=(r.sources||[]).slice().sort((a,b)=>a.localeCompare(b));NDI.err=r.error;NDI.known=!!r.known;
+  if(j!==JSON.stringify([NDI.list,NDI.err,NDI.known])){const e=$('p-dev');if(e&&e!==document.activeElement)renderProps()}}
+setInterval(()=>{if(ndiOn()&&!NETP&&$('p-dev'))ndiLook()},3000);
+function liveNote(s){const nd=(s.dev||'').startsWith('ndi:');
+  if(ndiOn()&&NDI.err==='runtime')return `${nd?'This computer can\'t show it: NDI is not installed here.':'For NDI sources,'} ${nd?'Install':'install'} the free <a href="https://ndi.video/tools/" target="_blank" rel="noopener">NDI Tools</a> on this computer and on every display computer that shows them.`;
+  return nd?'Every computer that shows this screen receives the source itself, without sound. Each one needs the free <a href="https://ndi.video/tools/" target="_blank" rel="noopener">NDI Tools</a>.':'Each computer shows its own input of this name: a display computer, the capture card plugged into it.'}
+const NDIW=`onmessage=async e=>{
+  const {url,out}=e.data,w=out.getWriter();let gone=false;w.closed.catch(()=>{gone=true});
+  while(!gone){
+    try{
+      const r=(await fetch(url,{cache:'no-store'})).body.getReader({mode:'byob'});let h=new ArrayBuffer(32),b=null;
+      const fill=async(buf,n)=>{let o=0;while(o<n){const {value,done}=await r.read(new Uint8Array(buf,o,n-o),{min:n-o});if(done&&!(value&&value.byteLength))return null;buf=value.buffer;o+=value.byteLength}return buf};
+      for(;;){
+        h=await fill(h,32);if(!h)break;const v=new DataView(h),W=v.getUint32(4,true),H=v.getUint32(8,true),a=v.getUint32(12,true),n=v.getUint32(24,true);
+        if(v.getUint32(0,false)!==0x53574631||n>4e8)break;
+        if(!b||b.byteLength!==n)b=new ArrayBuffer(n);b=await fill(b,n);if(!b)break;
+        const hd=H>=720,m=hd?'bt709':'smpte170m';
+        const f=new VideoFrame(b,{format:a?'I420A':'I420',codedWidth:W,codedHeight:H,timestamp:Math.round(performance.now()*1000),colorSpace:{matrix:m,primaries:m,transfer:m,fullRange:false},transfer:[b]});
+        if(!b.byteLength)b=null;if(gone){f.close();return}
+        w.write(f).catch(()=>{gone=true;f.close()});
+      }
+    }catch(x){}
+    await new Promise(r=>setTimeout(r,400));
+  }
+}`;
+function ndiEl(label){
+  const key='ndi:'+label,e={el:document.createElement('video'),ndi:label,on:false,err:null,end(){this.gone=true;NDI.ids.delete(this.id);if(this.id)window.stagewall.ndi.close(this.id);if(this.w)this.w.terminate();if(this.tr)this.tr.stop();this.el.srcObject=null}};
+  e.el.muted=true;e.el.playsInline=true;LIVE.els.set(key,e);
+  const again=ms=>setTimeout(()=>{if(LIVE.els.get(key)===e){e.end();LIVE.els.delete(key)}},ms);
+  (async()=>{
+    if(!ndiOn()){e.err='page';return again(60000)}
+    const r=await window.stagewall.ndi.open(label);if(e.gone){if(r.id)window.stagewall.ndi.close(r.id);return}
+    if(r.error){e.err=r.error;return again(r.error==='runtime'?20000:5000)}
+    e.id=r.id;NDI.ids.set(r.id,e);
+    e.tr=new MediaStreamTrackGenerator({kind:'video'});e.w=NDI.url?new Worker(NDI.url):new Worker(NDI.url=URL.createObjectURL(new Blob([NDIW],{type:'text/javascript'})));
+    e.w.postMessage({url:r.url,out:e.tr.writable},[e.tr.writable]);e.el.srcObject=new MediaStream([e.tr]);e.again=again;e.el.play().catch(()=>{});
+  })().catch(()=>again(5000));
+}
+if(ndiOn()){window.stagewall.ndi.reset();window.stagewall.ndi.on(m=>{
+  if(m.t==='list')return ndiList(m.state);const e=NDI.ids.get(m.id);if(!e)return;
+  if(m.t==='end'){NDI.ids.delete(m.id);e.id=null;if(!e.gone)e.again(2000);return}
+  if(m.on!=null){e.on=m.on;if(m.on){e.w0=m.w;e.h0=m.h}if(typeof netStatusPost==='function')netStatusPost()}})}
+// a display computer connects to the NDI sources of all its scenarios ahead, so that they are there at Go (four at most)
+function ndiAhead(){if(!NETP||!ndiOn()||!NET.led||!state)return;const L=[];
+  for(const c of state.scenarios){const S=c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]);for(const s of S)if(s&&s.src==='live'&&(s.dev||'').startsWith('ndi:')&&NET.led.has(String(s.id))&&!L.includes(s.dev))c.id===state.active?L.unshift(s.dev):L.push(s.dev)}
+  for(const d of L.slice(0,4))liveEl(d);NDI.want=L}
+// what this computer reports: every NDI source it needs, and whether its picture comes in
+const ndiState=()=>(NDI.want||[]).map(d=>{const e=LIVE.els.get(d);return {n:d.slice(4),on:!!(e&&e.on),err:e&&e.err||null}});
 // the video of an input (null until it shows a picture)
 function liveEl(label){
   label=label||'';let e=LIVE.els.get(label);
   if(e)return e.el.readyState>=2?e.el:null;
+  if(label.startsWith('ndi:')){ndiEl(label.slice(4));return null}
   e={el:document.createElement('video')};e.el.muted=true;e.el.playsInline=true;LIVE.els.set(label,e);
   (async()=>{try{
     const L=await liveDevices(),d=label?L.find(x=>x.label===label):L[0];
@@ -2345,8 +2402,10 @@ function liveEl(label){
 setInterval(()=>{
   const used=new Set();
   for(const c of state.scenarios){const sc=c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]);sc.forEach(s=>{if(s&&s.src==='live')used.add(s.dev||'')})}
-  for(const [k,e] of LIVE.els)if(!used.has(k)){try{e.el.srcObject&&e.el.srcObject.getTracks().forEach(t=>t.stop())}catch(x){}LIVE.els.delete(k)}
+  for(const [k,e] of LIVE.els)if(!used.has(k)&&e.ndi!=null){e.end();LIVE.els.delete(k)}
+  else if(!used.has(k)){try{e.el.srcObject&&e.el.srcObject.getTracks().forEach(t=>t.stop())}catch(x){}LIVE.els.delete(k)}
 },5000);
+setInterval(()=>{try{ndiAhead()}catch(e){}},2000);
 
 /* ---------- HAP playback ----------
    HAP (.mov with Hap, Hap Alpha, Hap Q, Hap Q Alpha or Hap R) plays in Production and on display computers
@@ -2406,13 +2465,26 @@ function hapWorker(){
 }
 function hapDecode(buf){return new Promise(res=>{const id=++HAP.wid;HAP.wq.set(id,res);hapWorker().postMessage({id,buf},[buf])})}
 // one WebGL context for every HAP video: each new frame is drawn there and copied into the video's own canvas
-function hapGL(){
-  if(HAP.gl||HAP.failed)return HAP.gl;
+// Each video size is drawn on a surface of exactly that size. (One surface for all of them had to be as big as the largest
+// video loaded, and copying out of it cost every small video as much as that one, even while it wasn't playing.)
+// Four at most, as a page can't have many: then the one not used for longest changes its size
+HAP.G=[];
+function hapGL(){if(HAP.failed)return null;if(!HAP.G.length)hapMake();return HAP.G[0]?HAP.G[0].gl:null}
+function hapFor(w,h){
+  if(!hapGL())return null;const now=performance.now(),L=HAP.G,fit=G=>{G.at=now;return G},size=G=>{G.cv.width=w;G.cv.height=h;return fit(G)};
+  const same=L.find(G=>G.cv.width===w&&G.cv.height===h);if(same)return fit(same);
+  const fresh=L.find(G=>!G.at);if(fresh)return size(fresh);
+  if(L.length<4){const G=hapMake();if(G)return size(G)}
+  const old=L.reduce((a,b)=>a.at<=b.at?a:b);if(now-old.at>1000)return size(old);
+  const big=L.filter(G=>G.cv.width>=w&&G.cv.height>=h).sort((a,b)=>a.cv.width*a.cv.height-b.cv.width*b.cv.height)[0];if(big)return fit(big); // all four in use this second
+  const m=L.reduce((a,b)=>a.cv.width*a.cv.height>=b.cv.width*b.cv.height?a:b);m.cv.width=Math.max(m.cv.width,w);m.cv.height=Math.max(m.cv.height,h);return fit(m)}
+function hapMake(){
+  const first=!HAP.G.length,G={prog:{},ext:{},fl:[],at:0};
   const cv=document.createElement('canvas');cv.width=16;cv.height=16;
   const opt={alpha:true,premultipliedAlpha:true,antialias:false,depth:false,preserveDrawingBuffer:false},gl=cv.getContext('webgl2',opt)||cv.getContext('webgl',opt);
-  if(!gl){HAP.failed=true;return null}
-  HAP.ext.s3tc=gl.getExtension('WEBGL_compressed_texture_s3tc');HAP.ext.rgtc=gl.getExtension('EXT_texture_compression_rgtc');HAP.ext.bptc=gl.getExtension('EXT_texture_compression_bptc');
-  if(!HAP.ext.s3tc){HAP.failed=true;return null}
+  if(!gl){if(first)HAP.failed=true;return null}
+  G.ext.s3tc=gl.getExtension('WEBGL_compressed_texture_s3tc');G.ext.rgtc=gl.getExtension('EXT_texture_compression_rgtc');G.ext.bptc=gl.getExtension('EXT_texture_compression_bptc');
+  if(!G.ext.s3tc){if(first)HAP.failed=true;return null}
   const vs=`attribute vec2 p;varying vec2 uv;uniform vec2 sc;void main(){uv=vec2((p.x*.5+.5)*sc.x,(.5-p.y*.5)*sc.y);gl_Position=vec4(p,0.,1.);}`;
   const FS={
     rgb:`precision mediump float;varying vec2 uv;uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,uv).rgb,1.);}`,
@@ -2420,36 +2492,36 @@ function hapGL(){
     ycocg:`precision mediump float;varying vec2 uv;uniform sampler2D t;uniform sampler2D a;uniform float ha;void main(){vec4 c=texture2D(t,uv);float s=(c.z*(255./8.))+1.;float co=(c.x-.50196)/s,cg=(c.y-.50196)/s,y=c.w;vec3 rgb=vec3(y+co-cg,y+cg,y-co-cg);float al=ha>.5?texture2D(a,uv).r:1.;gl_FragColor=vec4(rgb*al,al);}`,
     alpha:`precision mediump float;varying vec2 uv;uniform sampler2D t;void main(){float a=texture2D(t,uv).r;gl_FragColor=vec4(a,a,a,1.);}`};
   const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s};
-  for(const [k,f] of Object.entries(FS)){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);HAP.prog[k]=p}
+  for(const [k,f] of Object.entries(FS)){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);G.prog[k]=p}
   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-  HAP.t0=gl.createTexture();HAP.t1=gl.createTexture();
-  for(const t of [HAP.t0,HAP.t1]){gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)}
-  HAP.gl=gl;HAP.cv=cv;return gl;
+  G.t0=gl.createTexture();G.t1=gl.createTexture();
+  for(const t of [G.t0,G.t1]){gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)}
+  G.gl=gl;G.cv=cv;HAP.G.push(G);cv.addEventListener('webglcontextlost',()=>{const k=HAP.G.indexOf(G);if(k>=0)HAP.G.splice(k,1)}); // (a new one is made for the next frame)
+  return G;
 }
 const HAPFMT={0xB:['s3tc','COMPRESSED_RGB_S3TC_DXT1_EXT',8],0xE:['s3tc','COMPRESSED_RGBA_S3TC_DXT5_EXT',16],0xF:['s3tc','COMPRESSED_RGBA_S3TC_DXT5_EXT',16],0x1:['rgtc','COMPRESSED_RED_RGTC1_EXT',8],0xC:['bptc','COMPRESSED_RGBA_BPTC_UNORM_EXT',16]};
 // Is the graphics card still busy with earlier frames? Then a frame is skipped instead of queued: a queue would
 // grow until the whole window stalls (weak graphics chips, very large videos). Two frames per video may be under way.
-HAP.fl=[];
 function hapBusy(){
-  const gl=HAP.gl;if(!gl||!gl.fenceSync)return false;const now=performance.now();
-  while(HAP.fl.length&&(gl.getSyncParameter(HAP.fl[0].f,gl.SYNC_STATUS)===gl.SIGNALED||now-HAP.fl[0].t>3000))gl.deleteSync(HAP.fl.shift().f);
-  return HAP.fl.length>=2*Math.max(1,[...HAP.players].filter(P=>P.playing).length)}
+  const now=performance.now();let n=0;
+  for(const {gl,fl} of HAP.G){if(!gl.fenceSync)continue;while(fl.length&&(gl.getSyncParameter(fl[0].f,gl.SYNC_STATUS)===gl.SIGNALED||now-fl[0].t>3000))gl.deleteSync(fl.shift().f);n+=fl.length}
+  return n>=2*Math.max(1,[...HAP.players].filter(P=>P.playing).length)}
 // draw one decoded frame into the player's own canvas
 function hapShow(P,texs){
-  const gl=hapGL();if(!gl)throw new Error('This computer\'s graphics can\'t show HAP textures');
-  const W=P.tw,H=P.th;if(HAP.cv.width<P.w||HAP.cv.height<P.h){HAP.cv.width=Math.max(HAP.cv.width,P.w);HAP.cv.height=Math.max(HAP.cv.height,P.h)}
-  const up=(t,unit,te)=>{const f=HAPFMT[te.fmt];if(!f)throw new Error('HAP texture format '+te.fmt+' isn\'t supported');const ex=HAP.ext[f[0]];if(!ex)throw new Error('This computer\'s graphics can\'t show this kind of HAP');
+  const G=hapFor(P.w,P.h),gl=G&&G.gl;if(!gl)throw new Error('This computer\'s graphics can\'t show HAP textures');
+  const W=P.tw,H=P.th;
+  const up=(t,unit,te)=>{const f=HAPFMT[te.fmt];if(!f)throw new Error('HAP texture format '+te.fmt+' isn\'t supported');const ex=G.ext[f[0]];if(!ex)throw new Error('This computer\'s graphics can\'t show this kind of HAP');
     const need=Math.ceil(W/4)*Math.ceil(H/4)*f[2];if(te.data.length<need)throw new Error('a HAP frame is too short');
     gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.compressedTexImage2D(gl.TEXTURE_2D,0,ex[f[1]],W,H,0,te.data.subarray(0,need))};
   const main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main);
-  up(HAP.t0,0,main);if(al)up(HAP.t1,1,al);
-  const k=main.fmt===0xF?'ycocg':main.fmt===0xB?'rgb':main.fmt===0x1?'alpha':'rgba',p=HAP.prog[k];gl.useProgram(p);
+  up(G.t0,0,main);if(al)up(G.t1,1,al);
+  const k=main.fmt===0xF?'ycocg':main.fmt===0xB?'rgb':main.fmt===0x1?'alpha':'rgba',p=G.prog[k];gl.useProgram(p);
   gl.uniform1i(gl.getUniformLocation(p,'t'),0);if(k==='ycocg'){gl.uniform1i(gl.getUniformLocation(p,'a'),1);gl.uniform1f(gl.getUniformLocation(p,'ha'),al?1:0)}
   gl.uniform2f(gl.getUniformLocation(p,'sc'),P.w/W,P.h/H);
-  gl.viewport(0,HAP.cv.height-P.h,P.w,P.h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-  P.g.clearRect(0,0,P.w,P.h);P.g.drawImage(HAP.cv,0,0,P.w,P.h,0,0,P.w,P.h);
-  if(gl.fenceSync){HAP.fl.push({f:gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),t:performance.now()});gl.flush()}
+  gl.viewport(0,G.cv.height-P.h,P.w,P.h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  P.g.clearRect(0,0,P.w,P.h);P.g.drawImage(G.cv,0,0,P.w,P.h,0,0,P.w,P.h);
+  if(gl.fenceSync){const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(f)G.fl.push({f,t:performance.now()});gl.flush()}
 }
 // reading the file: a File/Blob, or a URL served with byte ranges (project and display media servers)
 function hapReader(src){
@@ -2680,6 +2752,22 @@ async function mcSoundOf(file){
 }
 const mcPath=f=>f.__path||window.stagewall.filePath(f)||(PRJ&&f.__rel&&f.__prj===PRJ.dir?PRJ.dir+(/\\/.test(PRJ.dir)?'\\'+f.__rel.split('/').join('\\'):'/'+f.__rel):'');
 function mcAgain(f){const s=mcOf(f);if(s&&s.s==='bad'){MC.st.delete(f);mcScan()}}
+// A show playing on this same computer comes before converting: the converter then takes only the time nothing else wants.
+// Does it still drop frames, converting waits a few seconds. Are frames dropped while it waits too, it isn't the
+// converting, and it goes on for a minute. So it always gets there, only later
+const ME={on:false,off:0,hold:0,len:3,from:0,bad:0,not:0,calm:0};
+function mcEasy(){
+  if(!mcOn())return;const C=window.stagewall.convert,now=Date.now(),play=!!(typeof LV!=='undefined'&&LV?LV.playing:playing);
+  const p=play&&netOn()?netPlayersOnline().filter(q=>netHere(q.id)):[],own=play&&OUT.wins.size>0;
+  if(p.length||own)ME.off=now+4000;const on=now<ME.off;
+  if(on!==ME.on){ME.on=on;C.easy(on);ME.hold=0;ME.len=3;ME.not=0;ME.calm=now;mcBar()}
+  if(!on||!MC.run){if(ME.hold){ME.hold=0;C.hold(false)}return}
+  const drop=p.length?Math.max(...p.map(q=>q.status&&q.status.drop||0)):netDropRate(),bad=drop>90;
+  if(ME.hold){if(now<ME.hold)return;ME.hold=0;C.hold(false);ME.calm=now; // it waited: was that any better?
+    if(drop>ME.bad*.6){ME.not=now+60000;ME.len=3}else ME.len=Math.min(12,ME.len*1.5);mcBar();return}
+  if(bad&&now>ME.not&&now-ME.calm>4000){ME.bad=drop;ME.hold=now+Math.max(5,ME.len)*1000;C.hold(true);mcBar()}
+  else if(!bad&&now-ME.calm>15000)ME.len=3}
+setInterval(()=>{try{mcEasy()}catch(e){}},1000);
 // progress, at the bottom of the window
 function mcBar(p){
   let b=$('mcbar');const J=MC.run;if(!J&&!MC.q.length){if(b)b.remove();return}
@@ -2687,7 +2775,7 @@ function mcBar(p){
     b.innerHTML='<div style="min-width:0;flex:1"><div data-t style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div style="height:5px;margin-top:6px;border-radius:3px;background:#2a3245;overflow:hidden"><i style="display:block;height:100%;width:0;background:#21c7a8"></i></div></div><button data-c>Cancel</button>';
     b.querySelector('[data-c]').onclick=()=>{const J=MC.run;if(J){J.stop=J.user=true;window.stagewall.convert.cancel(J.id)}};document.body.appendChild(b)}
   if(!J)return;const st=mcOf(J.f)||{};if(p!=null)st.p=p;const el=(Date.now()-J.t0)/1000,left=st.p>.03&&el>4?el/st.p-el:0;
-  b.querySelector('[data-t]').textContent=`Converting ${MC.total>1?(MC.done+1)+' of '+MC.total+': ':''}${J.f.name} to ${mcFmt(st.kind)}${st.p?' · '+Math.round(st.p*100)+'%':'…'}${left>2?' · '+(left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min')+' left':''}`;
+  b.querySelector('[data-t]').textContent=`Converting ${MC.total>1?(MC.done+1)+' of '+MC.total+': ':''}${J.f.name} to ${mcFmt(st.kind)}${st.p?' · '+Math.round(st.p*100)+'%':'…'}${left>2?' · '+(left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min')+' left':''}${ME.hold?' · waiting for the show':ME.on?' · slower while the show plays':''}`;
   b.querySelector('i').style.width=((st.p||0)*100).toFixed(1)+'%';
 }
 setTimeout(()=>{if(mcOn()){window.stagewall.convert.onProgress(m=>{if(MC.run&&MC.run.id===m.id)mcBar(m.p)});$('au-file').accept=MCA+','+MCV.replace('image/*,','').split(',').filter(x=>x==='video/*'||(MCX[x.slice(1)]||'').startsWith('video')).join()}},0);
@@ -2732,7 +2820,7 @@ addEventListener('pointerdown',e=>{if(v3m&&!v3m.contains(e.target))v3Close()},tr
    OSC and HTTP commands (chromium/control.js) do what the buttons do; MIDI Program Change starts a
    scenario, MIDI CC 7 sets the volume, and Production can follow MIDI timecode (MTC). The scenario that
    follows the playing one is marked NEXT in the list. */
-var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],code:null,meas:null,set:{pc:true,cc7:true,mtc:false,offTc:'00:00:00:00',mrate:'exact',tcsrc:'mtc',fade:0,ltcDev:'',ltcName:'',ltcCh:0}};
+var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],code:null,meas:null,set:{pc:true,cc7:true,mtc:false,offTc:'00:00:00:00',mrate:'exact',early:30,tcsrc:'mtc',fade:0,ltcDev:'',ltcName:'',ltcCh:0}};
 try{Object.assign(CTL.set,JSON.parse(localStorage.getItem('stagewall-ctl')||'{}'))}catch(e){}
 // settings saved before 1.3.1 kept the start time in seconds: keep it as timecode text
 if(typeof CTL.set.off==='number'){const t=CTL.set.off,z=n=>String(n).padStart(2,'0');CTL.set.offTc=`${z(Math.floor(t/3600))}:${z(Math.floor(t/60)%60)}:${z(Math.floor(t)%60)}:${z(Math.round((t%1)*25))}`;delete CTL.set.off}
@@ -2837,6 +2925,8 @@ function ctlTcText(t,R){R=R||ctlR();return ctlFramesToLabel(t*R.fps,R)}
 function ctlTcParse(x,R){R=R||ctlR();const p=String(x||'').trim().split(/[:;.]/).map(Number);if(!p.length||p.some(isNaN))return 0;while(p.length<4)p.unshift(0);
   return ctlFrames(p[0],p[1],p[2],Math.min(p[3],R.nom-1),R)/R.fps}
 // "Timecode at the scenario's start", in real seconds at the incoming rate
+// how long ago a message came in (the page may have been busy drawing), by its own time stamp
+const ctlLate=at=>{const d=(performance.now()-at)/1000;return d>0&&d<.5?d:0};
 const ctlOff=()=>ctlTcParse(CTL.set.offTc);
 // a timecode came in; mv: whether it moves (LTC knows), late: how far the source is past it by now, follow: false = only show it
 function ctlTc(t,mv,late=0,follow=true){
@@ -2876,7 +2966,7 @@ function ctlMidi(e){
     const k=d[1]>>4,v=d[1]&15;CTL.qf[k]=v;
     if(k===7&&CTL.qf.filter(x=>x!=null).length===8){const q=CTL.qf;CTL.code=(q[7]>>1)&3;const R=ctlR();
       const n=ctlFrames(q[6]|((q[7]&1)<<4),q[4]|(q[5]<<4),q[2]|(q[3]<<4),q[0]|(q[1]<<4),R);
-      ctlMeasure(CTL.code,n,at);ctlTc((n+1.75)/R.fps)} // +1.75 frames: the last of the 8 is sent 7 quarter frames after the frame it names
+      ctlMeasure(CTL.code,n,at);ctlTc((n+1.75)/R.fps,undefined,ctlLate(at))} // +1.75 frames: the last of the 8 is sent 7 quarter frames after the frame it names
     return}
   if(d[0]===0xf0&&d[1]===0x7f&&d[3]===0x01&&d[4]===0x01){const hr=d[5];CTL.code=(hr>>5)&3;const R=ctlR();CTL.meas=null;
     ctlTc(ctlFrames(hr&31,d[6],d[7],d[8],R)/R.fps)}
@@ -2887,7 +2977,7 @@ function ctlArtnet(m){
   if(CTL.set.tcsrc!=='artnet'||!m.tc)return;const t=m.tc,at=+m.at||performance.now();
   CTL.code=t.type&3;CTL.from=m.from||'';const R=ctlR();
   if(t.f>=R.nom||t.s>59||t.m>59)return; // not a timecode
-  const n=ctlFrames(t.h,t.m,t.s,t.f,R);ctlMeasure(CTL.code,n,at);ctlTc(n/R.fps);
+  const n=ctlFrames(t.h,t.m,t.s,t.f,R);ctlMeasure(CTL.code,n,at);ctlTc(n/R.fps,undefined,ctlLate(at));
 }
 async function ctlArtnetListen(){
   const c=window.stagewall&&window.stagewall.control;if(NETP||!c||!c.artnet)return;
@@ -3007,6 +3097,7 @@ function ctlPanel(onlyIfOpen){
     <option value="29.97"${CTL.set.mrate==='29.97'?' selected':''}>30 fps code is 29.97 non-drop</option>
     <option value="23.976"${CTL.set.mrate==='23.976'?' selected':''}>24 fps code is 23.976</option></select>
     <span style="opacity:.7">${CTL.code!=null||CTL.ltcR?'receiving '+ctlR().name:''}</span></label>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">Switch scenarios earlier by <input type="number" min="0" max="400" step="1" data-s="early" value="${+CTL.set.early||0}" style="width:70px"> ms <span style="opacity:.65">(time the picture takes to reach the wall)</span></label>
   <p style="margin:4px 0 0 24px;opacity:.65">MIDI and Art-Net timecode send the same code for 30 and 29.97 non-drop, and for 24 and 23.976: choose what the sender runs at. 25 fps, 29.97 drop-frame and LTC need no choice.</p>
   ${ctlRateWarn()?`<p style="margin:6px 0 0 24px;color:#f5a524">⚠ ${esc(ctlRateWarn())}</p>`:''}
   <div style="text-align:right;margin-top:14px"><button data-x>Close</button></div>`;
@@ -3103,7 +3194,28 @@ const tcRouted=()=>!NETP&&CTL.set.mtc&&CTL.route!=null&&CTL.route===ctlLive()&&D
 // timecode is leading right now: the show's clock follows it, and videos and sounds follow the clock (never the other way
 // round, or the two would pull against each other)
 const tcLeads=()=>!NETP&&CTL.set.mtc&&Date.now()-(CTL.leadAt||0)<500;
+/* The next scenario of the timecode is known before its time: half a second ahead Production tells every display computer
+   the exact moment (by Production's clock, which they all keep), and all of them and Production start it then, instead of
+   one after the other once the timecode has come. A little earlier still for the time a picture takes to reach the
+   screen ("Switch earlier by" in Show Control). A timecode that stops or jumps meanwhile calls it off. */
+const TCP={p:null,ring:[]};
+function tcPlan(t){
+  const P=TCP.p,now=Date.now();
+  // messages come a little late, some more than others: the promptest of the last second tells the timecode best
+  {const o=t-now/1000,L=TCP.ring;if(L.length&&Math.abs(o-L[L.length-1][1])>.15)L.length=0;L.push([now,o]);while(L[0][0]<now-1000)L.shift();t=now/1000+Math.max(...L.map(x=>x[1]))}
+  if(P&&!P.done&&Math.abs((P.at-t)*1000-(P.due-now))>90)tcOff();
+  if(TCP.p&&(!TCP.p.done||now<TCP.p.due+600))return;TCP.p=null;
+  const n=tcRoutes().find(x=>x.at>t+1e-6);if(!n||n.at-t>.6||n.c.id===ctlLive())return;
+  const due=now+(n.at-t)*1000,on=Math.round(due-Math.max(0,Math.min(400,+CTL.set.early||0)));if(on-now<25)return;
+  const p=TCP.p={id:n.c.id,at:n.at,due,on,done:false};if(netOn())NET.api.send({t:'go',id:p.id,hold:false,at:now,on});
+  const fire=()=>{if(TCP.p!==p)return;const left=p.on-goLag()-Date.now();if(left>1){p.t=setTimeout(fire,left>30?left-15:left);return}
+    if(!CTL.set.mtc||Date.now()-(CTL.tcMoveAt||0)>300){tcOff();return} // the timecode stopped just before
+    p.done=true;CTL.route=p.id;NET.goSent=p.id;goClock();try{ctlGo(n.c)}finally{NET.goSent=null}};
+  p.t=setTimeout(fire,Math.max(0,on-goLag()-now-15))}
+function tcOff(){const p=TCP.p;TCP.p=null;if(!p||p.done)return;clearTimeout(p.t);if(netOn())NET.api.send({t:'go-off',id:p.id})}
+setInterval(()=>{if(TCP.p&&!TCP.p.done&&(!CTL.set.mtc||Date.now()-(CTL.tcMoveAt||0)>250))tcOff()},100);
 function tcFollow(t){
+  tcPlan(t);{const p=TCP.p;if(p&&p.done&&t<p.at&&p.at-t<.7)return} // started a touch early, as planned: it waits for the timecode to get there
   ctlWake();const now=Date.now(),R=tcRoutes(),again=now-(CTL.routeAt||0)>400;let id,at,own=false;CTL.routeAt=now;
   if(R.length){
     let r=null;for(const x of R)if(x.at<=t+1e-6)r=x;
@@ -3963,10 +4075,114 @@ async function pixelMapExport(){
 /* ---------- The app's own menus ----------
    The menu lives outside the page and can't see the page's functions, so it calls these by name. */
 window.stagewallMenu=name=>{
-  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,library:mediaLibraryOpen,pixelmaps:pixelMapExport,password:netPassDialog}[name];
+  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,library:mediaLibraryOpen,prepare:prepareOpen,pixelmaps:pixelMapExport,password:netPassDialog}[name];
   const bad=e=>{console.error('menu '+name,e);toast("That didn't work: "+(e&&e.message||e))};
   if(!F){bad(new Error('unknown command '+name));return false}
   try{Promise.resolve(F()).catch(bad)}catch(e){bad(e)}return true};
+
+/* ---------- Prepare Show (StageWall Production) ----------
+   Display computers ▸ Prepare Show, or File ▸ Prepare Show: converts the media that still needs it, sends every
+   display computer everything its outputs need, and has each one open its files. The window follows along and says
+   when the show is ready, or what is in the way. Nothing in it stops or changes a show that is playing. */
+var PS={t:0,req:0,sent:new Map(),last:'',at:0,rates:null};
+const psName=p=>(netNum(p.id)?'Display '+netNum(p.id)+' · ':'')+(p.info&&p.info.name||'Display computer');
+// every line of the window: {k:'ok'|'work'|'warn'|'bad', t:title, d:detail, p:progress 0…1, b:[action,label]}
+function psLook(){
+  const R=[],files=collectMedia().files,add=(k,t,d,x)=>R.push(Object.assign({k,t,d:d||''},x));
+  const some=(L,n=3)=>L.slice(0,n).join(', ')+(L.length>n?` and ${L.length-n} more`:'');
+  // 1 media on this computer
+  const miss=typeof PRJ_MISS!=='undefined'?PRJ_MISS:[],bad=files.filter(f=>{const s=mcOf(f);return s&&s.s==='bad'}),todo=files.filter(f=>{const s=mcOf(f);return !s||/check|wait|conv/.test(s.s)});
+  if(miss.length)add('bad',miss.length===1?'A media file is missing':miss.length+' media files are missing',some(miss.map(m=>m.name)),{b:['library','Find…']});
+  if(bad.length)add('bad',bad.length===1?'A file could not be converted':bad.length+' files could not be converted',some(bad.map(f=>`${f.name}: ${mcOf(f).err}`)),{b:['again','Try again']});
+  if(todo.length){const J=MC.run,st=J&&mcOf(J.f)||{};add('work','Converting media',(todo.length===1?'1 file':todo.length+' files')+' to go'+(J?` · ${J.f.name}${st.p?' '+Math.round(st.p*100)+'%':''}`:'')+(ME.on?' · slower while the show plays':''),{p:MC.total?(MC.done+(st.p||0))/MC.total:0})}
+  else if(!bad.length&&!miss.length)add('ok','Media',files.length?(files.length===1?'1 file, in the format the displays play':files.length+' files, all in the format the displays play'):'This show has no media files');
+  // 2 outputs
+  const outs=state.ao.screens.filter(s=>s.w>0&&s.h>0),none=outs.filter(s=>!OUT.devs[s.id]);
+  if(!outs.length)add('warn','No outputs yet','Add output screens in Output Mapping',{b:['om','Open']});
+  else if(none.length)add('warn',none.length===1?'An output has no display':none.length+' outputs have no display',some(none.map(s=>s.name)),{b:['om','Open']});
+  for(const s of outs){const d=OUT.devs[s.id];if(d&&d.kind==='display'&&!OUT.displays.some(x=>String(x.id)===String(d.id)))add('bad',s.name,'Its display is not connected to this computer',{b:['om','Open']})}
+  // 3 display computers
+  const use=id=>Object.entries(OUT.devs).filter(([sid,v])=>v&&v.kind==='remote'&&v.player===id&&aoScr(sid)),ids=new Set([...netAdopted(),...netPlayersOnline().map(p=>p.id)]);
+  for(const v of Object.values(OUT.devs))if(v&&v.kind==='remote')ids.add(v.player);
+  if(netStandby()){add('warn','This Production is standing by',`${NET.bk.name} runs the display computers. Prepare the show there`);return R}
+  const cur=!todo.length&&!NET.pub&&NET.rev&&netMediaKey()===NET.mediaKey;
+  for(const id of ids){
+    const p=netPlayer(id)||{id,online:false,info:{name:(NET.found.find(f=>f.id===id)||{}).name}},s=p.status||{},mine=use(id),nm=psName(p);
+    if(!p.online){if(mine.length)add('bad',nm,'Not on the network: '+some(mine.map(([sid])=>aoScr(sid).name)));else add('warn',nm,'Not on the network, but no output uses it');continue}
+    if(todo.length){add('wait',nm,'Waits for the media');continue}
+    if(!cur||s.rev!==NET.rev){add('work',nm,NET.pub?'Reading the media files…':s.loading||'Loading the show…');continue}
+    // the show is there: have it fetch and open everything once more, and say what it found
+    const key=NET.rev+'|'+JSON.stringify(mine)+'|'+netAudioOn(id);let q=PS.sent.get(id);
+    if(!q||q.key!==key){q={key,req:Date.now()%1e9*10+(++PS.req)%10,at:Date.now()};PS.sent.set(id,q);NET.api.send({t:'prep',to:id,req:q.req})}
+    const a=s.prep&&s.prep.req===q.req?s.prep:null;
+    if(s.dl&&s.dl.files){add('work',nm,`Copying media: file ${Math.min(s.dl.done+1,s.dl.files)} of ${s.dl.files}${s.dl.speed?' · '+netSpeed(s.dl.speed):''}`,{p:netPct(s.dl)/100});continue}
+    if(!a){if(Date.now()-q.at>12000&&!s.prep)add('warn',nm,'Has the show, but its older version can\'t check its files',{b:['net','Update…']});else if(Date.now()-q.at>90000){PS.sent.delete(id);add('work',nm,'Asking again…')}else add('work',nm,'Checking its media…');continue}
+    if(!a.done){add('work',nm,`Opening its files: ${a.ok} of ${a.need}`,{p:a.need?a.ok/a.need:0});continue}
+    const W=[];let k='ok';
+    const gone=mine.filter(([,v])=>!(s.displays||[]).some(d=>String(d.id)===String(v.display))),shut=mine.filter(([sid,v])=>!gone.some(g=>g[0]===sid)&&!(s.outputs||[]).some(o=>o.scr===sid&&o.open));
+    if(a.miss&&a.miss.length){k='bad';W.push('Could not copy '+some(a.miss))}
+    if(a.bad&&a.bad.length){k='bad';W.push('Could not open '+some(a.bad))}
+    if(gone.length){k='bad';W.push('No display connected for '+some(gone.map(([x])=>aoScr(x).name)))}
+    if(shut.length){k='bad';W.push('Output is not open: '+some(shut.map(([x])=>aoScr(x).name)))}
+    const nd=s.ndi||[];if(nd.some(x=>x.err==='runtime')){k='bad';W.push('NDI Tools are not installed on it, for '+some(nd.map(x=>x.n)))}else if(nd.some(x=>x.err==='helper')){k='bad';W.push('Its StageWall Display can\'t receive NDI: install the new version on it once by hand')}
+    if(k==='bad'){add(k,nm,W.join(' · '),{b:['retry:'+id,'Try again']});continue}
+    if(!mine.length)W.push('No output uses it');
+    const r=srGet(),off=(s.displays||[]).filter(d=>mine.some(([,v])=>String(v.display)===String(d.id))&&!d.hzEst&&d.hz&&!srSame(d.hz,r));
+    if(off.length)W.push(`Runs at ${[...new Set(off.map(d=>srFmt(d.hz)))].join(' and ')} Hz, the system at ${srFmt(r)} Hz`);
+    const quiet=nd.filter(x=>!x.err&&!x.on);if(quiet.length)W.push('No picture from NDI source '+some(quiet.map(x=>x.n)));
+    const D=s.cache&&s.cache.disk;if(D&&D.size&&D.free<5e9)W.push('Low on space: '+netBytes(D.free)+' free');
+    if(s.gpu&&s.gpu.temp!=null&&s.gpu.temp>=GPU_HOT)W.push('Graphics card hot: '+Math.round(s.gpu.temp)+' °C');
+    const mb=netMyBuild(),b=s.build,old=mb&&b&&b.build!==mb.build;if(old)W.push(`Runs build ${b.build}, Production ${mb.build}`);
+    const live=nd.filter(x=>x.on).length,have=`${a.need===1?'1 file ready':a.need?a.need+' files ready':'Show loaded'}${live?` · ${live} NDI source${live>1?'s':''}`:''}${mine.length?` · ${mine.length} output${mine.length>1?'s':''} open`:''}`;
+    if(W.length)add('warn',nm,have+' · '+W.join(' · '),off.length?{b:['rates','Refresh rates…']}:old?{b:['net','Update…']}:{});else add('ok',nm,have);
+  }
+  if(!ids.size&&!outs.some(s=>OUT.devs[s.id]))add('warn','No display computers','Add them in Display computers',{b:['net','Open']});
+  return R;
+}
+function psDraw(){
+  const d=$('ps-dlg');if(!d||!d.open){clearInterval(PS.t);return}
+  if(netOn()&&!netHolding()&&!netStandby()&&(!NET.rev||netMediaKey()!==NET.mediaKey)&&netPlayersOnline().length&&Date.now()-PS.at>2000&&!MC.run&&!MC.q.length){PS.at=Date.now();if(!NET.pub)netPublishShow()}
+  const R=psLook(),n=k=>R.filter(x=>x.k===k).length,busy=n('work')+n('wait'),bad=n('bad'),warn=n('warn');
+  const T=bad?[bad===1?'1 thing to fix':bad+' things to fix','bad',busy?'The rest is still being prepared':'']:busy?['Getting the show ready…','work','You can keep working. Leave this open to see when it is done']:warn?['Ready for the show','ok',warn===1?'With 1 thing to know':'With '+warn+' things to know']:['Ready for the show','ok','Everything is where it has to be'];
+  PS.state=bad?'bad':busy?'work':'ok';const IC={ok:'✓',work:'',wait:'',warn:'!',bad:'✕'};
+  const h=`<h3 style="margin:0 0 2px" class="${T[1]}" role="status">${esc(T[0])}</h3><p class="sub">${esc(T[2])}</p><ul>${R.map(x=>`<li class="${x.k}"><i aria-hidden="true">${IC[x.k]}</i><div><b>${esc(x.t)}</b><small>${esc(x.d)}</small>${x.p!=null?`<div class="pb"><u style="width:${(Math.min(1,x.p)*100).toFixed(0)}%"></u></div>`:''}</div>${x.b?`<button data-b="${esc(x.b[0])}">${esc(x.b[1])}</button>`:''}</li>`).join('')}</ul>`;
+  if(h!==PS.last){PS.last=h;const f=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.b;d.querySelector('[data-body]').innerHTML=h;if(f){const b=[...d.querySelectorAll('[data-b]')].find(b=>b.dataset.b===f);if(b)b.focus()}}
+}
+function prepareOpen(){
+  if($('ps-dlg')&&$('ps-dlg').open)return;
+  PS.sent.clear();PS.last='';PS.at=0;if(PRJ)prjSave(false);
+  for(const f of collectMedia().files){const s=mcOf(f);if(s&&s.s==='bad')mcAgain(f)} // cancelled or failed before: once more
+  try{outLoadDisplays()}catch(e){}
+  const d=toolDlg('ps-dlg',480);d.setAttribute('aria-label','Prepare Show');
+  d.innerHTML=`<style>#ps-dlg h3{font:600 19px 'Space Grotesk',Inter,sans-serif}#ps-dlg h3.ok{color:#3fe0bf}#ps-dlg h3.bad{color:#ff8a7a}#ps-dlg .sub{margin:0 0 12px;color:var(--mu);min-height:1.3em}
+#ps-dlg ul{list-style:none;margin:0;padding:0;max-height:56vh;overflow:auto}#ps-dlg li{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:10px 2px;border-top:1px solid var(--ln)}
+#ps-dlg li i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 12px Inter,sans-serif;background:#21c7a8;color:#06231d}#ps-dlg li.warn i{background:#ffb23f;color:#2a1b00}#ps-dlg li.bad i{background:#e5484d;color:#fff}
+#ps-dlg li.work i{background:none;border:2.5px solid #2f3850;border-top-color:#4f7bff;animation:psr 1s linear infinite}#ps-dlg li.wait i{background:none;border:2.5px solid #2f3850}@keyframes psr{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){#ps-dlg li.work i{animation:none}}
+#ps-dlg li b{font-weight:600}#ps-dlg li small{display:block;color:var(--mu);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}#ps-dlg .pb{height:5px;border-radius:3px;background:#2a3245;margin-top:6px;overflow:hidden}#ps-dlg .pb u{display:block;height:100%;background:#21c7a8}
+#ps-dlg li button{min-height:30px;font-size:12.5px;padding:0 10px}</style><div data-body></div><div style="text-align:right;margin-top:14px"><button data-x>Close</button></div>`;
+  d.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')d.close()});
+  d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-x')){d.close();return}
+    const a=b.dataset.b;if(!a)return;
+    if(a==='again'){for(const f of collectMedia().files)mcAgain(f)}
+    else if(a.startsWith('retry:'))PS.sent.delete(a.slice(6));
+    else{d.close();if(a==='library')mediaLibraryOpen();if(a==='om')aoOpen();if(a==='net')netPanel(true);if(a==='rates')srCheck(false,true)}
+    psDraw()});
+  d.style.cssText+=';position:fixed;inset:58px 14px auto auto;margin:0;z-index:61;box-shadow:0 18px 50px rgba(0,0,0,.55)';d.show();clearInterval(PS.t);PS.t=setInterval(psDraw,400);psDraw();
+}
+// on the display computer: get and open everything its outputs need, then say what it found
+async function netDoPrep(m){
+  const P=NET.prep={req:m.req,done:false,need:0,ok:0,miss:[],bad:[]},mine=()=>NET.prep===P;netStatusPost();
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  for(let k=0;k<100&&mine()&&(!NET.loadedRev||NET.loading);k++)await wait(200);
+  NET.have.clear();const F=()=>((NET.man&&NET.man.man&&NET.man.man.files)||[]);   // look at the disk again, not at what was there once
+  await netEnsureMedia(true);while(mine()&&NET.fetching)await wait(200);
+  for(let k=0;k<75&&mine();k++){
+    const L=[...netNeeded()].map(i=>F().find(f=>f.i===i)).filter(f=>f&&f.h);P.need=L.length;P.miss=L.filter(f=>!NET.have.has(f.h)).map(f=>f.name);
+    const st=f=>{const e=NET.els.get(f.h)||(NET.aus&&NET.aus.get(f.h)||{}).el;if(!e||e._deck)return 1;if(e.error)return -1;if(e.tagName==='IMG')return e.complete?(e.naturalWidth?1:-1):0;return e.readyState===undefined||e.readyState>=1?1:0};
+    const S=L.filter(f=>NET.have.has(f.h)).map(f=>[f,st(f)]);P.ok=S.filter(x=>x[1]===1).length;P.bad=S.filter(x=>x[1]<0).map(x=>x[0].name);
+    if(S.every(x=>x[1]))break;if(k===74)P.bad=S.filter(x=>x[1]!==1).map(x=>x[0].name);if(k%3===0)netStatusPost();await wait(200)}
+  if(mine()){P.done=true;netStatusPost()}
+}
 
 
 /* ---------- Output Mapping window (laid out like Resolume Arena's Advanced Output) ---------- */
@@ -4601,23 +4817,28 @@ async function outApply(id){
 function outReapplyAll(){for(const id of [...OUT.wins.keys()])if(!aoScr(id))outClose(id);Object.keys(OUT.devs).forEach(id=>{if(aoScr(id)&&OUT.devs[id].kind!=='off')outApply(id)})}
 /* A display computer with several outputs: its outputs carry the same frame. The next frame is drawn only when
    every output has shown the current one, and only after the last output of a refresh, never in the middle of one
-   (else some outputs would stay a frame ahead of the others). The last output is the one followed by the longest
-   pause. An output that doesn't answer for 0.4 s (its display is off or asleep) isn't waited for. */
+   (else some outputs would stay a frame ahead of the others). It goes into all output windows in that same step, so
+   they all have it before any of them reaches its display. The last output is the one followed by the longest pause. An output that doesn't answer for 0.4 s (its display is off or asleep) isn't waited for. */
 const outPaced=()=>NETP&&OUT.wins.size>1&&performance.now()-(OUT.tickAt||0)<500;
+// runs right after the last output's refresh is done (inside it, that output would show the new frame one refresh before the others)
+OUT.mc=new MessageChannel();OUT.mc.port1.onmessage=()=>{
+  if(!OUT.due)return;OUT.due=false;if(dirty||(playing&&animated())){drawContent();dirty=false}
+  for(const [k,w] of OUT.wins)if(!w.win.closed){outDraw(k,w);w.has=true}};
 function outTick(id){
   const o=OUT.wins.get(id);if(!o||o.win.closed)return;const now=performance.now(),next=()=>o.win.requestAnimationFrame(()=>outTick(id));
   if(!(NETP&&OUT.wins.size>1)){if(now-lastLoopT>120&&(dirty||(playing&&animated()))){drawContent();dirty=false}
     outDraw(id,o);next();return}
   const pr=OUT.wins.get(OUT.prev);if(pr&&OUT.prev!==id)pr.gap=(pr.gap||0)*.85+Math.min(40,Math.max(0,now-(OUT.endAt||now)))*.15;
-  OUT.prev=id;OUT.tickAt=now;o.tick=now;o.shown=true;outDraw(id,o);
+  OUT.prev=id;OUT.tickAt=now;o.tick=now;o.shown=true;if(!o.has)outDraw(id,o);
   let all=true,n=0,L=OUT.wins.get(OUT.last);if(!L||now-(L.tick||0)>=400){L=null;OUT.last=null}
   for(const [k,w] of OUT.wins){if(now-(w.tick||0)>=400)continue;n++;if(!w.shown)all=false;if(!L||(w.gap||0)>(L.gap||0)+.7){L=w;OUT.last=k}}
   OUT.late=all?(OUT.late||0)+1:0;
   if(all&&(OUT.last===id||OUT.late>n)){
-    for(const w of OUT.wins.values())w.shown=false;OUT.late=0;if(dirty||(playing&&animated())){drawContent();dirty=false}}
+    for(const w of OUT.wins.values())w.shown=false;OUT.late=0;OUT.due=true;OUT.mc.port2.postMessage(0)}
   OUT.endAt=performance.now();next();
 }
 function outDraw(id,o){
+  if(GL.t0&&!dirty)queueMicrotask(()=>{if(GL.t0)goShown()});
   const w=o.win,c=o.cv,g=o.g,sc=aoScr(id);
   const dpr=w.devicePixelRatio||1,W=Math.max(1,Math.round(w.innerWidth*dpr)),H=Math.max(1,Math.round(w.innerHeight*dpr));
   if(c.width!==W||c.height!==H){c.width=W;c.height=H}
@@ -4696,15 +4917,19 @@ function hapKeep(){setInterval(()=>{if(playing&&!LV&&!netPlayersOnline().length)
 /* ---------- Director ---------- */
 const netPlayersOnline=()=>NET.players.filter(p=>p.online);
 function netMediaKey(){const {files,man}=mcSend(collectMedia());return JSON.stringify([files.map(f=>[f.name,f.size,f.lastModified||0]),man])}
+// where a media file is on this computer: its place in the project, or where it came from ('' = only in memory)
+function netPathOf(f){const P=typeof PRJ!=='undefined'&&PRJ;if(P&&f.__rel&&f.__prj===P.dir)return P.dir+(/\\/.test(P.dir)?'\\'+f.__rel.split('/').join('\\'):'/'+f.__rel);return f.__path||(window.stagewall.filePath?window.stagewall.filePath(f):'')||''}
+// the project was saved: its media have their own place now, and are served and shared from there
+function netPaths(){if(!netOn()||NETP||!NET.rev||netMediaKey()!==NET.mediaKey)return;const {files}=mcSend(collectMedia());NET.api.paths&&NET.api.paths(files.map((f,i)=>({i,size:f.size,path:netPathOf(f)})).filter(x=>x.path))}
 async function netPublishShow(){
   if(!netOn()||NETP)return;
   const a=act();if(a)a.snap=snap();
   const {files,man}=mcSend(collectMedia()),list=[];
-  for(let i=0;i<files.length;i++){const f=files[i],p=window.stagewall.filePath?window.stagewall.filePath(f):'';
+  for(let i=0;i<files.length;i++){const f=files[i],p=netPathOf(f);
     const e=p?{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,path:p}:{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,buf:await f.arrayBuffer()};
     list.push(e)}
   const manifest={app:'StageWall Production',name:(typeof PRJ!=='undefined'&&PRJ&&PRJ.name)||lastName||'',state:netShowState(),man:Object.assign({},man,{files:files.map((f,i)=>({i,name:f.name||'file',type:f.type||guessType(f.name||''),size:f.size,k:(f.name||'')+'|'+f.size+'|'+(f.lastModified||0)}))})};
-  NET.mediaKey=netMediaKey();NET.rev=await NET.api.show({manifest,files:list});netClockNow();
+  NET.mediaKey=netMediaKey();NET.pub=(NET.pub||0)+1;try{NET.rev=await NET.api.show({manifest,files:list})}finally{NET.pub--}netClockNow();
 }
 // every edit: send the state; if the media changed, publish the show again
 function netState(){prjAutosave();if(!netOn()||NETP||!netPlayersOnline().length||netHolding())return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
@@ -4716,7 +4941,7 @@ function netShowState(){const a=act();if(a)a.snap=snap();const P=JSON.parse(JSON
   return P}
 function netClockNow(){if(!netOn()||NETP||netHolding()||NET.free)return;const sk=NET.seekN||0,m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now(),sk}:{t:'clock',T,playing,active:state.active,at:Date.now(),sk};NET.api.send(m)} // sk counts your seeks, which displays follow at once
 function netClockSoon(){if(!netOn()||NETP)return;clearTimeout(NET.clT);NET.clT=setTimeout(netClockNow,30)}
-function netGo(id,hold){if(!netOn()||NETP)return;NET.api.send({t:'go',id,hold:!!hold,at:Date.now()});netClockNow()}
+function netGo(id,hold){if(!netOn()||NETP)return;if(NET.goSent!==id)NET.api.send({t:'go',id,hold:!!hold,at:Date.now()});netClockNow()} // (goSent: they know already, tcroute.js)
 // Output Mapping: output screens shown on display computers
 function netAssignAll(){if(!netOn()||NETP||netHolding())return; // not before Production has taken over the displays' outputs
   const all={};
@@ -4970,6 +5195,7 @@ function netBuildPanel(){
     if(b.dataset.id&&['relaunch','restart','shutdown'].includes(b.dataset.a)){const a=b.dataset.a,nm=b.closest('.pc').querySelector('b').textContent;
       if(a!=='relaunch'&&!confirm(a==='restart'?`Restart ${nm}? Its outputs go dark until it's back and reconnected.`:`Shut down ${nm}? It has to be switched on again by hand.`))return;
       NET.api.power(b.dataset.id,a).then(r=>toast(r.ok?({relaunch:'Relaunching StageWall Display on ',restart:'Restarting ',shutdown:'Shutting down '})[a]+nm:(r.error||'That didn\'t work')))}
+    if(b.id==='netp-prep'){netPanel(false);prepareOpen();return}
     if(b.id==='netp-om'){netPanel(false);aoOpen()}});
   d.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')netPanel(false)});
   d.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='vol'){netSetVol(t.dataset.id,t.value);const o=t.parentNode.querySelector('output');if(o)o.textContent=t.value+'%'}});
@@ -4992,7 +5218,7 @@ function netRender(force){
   const rk=JSON.stringify([NET.bk,NET.bkState,(NET.others||[]).map(o=>o.id+o.name),NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips,NET.gpu&&[NET.gpu.temp,NET.gpu.load,NET.gpu.name]]);if(!force&&rk===NET.rk)return;NET.rk=rk;
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
   d.innerHTML=`<div class="wh"><b>Display computers</b><button id="netp-x" aria-label="Close">✕</button></div>
-  <div class="note">This Mac is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Output Mapping</b> → screen → <b>Device</b>.</div>
+  <div class="note">This computer is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Output Mapping</b> → screen → <b>Device</b>.</div>
   
 
   ${srControls()}
@@ -5018,7 +5244,7 @@ function netRender(force){
   ${(()=>{const ad=new Set(netAdopted()),on=new Set(netPlayersOnline().map(p=>p.id)),A=NET.found.filter(f=>!ad.has(f.id)&&!on.has(f.id));
     return A.length?A.map(f=>{const other=f.dir&&f.dir!==(NET.info&&NET.info.id);return `<div class="pc"><div class="t"><span class="ndot ${other?'warn':'on'}"></span><b>${esc(f.name)}</b><button data-id="${esc(f.id)}" data-a="add"${other?` data-other="${esc(f.dirName||'another Director')}"`:''}>${other?'Take over':'Add'}</button></div>
       <small>${esc([f.app,f.os,f.host].filter(Boolean).join(' · '))} · ${other?'In use by '+esc(f.dirName||'another Director'):'Free'}</small></div>`}).join(''):''})()}
-  <button id="netp-om" style="margin-top:6px">Open Output Mapping</button>`;
+  <div style="display:flex;gap:8px;margin-top:8px"><button id="netp-prep" class="pri" title="Convert the media, copy it to every display computer and check that everything is ready">Prepare Show</button><button id="netp-om">Open Output Mapping</button></div>`;
 }
 /* remote control: a window with the display computer's screen, and our mouse and keyboard on it.
    The picture is live video (WebRTC) from the display computer's page; one that can't do that sends pictures one by one (/screen.mjpg) */
@@ -5198,7 +5424,8 @@ async function netMsg(m){
   if(m.t==='show'){if(m.mh&&m.mh===NET.loadedMh&&NET.loadedRev&&!NET.loading){NET.loadedRev=m.rev;netStatusPost();return}if(m.rev!==NET.loadedRev)netLoadShow(m.rev);return}
   if(m.t==='state'){if(!NET.loadedRev||NET.loading){NET.pendingState=m.state;return}netApplyState(m.state);return}
   if(m.t==='assign'){NET.assign=m.map||{};if(NET.loadedRev&&!NET.loading)netApplyAssign();return}
-  if(m.t==='go'){if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){holdNext=!!m.hold;goScn(m.id)}return}
+  if(m.t==='go'){if(m.on){netGoAt(m);return}netGoAt(null);if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){holdNext=!!m.hold;goScn(m.id)}return}
+  if(m.t==='go-off'){netGoAt(null);return}
   if(m.t==='clock'){NET.clock=m;NET.clockRx=Date.now();netApplyClock();return}
   if(m.t==='audio'){if(NET.audioOn!==!!m.on)netSetAudio(!!m.on);return}
   if(m.t==='pg'){slFromNet(m);return}
@@ -5213,6 +5440,7 @@ async function netMsg(m){
   if(m.t==='free'){NET.free=true;NET.clock=null;return}   // Production is minimized: keep playing on our own
   if(m.t==='follow'){NET.free=false;return}
   if(m.t==='clean'){netDoClean(m);return}
+  if(m.t==='prep'){netDoPrep(m);return}
   if(m.t==='num'){NET.num=+m.n||0;try{localStorage.setItem('ledviz-netnum',NET.num)}catch(e){}netScreen();return}
   if(m.t==='identify'){AO.identUntil=performance.now()+(m.until||3000);AO.identScr=m.scr||'*';NET.identName=true;return}
 }
@@ -5348,7 +5576,16 @@ setInterval(netBackupTick,1000);
 function netLed(){return NETP&&NET.conn==='on'&&!NET.free&&Date.now()-(NET.clockRx||0)<2000}
 function netOwnVolume(st){if(!st)return st;const v=NET.tvol??1;st.avol=v;st.amute=false;for(const c of st.scenarios||[])if(c&&c.snap){c.snap.avol=v;c.snap.amute=false}return st}
 function netApplyState(st){const j=JSON.stringify(st);if(j===NET.stateJ)return;NET.stateJ=j;load(netOwnVolume(st));netApplyAssign();netScreen();clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),600)}
+// a Go for an exact moment, by Production's clock
+function netGoAt(m){
+  clearTimeout(NET.goT);if(!m)return;
+  const fire=()=>{const left=m.on-goLag()-(Date.now()+NET.off);if(left>1){NET.goT=setTimeout(fire,left>30?left-15:left);return}if(left<-1500)return;
+    if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){NET.goOn=m.on;holdNext=!!m.hold;goClock();goScn(m.id)}};fire()}
+// how long this computer takes from starting a scenario to its first picture on the outputs: a timed Go starts that much earlier
+const GL={v:25,t0:0};const goLag=()=>Math.min(200,GL.v);const goClock=()=>{GL.t0=performance.now()};
+function goShown(){const d=performance.now()-GL.t0;GL.t0=0;if(d<400)GL.v=GL.v*.5+d*.5}
 function netApplyClock(){const m=NET.clock;if(!m||!NET.loadedRev||NET.loading||NET.free)return;
+  if(NET.goOn&&m.at<NET.goOn&&m.at>NET.goOn-3000&&m.active!==state.active)return; // sent before that Go
   if(m.active&&m.active!==state.active&&state.scenarios.some(c=>c.id===m.active))switchScn(m.active);
   const now=Date.now()+NET.off,tgt=m.T+(m.playing?(now-m.at)/1000:0);
   if(playing!==m.playing){playing=m.playing;$('b-play').textContent=playing?'❚❚':'▶';syncVideos()}
@@ -5479,7 +5716,7 @@ async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
   const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
-    hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
+    hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}))}catch(e){}
 }
