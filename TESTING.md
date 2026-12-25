@@ -14,14 +14,14 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 ## 1. Install and start
 
-- [ ] Mac: the .pkg installs; the app opens with Open Anyway (macOS 15+) or right-click ▸ Open.
-- [ ] Mac Apple silicon: the **-AppleSilicon** installer runs natively (Activity Monitor ▸ Kind: Apple).
-- [ ] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
-- [ ] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
-- [ ] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [ ] Help ▸ About shows version 1.3.4 and the same build code on every computer.
-- [ ] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
-- [ ] Help ▸ Check for Updates answers (up to date, or a newer release).
+- [✅] Mac: the .pkg installs; the app opens with Open Anyway (macOS 15+) or right-click ▸ Open.
+- [✅] Mac Apple silicon: the **-AppleSilicon** installer runs natively (Activity Monitor ▸ Kind: Apple).
+- [✅] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
+- [✅] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
+- [✅] StageWall Display: **Start at Login** (File menu) starts it after a restart.
+- [✅] Help ▸ About shows version 1.3.4 and the same build code on every computer.
+- [✅] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
+- [✅] Help ▸ Check for Updates answers (up to date, or a newer release).
 
 ## 2. Screen Deck
 
