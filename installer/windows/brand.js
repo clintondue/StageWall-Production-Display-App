@@ -15,7 +15,7 @@ const [, , exe, ico, name, version] = process.argv;
     vi.setFileVersion(...v); vi.setProductVersion(...v);
     for (const l of vi.getAllLanguagesForStringValues())
       vi.setStringValues(l, { FileDescription: name, ProductName: name, InternalName: name, OriginalFilename: name + '.exe',
-        CompanyName: 'Clinton Due', LegalCopyright: 'Clinton Due', FileVersion: version, ProductVersion: version });
+        CompanyName: 'Clinton Due', LegalCopyright: 'Copyright 2026 Clinton Due', FileVersion: version, ProductVersion: version });
     vi.outputToResourceEntries(res.entries);
   }
   res.outputResource(pe);
