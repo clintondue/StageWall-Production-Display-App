@@ -791,10 +791,10 @@ function aoRenderOutputs(g,k){
     k=Math.min(1,LIM/Math.max(W,H),NETP?Math.sqrt(96e6/(W*H)):1);OS=k;
     const w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));if(ocv.width!==w||ocv.height!==h){ocv.width=w;ocv.height=h}}
   const kc=cx,ks=S;cx=g;S=k;
-  try{g.setTransform(k,0,0,k,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.fillStyle='#000';g.fillRect(0,0,W,H);
+  g.save();try{if(DX.outR&&DSP){const A=[];for(const [id,L] of DX.outR){const y=(aoOffD.get(id)||{y:0}).y;for(const r of L)A.push(dxOut({x:r.x,y:r.y+y,w:r.w,h:r.h},k,0,0))}dxClip(g,A)}g.setTransform(k,0,0,k,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.fillStyle='#000';g.fillRect(0,0,W,H);
     let y=0;SCR.forEach(sc=>{if(sc.on){g.save();g.translate(0,y);g.beginPath();g.rect(0,0,sc.w,sc.h);g.clip();
       sc.slices.forEach(sl=>{if(sl.on&&sl.iw>0&&sl.ih>0&&sl.w>0&&sl.h>0)drawSlice(sl,sc)});g.restore()}y+=sc.h})}
-  finally{cx=kc;S=ks}
+  finally{g.restore();cx=kc;S=ks}
 }
 // floors and ceilings face up or down and barely show from the front
 function aoIsFlat(s){const m=meshes.get(s.id);if(!m)return false;const n=new THREE.Vector3(0,0,1).applyQuaternion(m.getWorldQuaternion(new THREE.Quaternion()));return Math.abs(n.y)>.7&&Math.abs(s.curve||0)<180}
@@ -906,10 +906,10 @@ function drawComp(){
   const CW=NR?Math.max(1,Math.min(C.w,Math.ceil(NR.x+NR.w))-CMPX):C.w,CH=NR?Math.max(1,Math.min(C.h,Math.ceil(NR.y+NR.h))-CMPY):C.h;
   KC=NR?Math.min(1,NR.k||1,16384/Math.max(CW,CH),Math.sqrt(64e6/(CW*CH))):Math.min(1,pvTexMax()/Math.max(C.w,C.h));
   const w=Math.max(1,Math.round(CW*KC)),h=Math.max(1,Math.round(CH*KC));if(cmp.width!==w||cmp.height!==h){cmp.width=w;cmp.height=h}
-  const kc=cx;cx=cmpx;cx.setTransform(KC,0,0,KC,-CMPX*KC,-CMPY*KC);cx.save();if(NR){cx.beginPath();cx.rect(NR.x,NR.y,NR.w,NR.h);cx.clip()}cx.fillStyle='#000';cx.fillRect(0,0,C.w,C.h);
+  const kc=cx;cx=cmpx;cx.setTransform(KC,0,0,KC,-CMPX*KC,-CMPY*KC);cx.save();if(DX.R){dxClip(cx,DX.R.map(r=>dxOut(r,KC,CMPX,CMPY)));cx.setTransform(KC,0,0,KC,-CMPX*KC,-CMPY*KC)}if(NR){cx.beginPath();cx.rect(NR.x,NR.y,NR.w,NR.h);cx.clip()}cx.fillStyle='#000';cx.fillRect(0,0,C.w,C.h);
   try{
     if(NETP&&!NR)return;
-    const CL=aoCL||aoCompLayout(),fb=CL.boxes,A=CL.area,L=state.screens.filter(s=>s.vis&&fb.has(s.id)&&(!NR||aoBoxHit(fb.get(s.id),NR))),up=L.filter(s=>!aoIsFlat(s)),fl=L.filter(s=>aoIsFlat(s));
+    const CL=aoCL||aoCompLayout(),fb=CL.boxes,A=CL.area,L=state.screens.filter(s=>s.vis&&fb.has(s.id)&&(!NR||aoBoxHit(fb.get(s.id),NR))&&(!DX.R||DX.R.some(r=>aoBoxHit(fb.get(s.id),r)))),up=L.filter(s=>!aoIsFlat(s)),fl=L.filter(s=>aoIsFlat(s));
     if(state.content==='test')L.forEach(s=>compCard(s,fb.get(s.id)));
     else{const fn=FX[state.content]||FX.black;
       cx.save();cx.beginPath();cx.rect(A.x,A.y,A.w,A.h);cx.clip();fn(A.x,A.y,A.w,A.h,T);cx.restore();
@@ -935,6 +935,148 @@ function compCard(s,b){
   cx.textAlign='left';cx.strokeStyle='#fff';cx.lineWidth=2;cx.strokeRect(b.x+1,b.y+1,b.w-2,b.h-2);
 }
 const aoTmp=new Map();
+/* ---------- A display computer draws as little as it can ----------
+   1. HAP straight to the outputs. When everything the outputs show is HAP video (and black), each output window draws its own
+      part of the video from the video's texture: one step instead of four (video, composition, outputs, window). Anything
+      else (layers, masks, soft edges, corner pins, colours, a fade, Identify) is drawn the usual way, for all outputs.
+   2. Only the parts of a video that this computer shows are unpacked for the graphics card (dxCuts).
+   3. The usual way redraws only what changed: a layer that moves over a picture redraws where it was and where it is. */
+var DX={on:false,seq:0,plan:null,force:0,ver:0,off:false,cutAt:0,cuts:new Map(),bad:0,fails:0};
+try{DX.off=localStorage.getItem('ledviz-nodirect')==='1'}catch(e){}
+const dxAll=()=>[...OUT.wins.values()].filter(o=>o.dx&&o.dx.gl).map(o=>o.dx);
+const dxPlain=(sl,sc)=>{const c=aoColor(sl,sc);return !sl.pin.some(v=>v)&&!(sl.mask.on&&sl.mask.pts.length>=3)&&!sl.soft.on&&c.br===100&&c.ct===100&&c.r>=100&&c.g>=100&&c.b>=100&&c.op>=100&&!(sl.rot%360)};
+const dxOn=sl=>sl.on&&sl.iw>0&&sl.ih>0&&sl.w>0&&sl.h>0;
+const dxHit=(a,b)=>{const x=Math.max(a.x,b.x),y=Math.max(a.y,b.y),w=Math.min(a.x+a.w,b.x+b.w)-x,h=Math.min(a.y+a.h,b.y+b.h)-y;return w>0&&h>0?{x,y,w,h}:null};
+// where a video lies in a box of the composition (as FX.media draws it)
+function dxFit(P,b,fit){if(fit==='stretch')return {x:b.x,y:b.y,w:b.w,h:b.h};const k=fit==='contain'?Math.min(b.w/P.w,b.h/P.h):Math.max(b.w/P.w,b.h/P.h);return {x:b.x+(b.w-P.w*k)/2,y:b.y+(b.h-P.h*k)/2,w:P.w*k,h:P.h*k}}
+const dxP=el=>{const P=el&&el._hap;return P&&P.info&&!P.dead?P:null};
+// what the outputs show, as videos in places of the composition; null when it has to be drawn the usual way
+function dxPlan(CL){
+  const C=state.comp,all={x:0,y:0,w:C.w,h:C.h},L=state.screens.filter(s=>s.vis&&CL.boxes.has(s.id)),R=new Map();
+  for(const id of OUT.wins.keys()){const sc=aoScr(id),Q=[];R.set(id,Q);if(!sc||!sc.on)continue;
+    for(const sl of sc.slices){if(!dxOn(sl))continue;if(!dxPlain(sl,sc))return null;
+      const r=dxHit({x:sl.ix,y:sl.iy,w:sl.iw,h:sl.ih},all),V=[];Q.push({sl,V});if(!r)continue;let own=false,show=false;
+      for(const s of L){const b=CL.boxes.get(s.id),h=dxHit(b,r);if(!h)continue;
+        if((s.layers||[]).some(l=>!l.hide&&lyIn(l,T)))return null;
+        if(!s.src){show=true;continue}if(h.w>=r.w-1e-6&&h.h>=r.h-1e-6)own=true;
+        if(s.src==='black'){V.push({P:null,clip:b});continue}
+        const el=s.src==='media'?screenMedia.get(mk2(s.id))?.el:null,P=dxP(el);if(s.src==='media'&&!el){V.push({P:null,clip:b});continue}if(!P||!P.tex)return null;V.push({P,at:dxFit(P,b,s.fit),clip:b})}
+      if(!own&&state.content!=='black'&&(state.content!=='test'||show)){ // the show content is seen here
+        const P=state.content==='media'?dxP(media):null;if(!P||!P.tex||L.some(s=>aoIsFlat(s)&&dxHit(CL.boxes.get(s.id),r)))return null;V.unshift({P,at:dxFit(P,CL.area,'cover'),clip:CL.area})}}}
+  return R}
+// may the outputs be drawn straight now?
+/* Which way is better on this computer? When the straight way misses pictures, the usual way is tried for the same time,
+   and the one that misses fewer stays (looked at again after ten minutes). */
+const dxCount=()=>{let a=0,b=0;for(const P of HAP.players)if(P.playing){a+=P.total;b+=P.dropped}return [a,b,[...HAP.players].filter(P=>P.playing).map(P=>P.pid).join()]};
+function dxJudge(now){
+  const J=DX.J||(DX.J={way:0,t:now,c:dxCount(),loss:null,keep:0});if(now<J.keep)return J.way;if(J.keep){J.keep=0;J.way=0;J.loss=null;J.t=now;J.c=dxCount()}
+  const c=dxCount();if(!playing||c[2]!==J.c[2]||c[0]<J.c[0]){J.t=now;J.c=c;return J.way}if(now-J.t<4000)return J.way;
+  const n=c[0]-J.c[0],d=c[1]-J.c[1],loss=n+d>40?d/(n+d):null;J.t=now;J.c=c;if(loss===null)return J.way;
+  if(!J.skip){J.skip=1;return J.way}J.skip=0; // (the first seconds of a way don't count)
+  if(J.way===0){if(loss>.08){J.loss=loss;J.way=1}}else{J.way=J.loss-loss>.04?1:0;J.keep=now+600000;console.log('outputs: '+(J.way?'the usual way':'straight')+' is better here',J.loss,loss)}
+  return J.way}
+function dxReady(CL){if(!NETP||DX.off||DX.force||!OUT.wins.size||prev||performance.now()<AO.identUntil||performance.now()<DX.bad)return null;const R=dxPlan(CL);return R&&!DX.test&&dxJudge(performance.now())?null:R}
+/* the parts of each video that are shown on this computer: one for each output, on 4 pixel blocks and a little larger */
+function dxCuts(P){
+  if(!NETP)return;const now=performance.now();if(now-DX.cutAt>200){DX.cutAt=now;DX.cuts=dxNeed()}
+  const R=DX.cuts.get(P.gid)||null,k=R?R.map(r=>[r.x,r.y,r.w,r.h].join()).join(';'):'';if(k===P.cutK)return;
+  P.cutK=k;P.cuts=R;P.cache.clear();if(P.shown>=0)P.redo=true}
+function dxNeed(){
+  const O=new Map();if(!state||!state.ao||!adv()||!OUT.wins.size||prev)return DX.cuts&&prev?DX.cuts:O;
+  const CL=aoCL||aoCompLayout(),full=new Set(),C=state.comp,all={x:0,y:0,w:C.w,h:C.h};
+  if(state.content==='media'&&dxP(media))full.add(dxP(media).gid);
+  for(const s of state.screens)for(const l of s.layers||[])if(l.src==='media'){const P=dxP(screenMedia.get(lkey(s,l))?.el);if(P)full.add(P.gid)}
+  for(const s of state.screens){if(s.src!=='media')continue;const P=dxP(screenMedia.get(mk2(s.id))?.el),b=CL.boxes.get(s.id);if(!P||full.has(P.gid)||!b||P.w*P.h<2e5)continue;
+    const f=dxFit(P,b,s.fit),A=(O.get(P.gid)||[P])[1]||[];O.set(P.gid,[P,A]);
+    for(const id of OUT.wins.keys()){const sc=aoScr(id);const uid=id+'|'+s.id;let u=A.find(x=>x.id===uid);
+      for(const sl of sc?sc.slices:[]){if(!dxOn(sl))continue;let r=dxHit({x:sl.ix,y:sl.iy,w:sl.iw,h:sl.ih},all);r=r&&dxHit(r,b);r=r&&dxHit(r,f);if(!r)continue;
+        const x0=(r.x-f.x)/f.w*P.w,y0=(r.y-f.y)/f.h*P.h,x1=(r.x+r.w-f.x)/f.w*P.w,y1=(r.y+r.h-f.y)/f.h*P.h;
+        if(!u){u={id:uid,x0,y0,x1,y1};A.push(u)}else{u.x0=Math.min(u.x0,x0);u.y0=Math.min(u.y0,y0);u.x1=Math.max(u.x1,x1);u.y1=Math.max(u.y1,y1)}}}}
+  const out=new Map();
+  for(const [g,[P,A]] of O){if(full.has(g)||!A.length)continue;const S=new Map();let area=0;
+    for(const u of A){const x=Math.max(0,Math.floor((u.x0-4)/4)*4),y=Math.max(0,Math.floor((u.y0-4)/4)*4),w=Math.min(P.tw,Math.ceil((u.x1+4)/4)*4)-x,h=Math.min(P.th,Math.ceil((u.y1+4)/4)*4)-y,k=[x,y,w,h].join();if(!S.has(k)){S.set(k,{x,y,w,h});area+=w*h}}
+    let L=[...S.values()];const inn=(a,b)=>a!==b&&a.x>=b.x&&a.y>=b.y&&a.x+a.w<=b.x+b.w&&a.y+a.h<=b.y+b.h;L=L.filter(a=>!L.some(b=>inn(a,b)));area=L.reduce((n,r)=>n+r.w*r.h,0);if(area>1.35*P.tw*P.th||L.length===1&&area>.9*P.tw*P.th)continue;out.set(g,L.sort((a,b)=>a.x-b.x||a.y-b.y))}
+  return out}
+/* an output window's own graphics: a canvas over the usual one, seen only while the output is drawn straight */
+function dxWin(o){
+  if(o.dx&&(o.dx.gl||performance.now()<o.dx.until))return o.dx.gl?o.dx:null;const d=o.win.document,cv=d.createElement('canvas');o.dx={gl:null,until:performance.now()+4000};cv.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;visibility:hidden';
+  const opt={alpha:false,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false,powerPreference:'high-performance'},gl=cv.getContext('webgl2',opt);if(!gl){DX.why='no graphics context';return null}
+  const ext={s3tc:gl.getExtension('WEBGL_compressed_texture_s3tc'),rgtc:gl.getExtension('EXT_texture_compression_rgtc'),bptc:gl.getExtension('EXT_texture_compression_bptc')};if(!ext.s3tc){DX.why='no compressed textures';return null}
+  const sh=(t,x)=>{const s=gl.createShader(t);gl.shaderSource(s,x);gl.compileShader(s);return s},p=gl.createProgram();
+  gl.attachShader(p,sh(gl.VERTEX_SHADER,`#version 300 es
+uniform vec4 d,u;out highp vec2 v;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);v=mix(u.xy,u.zw,q);vec2 p=mix(d.xy,d.zw,q);gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}`));
+  gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;in highp vec2 v;uniform highp sampler2D t,a;uniform int k;uniform float m;out vec4 o;
+void main(){vec4 c=texture(t,v);vec3 r;if(k==0)r=c.rgb;else if(k==1)r=c.rgb*c.a;else if(k==3)r=c.rrr;else{float s=c.z*(255./8.)+1.,x=(c.x-.50196)/s,g=(c.y-.50196)/s;r=vec3(c.w+x-g,c.w+g,c.w-x-g);if(k==4)r*=texture(a,v).r;}
+o=vec4(clamp(r,0.,1.)*m,1.);}`));
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){DX.why='shader: '+gl.getProgramInfoLog(p)+gl.isContextLost();return null}gl.useProgram(p);const U={};for(const n of ['d','u','t','a','k','m'])U[n]=gl.getUniformLocation(p,n);gl.uniform1i(U.t,0);gl.uniform1i(U.a,1);gl.bindVertexArray(gl.createVertexArray());
+  Object.assign(o.dx,{gl,cv,ext,U,fl:[],T:new Map(),n:0});cv.addEventListener('webglcontextlost',()=>{o.dx.gl=null;DX.why='context lost';DX.bad=performance.now()+10000;DX.on=false;dirty=true;try{cv.remove()}catch(e){}setTimeout(()=>{o.dx=null},9000)});
+  d.body.appendChild(cv);return o.dx}
+// a part of a video on this output's graphics card, sent again only when the video went on
+function dxTex(X,P,q,i){const gl=X.gl,k=P.gid+'|'+q.x+','+q.y+','+q.w+','+q.h;let e=X.T.get(k);const L=P.tex,main=L.find(t=>t.fmt!==0x1)||L[0],al=L.find(t=>t.fmt===0x1&&t!==main);
+  if(!e){const mk=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t};e={t:mk(),a:al?mk():null,no:-1};X.T.set(k,e)}
+  if(e.no!==L.uid){hapUp(X,e.t,0,main.fmt,main.parts[i]);if(al){if(!e.a)return null;hapUp(X,e.a,1,al.fmt,al.parts[i])}e.no=L.uid}
+  else{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,e.t);if(e.a){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,e.a)}}
+  e.at=X.n;e.k=main.fmt===0xF?al?4:2:main.fmt===0xB?0:main.fmt===0x1?3:1;return e}
+// draws one output straight; false when it can't
+function dxDraw(id,o,W,H){
+  const X=dxWin(o),Q=DX.plan.get(id),sc=aoScr(id);if(!X||!Q)return false;const {gl,cv,U}=X;if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  X.n++;const m=masterK(),C=state.comp,kx=W/(sc?sc.w:W),ky=H/(sc?sc.h:H);gl.viewport(0,0,W,H);gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.SCISSOR_TEST);gl.uniform1f(U.m,m);
+  for(const {sl,V} of Q){
+    const ax=v=>(sl.x+(sl.fh?sl.w-(v-sl.ix)/sl.iw*sl.w:(v-sl.ix)/sl.iw*sl.w))*kx,ay=v=>(sl.y+(sl.fv?sl.h-(v-sl.iy)/sl.ih*sl.h:(v-sl.iy)/sl.ih*sl.h))*ky;
+    const cut=r=>{const x0=Math.max(0,Math.round(Math.min(ax(r.x),ax(r.x+r.w)))),x1=Math.min(W,Math.round(Math.max(ax(r.x),ax(r.x+r.w)))),y0=Math.max(0,Math.round(Math.min(ay(r.y),ay(r.y+r.h)))),y1=Math.min(H,Math.round(Math.max(ay(r.y),ay(r.y+r.h))));if(x1<=x0||y1<=y0)return false;gl.scissor(x0,H-y1,x1-x0,y1-y0);return true};
+    const own={x:sl.ix,y:sl.iy,w:sl.iw,h:sl.ih};if(!cut(own))continue;gl.clear(gl.COLOR_BUFFER_BIT); // (a slice covers what is under it)
+    const all=dxHit(own,{x:0,y:0,w:C.w,h:C.h});if(!all)continue;
+    for(const {P,at,clip} of V){const r=dxHit(all,clip);if(!r||!cut(r))continue;gl.clear(gl.COLOR_BUFFER_BIT);if(!P)continue;
+      const L=P.tex.find(t=>t.fmt!==0x1)||P.tex[0],v=dxHit(r,at);if(!v)continue;const nx0=(v.x-at.x)/at.w*P.w,nx1=(v.x+v.w-at.x)/at.w*P.w,ny0=(v.y-at.y)/at.h*P.h,ny1=(v.y+v.h-at.y)/at.h*P.h;
+      let I=L.parts.map((q,i)=>[q,i]).filter(([q])=>q.x<nx1&&q.x+q.w>nx0&&q.y<ny1&&q.y+q.h>ny0);const one=I.find(([q])=>q.x<=nx0&&q.y<=ny0&&Math.min(P.w,q.x+q.w)>=nx1-1e-3&&Math.min(P.h,q.y+q.h)>=ny1-1e-3);if(one)I=[one];
+      for(const [q,i] of I){const e=dxTex(X,P,q,i);if(!e)return false;const w=Math.min(q.w,P.w-q.x),h=Math.min(q.h,P.h-q.y),X0=at.x+q.x/P.w*at.w,X1=at.x+(q.x+w)/P.w*at.w,Y0=at.y+q.y/P.h*at.h,Y1=at.y+(q.y+h)/P.h*at.h;
+        gl.uniform1i(U.k,e.k);gl.uniform4f(U.d,ax(X0)/W,ay(Y0)/H,ax(X1)/W,ay(Y1)/H);gl.uniform4f(U.u,0,0,w/q.w,h/q.h);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}}
+  for(const [k,e] of X.T)if(X.n-e.at>120){gl.deleteTexture(e.t);if(e.a)gl.deleteTexture(e.a);X.T.delete(k)}
+  if(X.fl.length<8){const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(f)X.fl.push({f,t:performance.now()})}gl.flush();return true}
+/* ---------- only what changed ---------- */
+// what a screen shows: a key for its own content and one for each layer, with the place it covers in the screen's box
+const dxKeyEl=el=>!el?'-':el._hap?'h'+el._hap.pid+'.'+el._hap.no:el.tagName==='VIDEO'?(el.paused&&!el.seeking?'v'+el.currentTime:'v!'+(++DX.ver)):'i'+(el.src||'').slice(-60)+el.naturalWidth;
+const DXANIM=['sweep','rings','crawl'];
+const dxKeySrc=(src,el)=>src==='media'?dxKeyEl(el):src==='live'?'l'+(++DX.ver):DXANIM.includes(src)?src+T:src||'';
+function dxLook(s,b){
+  const base=s.src?s.src+dxKeySrc(s.src,s.src==='media'?screenMedia.get(mk2(s.id))?.el:null):'show'+dxKeySrc(state.content,media),L=[];
+  const one=l=>{const o=lyPose(s,l,T),el=l.src==='media'?screenMedia.get(lkey(s,l))?.el:null,f=l.pages?slFades.get(lkey(s,l).split('@')[0]):null,fading=f&&(performance.now()-f.t)/f.d<1.1;
+    return [l.id,l.src==='deck'?'d'+(++DX.ver):fading?'f'+(++DX.ver):dxKeySrc(l.src,el),o.x,o.y,o.w,o.h,o.op,o.r,lyFade(l,T).toFixed(4)].join('|')};
+  for(const l of s.layers||[]){if(l.hide||!lyIn(l,T)||lyMatte(s,l))continue;const o=lyPose(s,l,T),m=l.mask==='layer'?s.layers.find(x=>x.id===l.mlay&&!x.hide):null,kx=b.w/resW(s),ky=b.h/resH(s);
+    const a=o.r*Math.PI/180,c=Math.abs(Math.cos(a)),n=Math.abs(Math.sin(a)),w=o.w*c+o.h*n,h=o.w*n+o.h*c;L.push({id:l.id,k:one(l)+(m?'/'+one(m)+lyIn(m,T):''),r:{x:b.x+(o.x+o.w/2-w/2)*kx-3,y:b.y+(o.y+o.h/2-h/2)*ky-3,w:w*kx+6,h:h*ky+6}})}
+  return {base,L}}
+// the places of the composition to draw again; null = everything, [] = nothing
+function dxDirty(CL,full){
+  if(!NETP)return null;const now=new Map(),was=DX.look;let all=full||!was||DX.cvw!==cmp||DX.boxK!==(DX.boxK=[...CL.boxes].map(([k,b])=>[k,b.x,b.y,b.w,b.h]).join(';')+state.comp.w+'x'+state.comp.h+state.content+state.active);const R=[];
+  for(const s of state.screens){if(!s.vis)continue;const b=CL.boxes.get(s.id);if(!b)continue;const k=dxLook(s,b),o=was&&was.get(s.id);now.set(s.id,k);if(all)continue;
+    if(!o){all=true;continue}if(o.base!==k.base){R.push(b);continue}
+    const A=new Map(o.L.map(l=>[l.id,l]));if(o.L.map(l=>l.id).join()!==k.L.map(l=>l.id).join())for(const l of o.L)if(!k.L.some(x=>x.id===l.id))R.push(l.r);
+    for(const l of k.L){const p=A.get(l.id);if(!p){R.push(l.r);continue}if(p.k!==l.k){R.push(p.r,l.r)}}}
+  // the show content is also seen beside the screens
+  const c=state.content==='black'||state.content==='test'?'':dxKeySrc(state.content,media);if(c!==DX.content){DX.content=c;all=true}
+  DX.look=now;DX.cvw=cmp;return all?null:dxJoin(R).map(r=>({x:Math.floor(r.x),y:Math.floor(r.y),w:Math.ceil(r.x+r.w)-Math.floor(r.x),h:Math.ceil(r.y+r.h)-Math.floor(r.y)}))}
+// places that overlap become one (a layer where it was and where it is)
+function dxJoin(R){const L=[];for(let r of R){for(let i=0;i<L.length;){if(dxHit(L[i],r)){const o=L[i],x=Math.min(o.x,r.x),y=Math.min(o.y,r.y);r={x,y,w:Math.max(o.x+o.w,r.x+r.w)-x,h:Math.max(o.y+o.h,r.y+r.h)-y};L.splice(i,1);i=0}else i++}L.push(r)}return L}
+// clip a canvas to places given in its own whole pixels
+function dxClip(g,R){if(R.length>1)R=dxJoin(R);g.setTransform(1,0,0,1,0,0);g.beginPath();for(const r of R)g.rect(r.x,r.y,r.w,r.h);g.clip()}
+const dxOut=(r,k,ox,oy)=>{const x=Math.floor((r.x-ox)*k),y=Math.floor((r.y-oy)*k);return {x,y,w:Math.ceil((r.x+r.w-ox)*k)-x,h:Math.ceil((r.y+r.h-oy)*k)-y}};
+// where changed places of the composition come out on the stacked outputs (in output pixels of the stack, not scaled)
+function dxOuts(R){const M=new Map();let y=0;for(const sc of state.ao.screens){if(!OUT.wins.has(sc.id))continue;const A=[];M.set(sc.id,A);
+    if(sc.on)for(const sl of sc.slices){if(!dxOn(sl))continue;const own={x:sl.ix,y:sl.iy,w:sl.iw,h:sl.ih},H=R.map(r=>dxHit(r,own)).filter(Boolean);if(!H.length)continue;
+      if(!dxPlain(sl,sc)){const q=quad(sl),X=q.map(p=>p[0]),Y=q.map(p=>p[1]);A.push({x:Math.min(...X)-2,y:Math.min(...Y)-2,w:Math.max(...X)-Math.min(...X)+4,h:Math.max(...Y)-Math.min(...Y)+4});continue}
+      const kx=sl.w/sl.iw,ky=sl.h/sl.ih;for(const h of H){const x=sl.fh?sl.ix+sl.iw-h.x-h.w:h.x-sl.ix,v=sl.fv?sl.iy+sl.ih-h.y-h.h:h.y-sl.iy;A.push({x:sl.x+x*kx-1,y:sl.y+v*ky-1,w:h.w*kx+2,h:h.h*ky+2})}}
+    y+=sc.h}
+  return M}
+// composition and outputs of a display computer, the usual way
+function dxUsual(CL,full){
+  let R=dxDirty(CL,full||DX.stale||prev);DX.stale=false;
+  if(R&&!R.length)return;const C=state.comp;if(R){let a=0;for(const r of R)a+=r.w*r.h;if(R.length>24||a>.7*C.w*C.h)R=null}
+  DX.R=R;DX.outR=null;const sz=cmp.width+'x'+cmp.height+'x'+CMPX+'x'+CMPY+'x'+KC;drawComp();if(R&&DX.R&&sz!==cmp.width+'x'+cmp.height+'x'+CMPX+'x'+CMPY+'x'+KC){DX.R=R=null;drawComp()}
+  if(R)DX.outR=dxOuts(R);const os=ocv.width+'x'+ocv.height;aoRenderOutputs(ocx,null);if(R&&os!==ocv.width+'x'+ocv.height){DX.outR=null;aoRenderOutputs(ocx,null)}
+  for(const [id,o] of OUT.wins){if(!DX.outR)o.pend='all';else{const A=DX.outR.get(id)||[];if(A.length&&o.pend!=='all')o.pend=(o.pend||[]).concat(A)}}
+  DX.R=null;DX.outR=null}
+
 const c255=v=>Math.max(0,Math.min(255,Math.round(v)));
 function aoColor(sl,sc){const a=sl.col,b=sc.col,m=k=>a[k]*b[k]/100;return {op:m('op'),br:m('br'),ct:m('ct'),r:m('r'),g:m('g'),b:m('b')}}
 // draw the slice's input into its own image (output size), then colour, mask and soft-edge it there
@@ -989,6 +1131,7 @@ function advDraw(L){
   if(live&&aoKey(CL)!==atlasKey)queueMicrotask(()=>syncScreens()); // a screen moved or changed: refresh the 3D mapping
   aoAllSlices().forEach(([sl])=>{if(sl.auto&&sl.follow!==false){const b=CL.boxes.get(sl.auto);if(b){sl.ix=b.x;sl.iy=b.y;sl.iw=b.w;sl.ih=b.h}}});
   if(aoAllSlices().some(([sl])=>!(sl.iw>0)))aoAutoInput(false);
+  if(NETP&&live&&OUT.wins.size){if(dirty===true)DX.seq++;DX.plan=dxReady(CL);if(!DX.plan){if(DX.on)DX.stale=true;DX.on=false;dxUsual(CL,dirty===true)}else{DX.on=true;DX.stale=true}AO.stale=false;return}
   drawComp();
   const C=state.comp;if(!NETP)cx.drawImage(cmp,0,0,cmp.width,cmp.height,0,0,C.w,C.h); // the 3D view: the composition (none on a display computer)
   if(live&&(AO.open||OUT.wins.size)&&!LV){aoRenderOutputs(ocx,null);AO.stale=false}else if(live&&LV)LV.dirty=true;else if(live)AO.stale=true; // the outputs: only while something shows them
@@ -1242,6 +1385,7 @@ box.addEventListener('keydown',e=>{const b=e.target.closest('[data-c]');if(!b||!
 // crossfade: keep drawing the outgoing scenario into its own texture and blend it out
 function capturePrev(){
   if(!(state.fade>0))return;
+  if(NETP&&DX.on){DX.force++;try{dirty=true;drawContent()}finally{DX.force--}}
   if(pcv.width!==cc.width||pcv.height!==cc.height){pcv.width=cc.width;pcv.height=cc.height;prevTex.dispose()}
   const a=act();
   prev={snap:snap(),active:state.active,media,atlas:new Map(atlas),AW,AH,S,T,start:performance.now(),dur:state.fade*1000,hold:holdNext};
@@ -1272,7 +1416,7 @@ function fadeTick(now){
   const f=Math.min(1,(now-prev.start)/prev.dur),e=f*f*(3-2*f);outFade=e;
   if(f>=1){prev=null;outFade=1;meshes.forEach(m=>m.material.uniforms.fade.value=1);syncVideos();return}
   const animatedPrev=['sweep','rings','crawl','media'].includes(prev.snap.content)||prev.snap.screens.some(s=>s.src);
-  if(animatedPrev&&playing&&!prev.hold)drawPrev(now);
+  if(animatedPrev&&playing&&!prev.hold&&!NETP)drawPrev(now);
   meshes.forEach((m,id)=>{const u=m.material.uniforms,a=prev.atlas.get(id);u.fade.value=e;if(a)u.prect.value.set(a.x/prev.AW,a.y/prev.AH,a.w/prev.AW,a.h/prev.AH);else u.prect.value.set(0,0,0,0)});
 }
 function goScn(id){
@@ -2277,8 +2421,22 @@ const pvLabel={auto:'Auto',full:'Full',light:'Light',off:'Off'};
 function pvEffective(){
   if(NETP)return 'full';
   if(PV.mode!=='auto')return PV.mode;
+  if(pvHeld(performance.now()))return 'off';
   return (typeof NET!=='undefined'&&NET.players&&NET.players.some(p=>p.online))?'light':'full';
 }
+// StageWall Display on this computer drops frames: the preview stands still (and its videos aren't read) for 30 seconds,
+// longer each time the dropping comes back with it. Moving the view still shows the stage of that moment.
+function pvHeld(now){
+  if(NETP||typeof NET==='undefined'||!NET.players||!playing||OUT.wins.size){PV.bad=0;return false}
+  if(now<(PV.hold||0))return true;
+  if(PV.chk&&now-PV.chk<900)return false;PV.chk=now;
+  const d=NET.players.find(p=>p.online&&netHere(p.id)&&p.status&&p.status.drop>120&&Object.values(OUT.devs).some(v=>v&&v.kind==='remote'&&v.player===p.id));
+  if(!d){PV.bad=0;return false}if((PV.bad=(PV.bad||0)+1)<3)return false;
+  PV.bad=0;PV.len=now-(PV.hold||-1e9)<60000?Math.min(300000,PV.len*2):30000;PV.hold=now+PV.len;
+  if(!PV.told||now-PV.told>600000){PV.told=now;toast('3D preview paused: StageWall Display on this computer was dropping frames')}
+  return true}
+// nothing of the preview is needed now: its videos keep their time, but aren't read
+const pvIdle=now=>!NETP&&PV.eff==='off'&&playing&&!LV&&!AO.open&&!OUT.wins.size&&!prev&&now-PV.camAt>600;
 function pvTexMax(){try{return PV.eff==='full'||NETP||OUT.wins.size?4096:2048}catch(e){return 4096}} // this computer's own output windows (older settings) keep full size
 function pvApply(force){
   const e=pvEffective();if(e===PV.eff&&!force)return;PV.eff=e;
@@ -2294,14 +2452,20 @@ function pvDraw(now,edited){
   if(!edited&&now-PV.lastDraw<31)return false;
   PV.lastDraw=now;PV.need=true;return true;
 }
-// render the 3D view this frame?
+// render the 3D view this frame? Only when something in it changed; while it moves coarser and at most 30 times a second, sharp again when it rests
 function pvRender(now){
-  if(PV.eff==='full')return true;
-  const moving=now-PV.camAt<600||!!tw;
-  if(PV.eff==='off'&&playing&&!moving&&!PV.need)return false; // still while playing, until the view moves or something changes
+  const P=camera.projectionMatrix.elements,p=camera.position,q=camera.quaternion,z=renderer.domElement;
+  const at=[p.x,p.y,p.z,q.x,q.y,q.z,q.w,P[0],P[5],z.clientWidth,z.clientHeight].join();
+  if(at!==PV.at){if(PV.at)PV.camAt=now;PV.at=at;PV.need=true}
+  const moving=!!tw||now-PV.camAt<180;if(tex.version!==PV.tv||prev||(!moving&&PV.low))PV.need=true;
+  if(!PV.need&&now-PV.lastRender<1000)return false; // (once a second in any case)
   if(now-PV.lastRender<31)return false;
-  PV.lastRender=now;PV.need=false;return true;
+  const full=PV.eff==='full'?Math.min(devicePixelRatio,2):1,k=moving?Math.max(.6,full*.5):full;
+  if(Math.abs(renderer.getPixelRatio()-k)>.01)renderer.setPixelRatio(k);PV.low=k<full;
+  PV.lastRender=now;PV.need=false;PV.tv=tex.version;return true;
 }
+// a hand on the program may change what is seen (a highlight, a handle, an edit)
+for(const e of ['pointermove','pointerdown','pointerup','wheel','keydown','keyup','input','change','drop','click'])addEventListener(e,()=>{PV.need=true},{capture:true,passive:true});
 function pvTick(now){if(now-PV.check>1000){PV.check=now;pvApply()}}
 function pvBadge(){
   return; // no badge: the 3D preview is always Auto
@@ -2437,10 +2601,10 @@ const HAPSN='AGFzbQEAAAABDQJgAAF/YAR/f39/AX8DAwIAAQUDAQACBggBfwFBgIgECwcXAwZtZW1
 const HAPW=`
 let WX=null;try{const bin=atob('${HAPSN}'),a=new Uint8Array(bin.length);for(let i=0;i<a.length;i++)a[i]=bin.charCodeAt(i);WX=new WebAssembly.Instance(new WebAssembly.Module(a),{}).exports}catch(e){WX=null}
 function room(n){const h=WX.heap(),need=h+n+64-WX.memory.buffer.byteLength;if(need>0)WX.memory.grow(Math.ceil(need/65536));return h}
-// several compressed pieces into one output, inside WebAssembly's memory
+// several compressed pieces into one output; the result stays in WebAssembly's memory (valid until the next call)
 function wsnap(list,total){let n=0;for(const c of list)n+=c.length;const h=room(n+total),M=new Uint8Array(WX.memory.buffer);let i=h,o=h+n;
   for(const c of list){M.set(c,i);const w=WX.dec(i,c.length,o,h+n+total-o);if(!w)throw new Error('damaged HAP frame');i+=c.length;o+=w}
-  return M.slice(h+n,h+n+total)}
+  return M.subarray(h+n,h+n+total)}
 function snappy(src,out,o){let p=0,len=0,sh=0,c;do{c=src[p++];len|=(c&127)<<sh;sh+=7}while(c&128);
   if(!out){out=new Uint8Array(len);o=0}
   const end=o+len;
@@ -2468,20 +2632,35 @@ function complex(b){
   const out=new Uint8Array(total);let w=0;pos=0;
   for(let i=0;i<n;i++){const st=offs?offs[i]:pos,ch=data.subarray(st,st+sizes[i]);if(comps[i]===0x0B)snappy(ch,out,w);else out.set(ch,w);w+=lens[i];pos=st+sizes[i]}
   return out}
-function tex(u,o){const s=sec(u,o),comp=s.type>>4,fmt=s.type&15,b=u.subarray(o+s.hdr,o+s.hdr+s.size);
-  const data=comp===0xA?b.slice():comp===0xB?(WX?wsnap([b],snLen(b)):snappy(b).out):comp===0xC?complex(b):null;
-  if(!data)throw new Error('unknown HAP compressor '+comp);return {fmt,data}}
-onmessage=e=>{const {id,buf}=e.data;try{const u=new Uint8Array(buf),s=sec(u,0),out=[];
-  if(s.type===0x0D){let o=s.hdr;const end=s.hdr+s.size;while(o<end){const t=sec(u,o);out.push(tex(u,o));o+=t.hdr+t.size}}else out.push(tex(u,0));
-  postMessage({id,tex:out},out.map(t=>t.data.buffer))}catch(x){postMessage({id,err:String(x&&x.message||x)})}};`;
+// the parts of a texture that are shown on this computer (in pixels, on 4 pixel blocks), or all of it
+function cut(d,fmt,W,H,R){const bb=fmt===0xB||fmt===1?8:16,row=W/4*bb,need=row*H/4;if(d.length<need)throw new Error('a HAP frame is too short');
+  if(!R)return [{x:0,y:0,w:W,h:H,data:d.slice(0,need)}];
+  return R.map(r=>{const n=r.w/4*bb,m=r.h/4,o=new Uint8Array(n*m),x=r.x/4*bb;let p=r.y/4*row+x;for(let i=0;i<m;i++,p+=row)o.set(d.subarray(p,p+n),i*n);return {x:r.x,y:r.y,w:r.w,h:r.h,data:o}})}
+function tex(u,o,W,H,R){const s=sec(u,o),comp=s.type>>4,fmt=s.type&15,b=u.subarray(o+s.hdr,o+s.hdr+s.size);
+  const data=comp===0xA?b:comp===0xB?(WX?wsnap([b],snLen(b)):snappy(b).out):comp===0xC?complex(b):null;
+  if(!data)throw new Error('unknown HAP compressor '+comp);return {fmt,parts:cut(data,fmt,W,H,R)}}
+// frames read ahead, still packed: player|frame -> their bytes, or the promise of them
+const F=new Map();
+async function rd(m){const n=m.b-m.a;if(m.src.blob)return m.src.blob.slice(m.a,m.b).arrayBuffer();
+  const r=await fetch(m.src.url,{headers:{Range:'bytes='+m.a+'-'+(m.b-1)},cache:'no-store'});if(r.status!==206&&r.status!==200){r.arrayBuffer().catch(()=>{});throw new Error('the file couldn\\'t be read ('+r.status+')')}
+  const buf=await r.arrayBuffer();return r.status===200&&buf.byteLength>n?buf.slice(m.a,m.b):buf}
+function hold(m){const k=m.p+'|'+m.i;let f=F.get(k);if(!f){f=rd(m);F.set(k,f);f.catch(()=>{if(F.get(k)===f)F.delete(k)})}return f}
+onmessage=async e=>{const m=e.data;
+  if(m.op==='drop'){for(const i of m.L)F.delete(m.p+'|'+i);return}
+  if(m.op==='end'){for(const k of F.keys())if(k.startsWith(m.p+'|'))F.delete(k);return}
+  if(m.op==='pre'){try{await hold(m);postMessage({pre:1,p:m.p,i:m.i})}catch(x){postMessage({pre:0,p:m.p,i:m.i})}return}
+  try{const buf=await hold(m);F.delete(m.p+'|'+m.i);const u=new Uint8Array(buf),s=sec(u,0),out=[];
+    if(s.type===0x0D){let o=s.hdr;const end=s.hdr+s.size;while(o<end){const t=sec(u,o);out.push(tex(u,o,m.W,m.H,m.R));o+=t.hdr+t.size}}else out.push(tex(u,0,m.W,m.H,m.R));
+    postMessage({id:m.id,tex:out},out.flatMap(t=>t.parts.map(q=>q.data.buffer)))}catch(x){postMessage({id:m.id,err:String(x&&x.message||x)})}};`;
 var HAP={gl:null,cv:null,prog:{},ext:{},workers:[],wq:new Map(),wid:0,rr:0,players:new Set(),failed:false};
 function hapWorker(){
   if(!HAP.workers.length){const url=URL.createObjectURL(new Blob([HAPW],{type:'text/javascript'}));
     const n=Math.max(2,Math.min(8,(navigator.hardwareConcurrency||4)-2));
-    for(let i=0;i<n;i++){const w=new Worker(url);w.onmessage=e=>{const cb=HAP.wq.get(e.data.id);if(cb){HAP.wq.delete(e.data.id);cb(e.data)}};HAP.workers.push(w)}}
-  return HAP.workers[HAP.rr++%HAP.workers.length];
+    for(let i=0;i<n;i++){const w=new Worker(url);w.onmessage=e=>{const m=e.data;if(m.pre!=null){for(const P of HAP.players)if(P.gid===m.p)P.preDone(m.i,m.pre);return}const cb=HAP.wq.get(m.id);if(cb){HAP.wq.delete(m.id);cb(m)}};HAP.workers.push(w)}}
+  return HAP.workers;
 }
-function hapDecode(buf){return new Promise(res=>{const id=++HAP.wid;HAP.wq.set(id,res);hapWorker().postMessage({id,buf},[buf])})}
+// a frame always goes to the same worker, which may have read it ahead already
+function hapDecode(m){return new Promise(res=>{const W=hapWorker(),id=++HAP.wid;HAP.wq.set(id,res);W[m.i%W.length].postMessage(Object.assign({op:'dec',id},m))})}
 // one WebGL context for every HAP video: each new frame is drawn there and copied into the video's own canvas
 // Each video size is drawn on a surface of exactly that size. (One surface for all of them had to be as big as the largest
 // video loaded, and copying out of it cost every small video as much as that one, even while it wasn't playing.)
@@ -2523,21 +2702,19 @@ const HAPFMT={0xB:['s3tc','COMPRESSED_RGB_S3TC_DXT1_EXT',8],0xE:['s3tc','COMPRES
 // grow until the whole window stalls (weak graphics chips, very large videos). Two frames per video may be under way.
 function hapBusy(){
   const now=performance.now();let n=0;
-  for(const {gl,fl} of HAP.G){if(!gl.fenceSync)continue;while(fl.length&&(gl.getSyncParameter(fl[0].f,gl.SYNC_STATUS)===gl.SIGNALED||now-fl[0].t>3000))gl.deleteSync(fl.shift().f);n+=fl.length}
+  for(const {gl,fl} of HAP.G.concat(typeof dxAll==='function'?dxAll():[])){if(!gl.fenceSync)continue;while(fl.length&&(gl.getSyncParameter(fl[0].f,gl.SYNC_STATUS)===gl.SIGNALED||now-fl[0].t>3000))gl.deleteSync(fl.shift().f);n+=fl.length}
   return n>=2*Math.max(1,[...HAP.players].filter(P=>P.playing).length)}
+const hapKind=t=>t.fmt===0xF?'ycocg':t.fmt===0xB?'rgb':t.fmt===0x1?'alpha':'rgba';
+function hapUp(G,t,unit,fmt,q){const gl=G.gl,f=HAPFMT[fmt];if(!f)throw new Error('HAP texture format '+fmt+' isn\'t supported');const ex=G.ext[f[0]];if(!ex)throw new Error('This computer\'s graphics can\'t show this kind of HAP');
+  gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.compressedTexImage2D(gl.TEXTURE_2D,0,ex[f[1]],q.w,q.h,0,q.data)}
 // draw one decoded frame into the player's own canvas
 function hapShow(P,texs){
   const G=hapFor(P.w,P.h),gl=G&&G.gl;if(!gl)throw new Error('This computer\'s graphics can\'t show HAP textures');
-  const W=P.tw,H=P.th;
-  const up=(t,unit,te)=>{const f=HAPFMT[te.fmt];if(!f)throw new Error('HAP texture format '+te.fmt+' isn\'t supported');const ex=G.ext[f[0]];if(!ex)throw new Error('This computer\'s graphics can\'t show this kind of HAP');
-    const need=Math.ceil(W/4)*Math.ceil(H/4)*f[2];if(te.data.length<need)throw new Error('a HAP frame is too short');
-    gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.compressedTexImage2D(gl.TEXTURE_2D,0,ex[f[1]],W,H,0,te.data.subarray(0,need))};
-  const main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main);
-  up(G.t0,0,main);if(al)up(G.t1,1,al);
-  const k=main.fmt===0xF?'ycocg':main.fmt===0xB?'rgb':main.fmt===0x1?'alpha':'rgba',p=G.prog[k];gl.useProgram(p);
+  gl.clearColor(0,0,0,0);gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,G.cv.width,G.cv.height);gl.clear(gl.COLOR_BUFFER_BIT);
+  const main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main),k=hapKind(main),p=G.prog[k];gl.useProgram(p);
   gl.uniform1i(gl.getUniformLocation(p,'t'),0);if(k==='ycocg'){gl.uniform1i(gl.getUniformLocation(p,'a'),1);gl.uniform1f(gl.getUniformLocation(p,'ha'),al?1:0)}
-  gl.uniform2f(gl.getUniformLocation(p,'sc'),P.w/W,P.h/H);
-  gl.viewport(0,G.cv.height-P.h,P.w,P.h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  main.parts.forEach((q,i)=>{hapUp(G,G.t0,0,main.fmt,q);if(al)hapUp(G,G.t1,1,al.fmt,al.parts[i]);
+    const w=Math.min(q.w,P.w-q.x),h=Math.min(q.h,P.h-q.y);gl.uniform2f(gl.getUniformLocation(p,'sc'),w/q.w,h/q.h);gl.viewport(q.x,G.cv.height-q.y-h,w,h);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)});
   P.g.clearRect(0,0,P.w,P.h);P.g.drawImage(G.cv,0,0,P.w,P.h,0,0,P.w,P.h);
   if(gl.fenceSync){const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(f)G.fl.push({f,t:performance.now()});gl.flush()}
 }
@@ -2581,9 +2758,11 @@ async function hapParse(rd){
   }
   return null;
 }
+// the same clip on several screens: its players are one group, and a frame is read, unpacked and drawn once for all of them
+const hapGid=(()=>{const U=new Map(),B=new WeakMap();return src=>{const u=src&&(src.__url||src.url||src);let k=u,M=U;if(typeof u!=='string'){let f='';try{f=typeof netPathOf==='function'&&netPathOf(u)||''}catch(e){}if(f)k=f+'|'+u.size+'|'+u.lastModified;else M=B}let g=M.get(k);if(!g){g=++HAP.wid;M.set(k,g)}return g}})();
 class HapPlayer{
   constructor(v,src,name){
-    this.v=v;this.name=name||'';this.rd=hapReader(src);this.c=document.createElement('canvas');this.g=this.c.getContext('2d');
+    this.v=v;this.name=name||'';this.rd=hapReader(src);this.cv=document.createElement('canvas');this.g=this.cv.getContext('2d');this.pid=++HAP.wid;this.gid=hapGid(src);this.src=typeof Blob!=='undefined'&&src instanceof Blob?{blob:src}:{url:src.__url||src.url||src};this.pre=new Map();this.cuts=null;this.cutK='';this.no=0;
     this.t=0;this.w0=0;this.playing=false;this.rate=1;this.cache=new Map();this.busy=new Map();this.shown=-1;this.ready=0;this.dropped=0;this.total=0;this.ended=false;this.seekingFlag=false;
     const P=this,def=(k,get,set)=>Object.defineProperty(v,k,{configurable:true,get,set:set||(()=>{})});
     def('currentTime',()=>P.time(),x=>P.seek(+x||0));def('duration',()=>P.info?P.info.duration:NaN);def('paused',()=>!P.playing);def('ended',()=>P.ended);
@@ -2593,10 +2772,13 @@ class HapPlayer{
     v._hap=this;HAP.players.add(this);
   }
   async open(info){
-    this.info=info;this.w=info.w;this.h=info.h;this.tw=Math.ceil(info.w/4)*4;this.th=Math.ceil(info.h/4)*4;this.c.width=info.w;this.c.height=info.h;
+    this.info=info;this.w=info.w;this.h=info.h;this.tw=Math.ceil(info.w/4)*4;this.th=Math.ceil(info.h/4)*4;this.cv.width=info.w;this.cv.height=info.h;
     this.codec={Hap1:'HAP',Hap5:'HAP Alpha',HapY:'HAP Q',HapM:'HAP Q Alpha',HapA:'HAP Alpha-only',Hap7:'HAP R'}[info.codec]||info.codec;
     this.ready=1;this.v.dispatchEvent(new Event('loadedmetadata'));
   }
+  // its picture as a canvas: made when something draws it (an output that shows the video straight doesn't need it)
+  get c(){if(this.stale&&this.tex){for(const Q of HAP.players)if(Q!==this&&Q.tex===this.tex&&!Q.stale&&!Q.dead)return Q.cv;this.stale=false;try{hapShow(this,this.tex)}catch(e){this.fail(e)}}return this.cv}
+  fail(e){this.err=e.message;this.dead=true;if(typeof toast==='function')toast('HAP: '+e.message)}
   rebase(){this.t=this.time();this.w0=performance.now()}
   time(){if(!this.playing||!this.info)return this.t;let t=this.t+(performance.now()-this.w0)/1000*this.rate;const d=this.info.duration;
     if(t>=d){if(this.v.loop&&d>0){t%=d;this.t=t;this.w0=performance.now()}else{t=d;this.t=d;this.playing=false;this.ended=true;this.v.dispatchEvent(new Event('ended'))}}return t}
@@ -2605,29 +2787,46 @@ class HapPlayer{
   pause(){if(!this.playing)return;this.t=this.time();this.playing=false;this.v.dispatchEvent(new Event('pause'))}
   seek(t){if(!this.info){this.t=t;return}t=Math.max(0,Math.min(this.info.duration,t));this.t=t;this.w0=performance.now();this.ended=false;
     this.seekAt=performance.now();this.seekFrom=this.frameAt(t);if(this.seekFrom!==this.shown){this.seekingFlag=true;this.v.dispatchEvent(new Event('seeking'))}}
+  group(){const L=[];for(const Q of HAP.players)if(Q!==this&&Q.gid===this.gid&&!Q.dead&&Q.info)L.push(Q);return L}
   async get(i){
     if(this.cache.has(i)||this.busy.has(i))return;const I=this.info,t0=performance.now();
-    const pr=(async()=>{const buf=await this.rd.read(I.pos[i],I.pos[i]+I.sizes[i]);const r=await hapDecode(buf);if(r.err)throw new Error(r.err);this.cache.set(i,r.tex)})();
+    const K=this.cutK;
+    const G=this.group().filter(Q=>Q.cutK===K),H=G.find(Q=>Q.cache.has(i));if(H){this.cache.set(i,H.cache.get(i));return} // another screen has it already
+    const O=G.find(Q=>Q.busy.has(i)&&Q.busy.get(i).K===K),pr=O?O.busy.get(i).then(x=>{if(!x)throw new Error('not read');if(K===this.cutK)this.cache.set(i,x);return x}):(async()=>{const r=await hapDecode({p:this.gid,i,src:this.src,a:I.pos[i],b:I.pos[i]+I.sizes[i],W:this.tw,H:this.th,R:this.cuts});this.pre.delete(i);if(r.err)throw new Error(r.err);HAP.dec=(HAP.dec||0)+1;r.tex.uid=++HAP.wid;if(K===this.cutK)this.cache.set(i,r.tex);return r.tex})();pr.K=K;
     this.busy.set(i,pr);
     try{await pr;const l=performance.now()-t0;this.lat=this.lat?this.lat*.8+l*.2:l}catch(e){this.err=e.message}finally{this.busy.delete(i)}
   }
+  // read ahead, still packed: half a second, so that a disk or a system that is busy for a moment isn't seen
+  preDone(i,ok){if(!this.pre.has(i))return;if(ok)this.pre.set(i,2);else this.pre.delete(i)}
+  readAhead(want,from,fps,back){const I=this.info,n=I.n,playing=[...HAP.players].filter(P=>P.playing).length||1,room=(navigator.deviceMemory&&navigator.deviceMemory<8?192e6:448e6)/playing,W=hapWorker(),G=this.group();
+    const until=Math.min(Math.ceil(.5*fps*Math.max(1,Math.abs(this.rate)))+from,Math.floor(n/2),90),gone=[];let mem=0,run=0;
+    for(const [k,v] of this.pre){const d=back(k);if(d>0&&d<n/2||n-d>until+from+8&&d){if(!G.some(Q=>Q.want>=0&&(k-Q.want+n)%n<=until+from+8))gone.push(k);this.pre.delete(k)}else{mem+=I.sizes[k];if(v===1)run++}}
+    if(gone.length)for(let w=0;w<W.length;w++){const L=gone.filter(k=>k%W.length===w);if(L.length)W[w].postMessage({op:'drop',p:this.gid,L})}
+    for(let k=from;k<=until&&run<4;k++){let i=want+k;if(i>=n){if(!this.v.loop)break;i%=n}if(this.pre.has(i)||this.cache.has(i)||this.busy.has(i)||G.some(Q=>Q.pre.has(i)||Q.cache.has(i)||Q.busy.has(i)))continue;mem+=I.sizes[i];if(mem>room)break;
+      this.pre.set(i,1);run++;W[i%W.length].postMessage({op:'pre',p:this.gid,i,src:this.src,a:I.pos[i],b:I.pos[i]+I.sizes[i]})}}
   tick(){
-    if(!this.info||this.dead)return;const I=this.info,n=I.n,want=this.frameAt(this.time()),fps=n/Math.max(.001,I.duration);
+    if(!this.dead&&typeof dxCuts==='function')dxCuts(this);
+    if(!this.info||this.dead)return;if(this.playing&&this.ready>=4&&!this.seekingFlag&&typeof pvIdle==='function'&&pvIdle(performance.now()))return;
+    const I=this.info,n=I.n,fps=n/Math.max(.001,I.duration),at=this.time();let want=this.frameAt(at);
+    // the same clip on another screen, at the same moment: exactly the same frame
+    for(const Q of HAP.players){if(Q===this)break;if(Q.gid===this.gid&&!Q.dead&&Q.want>=0&&Q.playing===this.playing&&Math.abs(Q.at-at)<.75/fps){want=Q.want;break}}
+    this.want=want;this.at=at;
     const back=k=>(want-k+n)%n; // how far frame k is behind the playhead (0 = the frame wanted now)
     // ask for frames far enough ahead to be ready in time (unpacking takes a moment), and the one wanted now
     const lead=this.playing?Math.min(30,Math.ceil(((this.lat||40)/1000)*fps*Math.abs(this.rate))+1):0,ahead=this.playing?4:0;
     if(!this.cache.has(want))this.get(want);
     for(let k=lead;k<=lead+ahead&&this.busy.size<Math.max(6,HAP.workers.length+2);k++){let i=want+k;if(i>=n){if(!this.v.loop)break;i%=n}this.get(i)}
+    if(this.playing&&this.ready>=4)this.readAhead(want,lead+ahead+1,fps,back);
     // show the frame wanted now, or the newest ready frame before it (a slow computer skips frames, never freezes)
     let best=-1,bd=1e9;for(const k of this.cache.keys()){const d=back(k);if(d<n/2&&d<bd){bd=d;best=k}}
-    if(best>=0&&best!==this.shown&&(this.shown<0||back(this.shown)>=n/2||back(best)<back(this.shown)||this.seekingFlag||!this.playing)&&
+    if(best>=0&&(best!==this.shown||this.redo)&&(this.redo||this.shown<0||back(this.shown)>=n/2||back(best)<back(this.shown)||this.seekingFlag||!this.playing)&&
       (!hapBusy()||this.shown<0||this.seekingFlag&&performance.now()-this.seekAt>300)){ // a video's first frame isn't kept waiting by the ones that play
-      try{hapShow(this,this.cache.get(best))}catch(e){this.err=e.message;this.dead=true;if(typeof toast==='function')toast('HAP: '+e.message);return}
+      this.tex=this.cache.get(best);this.stale=true;this.no++;this.redo=false;if(!hapGL()||!HAPFMT[this.tex[0].fmt]){this.fail(new Error('This computer\'s graphics can\'t show HAP textures'));return}
       if(this.playing&&this.shown>=0){const gap=(best-this.shown+n)%n;if(gap>1&&gap<n/2)this.dropped+=gap-1}
       this.shown=best;this.total++;
       if(this.ready<4){this.ready=4;this.v.dispatchEvent(new Event('loadeddata'));this.v.dispatchEvent(new Event('canplay'))}
       if(this.seekingFlag&&((best-(this.seekFrom||0)+n)%n<n/2||performance.now()-(this.seekAt||0)>700)){this.seekingFlag=false;this.v.dispatchEvent(new Event('seeked'))} // the first frame at or after the seek
-      if(typeof dirty!=='undefined')dirty=true;
+      if(typeof dirty!=='undefined'&&dirty!==true)dirty=2; // (2: only a video went on)
     }
     // let go of frames already passed, and of frames far from the playhead (after a seek)
     for(const k of this.cache.keys()){const d=back(k);if(k!==this.shown&&((d>0&&d<n/2)||(d>=n/2&&n-d>lead+ahead+8)))this.cache.delete(k)}
@@ -2650,7 +2849,7 @@ function hapMaybe(v,src,name,type){
   }catch(e){}finally{v._hapTry=0}})();
 }
 // stop players whose video is no longer used (called when media is cleared)
-function hapRelease(el){if(el&&el._hap){el._hap.dead=true;HAP.players.delete(el._hap)}}
+function hapRelease(el){if(el&&el._hap){const P=el._hap;P.dead=true;HAP.players.delete(P);if(!P.group().length)for(const w of HAP.workers)w.postMessage({op:'end',p:P.gid})}}
 
 /* ---------- Media formats ----------
    StageWall Production plays HAP video (HAP, or HAP Alpha with transparency), WAV audio and PNG pictures. Any other file that is added, or that an
@@ -4896,7 +5095,18 @@ function outDraw(id,o){
   if(GL.t0&&!dirty)queueMicrotask(()=>{if(GL.t0)goShown()});
   const w=o.win,c=o.cv,g=o.g,sc=aoScr(id);
   const dpr=w.devicePixelRatio||1,W=Math.max(1,Math.round(w.innerWidth*dpr)),H=Math.max(1,Math.round(w.innerHeight*dpr));
-  if(c.width!==W||c.height!==H){c.width=W;c.height=H}
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;o.pend='all';o.last=''}
+  let part=null;
+  if(NETP){const busy=prev||performance.now()<AO.identUntil,k=masterK();
+    if(DX.on&&!busy&&!DX.off){let key='';for(const Q of DX.plan.values())for(const q of Q)for(const v of q.V)if(v.P)key+=v.P.pid+'.'+v.P.no+' ';key+=k+'|'+W+'x'+H+DX.seq;if(o.last===key)return;
+      let ok=false;try{ok=dxDraw(id,o,W,H)}catch(e){DX.why=String(e&&e.message||e);console.error('direct output',e)}
+      if(ok){o.last=key;o.pend='all';if(o.seen!==2){o.seen=2;o.dx.cv.style.visibility='visible'}return}
+      DX.why=DX.why||'?';DX.bad=performance.now()+5000*2**Math.min(6,DX.fails++);DX.on=false;dirty=true;return} // (drawn the usual way from the next picture on)
+    const key='u'+k+'|'+W+'x'+H;if(!busy&&!o.busy&&o.last===key&&o.seen===1&&(!o.pend||o.pend!=='all'&&!o.pend.length))return;
+    if(!busy&&!o.busy&&o.last===key&&o.seen===1&&o.pend!=='all')part=o.pend;o.pend=null;o.last=key;o.busy=!!busy;if(o.seen!==1){o.seen=1;if(o.dx&&o.dx.cv)o.dx.cv.style.visibility='hidden'}}
+  if(part){const kx=W/(sc?sc.w:W),ky=H/(sc?sc.h:H);g.save();dxClip(g,part.map(r=>{const x=Math.floor(r.x*kx)-1,y=Math.floor(r.y*ky)-1;return {x,y,w:Math.ceil((r.x+r.w)*kx)+1-x,h:Math.ceil((r.y+r.h)*ky)+1-y}}));try{outPaint(id,o,g,sc,W,H)}finally{g.restore()}}
+  else outPaint(id,o,g,sc,W,H)}
+function outPaint(id,o,g,sc,W,H){
   g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
   if(!adv()||!sc||!sc.on)return;
   const off=(NETP?aoOffD:aoOff).get(id);if(!off)return;const sx=0,sy=off.y*OS,sw=sc.w*OS,sh=sc.h*OS;
@@ -6263,6 +6473,7 @@ function seekAll(t){if(!NETP&&!NET.following)NET.seekN=(NET.seekN||0)+1;netClock
 const fmtT=t=>{const m=Math.floor(t/60),s=t%60;return `${String(m).padStart(2,'0')}:${s.toFixed(1).padStart(4,'0')}`};
 let tickL=0,lastSig='';
 function drawTl(){
+  if(NETP){tlSound();return}
   const L=tLen(),i=Math.min(state.tin||0,L),o=tOut(),p=x=>(Math.max(0,Math.min(1,x/L))*100)+'%';
   const sg=L+'|'+JSON.stringify(state.xa||0)+(state.ach||'')+'|'+onceMode()+'|'+state.sel+'|'+state.content+'|'+state.amute+'|'+(curAudio()?.name||'')+(curAudio()?.el.duration||0)+'|'+state.screens.map(s=>s.id+s.vis+s.name+clipFor(s).label+(s.layers||[]).map(l=>l.id+(l.name||'')+[l.t0,l.t1,l.fi,l.fo,(l.kf||[]).map(k=>k.t)].join()+l.src+!!l.hide+!!l.vmute+layerClip(s,l).label+(l.src==='media'&&layerEntry(s,l)?.au?.name||'')).join('/')+!!s.vmute+(s.src==='media'&&baseEntry(s)?.au?.name||'')).join(',');
   if(sg!==lastSig){lastSig=sg;renderTracks()}
@@ -6274,6 +6485,8 @@ function drawTl(){
   $('tl-info').textContent=`${fmtT(Math.min(T,L))} / in ${fmtT(i)} · out ${fmtT(o)}${liveVids().length?'':' · no video, 30 s'}`;
   $('tl-bar').setAttribute('aria-valuenow',T.toFixed(1));
   const bar=$('tl-bar'),g=$('tlg'),vh=$('tl-vh');vh.style.left=(bar.offsetLeft+Math.min(1,Math.min(T,L)/L)*bar.clientWidth-1)+'px';vh.style.height=g.scrollHeight+'px';
+  tlSound()}
+function tlSound(){
   {const now=performance.now();for(const x of videoAudios(state.screens)){const a=x.au.el,v=x.video;
     if(!a.paused&&!v.paused&&!a.seeking&&Math.abs(a.currentTime-v.currentTime)>.3&&now-(x.au.lastSeek||0)>1500){x.au.lastSeek=now;try{a.currentTime=v.currentTime}catch(e){}}
     if(a.paused&&playing&&!v.paused&&!v.ended&&!x.muted)syncVideos()}}
@@ -6324,6 +6537,7 @@ function laneClips(c,col,L,w,top){
   return h;
 }
 function renderTracks(){
+  if(NETP)return;
   const L=tLen(),w=t=>(t/L*100)+'%';
   const rows=state.screens.map((s,i)=>{
     const c=clipFor(s),col=COLORS[i%COLORS.length];let clips='';
@@ -6792,11 +7006,11 @@ function loop(now){
   if(LV)lvTick(dt);
   lyTick();
   if(LOOPFB)return; // the timer only keeps the clock and the scenario logic running; drawing without frames would pile up video frames
-  pvTick(now);if(!outPaced()&&(dirty||(playing&&animated()))&&pvDraw(now,dirty)){drawContent();dirty=false}
+  pvTick(now);if(!outPaced()&&(dirty||(playing&&animated()))&&pvDraw(now,dirty===true)){drawContent();dirty=false}
   if(LV&&(AO.open||OUT.wins.size)&&(LV.playing||LV.dirty))lvDraw();
   fadeTick(now);
   if(tw){const k=Math.min(1,(now-tw.s)/700),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;camera.position.lerpVectors(tw.p0,tw.p1,e);orbit.target.lerpVectors(tw.t0,tw.t1,e);if(k>=1)tw=null}
-  if(now-lastTc>100){lastTc=now;drawTl();const rem=Math.max(0,tOut()-T),tc=$('tc');tc.textContent='-'+fmtT(Math.ceil(rem*10)/10);tc.classList.toggle('low',playing&&rem<=10)}
+  if(now-lastTc>100){lastTc=now;drawTl();if(!NETP){const rem=Math.max(0,tOut()-T),tc=$('tc');tc.textContent='-'+fmtT(Math.ceil(rem*10)/10);tc.classList.toggle('low',playing&&rem<=10)}}
   if(!NETP&&!LOOPFB){orbit.update();if(pvRender(now))renderer.render(scene,camera)} // a display computer shows no 3D view (and a minimized Production draws none)
   if(AO.open&&!AO.win)aoDraw();
 }

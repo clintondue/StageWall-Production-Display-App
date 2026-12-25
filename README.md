@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.3.7 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.3.8 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.3.7-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.3.7-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.3.8-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.3.8-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Releases** (right side of this page): installers published for a version.
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
@@ -353,7 +353,13 @@ The window says **Ready for the show**, or lists what to fix with a button that 
 - **Smooth sync:** a display computer that drifts from Production's clock catches up by playing up to 8% faster or slower, which you can't see, instead of jumping. Only when you seek, press Go, or it is more than a second off does it jump to the right frame.
 - **Outputs in step:** when a display computer has several outputs, all outputs are drawn together and change picture together; every output shows a frame before the next one is drawn, and the next one is only drawn between two refreshes, so its outputs carry the same frame. Set the displays to the same refresh rate: the slowest one sets the pace. For seams that are exact to the refresh, lock the displays together as well (NVIDIA Mosaic, or a sync card).
 - **Preloading:** the videos of the scenarios that aren't playing wait, paused, on their first frame, so Go starts them at once with no black or frozen frame.
-- **Virtual Stage:** while a display computer is connected, Production's 3D view switches by itself to a lighter preview (30 frames a second, lower resolution) to save the Production computer's graphics card. What the display computers show doesn't change.
+- **Straight to the outputs:** when the outputs of a display computer show only HAP video (and black), the video goes from the file to each output in one step. As soon as there is a layer, a mask, a soft edge, a corner pin, a colour change or a fade, that computer draws the usual way and changes back by itself; the picture is the same. If the usual way drops fewer frames on a computer, it stays with that.
+- **Only the part you see:** a display computer prepares only the parts of a HAP video that its own outputs show. The file is still stored and read as a whole.
+- **Read ahead:** HAP is read half a second ahead in the background, so a disk that is busy for a moment doesn't stop the picture.
+- **One clip on several screens** is read and unpacked once for all of them.
+- **Only what changed is drawn:** a small logo that moves over a picture redraws only its own place.
+- **Virtual Stage:** the 3D view is drawn only when something in it changes. While you move the view it is drawn coarser and at most 30 times a second, and it is sharp again as soon as it rests. While a display computer is connected it also uses a lower resolution. What the display computers show doesn't change.
+- **The 3D preview pauses by itself** when StageWall Display runs on the same computer and drops frames. Production says so, and tries again after 30 seconds. Moving the view still shows the stage of that moment.
 
 ### Health and safety nets
 
@@ -473,7 +479,7 @@ To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.7`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.8`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
 
 ### On a Mac
 

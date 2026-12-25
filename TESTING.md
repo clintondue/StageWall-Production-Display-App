@@ -19,7 +19,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [✅] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [✅] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [✅] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [✅] Help ▸ About shows version 1.3.7 and the same build code on every computer.
+- [✅] Help ▸ About shows version 1.3.8 and the same build code on every computer.
 - [✅] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [✅] Help ▸ Check for Updates answers (up to date, or a newer release).
 - [ ] About (Help menu, and the app menu on a Mac) shows "NDI® is a registered trademark of Vizrt NDI AB", in both apps.
@@ -38,6 +38,11 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 - [ ] A 1:1 mapped output looks sharp at its full resolution (compare with the source video).
 - [ ] A composition wider than 4096 px still looks sharp on each output.
+- [ ] One HAP video over all outputs plays smoothly. Add a layer while it plays, and delete it: no black frame and no shift in the picture.
+- [ ] Go with a fade between two HAP scenarios, Blackout and Identify: right on every output.
+- [ ] One clip on several screens: all show the same frame.
+- [ ] Turn the 3D view: it follows, and is sharp again when it rests. Leave it alone while nothing plays: the graphics card is nearly idle.
+- [ ] StageWall Display on the Production computer with a heavy video: when it drops frames, the 3D preview pauses and says so.
 - [ ] Two display computers playing side by side: the seam between them stays in sync for 10 minutes.
 - [ ] Health line on each display card: frame rate close to the display's refresh rate, dropped frames near 0.
 - [ ] Go between scenarios: no black or frozen frame.
