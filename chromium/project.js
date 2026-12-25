@@ -88,26 +88,45 @@ module.exports = ({ app, ipcMain }) => {
   // Version history: <project>/history/<name> YYYY-MM-DD HH.MM.SS.json
   const HIST = 'history', KEEP = 20;
   const histDir = (file) => path.join(path.dirname(file), HIST);
-  const versions = (file) => { try { const d = histDir(file); return fs.readdirSync(d).filter((n) => n.endsWith('.json')).map((n) => { const st = fs.statSync(path.join(d, n)); return { file: path.join(d, n), name: n, at: st.mtimeMs, size: st.size }; }).sort((a, b) => b.at - a.at); } catch (e) { return []; } };
-  function keepVersion(file, force) {
+  // a version kept for a reason has it in its name, "Gala 2026-12-25 23.10.05 (before 1.4.1).json": these aren't counted in the 20, the last 10 stay
+  const labelOf = (n) => (/ \(([^()]+)\)\.json$/.exec(n) || [])[1] || '';
+  const versions = (file) => { try { const d = histDir(file); return fs.readdirSync(d).filter((n) => n.endsWith('.json')).map((n) => { const st = fs.statSync(path.join(d, n)); return { file: path.join(d, n), name: n, at: st.mtimeMs, size: st.size, label: labelOf(n) }; }).sort((a, b) => b.at - a.at); } catch (e) { return []; } };
+  function keepVersion(file, force, why) {
     try {
       if (!fs.existsSync(file)) return;
       const v = versions(file), st = fs.statSync(file);
-      if (!force && v.length && st.mtimeMs - v[0].at < 5 * 60e3) return;
+      const p = v.filter((x) => !x.label)[0]; if (!force && p && st.mtimeMs - p.at < 5 * 60e3) return;
       const d = histDir(file), t = new Date(st.mtimeMs), z = (n) => String(n).padStart(2, '0');
       fs.mkdirSync(d, { recursive: true });
-      const n = `${path.basename(file, '.json')} ${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())} ${z(t.getHours())}.${z(t.getMinutes())}.${z(t.getSeconds())}.json`;
+      const n = `${path.basename(file, '.json')} ${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())} ${z(t.getHours())}.${z(t.getMinutes())}.${z(t.getSeconds())}${why ? ` (${clean(why).replace(/[()]/g, '')})` : ''}.json`;
       fs.copyFileSync(file, path.join(d, n)); fs.utimesSync(path.join(d, n), t, t);
-      versions(file).slice(KEEP).forEach((x) => { try { fs.unlinkSync(x.file); } catch (e) {} });
+      const all = versions(file), old = [...all.filter((x) => !x.label).slice(KEEP), ...all.filter((x) => x.label).slice(10)];
+      old.forEach((x) => { try { fs.unlinkSync(x.file); } catch (e) {} });
     } catch (e) {}
   }
-  ipcMain.handle('prj-history', (_e, file) => (cur && path.dirname(file) === cur ? versions(file).map(({ name, at, size }) => ({ name, at, size })) : []));
+  ipcMain.handle('prj-history', (_e, file) => (cur && path.dirname(file) === cur ? versions(file).map(({ name, at, size, label }) => ({ name, at, size, label })) : []));
   ipcMain.handle('prj-history-restore', (_e, file, name) => {
     if (!cur || path.dirname(file) !== cur) return { error: 'That project isn\'t open' };
     const v = versions(file).find((x) => x.name === name); if (!v) return { error: 'That version is gone' };
     keepVersion(file, true); // the version you leave stays in the history too
     const tmp = file + '.tmp'; fs.copyFileSync(v.file, tmp); fs.renameSync(tmp, file); return { ok: true };
   });
+  ipcMain.handle('prj-keep', (_e, file, why) => { if (cur && path.dirname(file) === cur) keepVersion(file, true, why); return true; });
+  // the demo show that comes with the app, copied to a project of its own; fresh: a new copy beside the one you have
+  const DEMO = path.join(__dirname, 'demo'), DEMO_NAME = 'StageWall Demo', demoFile = (d) => path.join(d, DEMO_NAME + '.json');
+  const demoDirs = () => { try { return fs.readdirSync(ROOT()).filter((n) => /^StageWall Demo( \d+)?$/.test(n) && fs.existsSync(demoFile(path.join(ROOT(), n)))).map((n) => path.join(ROOT(), n)).sort((a, b) => fs.statSync(demoFile(b)).mtimeMs - fs.statSync(demoFile(a)).mtimeMs); } catch (e) { return []; } };
+  ipcMain.handle('prj-demo-has', () => demoDirs().length > 0);
+  ipcMain.handle('prj-demo', (_e, fresh) => {
+    try {
+      const mine = demoDirs(); if (mine.length && !fresh) return { file: demoFile(mine[0]) };
+      if (!fs.existsSync(demoFile(DEMO))) return { error: 'The demo show isn\'t part of this build' };
+      let d = path.join(ROOT(), DEMO_NAME), k = 2; while (fs.existsSync(d)) d = path.join(ROOT(), DEMO_NAME + ' ' + k++);
+      const tmp = d + '.part'; fs.rmSync(tmp, { recursive: true, force: true }); make(tmp);
+      const copy = (a, b) => { for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = path.join(a, e.name), y = path.join(b, e.name); if (e.isDirectory()) { fs.mkdirSync(y, { recursive: true }); copy(x, y); } else { fs.writeFileSync(y, fs.readFileSync(x)); } } }; // (written new: files of an installed app can be read-only)
+      copy(DEMO, tmp); fs.renameSync(tmp, d); return { file: demoFile(d) };
+    } catch (e) { return { error: 'The demo show couldn\'t be copied: ' + (e.message || e) }; }
+  });
+  ipcMain.handle('prj-any', () => { try { return fs.readdirSync(ROOT(), { withFileTypes: true }).some((e) => e.isDirectory() && !e.name.startsWith('.')); } catch (e) { return false; } });
   // save several files into a new folder inside one you choose (pixel maps); show a file in Finder / Explorer
   ipcMain.handle('save-files', async (e, p) => {
     const { dialog, BrowserWindow, shell } = require('electron');
@@ -200,11 +219,15 @@ module.exports = ({ app, ipcMain }) => {
         if (inside(dir, p) && fs.existsSync(p)) { const s = fs.statSync(p); files[f.path] = { size: s.size, mtime: s.mtimeMs, path: p }; }
       }
       cur = dir; remember(file);
+      // saved by another version of StageWall: keep it as that version left it, so going back to that version finds its show
+      const by = String(st.madeWith || ''); if (by !== app.getVersion()) { const why = by ? 'saved by StageWall ' + by : 'saved by StageWall 1.4.0 or earlier'; if (st.project && !versions(file).some((v) => v.label === why && Math.abs(v.at - fs.statSync(file).mtimeMs) < 2000)) keepVersion(file, true, why); }
       return { json, dir, file, name: path.basename(file, '.json'), base: base(), files, root: ROOT() };
     } catch (e) { return { error: 'unreadable' }; }
   });
   ipcMain.handle('prj-last', () => { try { const f = JSON.parse(fs.readFileSync(lastFile(), 'utf8')).file; return f && fs.existsSync(f) ? f : null; } catch (e) { return null; } });
   ipcMain.handle('prj-close', () => { cur = null; try { fs.unlinkSync(lastFile()); } catch (e) {} });
   ipcMain.handle('prj-has', (_e, rel) => { try { const f = path.join(cur, ...String(rel).split('/')); return inside(cur, f) && fs.existsSync(f); } catch (e) { return false; } });
-  return { current: () => cur, root: ROOT, base: (shared) => base() + (shared ? '~converted/' : '') };
+  // the show file that is open: the last one read or saved
+  const showFile = () => { try { const f = JSON.parse(fs.readFileSync(lastFile(), 'utf8')).file; return cur && path.dirname(f) === cur ? f : null; } catch (e) { return null; } };
+  return { current: () => cur, file: showFile, keep: (f, why) => keepVersion(f, true, why), root: ROOT, base: (shared) => base() + (shared ? '~converted/' : '') };
 };

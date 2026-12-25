@@ -8,7 +8,11 @@
 const http = require('http'), dgram = require('dgram'), os = require('os'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFile } = require('child_process');
 const HTTP_PORT = +process.env.STAGEWALL_TEST_HTTP_PORT || 47810, BEACON_PORT = 47811, DISPLAY_PORT = 47812; // the test setting runs two Productions on one computer
 
-module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked, screenAway, screenBack }) {
+module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked, screenAway, screenBack, project }) {
+  // the computer, for the hardware report
+  const hw = { cpu: ((os.cpus()[0] || {}).model || '').replace(/\s+/g, ' ').trim(), cores: os.cpus().length, ram: Math.round(os.totalmem() / 1073741824), os: process.getSystemVersion ? process.getSystemVersion() : os.release(), model: '' };
+  if (process.platform === 'darwin') execFile('sysctl', ['-n', 'hw.model'], (e, o) => { if (!e) hw.model = String(o).trim(); });
+  else if (process.platform === 'win32') execFile('reg', ['query', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS'], { windowsHide: true }, (e, o) => { if (e) return; const g = (k) => ((new RegExp(k + '\\s+REG_SZ\\s+(.+)').exec(String(o)) || [])[1] || '').trim(); hw.model = [g('SystemManufacturer'), g('SystemProductName')].filter(Boolean).join(' '); });
   const cfgFile = path.join(app.getPath('userData'), 'stagewall-net.json');
   let cfg = { mode: 'director', name: '', director: '', id: '' };
   try { Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile, 'utf8'))); } catch (e) {}
@@ -29,7 +33,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     return [...out];
   };
   const keynote = () => { try { return require('./slides.js').of(app).can().key; } catch (e) { return false; } };
-  const info = () => ({ key: keynote(), hn: os.hostname(), apart: !!process.env.STAGEWALL_TEST_APART, pass: !!cfg.passHash, mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
+  const info = () => ({ hw, key: keynote(), hn: os.hostname(), apart: !!process.env.STAGEWALL_TEST_APART, pass: !!cfg.passHash, mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
 
   ipcMain.handle('net-info', () => info());
   ipcMain.handle('net-set', (_e, o) => {
@@ -134,6 +138,14 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         req.on('end', () => { let ok = false; try { const m = JSON.parse(b), from = clients.get(String(m.from)); if (from && from.ip === ip) { ok = true; if (m.to === 'prod') send('dir-rtc', { from: from.id, d: m.d }); else { const c = clients.get(String(m.to)); if (c) sse(c, { t: 'rtc', from: from.id, d: m.d }); } } } catch (e) {} json(res, ok ? 200 : 403, { ok }); });
         return;
       }
+      // a backup Production keeps a copy of this one's project (only for a Production that is on the network now)
+      if (u.pathname === '/project' || u.pathname === '/project/file') {
+        if (![...others.values()].some((o) => o.host === ip && Date.now() - o.seen < 10000)) return json(res, 403, { error: 'not a StageWall Production' });
+        if (u.pathname === '/project') { projectNow(u.searchParams.get('have')).then((p) => json(res, 200, p)).catch((e) => json(res, 500, { error: String(e.message || e) })); return; }
+        const f = given.get(String(u.searchParams.get('h'))); if (!f) return json(res, 404, { error: 'gone' });
+        fs.stat(f, (err, st) => { if (err) return json(res, 404, { error: 'gone' }); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store' }); pump(f, res); });
+        return;
+      }
       if (u.pathname === '/manifest') return show.manifest ? json(res, 200, show.manifest) : json(res, 404, { error: 'no show yet' });
       // StageWall Display on this same computer uses Production's own file instead of a copy
       const wm = u.pathname.match(/^\/where\/([0-9a-f]{64})$/);
@@ -169,6 +181,52 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     const found = new Map(); // display id → {id, name, os, host, port, dir, dirName, seen}
     const foundOut = () => send('dir-found', [...found.values()]);
     const others = new Map();
+    /* Backup Production: this one's open project for another Production, and a copy of another one's project here */
+    const given = new Map(); // fingerprint → file, for what was listed last
+    const inDir = (dir, rel) => { rel = String(rel || ''); if (!rel || rel.length > 500 || /[\\\0:*?"<>|]/.test(rel) || rel.split('/').some((x) => !x || x === '.' || x === '..')) return null; const p = path.join(dir, ...rel.split('/')), r = path.relative(dir, p); return r && !r.startsWith('..') && !path.isAbsolute(r) ? p : null; };
+    async function projectNow(have) {
+      const file = project && project() && project().file(); if (!file || !fs.existsSync(file)) return { none: true };
+      const dir = path.dirname(file), st = fs.statSync(file), rev = [cfg.id, path.basename(file), st.size, Math.round(st.mtimeMs)].join('|');
+      if (have && have === rev) return { same: true, rev, name: path.basename(file, '.json') };
+      const text = fs.readFileSync(file, 'utf8'), show = JSON.parse(text), rels = new Set(((show.project && show.project.files) || []).map((f) => f.path));
+      // presentations come whole: the file and its pages
+      const walk = (d, r) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name.startsWith('.')) continue; if (e.isDirectory()) walk(path.join(d, e.name), r + '/' + e.name); else if (!/\.part$/.test(e.name)) rels.add(r + '/' + e.name); } };
+      for (const s of ['pdf', 'ppt', 'keynote']) if (fs.existsSync(path.join(dir, s))) walk(path.join(dir, s), s);
+      const files = []; for (const rel of rels) { const p = inDir(dir, rel); if (!p || !fs.existsSync(p)) continue; const h = await hashOf(p); given.set(h, p); files.push({ path: rel, size: fs.statSync(p).size, h }); }
+      return { rev, name: path.basename(file, '.json'), show: text, files };
+    }
+    const ask = (o, p) => new Promise((resolve, reject) => { const r = http.get({ host: o.host, port: o.port, path: p, timeout: 60000 }, (res) => { let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; if (b.length > 2e8) r.destroy(new Error('too much')); }); res.on('end', () => { try { const j = JSON.parse(b); res.statusCode === 200 ? resolve(j) : reject(Object.assign(new Error(j.error), { code: res.statusCode })); } catch (e) { reject(e); } }); res.on('error', reject); }); r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', reject); });
+    const bring = (o, f, to, read) => new Promise((resolve, reject) => { const part = to + '.part', h = crypto.createHash('sha256'); fs.mkdirSync(path.dirname(to), { recursive: true });
+      const bad = (e) => { try { r.destroy(); } catch (x) {} out.destroy(); fs.rm(part, { force: true }, () => reject(e)); }, out = fs.createWriteStream(part);
+      const r = http.get({ host: o.host, port: o.port, path: '/project/file?h=' + f.h, timeout: 30000 }, (res) => { if (res.statusCode !== 200) return bad(new Error('the main Production answered ' + res.statusCode));
+        res.on('data', (d) => { h.update(d); read(d.length); }); res.on('error', bad); res.pipe(out); });
+      out.on('finish', () => { if (h.digest('hex') !== f.h) return bad(new Error('a file arrived damaged')); try { fs.renameSync(part, to); resolve(); } catch (e) { bad(e); } }); out.on('error', bad); r.on('timeout', () => bad(new Error('the main Production stopped sending'))); r.on('error', bad); });
+    // which Production this one stands by for, its display computers, and whether this one is in charge: on disk at once
+    const bkFile = path.join(app.getPath('userData'), 'backup.json');
+    ipcMain.handle('dir-backup-get', () => { try { return JSON.parse(fs.readFileSync(bkFile, 'utf8')); } catch (e) { return null; } });
+    ipcMain.on('dir-backup-set', (_e, s) => { try { fs.writeFileSync(bkFile + '.tmp', JSON.stringify(s)); fs.renameSync(bkFile + '.tmp', bkFile); } catch (e) {} });
+    const MARK = '.stagewall-backup.json';
+    // the folder of the copy: "Name (backup)" in Documents/StageWall. A folder that isn't such a copy is never written to
+    function mirrorDir(id, name) { const root = project().root(); for (let k = 1; k < 100; k++) { const d = path.join(root, `${name} (backup${k > 1 ? ' ' + k : ''})`); if (!fs.existsSync(d)) return d; try { if (JSON.parse(fs.readFileSync(path.join(d, MARK), 'utf8')).of === id) return d; } catch (e) {} } throw new Error('there are too many backup folders'); }
+    ipcMain.handle('dir-mirror', async (_e, p) => {
+      const o = others.get(String(p && p.id)); if (!o || !project || !project()) return { error: 'The main Production isn\'t on the network' };
+      try {
+        const m = await ask(o, '/project?have=' + encodeURIComponent(String(p.have || ''))); if (m.same) return m; if (m.none) return { error: 'No project is open on the main Production. Create or save one there.' };
+        const name = String(m.name || ''); if (!name || !inDir('/', name + '.json') || name.length > 100) return { error: 'The show there has a name that can\'t be used here' };
+        const dir = mirrorDir(o.id, name), file = path.join(dir, name + '.json'), files = m.files || [], need = [];
+        const mark = path.join(dir, MARK), sum = (t) => crypto.createHash('sha256').update(t).digest('hex'); let had = ''; try { had = JSON.parse(fs.readFileSync(mark, 'utf8')).show || ''; } catch (e) {}
+        fs.mkdirSync(dir, { recursive: true }); if (!had) fs.writeFileSync(mark, JSON.stringify({ of: o.id, name: o.name }));
+        for (const f of files) { const to = inDir(dir, f.path); if (!to || !/^[0-9a-f]{64}$/.test(f.h)) throw new Error('the show has a bad file name'); if (fs.existsSync(to) && fs.statSync(to).size === f.size && await hashOf(to) === f.h) continue; need.push([f, to]); }
+        const total = need.reduce((a, [f]) => a + f.size, 0); let got = 0, at = 0;
+        try { const s = fs.statfsSync(dir), free = s.bavail * s.bsize; if (free < total + 5e8) return { error: `Not enough space on this computer: the show needs ${(total / 1e9).toFixed(1)} GB more` }; } catch (e) {}
+        const say = (n) => { got += n; if (total && Date.now() - at > 300) { at = Date.now(); send('dir-mirror', { name, p: Math.min(1, got / total) }); } }; if (need.length) send('dir-mirror', { name, p: 0 });
+        for (const [f, to] of need) await bring(o, f, to, say);
+        // changed here since the last copy (while this Production was in charge): that show goes into the history first
+        if (had && fs.existsSync(file) && sum(fs.readFileSync(file)) !== had) project().keep(file, 'changed on this backup');
+        const tmp = file + '.tmp'; fs.writeFileSync(tmp, m.show); fs.renameSync(tmp, file); fs.writeFileSync(mark, JSON.stringify({ of: o.id, name: o.name, show: sum(m.show) })); // last: the show is never there without its media
+        return { file, name, rev: m.rev, json: m.show, copied: need.length };
+      } catch (e) { return { error: e.code === 404 ? 'The main Production runs an older version that can\'t send its show. Update it, or copy the project folder by hand' : e.code === 403 ? 'Waiting for the main Production…' : 'The show couldn\'t be copied: ' + (e.message || e) }; }
+    });
     ipcMain.handle('dir-others', () => [...others.values()].filter((o) => Date.now() - o.seen < 6000));
     const beacon = udp();
     beacon.on('message', (buf, rinfo) => {
@@ -202,7 +260,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     let updCache = null;
     function updManifest() {
       if (updCache) return updCache;
-      const files = [], skip = new Set(['package.json', 'package.display.json', 'bin', 'native', 'node_modules', 'entitlements.plist', 'update.json', '.DS_Store']);
+      const files = [], skip = new Set(['demo', 'package.json', 'package.display.json', 'bin', 'native', 'node_modules', 'entitlements.plist', 'update.json', '.DS_Store']);
       const walk = (rel) => { for (const n of fs.readdirSync(path.join(__dirname, rel))) { if (!rel && skip.has(n) || n === '.DS_Store') continue;
         const r = rel ? rel + '/' + n : n, full = path.join(__dirname, r), st = fs.statSync(full);
         if (st.isDirectory()) walk(r); else files.push({ p: r, size: st.size, h: crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex') }); } };

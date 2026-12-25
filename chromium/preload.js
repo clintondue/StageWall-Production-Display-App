@@ -34,6 +34,10 @@ contextBridge.exposeInMainWorld('stagewall', {
   slides: { pdf: (p) => ipcRenderer.invoke('slides-pdf', p), can: () => ipcRenderer.invoke('slides-can') },
   prj: {
     has: (rel) => ipcRenderer.invoke('prj-has', rel),
+    any: () => ipcRenderer.invoke('prj-any'),
+    keep: (file, why) => ipcRenderer.invoke('prj-keep', file, why),
+    demo: (fresh) => ipcRenderer.invoke('prj-demo', !!fresh),
+    demoHas: () => ipcRenderer.invoke('prj-demo-has'),
     root: () => ipcRenderer.invoke('prj-root'),
     create: (name) => ipcRenderer.invoke('prj-new', name),
     importAs: (name) => ipcRenderer.invoke('prj-import', name),
@@ -81,6 +85,11 @@ contextBridge.exposeInMainWorld('stagewall', {
     onFound: (cb) => { ipcRenderer.on('dir-found', (_e, l) => cb(l)); },
     adopt: (id, pass) => ipcRenderer.invoke('dir-adopt', id, pass),
     others: () => ipcRenderer.invoke('dir-others'),
+    // a backup Production copies the main one's project
+    mirror: (p) => ipcRenderer.invoke('dir-mirror', p),
+    backupGet: () => ipcRenderer.invoke('dir-backup-get'),
+    backupSet: (s) => ipcRenderer.send('dir-backup-set', s),
+    onMirror: (cb) => { ipcRenderer.on('dir-mirror', (_e, m) => cb(m)); },
     setPass: (p) => ipcRenderer.invoke('disp-set-pass', p),
     hasPass: () => ipcRenderer.invoke('disp-has-pass'),
     release: (id) => ipcRenderer.invoke('dir-release', id),

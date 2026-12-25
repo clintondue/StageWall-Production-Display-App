@@ -110,9 +110,10 @@ build_chromium(){
   local RES="$APP/Contents/Resources" PL="$APP/Contents/Info.plist"
   rm -f "$RES/default_app.asar"
   mkdir -p "$RES/app"
-  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
+  [ "$ROLE" = display ] || cp -R chromium/demo "$RES/app/demo" # the demo show
   # refresh-rate helper (CoreGraphics), for System refresh rate; skipped if Swift isn't installed
   mkdir -p "$RES/app/bin"
   if command -v swiftc >/dev/null 2>&1; then
@@ -242,6 +243,9 @@ pkgbuild --analyze --root "$ROOT" "$OUT/component.plist" >/dev/null
 # always install into /Applications, even if a copy of the app exists somewhere else
 plutil -replace 0.BundleIsRelocatable -bool NO "$OUT/component.plist"
 [ -z "$WITH" ] || plutil -replace 1.BundleIsRelocatable -bool NO "$OUT/component.plist"
+# and also over a newer copy: Help ▸ Go Back to a Previous Version (otherwise the installer leaves the newer app in place)
+plutil -replace 0.BundleIsVersionChecked -bool NO "$OUT/component.plist"
+[ -z "$WITH" ] || plutil -replace 1.BundleIsVersionChecked -bool NO "$OUT/component.plist"
 pkgbuild --quiet --root "$ROOT" --component-plist "$OUT/component.plist" \
   --identifier "$BUNDLE_ID.pkg" --version "$VERSION" \
   --install-location /Applications "$OUT/component.pkg"

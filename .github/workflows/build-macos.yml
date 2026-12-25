@@ -247,9 +247,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { retention-days: 1, name: Mac-AppleSilicon-test-pictures, path: dist-shots/*, if-no-files-found: ignore }
+  # nothing is published unless every test passes, shows from every earlier version included
+  tests:
+    name: Tests
+    needs: plan
+    if: needs.plan.outputs.publish == 'yes'
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
   release:
     name: Release (when the version is new)
-    needs: [plan, mac, windows]
+    needs: [plan, mac, windows, tests]
     if: needs.plan.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     steps:

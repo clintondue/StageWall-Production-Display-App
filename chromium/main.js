@@ -26,78 +26,8 @@ const NAME = PKG.productName || 'StageWall Production';
 // code, wherever it was built) and when it was built; global.STAGEWALL_INSTALLED is set when an update runs
 const BUILD = Object.assign(require('./build.js').of(__dirname), { version: PKG.version, engine: process.versions.electron, updated: !!global.STAGEWALL_INSTALLED });
 ipcMain.on('build-info', (e) => { e.returnValue = BUILD; });
-// Updates: StageWall Production looks at the latest release in the public downloads repository (quietly a minute after it starts, or from
-// Help ▸ Check for Updates), downloads the installer for this computer, checks it and opens it
-const DOWNLOADS = 'clintondue/StageWall-Downloads';
-const RELEASES = `https://github.com/${DOWNLOADS}/releases/latest`;
-const RELEASE_API = `https://api.github.com/repos/${DOWNLOADS}/releases/latest`;
-const verOf = (t) => { const m = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(t)); return m ? [+m[1], +m[2], +(m[3] || 0)] : [0, 0, 0]; }; // also from names like StageWall-v1.3.0
-const newer = (a, b) => { const x = verOf(a), y = verOf(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
-const verText = (t) => verOf(t).join('.');
-const sizeText = (n) => Math.round(n / 1e6) + ' MB';
-function latestRelease() {
-  return new Promise((resolve) => {
-    try {
-      const { net } = require('electron');
-      const r = net.request({ url: RELEASE_API, headers: { 'User-Agent': 'StageWall', Accept: 'application/vnd.github+json' } });
-      const b = []; r.on('response', (res) => { res.on('data', (d) => b.push(d)); res.on('end', () => { try { const j = JSON.parse(Buffer.concat(b).toString('utf8'));
-        resolve(j && j.tag_name ? { tag: j.tag_name, url: String(j.html_url || '').startsWith('https://github.com/') ? j.html_url : RELEASES, at: Date.parse(j.published_at) || 0, build: (/\bbuild:?\s*`?([0-9a-f]{7})\b/i.exec(j.body || '') || [])[1] || '', file: installerOf(j.assets || []) } : null); } catch (e) { resolve(null); } }); });
-      r.on('error', () => resolve(null)); setTimeout(() => resolve(null), 10000); r.end();
-    } catch (e) { resolve(null); }
-  });
-}
-// the installer for this computer. GitHub writes the spaces in a file's name as dots
-function installerOf(assets) {
-  const chip = process.arch === 'arm64' || app.runningUnderARM64Translation ? 'AppleSilicon' : 'Intel';
-  const want = process.platform === 'win32' ? /^StageWall.Production.Setup.*\.exe$/i : process.platform === 'darwin' ? new RegExp('^StageWall.Production.*-' + chip + '\\.pkg$', 'i') : null;
-  const a = want && assets.find((x) => want.test(x.name)); if (!a || !String(a.browser_download_url || '').toLowerCase().startsWith(`https://github.com/${DOWNLOADS}/releases/download/`.toLowerCase())) return null;
-  return { name: path.basename(a.name), url: a.browser_download_url, size: a.size, sha: (/^sha256:([0-9a-f]{64})$/.exec(a.digest || '') || [])[1] || '' };
-}
-// into Downloads, with a small progress window (closing it cancels); what arrived is checked against GitHub's own fingerprint
-function fetchInstaller(f) {
-  const fs = require('fs'), crypto = require('crypto'), { net } = require('electron'), to = path.join(app.getPath('downloads'), f.name), part = to + '.part';
-  return new Promise((resolve, reject) => {
-    const w = new BrowserWindow({ width: 440, height: 150, useContentSize: true, resizable: false, minimizable: true, maximizable: false, fullscreenable: false, title: 'Downloading the update', backgroundColor: '#151820', autoHideMenuBar: true, parent: win || undefined, webPreferences: { sandbox: true } });
-    w.setMenuBarVisibility(false);
-    w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!DOCTYPE html><title>Downloading the update</title><style>body{margin:0;padding:22px 24px;background:#151820;color:#e8ebf2;font:14px Inter,"Segoe UI",system-ui,sans-serif;user-select:none}#b{height:8px;border-radius:4px;background:#262b37;overflow:hidden;margin:16px 0 12px}#i{height:100%;width:0;background:#4f7bff}small{color:#8a93a6}</style><div>Downloading StageWall Production…</div><div id="b"><div id="i"></div></div><small id="t">Connecting…</small>'));
-    let got = 0, done = false, shown = 0, last = Date.now(); const h = crypto.createHash('sha256'), out = fs.createWriteStream(part);
-    const end = (err) => { if (done) return; done = true; clearInterval(stall); try { rq.abort(); } catch (e) {} if (win) win.setProgressBar(-1); if (!w.isDestroyed()) w.destroy();
-      out.end(() => { if (!err && got !== f.size) err = new Error('the download is not complete'); if (!err && f.sha && h.digest('hex') !== f.sha) err = new Error('the file that arrived is damaged');
-        if (err) { fs.rm(part, { force: true }, () => {}); return reject(err); } fs.rename(part, to, (e) => (e ? reject(e) : resolve(to))); }); };
-    const stall = setInterval(() => { if (Date.now() - last > 60000) end(new Error('the connection stopped')); }, 5000);
-    out.on('error', (e) => end(e)); w.on('close', () => end(Object.assign(new Error('cancelled'), { cancelled: true })));
-    const rq = net.request({ url: f.url, headers: { 'User-Agent': 'StageWall' } });
-    rq.on('error', (e) => end(e));
-    rq.on('response', (res) => { if (res.statusCode !== 200) return end(new Error('GitHub answered ' + res.statusCode));
-      res.on('data', (d) => { if (done) return; got += d.length; last = Date.now(); h.update(d); out.write(d); if (last - shown < 150) return; shown = last; const p = Math.min(1, got / f.size);
-        if (win) win.setProgressBar(p); w.webContents.executeJavaScript(`document.getElementById('i').style.width='${(p * 100).toFixed(1)}%';document.getElementById('t').textContent='${sizeText(got)} of ${sizeText(f.size)}'`).catch(() => {}); });
-      res.on('end', () => end()); res.on('error', (e) => end(e)); });
-    rq.end();
-  });
-}
-let updating = false;
-async function checkUpdates(loud) {
-  const { dialog } = require('electron'), fs = require('fs'), ask = (o) => dialog.showMessageBox(win || undefined, Object.assign({ type: 'info' }, o)).then((r) => r.response);
-  if (updating) return; const r = await latestRelease(), LATER = path.join(app.getPath('userData'), 'update-later.txt');
-  if (!r) { if (loud) ask({ message: 'Couldn\'t check for updates', detail: 'GitHub didn\'t answer. Check the internet connection, or look at ' + RELEASES, buttons: ['OK'] }); return; }
-  const up = newer(r.tag, PKG.version), other = !up && !newer(PKG.version, r.tag) && r.build && r.build !== BUILD.build && r.at > Date.parse(BUILD.date.replace(' ', 'T'));
-  if (!up && !(loud && other)) { if (loud) ask({ message: `${NAME} is up to date`, detail: `Version ${verText(PKG.version)} · build ${BUILD.build}`, buttons: ['OK'] }); return; }
-  if (!loud) { try { if (fs.readFileSync(LATER, 'utf8') === r.tag) return; } catch (e) {} } // it was put off: only the menu asks again
-  updating = true;
-  try {
-    const B = r.file ? ['Download and Install', 'Open the Release Page', 'Later'] : ['Open the Release Page', 'Later'];
-    const c = B[await ask({ message: `${NAME} ${verText(r.tag)} is available`, detail: `You have ${verText(PKG.version)}, build ${BUILD.build}.${r.file ? ` The new installer is ${sizeText(r.file.size)} and goes into your Downloads folder.` : ' Download the installer for your computer from the release page.'}`, buttons: B, defaultId: 0, cancelId: B.length - 1 })];
-    if (c === 'Later') { try { fs.writeFileSync(LATER, r.tag); } catch (e) {} return; }
-    if (c !== 'Download and Install') { shell.openExternal(r.url); return; }
-    let file; try { file = await fetchInstaller(r.file); } catch (e) {
-      if (!e.cancelled && await ask({ type: 'warning', message: 'The update couldn\'t be downloaded', detail: (/^net::/.test(e.message) ? 'The connection to GitHub was lost' : String(e.message || e).replace(/^./, (c) => c.toUpperCase())) + '.', buttons: ['OK', 'Open the Release Page'], defaultId: 0, cancelId: 0 }) === 1) shell.openExternal(r.url); return; }
-    const saved = await (win ? win.webContents.executeJavaScript('window.stagewallSave?window.stagewallSave():false').catch(() => false) : false);
-    const go = await ask({ type: saved ? 'info' : 'warning', message: `StageWall ${verText(r.tag)} is ready to install`, detail: (saved ? 'Your project is saved. ' : 'This show isn\'t saved in a project folder: choose Not Now and save it first if you want to keep it. ') + 'StageWall Production closes, and so does StageWall Display if it runs on this computer. Don\'t do this during a show.\n\nAfterwards, update the display computers in Screen Deck ▸ Update StageWall Display.', buttons: ['Install Now', 'Not Now'], defaultId: saved ? 0 : 1, cancelId: 1 });
-    if (go !== 0) { shell.showItemInFolder(file); return; }
-    const err = await shell.openPath(file); if (err) { await ask({ type: 'warning', message: 'The installer didn\'t open', detail: err + '\nOpen it yourself: ' + file, buttons: ['OK'] }); shell.showItemInFolder(file); return; }
-    setTimeout(() => app.quit(), 1500);
-  } finally { updating = false; }
-}
+// updates: check, install when it suits you, never during a show, and go back to an earlier version (update.js)
+const UPD = require('./update.js')({ app, name: NAME, version: PKG.version, build: BUILD, getWin: () => win });
 // NDI's licence asks for this line in the About box
 const NDI_LINE = 'NDI® is a registered trademark of Vizrt NDI AB. ndi.video';
 function showAbout() {
@@ -125,7 +55,7 @@ if (!LOCKED) { try { require('./control.js')({ ipcMain, getWin: () => win, phone
 // graphics-card temperature and load, every 5 seconds
 try { require('./gpu.js')({ ipcMain, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } }); } catch (e) { console.error('gpu readings', e); }
 try { require('./ndi.js')({ app, ipcMain, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } }); } catch (e) { console.error('ndi', e); }
-const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED,
+const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED, project: () => (LOCKED ? null : PRJ),
   screenAway: LOCKED ? () => { if (!ghost) awayShown = true; remoteAway = true; toGhost(false); } : null,
   screenBack: LOCKED ? () => { remoteAway = false; if (awayShown) showScreen(); awayShown = false; } : null });
 const DISPLAY = LOCKED; // Production always edits the show; display computers run StageWall Display
@@ -320,7 +250,10 @@ function menu() {
       { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' } ] },
     // StageWall Display: its Minimize keeps the screen painting (see toGhost), so it replaces the standard one
     LOCKED ? { label: 'Window', submenu: [{ label: 'Minimize', click: minimizeScreen }, { label: 'Show Display Screen', click: showScreen }, { type: 'separator' }, { role: 'close' }] } : { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'About ' + NAME, click: showAbout }, ...(LOCKED ? [] : [{ label: 'Check for Updates…', click: () => checkUpdates(true) }]), { label: 'Save Crash Report…', click: () => CRASH.save() }, { type: 'separator' }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
+    { role: 'help', submenu: [{ label: 'About ' + NAME, click: showAbout }, ...(LOCKED ? [] : [{ label: 'Check for Updates…', click: () => UPD.check(true) },
+        { label: 'Check for Updates Automatically', type: 'checkbox', checked: UPD.auto(), click: (mi) => UPD.setAuto(mi.checked) },
+        { label: 'Go Back to a Previous Version…', click: () => UPD.back() }, { type: 'separator' },
+        { label: 'Open the Demo Show', click: cmd('demo') }, { label: 'Hardware Test…', click: cmd('hardware') }]), { label: 'Save Crash Report…', click: () => CRASH.save() }, { type: 'separator' }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
       { label: 'Graphics Info', click: () => { const w = new BrowserWindow({ width: 980, height: 820, title: 'Graphics Info', backgroundColor: '#ffffff' }); w.setMenuBarVisibility(false); w.loadURL('chrome://gpu'); } }] }
   ]);
 }
@@ -431,7 +364,7 @@ function launchLocalDisplay() {
 }
 
 app.whenReady().then(() => {
-  if (!LOCKED && !process.env.STAGEWALL_NO_UPDATE_CHECK) setTimeout(() => checkUpdates(false), 60000);
+  if (!LOCKED && !process.env.STAGEWALL_NO_UPDATE_CHECK) UPD.start();
   // a monitor added, removed or rearranged: Windows may move the hidden window back into view
   // the outputs come before other work on this computer (Windows lets a program raise itself; elsewhere this does nothing)
   if (LOCKED && process.platform === 'win32') { const os = require('os'), up = () => { for (const m of app.getAppMetrics()) try { if (os.getPriority(m.pid) !== os.constants.priority.PRIORITY_ABOVE_NORMAL) os.setPriority(m.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch (e) {} }; setTimeout(up, 3000); setInterval(up, 10000); }

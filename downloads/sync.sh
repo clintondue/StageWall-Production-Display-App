@@ -6,6 +6,8 @@ set -e
 D="$(cd "$1" && pwd)"; cd "$(dirname "$0")/.."
 cp downloads/README.md "$D/README.md"; cp downloads/THIRD-PARTY.md "$D/THIRD-PARTY.md"
 python3 downloads/manual.py "$D/MANUAL.md"
+# the list of tested hardware goes public with its first result
+if grep -A1 "^<!-- results" downloads/HARDWARE.md | grep -q "^|"; then cp downloads/HARDWARE.md "$D/HARDWARE.md"; fi
 rm -rf "$D/converter-source"; mkdir -p "$D/converter-source"
 cp -R build-ffmpeg.sh converter "$D/converter-source/"
 mkdir -p "$D/third-party-source"; cp downloads/third-party-source/* "$D/third-party-source/"
