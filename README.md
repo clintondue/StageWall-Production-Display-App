@@ -13,7 +13,7 @@ It comes as two apps, each for **macOS and Windows**:
 
 Mac and Windows computers mix freely: a Mac Production can drive Windows display computers, and a Windows Production can drive Macs. Shows, projects and media are the same on both.
 
-There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer-web](https://github.com/clintondue/3D-LED-Visualizer-web)), for designing in a browser. It opens and saves the same show files.
+There is also a web version, **StageWall Previz**, for designing and showing a stage in a browser: **[open StageWall Previz](https://clintondue.github.io/3D-LED-Visualizer-web/)**. It opens and saves the same show files. See [StageWall Previz](#stagewall-previz).
 
 ---
 
@@ -289,7 +289,44 @@ Click **Wall Patch** in the top bar to open it in its own window. The **3D stage
 - **File ▸ Export Pixel Maps** saves a picture of each output at its resolution, showing every slice with its size, position and the part of the composition it shows, plus **Slices.csv** with every slice's numbers: what you need to set up LED processors.
 - **Full resolution:** display computers draw each output at its real pixel size, up to 16384 px, and draw only the part of the composition their outputs use, at exactly the detail they show. A very wide composition no longer loses sharpness.
 
-### Shows work in the web version too
+---
+
+## StageWall Previz
+
+**[Open StageWall Previz](https://clintondue.github.io/3D-LED-Visualizer-web/)** · in StageWall Production: **Help ▸ Open the Web Version**
+
+StageWall Previz is the design part of StageWall as a web page. Use it to plan a stage before the show, to work on a computer without StageWall Production, or to show a client the stage in 3D. There is nothing to install and no account. Your shows and media stay on your computer: they aren't uploaded.
+
+### What you need
+
+A computer with an up-to-date browser, such as Chrome, Edge, Firefox or Safari, and hardware acceleration turned on in its settings. If the 3D view doesn't start, try another browser or restart the computer.
+
+### What you can do
+
+- Build the stage from flat, curved, ribbon, column, floor, ceiling, arc and cylinder screens, import OBJ models, and add people for scale.
+- Put pictures, videos, test patterns and layers on the screens, and add sound.
+- Make scenarios with crossfades, and play them with **Go** or the keys 1–9.
+- Look at the stage from front of house, wide, side or top, or move the camera freely.
+
+### Previz or Production?
+
+| | StageWall Previz | StageWall Production |
+|---|---|---|
+| Runs in | A browser | An app for Mac and Windows |
+| 3D stage, screens, scenarios, layers, timeline | Yes | Yes |
+| Media | What the browser can play, such as MP4 (H.264), WebM, PNG and JPG; no HAP | Nearly every format, converted to HAP, WAV and PNG |
+| PDF, PowerPoint and Keynote | Only a PDF's current page, from a show exported by Production | Yes |
+| Wall Patch and output windows | No | Yes |
+| Display computers | No | Yes |
+| Live inputs, NDI and show control | No | Yes |
+
+For the show itself, use StageWall Production.
+
+### Saving
+
+Press **Save** to keep a show: with media it becomes one **.zip** with everything inside (up to 4 GB), without media a small **.json**. The browser remembers the stage by itself, but not its media, so save before you close the page.
+
+### Moving shows between Previz and Production
 
 - **From Production to StageWall Previz:** **File ▸ Export for StageWall Previz…** (Cmd/Ctrl+Shift+E) saves one **.zip** with the show and all its media. Open it in Previz with **Open** and everything is there, media included. A project's own .json also opens in Previz, but without its media: a .json never contains media files.
 - **From StageWall Previz to Production:** save in Previz (a show with media saves as a .zip) and **Open** it in Production. Production makes a project folder for it and copies the media in.
