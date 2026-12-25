@@ -155,7 +155,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     </div>
     <div class="scrow"><button id="sc-add">Add</button><button id="sc-del" class="danger">Delete</button></div>
     <label class="rng" style="margin-top:12px">Crossfade on Go <b id="sc-fv" style="color:var(--ink);font-weight:600"></b><input id="sc-fade" type="range" min="0" max="5" step="0.1" aria-label="Crossfade time in seconds"></label>
-    <p class="note">Screens, their names, sizes and positions are shared by all scenarios; each scenario keeps its own content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
+    <p class="note">Screens, their names, sizes and positions are shared by all scenarios; each scenario keeps its own content and loaded media. Click a name to edit it, double-click to rename it, drag it to change the order, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
     <hr>
     <h2>Inspector</h2>
     <div id="props"></div>
@@ -628,7 +628,7 @@ function syncScreens(){
     m.position.set(s.x,s.y,s.z);m.rotation.set(rad(s.rx),rad(s.ry),rad(s.rz));m.visible=s.vis;
     const u=m.material.uniforms;
     const a=atlas.get(s.id);u.rect.value.set(a.x/AW,a.y/AH,a.w/AW,a.h/AH);u.res.value.set(resW(s),resH(s));u.panels.value.set(s.pw,s.ph);
-    u.bright.value=s.bright/100;u.led.value=state.led?1:0;
+    u.bright.value=1;u.led.value=state.led?1:0;
   }
   const m=meshes.get(state.sel)||modelById(state.sel)?.pivot;
   if(m&&m.visible){if(tc.object!==m)tc.attach(m);box.setFromObject(m);box.visible=true}else{tc.detach();box.visible=false}
@@ -1064,7 +1064,6 @@ function renderProps(){
   <div style="display:flex;flex-direction:column;gap:6px"><button id="b-dlm"></button><button id="b-dlf"></button></div>
   ${s.src==='media'&&baseEntry(s)?.au?`<button id="b-dlva" style="width:100%;margin-top:6px">Download video audio as WAV${standalone?'':' (.zip)'}</button>`:''}
   <p id="p-dlmsg" class="note" style="margin-top:6px"></p>
-  <h3>Brightness</h3><label class="rng"><input id="p-bright" data-k="bright" type="range" min="0" max="150" aria-label="Brightness"></label>
   <dl id="calc" class="calc"></dl>
   <div class="row"><button id="b-dup">Duplicate</button><button id="b-del" class="danger">Delete</button></div>`;
   for(const el of R.querySelectorAll('[data-k]')){const k=el.dataset.k;if(el.type==='checkbox')el.checked=s[k];else el.value=k==='src'&&s[k]==='black'&&state.content==='black'?'':k==='dev'?s[k]||'':s[k]}
@@ -1216,7 +1215,7 @@ function endReached(o){
   T=(state.tin||0)+(NETP?Math.min(.5,Math.max(0,T-o)):0);seekAll(T);dirty=true;
 }
 function renderScn(){queueMicrotask(lvMark);renderFade();state.scenarios.forEach(ensureNext);queueMicrotask(renderEnd);
-  $('scn').innerHTML=state.scenarios.map((c,i)=>`<div class="srow" data-row="${esc(c.id)}"><button data-c="${esc(c.id)}" class="${c.id===state.active?'on':''}" title="Double-click to rename"><i style="background:${c.id===state.active?'var(--acc)':'#3a4254'}"></i><span>${esc(c.name)}</span><em>${c.end==='once'?(c.next?'→ '+esc(state.scenarios.find(x=>x.id===c.next)?.name||''):'1× stop'):'↻ loop'}</em><small>${i+1}</small></button><button class="go" data-go="${esc(c.id)}" aria-label="Go to ${esc(c.name)} from the start">Go</button></div>`).join('');
+  $('scn').innerHTML=state.scenarios.map((c,i)=>`<div class="srow" data-row="${esc(c.id)}"><button data-c="${esc(c.id)}" class="${c.id===state.active?'on':''}" title="Double-click to rename, drag to move"><i style="background:${c.id===state.active?'var(--acc)':'#3a4254'}"></i><span>${esc(c.name)}</span><em>${c.end==='once'?(c.next?'→ '+esc(state.scenarios.find(x=>x.id===c.next)?.name||''):'1× stop'):'↻ loop'}</em><small>${i+1}</small></button><button class="go" data-go="${esc(c.id)}" aria-label="Go to ${esc(c.name)} from the start">Go</button></div>`).join('');
   $('sc-del').disabled=state.scenarios.length<2;
 }
 function applySnap(c){
@@ -1229,6 +1228,34 @@ function switchScn(id){
   const a=act();if(a)a.snap=snap();applySnap(b);
 }
 $('scn').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){goScn(g.dataset.go);return}const b=e.target.closest('[data-c]');if(b)cueScn(b.dataset.c)});
+/* ---------- Scenario order ----------
+   Drag a scenario by its name to another place in the list (or Alt + ↑ / ↓ on it). Only the order changes: what
+   plays goes on, and "Jump to" keeps pointing at the same scenario. Its number (keys 1–9, show control) follows its place. */
+var SD=null;
+function scnMove(id,to){ // to: its place in the list without it
+  const L=state.scenarios,i=L.findIndex(c=>c.id===id);if(i<0)return false;const c=L.splice(i,1)[0];to=Math.max(0,Math.min(L.length,to));L.splice(to,0,c);
+  if(to===i)return false;renderScn();commit();return true}
+{const box=$('scn');
+const st=document.createElement('style');st.textContent=`#scn .srow{position:relative}#scn.sorting,#scn.sorting *{cursor:grabbing!important}#scn .srow.lift{opacity:.4}
+#scn .srow.above::before,#scn .srow.below::after{content:"";position:absolute;left:0;right:0;height:3px;border-radius:2px;background:var(--acc);pointer-events:none}#scn .srow.above::before{top:-3.5px}#scn .srow.below::after{bottom:-3.5px}`;document.head.appendChild(st);
+const rows=()=>[...box.querySelectorAll('.srow')],clear=()=>{box.classList.remove('sorting');rows().forEach(r=>r.classList.remove('lift','above','below'))};
+const pane=()=>{let e=box.parentElement;while(e&&e!==document.body){if(e.scrollHeight>e.clientHeight+2&&/auto|scroll/.test(getComputedStyle(e).overflowY))return e;e=e.parentElement}return null};
+const look=()=>{ // where it would go: before the first row whose middle is below the pointer
+  const R=rows();clear();box.classList.add('sorting');let at=R.findIndex(r=>{const b=r.getBoundingClientRect();return SD.y<b.top+b.height/2});if(at<0)at=R.length;
+  const from=R.findIndex(r=>r.dataset.row===SD.id);if(R[from])R[from].classList.add('lift');SD.to=at>from?at-1:at;
+  if(SD.to!==from){if(at<R.length)R[at].classList.add('above');else R[R.length-1].classList.add('below')}};
+const end=drop=>{if(!SD)return;const d=SD;SD=null;clearInterval(d.t);clear();removeEventListener('pointermove',move,true);removeEventListener('pointerup',up,true);removeEventListener('pointercancel',stop,true);removeEventListener('keydown',esc_,true);
+  if(d.on){const no=e=>{e.stopPropagation();e.preventDefault()};addEventListener('click',no,{capture:true,once:true});setTimeout(()=>removeEventListener('click',no,true),50); // (letting go is not a click on a scenario)
+    if(drop)scnMove(d.id,d.to)}};
+const move=e=>{if(!SD)return;if(!(e.buttons&1)){end(false);return}SD.y=e.clientY;
+  if(!SD.on){if(Math.hypot(e.clientX-SD.x0,e.clientY-SD.y0)<5)return;SD.on=true;SD.pane=pane();
+    SD.t=setInterval(()=>{const p=SD&&SD.pane;if(!p)return;const b=p.getBoundingClientRect(),v=SD.y<b.top+30?-9:SD.y>b.bottom-30?9:0;if(v){p.scrollTop+=v;look()}},30)}
+  e.preventDefault();look()};
+const up=()=>end(true),stop=()=>end(false),esc_=e=>{if(e.key==='Escape'&&SD&&SD.on){e.preventDefault();e.stopPropagation();end(false)}};
+box.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-c]');if(e.button||!b||SD||state.scenarios.length<2)return;SD={id:b.dataset.c,x0:e.clientX,y0:e.clientY,y:e.clientY,on:false};
+  addEventListener('pointermove',move,true);addEventListener('pointerup',up,true);addEventListener('pointercancel',stop,true);addEventListener('keydown',esc_,true)});
+box.addEventListener('keydown',e=>{const b=e.target.closest('[data-c]');if(!b||!e.altKey||!/^Arrow(Up|Down)$/.test(e.key))return;e.preventDefault();e.stopPropagation();const id=b.dataset.c;
+  scnMove(id,state.scenarios.findIndex(c=>c.id===id)+(e.key==='ArrowUp'?-1:1));box.querySelector(`[data-c="${CSS.escape(id)}"]`)?.focus()});}
 // Go: cue a scenario and play everything from the start
 // crossfade: keep drawing the outgoing scenario into its own texture and blend it out
 function capturePrev(){
@@ -2609,7 +2636,8 @@ class HapPlayer{
     for(let k=lead;k<=lead+ahead&&this.busy.size<Math.max(6,HAP.workers.length+2);k++){let i=want+k;if(i>=n){if(!this.v.loop)break;i%=n}this.get(i)}
     // show the frame wanted now, or the newest ready frame before it (a slow computer skips frames, never freezes)
     let best=-1,bd=1e9;for(const k of this.cache.keys()){const d=back(k);if(d<n/2&&d<bd){bd=d;best=k}}
-    if(best>=0&&best!==this.shown&&(this.shown<0||back(this.shown)>=n/2||back(best)<back(this.shown)||this.seekingFlag||!this.playing)&&!hapBusy()){
+    if(best>=0&&best!==this.shown&&(this.shown<0||back(this.shown)>=n/2||back(best)<back(this.shown)||this.seekingFlag||!this.playing)&&
+      (!hapBusy()||this.shown<0||this.seekingFlag&&performance.now()-this.seekAt>300)){ // a video's first frame isn't kept waiting by the ones that play
       try{hapShow(this,this.cache.get(best))}catch(e){this.err=e.message;this.dead=true;if(typeof toast==='function')toast('HAP: '+e.message);return}
       if(this.playing&&this.shown>=0){const gap=(best-this.shown+n)%n;if(gap>1&&gap<n/2)this.dropped+=gap-1}
       this.shown=best;this.total++;
@@ -2625,6 +2653,7 @@ setInterval(()=>{for(const P of HAP.players)P.tick()},4);
 // a video element made for a .mov: if the file is HAP, it plays through HapPlayer instead
 function hapMaybe(v,src,name,type){
   if(!/\.mov$/i.test(name||'')&&!/quicktime/i.test(type||''))return;
+  v._hapTry=performance.now(); // (until it is known what the file is, and its first frame is there)
   (async()=>{try{
     // the file may still be arriving (a display computer's download): try again for up to 10 seconds
     let P0=null,info=null;
@@ -2634,7 +2663,7 @@ function hapMaybe(v,src,name,type){
     try{v.removeAttribute('src');HTMLMediaElement.prototype.load.call(v)}catch(e){}
     const P=new HapPlayer(v,src,name);P.rd=P0;await P.open(info);
     if(typeof syncVideos==='function')syncVideos(); // plays it if it's on a playing screen
-  }catch(e){}})();
+  }catch(e){}finally{v._hapTry=0}})();
 }
 // stop players whose video is no longer used (called when media is cleared)
 function hapRelease(el){if(el&&el._hap){el._hap.dead=true;HAP.players.delete(el._hap)}}
@@ -4031,10 +4060,11 @@ function mediaLibraryOpen(){
     <p style="margin:0 0 10px;opacity:.75">${files.length} file${files.length===1?'':'s'} · ${toolSize(total)}${PRJ?' · in the project folder of '+esc(PRJ.name):''}</p>
     ${miss.length?`<div class="note warn" style="margin:0 0 10px"><b>${miss.length} missing file${miss.length>1?'s':''}</b> (not in the project folder any more): ${miss.map((m,k)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:1">${esc(m.name)} <small style="opacity:.7">${m.uses.map(u=>esc(toolUse(u))).join(', ')}</small></span><span class="file"><button tabindex="-1">Find…</button><input type="file" data-find="${k}" accept="image/*,video/*,audio/*"></span></div>`).join('')}</div>`:''}
     <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse">${rows||'<tr><td>No media in this show yet.</td></tr>'}</table></div>
-    <div style="text-align:right;margin-top:12px"><button data-x>Close</button></div>`;
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">${PRJ?'<button data-clear>Clear unused media…</button>':''}<button data-x>Close</button></div>`;
   d.querySelectorAll('tr').forEach(r=>r.style.borderTop='1px solid var(--ln,#2a3140)');d.querySelectorAll('td').forEach(t=>t.style.padding='7px 6px');
   d.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
     if(b.hasAttribute('data-x')){d.close();return}
+    if(b.hasAttribute('data-clear')){d.close();clearMediaOpen();return}
     if(b.dataset.conv!=null){mcAgain(files[+b.dataset.conv]);d.close();return}
     if(b.dataset.show!=null){const i=+b.dataset.show,f=files[i],rels=PRJ?prjShow().rels:[],sep=/\\/.test(PRJ&&PRJ.dir||'')?'\\':'/';
       const p=f.__path||(window.stagewall.filePath?window.stagewall.filePath(f):'')||(PRJ&&rels[i]?PRJ.dir+sep+rels[i].split('/').join(sep):'');
@@ -4082,7 +4112,7 @@ async function pixelMapExport(){
 /* ---------- The app's own menus ----------
    The menu lives outside the page and can't see the page's functions, so it calls these by name. */
 window.stagewallMenu=name=>{
-  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,library:mediaLibraryOpen,prepare:prepareOpen,pixelmaps:pixelMapExport,password:netPassDialog}[name];
+  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,password:netPassDialog}[name];
   const bad=e=>{console.error('menu '+name,e);toast("That didn't work: "+(e&&e.message||e))};
   if(!F){bad(new Error('unknown command '+name));return false}
   try{Promise.resolve(F()).catch(bad)}catch(e){bad(e)}return true};
@@ -4189,6 +4219,38 @@ async function netDoPrep(m){
     const S=L.filter(f=>NET.have.has(f.h)).map(f=>[f,st(f)]);P.ok=S.filter(x=>x[1]===1).length;P.bad=S.filter(x=>x[1]<0).map(x=>x[0].name);
     if(S.every(x=>x[1]))break;if(k===74)P.bad=S.filter(x=>x[1]!==1).map(x=>x[0].name);if(k%3===0)netStatusPost();await wait(200)}
   if(mine()){P.done=true;netStatusPost()}
+}
+
+/* ---------- Clear unused media (StageWall Production) ----------
+   File ▸ Clear Unused Media, or the button in the Media Library: the files in the project's folders that no scenario
+   uses go to the Trash or Recycle Bin. The original/ folder is never touched. */
+function cmUsed(){ // the project's files that some scenario, on a screen or layer that exists, uses
+  const a=act();if(a)a.snap=snap();const {files,man}=collectMedia(),keys=new Set();
+  for(const c of state.scenarios){const S=c.id===state.active?state.screens:(c.snap&&c.snap.screens)||[];for(const s of S){keys.add(c.id+':'+s.id);for(const l of s.layers||[])keys.add(c.id+':'+s.id+'#'+l.id)}}
+  const on=k=>keys.has(k.split('@')[0]),ix=new Set([...Object.values(man.show),...Object.values(man.audio),...man.models.map(m=>m.i),...Object.entries(man.screens).filter(([k])=>on(k)).map(x=>x[1]),...Object.entries(man.vaudio||{}).filter(([k])=>on(k)).map(x=>x[1])]);
+  return {used:files.filter((f,i)=>ix.has(i)),rest:files.filter((f,i)=>!ix.has(i))}}
+const cmRels=L=>L.filter(f=>f.__rel&&f.__prj===PRJ.dir).map(f=>f.__rel);
+async function clearMediaOpen(){
+  if(!PRJ||!PRJAPI){toast('Save the show as a project first: File ▸ New or Save');return}
+  if(MC.run||MC.q.length||SL.busy){toast('Media is still being converted. Try again when it is done.');return}
+  await prjSave(false);const r=await PRJAPI.unused(cmRels(cmUsed().used));
+  if(!r||r.error){toast('The project folder can\'t be read');return}
+  if(!r.files.length){toast('No unused media: every file in the project folder is used');return}
+  const bin=(NET.info&&NET.info.os)==='macOS'||/Mac/.test(navigator.platform)?'Trash':'Recycle Bin',n=r.files.length,d=toolDlg('cm-dlg',560);
+  d.innerHTML=`<h3 style="margin:0 0 4px">Clear unused media</h3><p style="margin:0 0 10px;opacity:.8">${n} file${n>1?'s':''} (${toolSize(r.total)}) in the project folder of ${esc(PRJ.name)} ${n>1?'are':'is'} not used by any scenario.</p>
+    <div style="max-height:42vh;overflow:auto;border-top:1px solid var(--ln)">${r.files.map(f=>`<div style="display:flex;gap:12px;padding:7px 2px;border-bottom:1px solid var(--ln)"><span style="flex:1;overflow-wrap:anywhere">${esc(f.rel)}</span><span style="opacity:.7;white-space:nowrap">${toolSize(f.size)}</span></div>`).join('')}</div>
+    <p style="margin:12px 0 0;opacity:.8">They go to the ${bin}. The <b>original</b> folder stays as it is. Undo and previous versions of the show can't bring back media that was cleared.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button data-x>Cancel</button><button data-go class="pri">Move ${n>1?n+' files':'1 file'} to the ${bin}</button></div>`;
+  d.addEventListener('keydown',e=>e.stopPropagation());
+  d.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-x')){d.close();return}
+    b.disabled=true;b.textContent='Clearing…';
+    // looked at once more: something may have been added since the list was made
+    await prjSave(false);const c=cmUsed(),q=await (PRJBUSY=PRJBUSY.then(()=>PRJAPI.clearUnused(r.files.map(f=>f.rel),cmRels(c.used))).catch(()=>null));d.close();
+    if(!q||q.error){toast('The files couldn\'t be cleared');return}
+    const gone=new Set(q.gone),out=el=>{const f=el&&el._file;return f&&c.rest.includes(f)&&gone.has(f.__rel)};
+    for(const M of [showMedia,screenMedia,audioMap])for(const [k,v] of [...M]){const el=M===screenMedia?v.el:v,f=M===audioMap?v.file:null;if(out(el)||f&&c.rest.includes(f)&&gone.has(f.__rel)){try{if(M!==audioMap)hapRelease(el);el.pause&&el.pause()}catch(x){}M.delete(k)}}
+    prjAutosave();toast(q.gone.length?`Cleared ${q.gone.length} unused file${q.gone.length>1?'s':''} (${toolSize(q.bytes)})`+(q.failed?`. ${q.failed} couldn't be moved`:''):'The files couldn\'t be moved to the '+bin)});
+  d.showModal();
 }
 
 
@@ -4936,7 +4998,7 @@ async function netPublishShow(){
     const e=p?{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,path:p}:{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,buf:await f.arrayBuffer()};
     list.push(e)}
   const manifest={app:'StageWall Production',name:(typeof PRJ!=='undefined'&&PRJ&&PRJ.name)||lastName||'',state:netShowState(),man:Object.assign({},man,{files:files.map((f,i)=>({i,name:f.name||'file',type:f.type||guessType(f.name||''),size:f.size,k:(f.name||'')+'|'+f.size+'|'+(f.lastModified||0)}))})};
-  NET.mediaKey=netMediaKey();NET.pub=(NET.pub||0)+1;try{NET.rev=await NET.api.show({manifest,files:list})}finally{NET.pub--}netClockNow();
+  NET.mediaKey=netMediaKey();NET.pub=(NET.pub||0)+1;try{NET.rev=await NET.api.show({manifest,files:list});NET.sentF=new Set(files)}finally{NET.pub--}netClockNow();
 }
 // every edit: send the state; if the media changed, publish the show again
 function netState(){prjAutosave();if(!netOn()||NETP||!netPlayersOnline().length||netHolding())return;clearTimeout(NET.stT);NET.stT=setTimeout(()=>{
@@ -4946,9 +5008,14 @@ function netState(){prjAutosave();if(!netOn()||NETP||!netPlayersOnline().length|
 function netShowState(){const a=act();if(a)a.snap=snap();const P=JSON.parse(JSON.stringify(state));
   if(LV){const c=P.scenarios.find(x=>x.id===LV.id);if(c&&c.snap){Object.assign(P,JSON.parse(JSON.stringify(c.snap)));P.active=LV.id}}
   return P}
-function netClockNow(){if(!netOn()||NETP||netHolding()||NET.free)return;const sk=NET.seekN||0,m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now(),sk}:{t:'clock',T,playing,active:state.active,at:Date.now(),sk};NET.api.send(m)} // sk counts your seeks, which displays follow at once
+// a scenario whose media still has to be converted, or handed to the display computers: they keep their picture until then
+function netNotReady(id){if(!netOn()||NETP)return null;
+  const no=el=>{const f=el&&el._file;if(!f)return null;const s=mcOf(f);return s&&s.s==='bad'||NET.sentF&&NET.sentF.has(f)?null:f};
+  let r=no(showMedia.get(id));for(const [k,m] of screenMedia)if(!r&&k.startsWith(id+':'))r=no(m.el);return r}
+function netClockNow(){if(!netOn()||NETP||netHolding()||NET.free)return;const sk=NET.seekN||0,m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now(),sk}:{t:'clock',T,playing,active:state.active,at:Date.now(),sk};m.w=!!netNotReady(m.active);m.rev=NET.rev;NET.api.send(m)} // sk counts your seeks, which displays follow at once
 function netClockSoon(){if(!netOn()||NETP)return;clearTimeout(NET.clT);NET.clT=setTimeout(netClockNow,30)}
-function netGo(id,hold){if(!netOn()||NETP)return;if(NET.goSent!==id)NET.api.send({t:'go',id,hold:!!hold,at:Date.now()});netClockNow()} // (goSent: they know already, tcroute.js)
+function netGo(id,hold){if(!netOn()||NETP)return;if(NET.goSent!==id)NET.api.send({t:'go',id,hold:!!hold,at:Date.now(),w:!!netNotReady(id),rev:NET.rev});netClockNow();
+  const f=netPlayersOnline().length&&netNotReady(id);if(f)setTimeout(()=>toast(`${(f.name||'Its media')} is still being ${mcHeld(f)?'converted':'sent'}. The displays keep their picture until it is there.`),60)} // (goSent: they know already, tcroute.js)
 // Wall Patch: output screens shown on display computers
 function netAssignAll(){if(!netOn()||NETP||netHolding())return; // not before Production has taken over the displays' outputs
   const all={};
@@ -5204,7 +5271,6 @@ function netBuildPanel(){
     if(b.dataset.id&&['relaunch','restart','shutdown'].includes(b.dataset.a)){const a=b.dataset.a,nm=b.closest('.pc').querySelector('b').textContent;
       if(a!=='relaunch'&&!confirm(a==='restart'?`Restart ${nm}? Its outputs go dark until it's back and reconnected.`:`Shut down ${nm}? It has to be switched on again by hand.`))return;
       NET.api.power(b.dataset.id,a).then(r=>toast(r.ok?({relaunch:'Relaunching StageWall Display on ',restart:'Restarting ',shutdown:'Shutting down '})[a]+nm:(r.error||'That didn\'t work')))}
-    if(b.id==='netp-prep'){netPanel(false);prepareOpen();return}
     if(b.id==='netp-om'){netPanel(false);aoOpen()}});
   d.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')netPanel(false)});
   d.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='vol'){netSetVol(t.dataset.id,t.value);const o=t.parentNode.querySelector('output');if(o)o.textContent=t.value+'%'}});
@@ -5238,7 +5304,7 @@ function netRender(force){
     return L.length?L.map(p=>{const s=p.status||{},ds=Array.isArray(s.displays)?s.displays:[],outs=Object.entries(OUT.devs).filter(([,v])=>v&&v.kind==='remote'&&v.player===p.id),f=NET.found.find(x=>x.id===p.id);
     const sync=s.err==null?'':(Math.abs(s.err)<1?'in sync (±'+Math.round(Math.abs(s.err)*1000)+' ms)':'out of sync by '+Math.abs(s.err).toFixed(1)+' s');
     const dl=p.online&&s.dl&&s.dl.files?s.dl:null;
-    const line=dl?`Downloading media ${dl.done} of ${dl.files} · ${netPct(dl)}%${dl.speed?' · '+netSpeed(dl.speed):''}`:!p.online?(f?(f.dir&&f.dir!==(NET.info&&NET.info.id)?'In use by '+(f.dirName||'another Director'):'Connecting…'):'Not on the network'):s.loading?s.loading:s.rev&&s.rev===NET.rev?['Show loaded',sync,s.fps?s.fps+' fps':'',s.drop?s.drop+' dropped frames a minute':''].filter(Boolean).join(' · '):'Loading the show…';
+    const line=dl?`Downloading media ${dl.done} of ${dl.files} · ${netPct(dl)}%${dl.speed?' · '+netSpeed(dl.speed):''}`:!p.online?(f?(f.dir&&f.dir!==(NET.info&&NET.info.id)?'In use by '+(f.dirName||'another Director'):'Connecting…'):'Not on the network'):s.loading?s.loading:s.rev&&s.rev===NET.rev?[s.wait?'Keeps its picture until the media of '+((state.scenarios.find(c=>c.id===s.wait)||{}).name||'the scenario')+' is there':'Show loaded',sync,s.fps?s.fps+' fps':'',s.drop?s.drop+' dropped frames a minute':''].filter(Boolean).join(' · '):'Loading the show…';
     const hp=NET.health&&NET.health[p.id];
     return `<div class="pc${hp&&hp.msg?' bad':''}">${hp&&hp.msg?`<div class="note warn">⚠ ${esc(hp.msg)}</div>`:''}<div class="t"><span class="ndot ${p.online?(s.loading?'warn':'on'):''}"></span><b>${netNum(p.id)?'Display '+netNum(p.id)+' · ':''}${esc(p.info&&p.info.name||'Display computer')}</b>
       ${p.online?`<button data-id="${esc(p.id)}" data-a="ident" title="Show this computer's name on its displays">Identify</button>`:''}<button data-id="${esc(p.id)}" data-a="remove" title="Let this computer go; its outputs are switched off">Remove</button></div>
@@ -5253,7 +5319,7 @@ function netRender(force){
   ${(()=>{const ad=new Set(netAdopted()),on=new Set(netPlayersOnline().map(p=>p.id)),A=NET.found.filter(f=>!ad.has(f.id)&&!on.has(f.id));
     return A.length?A.map(f=>{const other=f.dir&&f.dir!==(NET.info&&NET.info.id);return `<div class="pc"><div class="t"><span class="ndot ${other?'warn':'on'}"></span><b>${esc(f.name)}</b><button data-id="${esc(f.id)}" data-a="add"${other?` data-other="${esc(f.dirName||'another Director')}"`:''}>${other?'Take over':'Add'}</button></div>
       <small>${esc([f.app,f.os,f.host].filter(Boolean).join(' · '))} · ${other?'In use by '+esc(f.dirName||'another Director'):'Free'}</small></div>`}).join(''):''})()}
-  <div style="display:flex;gap:8px;margin-top:8px"><button id="netp-prep" class="pri" title="Convert the media, copy it to every display computer and check that everything is ready">Prepare Show</button><button id="netp-om">Open Wall Patch</button></div>`;
+  <div style="display:flex;gap:8px;margin-top:8px"><button id="netp-om">Open Wall Patch</button></div>`;
 }
 /* remote control: a window with the display computer's screen, and our mouse and keyboard on it.
    The picture is live video (WebRTC) from the display computer's page; one that can't do that sends pictures one by one (/screen.mjpg) */
@@ -5433,7 +5499,7 @@ async function netMsg(m){
   if(m.t==='show'){if(m.mh&&m.mh===NET.loadedMh&&NET.loadedRev&&!NET.loading){NET.loadedRev=m.rev;netStatusPost();return}if(m.rev!==NET.loadedRev)netLoadShow(m.rev);return}
   if(m.t==='state'){if(!NET.loadedRev||NET.loading){NET.pendingState=m.state;return}netApplyState(m.state);return}
   if(m.t==='assign'){NET.assign=m.map||{};if(NET.loadedRev&&!NET.loading)netApplyAssign();return}
-  if(m.t==='go'){if(m.on){netGoAt(m);return}netGoAt(null);if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){holdNext=!!m.hold;goScn(m.id)}return}
+  if(m.t==='go'){if(m.on){netGoAt(m);return}netGoAt(null);NET.goWait=netWait(m)?m.id:null;if(NET.goWait){netStatusPost();return}if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){holdNext=!!m.hold;goScn(m.id)}return}
   if(m.t==='go-off'){netGoAt(null);return}
   if(m.t==='clock'){NET.clock=m;NET.clockRx=Date.now();netApplyClock();return}
   if(m.t==='audio'){if(NET.audioOn!==!!m.on)netSetAudio(!!m.on);return}
@@ -5507,7 +5573,7 @@ function netPreroll(){
   try{
     const live=new Set(liveVids());if(prev&&prev.media)live.add(prev.media);
     const els=new Map();
-    for(const c of state.scenarios){if(c.id===state.active)continue;const sn=c.snap||{},t0=Math.max(0,+sn.tin||0);
+    for(const c of state.scenarios){if(c.id===state.active||c.id===NET.goWait)continue;const sn=c.snap||{},t0=Math.max(0,+sn.tin||0);
       const add=e=>{if(e&&e.tagName==='VIDEO'&&!els.has(e))els.set(e,t0)};
       add(showMedia.get(c.id));for(const s of state.screens)add(screenMedia.get(c.id+':'+s.id)?.el)}
     for(const [v,t0] of els){if(live.has(v)||!v.paused||v.seeking||!isFinite(v.duration))continue;
@@ -5537,7 +5603,7 @@ function netHealth(){
       else if(play&&s.drop>120)msg='Dropping '+s.drop+' video frames a minute';
       else if(s.gpu&&s.gpu.temp!=null&&s.gpu.temp>=GPU_HOT)msg='Graphics card running hot ('+Math.round(s.gpu.temp)+' °C)';}
     // a problem counts once it lasts 5 seconds (offline at once); it clears by itself
-    if(msg){if(!h.since)h.since=now;if((now-h.since>=5000||/network/.test(msg))&&h.msg!==msg){h.msg=msg;if(h.told!==msg||now-(h.toldAt||0)>60000){h.told=msg;h.toldAt=now;toast('⚠ '+nm+': '+msg)}netRender(true)}}
+    if(msg){if(!h.since)h.since=now;if((now-h.since>=5000||/network/.test(msg))&&h.msg!==msg){h.msg=msg;const kind=msg.replace(/[\d.]+/g,'');if(h.told!==kind||now-(h.toldAt||0)>60000){h.told=kind;h.toldAt=now;toast('⚠ '+nm+': '+msg)}netRender(true)}}
     else if(h.since||h.msg){h.since=0;if(h.msg){h.msg='';if(now-(h.toldAt||0)>60000)h.told='';netRender(true)}}
   }
 }
@@ -5582,20 +5648,48 @@ async function netBackupTakeover(){
 setInterval(netBackupTick,1000);
 // a display computer led by Production: connected, not running free, and hearing its clock (sent 4 times a
 // second); when Production goes quiet it loops and moves on by itself instead of waiting at a scenario's end
-function netLed(){return NETP&&NET.conn==='on'&&!NET.free&&Date.now()-(NET.clockRx||0)<2000}
+function netLed(){return NETP&&!NET.goWait&&NET.conn==='on'&&!NET.free&&Date.now()-(NET.clockRx||0)<2000}
 function netOwnVolume(st){if(!st)return st;const v=NET.tvol??1;st.avol=v;st.amute=false;for(const c of st.scenarios||[])if(c&&c.snap){c.snap.avol=v;c.snap.amute=false}return st}
-function netApplyState(st){const j=JSON.stringify(st);if(j===NET.stateJ)return;NET.stateJ=j;load(netOwnVolume(st));netApplyAssign();netScreen();clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),600)}
+function netApplyState(st){const j=JSON.stringify(st);if(j===NET.stateJ)return;NET.stateJ=j;load(netOwnVolume(netStay(st)));netApplyAssign();netScreen();clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),600)}
 // a Go for an exact moment, by Production's clock
 function netGoAt(m){
   clearTimeout(NET.goT);if(!m)return;
   const fire=()=>{const left=m.on-goLag()-(Date.now()+NET.off);if(left>1){NET.goT=setTimeout(fire,left>30?left-15:left);return}if(left<-1500)return;
-    if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){NET.goOn=m.on;holdNext=!!m.hold;goClock();goScn(m.id)}};fire()}
+    if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){NET.goOn=m.on;if(netWait(m)){NET.goWait=m.id;return}holdNext=!!m.hold;goClock();goScn(m.id)}};fire()}
 // how long this computer takes from starting a scenario to its first picture on the outputs: a timed Go starts that much earlier
 const GL={v:25,t0:0};const goLag=()=>Math.min(200,GL.v);const goClock=()=>{GL.t0=performance.now()};
 function goShown(){const d=performance.now()-GL.t0;GL.t0=0;if(d<400)GL.v=GL.v*.5+d*.5}
+// Go on a scenario whose media isn't here yet: this display keeps playing what it plays, and changes as soon as it is
+function netWait(m){const id=m.id||m.active;if(!id||!NET.loadedRev||id===state.active&&!NET.goWait)return false;
+  if(m.w||m.rev&&m.rev!==NET.loadedRev&&NET.loadedRev)return true;return netMissing(id)}
+// can't be played (a HAP video says so too for a moment, until StageWall's own player has it)
+function netDead(el){if(el._hapTry&&performance.now()-el._hapTry<20000||!el.error||el._hap){el._err=0;return false}el._err=el._err||performance.now();return performance.now()-el._err>4000}
+function netMissing(id){
+  const M=NET.man&&NET.man.man,bad=(NET.lastFetch&&NET.lastFetch.failed)||[];if(!M||!NET.led||!NET.led.size)return false;
+  const no=(i,el)=>{const f=(M.files||[]).find(x=>x.i===i);if(!f||!f.h||bad.includes(f.name)||bad.includes(f.h))return false;if(!NET.have.has(f.h))return true;
+    if(!el)return !!NET.fetching;const no_=!(el._deck||netDead(el)||(el.tagName==='IMG'?el.complete:!(el.readyState<2)));
+    if(!no_){el._since=0;return false}el._since=el._since||performance.now();return performance.now()-el._since<8000}; // (never wait for ever for a file that is here)
+  if((M.show||{})[id]!=null&&no(M.show[id],showMedia.get(id)))return true;
+  for(const [k,i] of Object.entries(M.screens||{}))if(k.startsWith(id+':')&&NET.led.has(k.slice(k.indexOf(':')+1).split('#')[0])&&no(i,(screenMedia.get(k)||{}).el))return true;
+  return false}
+// its videos wait at the right frame before they are shown
+function netPrime(id,at){let ok=true;const now=performance.now();
+  for(const e of new Set([showMedia.get(id),...[...screenMedia].filter(([k])=>k.startsWith(id+':')).map(x=>x[1].el)])){
+    if(!e||e.tagName!=='VIDEO'||netDead(e))continue;if(!isFinite(e.duration)){if(!e._hapTry)continue;ok=false;continue}
+    if(e._pr!==id){e._pr=id;e._prAt=now;try{e.currentTime=vt(e,at+.4)}catch(x){}ok=false}
+    else if((e.seeking||e.readyState<2)&&now-e._prAt<(e.readyState<2?6000:1200))ok=false}
+  if(ok)for(const m of screenMedia.values())if(m.el&&m.el._pr===id)m.el._pr=null;return ok}
+// a show that arrives meanwhile is opened at the scenario this display is playing
+function netStay(st){const id=st&&st.active,old=NET.loadedRev&&state&&state.active;if(!id||!old||id===old&&!NET.goWait)return st;
+  const wait=NET.goWait===id||NET.clock&&NET.clock.active===id&&netWait(NET.clock)||netMissing(id);if(!wait||old===id)return st;
+  const c=(st.scenarios||[]).find(x=>x.id===old);if(!c||!c.snap)return st;NET.goWait=id;return Object.assign({},st,JSON.parse(JSON.stringify(c.snap)),{active:old})}
 function netApplyClock(){const m=NET.clock;if(!m||!NET.loadedRev||NET.loading||NET.free)return;
   if(NET.goOn&&m.at<NET.goOn&&m.at>NET.goOn-3000&&m.active!==state.active)return; // sent before that Go
-  if(m.active&&m.active!==state.active&&state.scenarios.some(c=>c.id===m.active))switchScn(m.active);
+  if(m.active&&m.active!==state.active){
+    if(netWait(m)){if(NET.goWait!==m.active){NET.goWait=m.active;netStatusPost()}NET.serr=null;return}
+    if(state.scenarios.some(c=>c.id===m.active)){if(NET.goWait===m.active){const at=m.T+(m.playing?(Date.now()+NET.off-m.at)/1000:0);if(!netPrime(m.active,at)){NET.serr=null;return}
+      NET.goWait=null;slFirst(m.active);capturePrev();T=at;switchScn(m.active);netStatusPost()}else switchScn(m.active)}}
+  else NET.goWait=null;
   const now=Date.now()+NET.off,tgt=m.T+(m.playing?(now-m.at)/1000:0);
   if(playing!==m.playing){playing=m.playing;$('b-play').textContent=playing?'❚❚':'▶';syncVideos()}
   const err=T-tgt;NET.serr=err;
@@ -5690,7 +5784,7 @@ async function netEnsureMedia(force){
   const F=(M.files||[]).filter(f=>f.h),need=[...netNeeded()].map(i=>F.find(f=>f.i===i)).filter(Boolean),missing=need.filter(f=>!NET.have.has(f.h));
   if(!missing.length&&!force)return;
   if(NET.fetching){NET.again=true;return}
-  NET.fetching=true;NET.dl=null;
+  NET.fetching=true;NET.dl=null;NET.dlName=missing.length?missing[0].name:'';
   try{
     const r=await NET.api.fetch({base:NET.base,files:need.map(f=>({h:f.h,size:f.size,name:f.name}))});NET.lastFetch=r;
     (r.ready||[]).forEach(h=>NET.have.add(h));
@@ -5725,7 +5819,7 @@ async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
   const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
-    hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
+    hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),wait:NET.goWait||null,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}))}catch(e){}
 }
@@ -5749,7 +5843,7 @@ async function netDisplayBoot(){
   // reconnect only to the Director that added this display (its id is saved); others must add it first
   const pick=()=>{if(NET.es)return;const want=(()=>{try{return localStorage.getItem('ledviz-netdir')}catch(e){return null}})();
     const x=want&&NET.dirs.find(x=>x.id===want);if(x)netConnect('http://'+x.host+':'+x.port,x.name)};
-  NET.api.onProgress(d=>{NET.dl=d;const now=Date.now();if(now-(NET.dlPost||0)>700){NET.dlPost=now;netStatusPost();netScreen()}});
+  NET.api.onProgress(d=>{NET.dl=Object.assign(d,{name:NET.dlName||''});const now=Date.now();if(now-(NET.dlPost||0)>700){NET.dlPost=now;netStatusPost();netScreen()}});
   if(NET.api.onUpdateProgress)NET.api.onUpdateProgress(u=>{NET.power=`Updating StageWall Display from StageWall Production… ${u.done} of ${u.of} files`;netScreen()});
   NET.api.onPower(a=>{NET.err='';NET.power=({update:'Updating StageWall Display from StageWall Production…',relaunch:'Relaunching StageWall Display…',restart:'The Director asked this computer to restart. Restarting…',shutdown:'The Director asked this computer to shut down. Shutting down…'})[a];netScreen()});
   NET.api.onConnect(d=>{try{localStorage.setItem('ledviz-netdir',d.id)}catch(e){}if(NET.es&&NET.dirId===d.id&&NET.conn==='on')return;NET.api.set({director:''}).then(i=>{NET.info=i});netConnect('http://'+d.host+':'+d.port,d.name)});
@@ -5768,7 +5862,7 @@ async function netDisplayBoot(){
   // without Production (closed, minimized or lost) the show runs on this computer's clock, and the videos keep
   // being held to it: main and backup stay together, and no video stays at a correction speed
   setInterval(()=>{if(playing&&!netLed()&&!NET.loading)netVideoSync()},250);
-  setInterval(netStatusPost,2000);setInterval(netMediaUsage,10000);setTimeout(netMediaUsage,3000);setInterval(()=>{if(NET.conn==='on')netTimeSync()},10000);setInterval(()=>{if(NET.conn==='on'){netApplyClock();netScreen()}},1000);
+  setInterval(netStatusPost,2000);setInterval(netMediaUsage,10000);setTimeout(netMediaUsage,3000);setInterval(()=>{if(NET.conn==='on')netTimeSync()},10000);setInterval(()=>{if(NET.conn==='on'){netApplyClock();netScreen()}},1000);setInterval(()=>{if(NET.conn==='on'&&NET.goWait)netApplyClock()},100);
 }
 /* ---------- start ---------- */
 async function netBoot(){
@@ -5791,6 +5885,26 @@ async function netBoot(){
   hapKeep();setInterval(netThere,250);
   setInterval(netReadopt,3000);
 }
+
+/* Media on its way to the display computers: progress at the bottom of the window, like converting */
+const TX={w:new Map(),at:0,to:new Map(),pub:0};
+function txBar(){
+  if(NETP||!netOn())return;const now=Date.now(),L=netPlayersOnline().filter(p=>p.status&&p.status.dl&&p.status.dl.files&&p.status.dl.done<p.status.dl.files);
+  TX.pub=NET.pub?TX.pub||now:0;const prep=!L.length&&TX.pub&&now-TX.pub>700&&netPlayersOnline().length;
+  // a display that waits for the media of the scenario you started
+  for(const p of netPlayersOnline()){const w=p.status&&p.status.wait||'',c=w&&state.scenarios.find(x=>x.id===w);if(w!==(TX.w.get(p.id)||'')){TX.w.set(p.id,w);if(c&&!netNotReady(w))toast(`${psName(p)} changes to ${c.name} as soon as its media has arrived`)}}
+  for(const p of L)TX.to.set(p.id,psName(p));if(L.length||prep)TX.at=now;
+  let b=$('txbar');
+  if(!L.length&&!prep){if(b&&now-TX.at>900){b.remove();if(TX.to.size){const N=[...TX.to.values()];TX.to.clear();toast('Media sent to '+(N.length>2?N.length+' display computers':N.join(' and ')))}}return}
+  if(!b){b=document.createElement('div');b.id='txbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;width:max-content;min-width:380px;max-width:min(640px,92vw);box-sizing:border-box;padding:9px 14px 10px;border-radius:10px;background:#171c27;border:1px solid #2f3850;color:#e8ecf5;font:13px Inter,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45)';
+    b.innerHTML='<div data-t style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div style="height:5px;margin-top:6px;border-radius:3px;background:#2a3245;overflow:hidden"><i style="display:block;height:100%;width:0;background:#4f7bff;transition:width .5s"></i></div>';document.body.appendChild(b)}
+  const mb=$('mcbar');b.style.bottom=(mb?18+mb.offsetHeight+8:18)+'px'; // above the converting bar
+  if(prep){b.querySelector('[data-t]').textContent='Getting the media ready to send…';b.querySelector('i').style.width='0';return}
+  const D=L.map(p=>p.status.dl),sum=k=>D.reduce((a,d)=>a+(+d[k]||0),0),tot=sum('total'),got=Math.min(tot,sum('bytes')),n=Math.max(...D.map(d=>d.files)),sp=sum('speed'),left=sp?(tot-got)/sp:0,q=tot?got/tot:0;
+  b.querySelector('[data-t]').textContent=`Sending ${n===1&&D[0].name?D[0].name:n===1?'1 file':n+' files'} to ${L.length===1?psName(L[0]):L.length+' display computers'} · ${Math.round(q*100)}%${sp?' · '+netSpeed(sp):''}${left>2?' · '+(left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min')+' left':''}`;
+  b.querySelector('i').style.width=(q*100).toFixed(1)+'%';
+}
+setInterval(()=>{try{txBar()}catch(e){}},400);
 
 /* resize & loop */
 const vpBox=$('vp'),ro=new ResizeObserver(()=>{const w=vpBox.clientWidth,h=vpBox.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(needFit&&state){needFit=false;fitView(new THREE.Vector3(...CAMS.foh));tw.s=-1e4}});

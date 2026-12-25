@@ -3,6 +3,8 @@
 // shows them as a layer. The page has already turned every click animation into a step of its own (scripts/pptx.js), so a step is a "part" here.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn, execFileSync } = require('child_process');
 const WIN = process.platform === 'win32', EXE = WIN ? 'dsoffice.exe' : 'dsoffice';
+// the engine's own files, where its prebuilds.json says: on a Mac they are inside a bundle
+const PROG = process.platform === 'darwin' ? path.join('program', 'LibreOfficeDev.app', 'Contents', 'Resources') : path.join('program', 'program');
 
 let where; // the folder with bin/ and program/
 function home() {
@@ -13,7 +15,7 @@ function home() {
     if (process.env.ProgramFiles) L.push(path.join(process.env.ProgramFiles, 'StageWall Display', 'resources', 'player'));
     try { const m = /InstallDir\s+REG_SZ\s+(.+)/.exec(String(execFileSync('reg', ['query', 'HKLM\\Software\\StageWall Display', '/v', 'InstallDir', '/reg:32'], { windowsHide: true, timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] }))); if (m) L.push(path.join(m[1].trim(), 'resources', 'player')); } catch (e) {}
   }
-  return where = L.find((d) => d && fs.existsSync(path.join(d, 'bin', EXE)) && fs.existsSync(path.join(d, 'program', 'program'))) || null;
+  return where = L.find((d) => d && fs.existsSync(path.join(d, 'bin', EXE)) && fs.existsSync(path.join(d, PROG))) || null;
 }
 const testFonts = () => { if (WIN || process.platform === 'darwin') return []; const R = [], go = (d, n) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory() && n) go(f, n - 1); else if (/(Carlito|LiberationSans|DejaVuSans)-?(Regular|Bold)?\.ttf$/i.test(e.name)) R.push(f); } } catch (e) {} }; go('/usr/share/fonts', 5); return R.slice(0, 12); };
 
@@ -23,7 +25,7 @@ class Show {
   async open() {
     const d = home(); if (!d) throw new Error('the presentation player isn\'t installed on this computer');
     this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-play-')); for (const x of ['p', 's']) fs.mkdirSync(path.join(this.dir, x));
-    const data = Buffer.from(this.p.data.buffer || this.p.data, this.p.data.byteOffset || 0, this.p.data.byteLength), args = ['--operation', 'edit', '--program-directory', path.join(d, 'program', 'program'), '--input-bytes', String(data.length), '--input-format', this.p.format,
+    const data = Buffer.from(this.p.data.buffer || this.p.data, this.p.data.byteOffset || 0, this.p.data.byteLength), args = ['--operation', 'edit', '--program-directory', path.join(d, PROG), '--input-bytes', String(data.length), '--input-format', this.p.format,
       '--scratch-directory', path.join(this.dir, 's'), '--profile-directory', path.join(this.dir, 'p'), '--max-output-bytes', '67108864', '--max-image-resolution', '300', '--render-backend', 'raster', '--writable', 'false'];
     for (const f of testFonts()) args.push('--font-file', f);
     const kid = this.kid = spawn(path.join(d, 'bin', EXE), args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: Object.assign({}, process.env, { SAL_DISABLE_PRINTERLIST: '1', SAL_DISABLE_DEFAULTPRINTER: '1' }) });
@@ -100,7 +102,7 @@ try { for (const n of fs.readdirSync(os.tmpdir())) if (/^stagewall-(play|conv)-/
 // one file to another (Keynote → PowerPoint, PowerPoint → PDF) with the same engine
 function convert(src, out, format) {
   const d = home(); if (!d) return Promise.resolve({ ok: false, err: '' });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-conv-')), args = ['--operation', 'convert', '--program-directory', path.join(d, 'program', 'program'), '--input-path', src, '--output-path', out, '--format', format, '--profile-directory', path.join(dir, 'p'), '--scratch-directory', dir, '--max-output-bytes', '2000000000', '--max-image-resolution', '300'];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-conv-')), args = ['--operation', 'convert', '--program-directory', path.join(d, PROG), '--input-path', src, '--output-path', out, '--format', format, '--profile-directory', path.join(dir, 'p'), '--scratch-directory', dir, '--max-output-bytes', '2000000000', '--max-image-resolution', '300'];
   for (const f of testFonts()) args.push('--font-file', f);
   return new Promise((res) => require('child_process').execFile(path.join(d, 'bin', EXE), args, { timeout: 180000, windowsHide: true, env: Object.assign({}, process.env, { SAL_DISABLE_PRINTERLIST: '1', SAL_DISABLE_DEFAULTPRINTER: '1' }) }, (e, o, er) => { fs.rm(dir, { recursive: true, force: true }, () => {}); res({ ok: !e, killed: !!(e && e.killed), err: String(er || o || (e && e.message) || '') }); }));
 }

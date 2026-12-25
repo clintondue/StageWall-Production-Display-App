@@ -37,14 +37,13 @@ jobs:
       - name: StageWall Production
         run: ENGINE=chromium ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
       # run it for real, once, on the Mac it was built for: PowerPoint in the built-in player, a conversion, the NDI receiver.
-      # Its results show as notes on the run; a failure doesn't hold back the installers
+      # Its results show as notes on the run. If it fails, no release is published
       - name: Try the app on this Mac
         if: matrix.arch == 'x64'
-        continue-on-error: true
         timeout-minutes: 10
         run: SHOTS=dist-shots node tests/app/built.test.js "$(ls -d build/*.app | head -1)"
       - uses: actions/upload-artifact@v4
-        if: matrix.arch == 'x64'
+        if: always() && matrix.arch == 'x64'
         with:
           name: Mac-test-pictures
           path: dist-shots/*

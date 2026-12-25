@@ -19,7 +19,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [✅] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [✅] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [✅] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [✅] Help ▸ About shows version 1.3.4 and the same build code on every computer.
+- [✅] Help ▸ About shows version 1.3.5 and the same build code on every computer.
 - [✅] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [✅] Help ▸ Check for Updates answers (up to date, or a newer release).
 - [ ] About (Help menu, and the app menu on a Mac) shows "NDI® is a registered trademark of Vizrt NDI AB", in both apps.
@@ -52,7 +52,11 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 - [ ] A display computer with two or more outputs: film a video with fast sideways movement across them in slow motion; both sides of the seam change together.
 - [ ] Follow timecode: film the LED wall next to the timecode display; the next scenario starts on its timecode. Adjust **Switch scenarios earlier by** if the wall is late.
-- [ ] **Prepare Show** with a new project: it converts, copies and says **Ready for the show**. Unplug an output's display: it says which one.
+- [ ] **File ▸ Prepare Show** with a new project: it converts, copies and says **Ready for the show**. Unplug an output's display: it says which one.
+- [ ] While a scenario plays: add a scenario, load a new video and press Go at once. The display computers keep their picture, a bar at the bottom of Production shows converting and then sending, and the displays change by themselves, never black.
+- [ ] Drag a scenario to another place while the show plays: nothing on the displays changes.
+- [ ] File ▸ Clear Unused Media: only files no scenario uses are listed, they go to the Trash or Recycle Bin, and `original` stays as it was.
+- [ ] Mac: a PowerPoint and a Keynote file play inside StageWall, on Production and on a display computer.
 - [ ] Production and Display on one computer: the display's *StageWall media* storage doesn't grow by the size of the project.
 
 ## 4. Production on and off

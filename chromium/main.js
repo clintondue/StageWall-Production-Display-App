@@ -293,6 +293,7 @@ function menu() {
         { label: 'Restore a Previous Version…', click: cmd('history') },
         { label: 'Show Control (OSC, HTTP, MIDI)…', click: cmd('control') },
         { label: 'Media Library…', click: cmd('library') },
+        { label: 'Clear Unused Media…', click: cmd('clearmedia') },
         { label: 'Prepare Show…', click: cmd('prepare') },
         { label: 'Export Pixel Maps…', click: cmd('pixelmaps') },
         ...(PRJ ? [{ label: 'Show Project Folder', click: () => { const d = PRJ.current() || PRJ.root(); try { require('fs').mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }] : []),

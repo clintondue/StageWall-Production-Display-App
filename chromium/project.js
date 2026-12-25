@@ -167,6 +167,28 @@ module.exports = ({ app, ipcMain }) => {
     remember(p.file);
     return { ok: true, rels };
   });
+  // Clear unused media: what is in the media folders that the show doesn't use. original/, history/ and the show itself
+  // aren't looked at. A presentation stays as long as one of its pages (in the folder beside it) is used, and the other way round
+  const key = (r) => String(r).replace(/\\/g, '/').normalize('NFC').toLowerCase(), stem = (r) => r.replace(/\.[^./]+$/, '');
+  const unused = (keep) => {
+    const K = new Set((keep || []).map(key)), decks = new Set(), out = [];
+    for (const k of K) if (/^(pdf|ppt|keynote)\//.test(k)) { decks.add(k.split('/').length > 2 ? k.split('/').slice(0, 2).join('/') : stem(k)); }
+    const go = (d, r) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name.startsWith('.') || e.isSymbolicLink()) continue; const f = path.join(d, e.name), q = r + '/' + e.name, k = key(q);
+      if (e.isDirectory()) { if (!decks.has(k)) go(f, q); } else if (e.isFile() && !K.has(k) && !decks.has(stem(k)) && !/\.part$/.test(k)) out.push({ rel: q, size: fs.statSync(f).size }); } };
+    for (const s of SUB) { const d = path.join(cur, s); if (fs.existsSync(d)) go(d, s); }
+    return out;
+  };
+  ipcMain.handle('prj-unused', (_e, keep) => { try { if (!cur) return { error: 'no project' }; const files = unused(keep); return { files, total: files.reduce((a, f) => a + f.size, 0) }; } catch (e) { return { error: String(e.message || e) }; } });
+  ipcMain.handle('prj-clear-unused', async (_e, rels, keep) => {
+    if (!cur) return { error: 'no project' }; const dir = cur, want = new Set(rels || []), gone = []; let bytes = 0, failed = 0;
+    for (const f of unused(keep)) {
+      if (!want.has(f.rel)) continue; const p = path.join(dir, ...f.rel.split('/')); if (!inside(dir, p)) continue;
+      try { await require('electron').shell.trashItem(p); gone.push(f.rel); bytes += f.size; } catch (e) { failed++; continue; }
+      const up = path.dirname(p); if (path.dirname(up) !== dir) try { fs.rmdirSync(up); } catch (e) {} // a presentation's empty page folder
+    }
+    return { gone, bytes, failed };
+  });
   // open a project's show file; media is served from the project folder
   ipcMain.handle('prj-read', async (_e, file) => {
     await ready;
