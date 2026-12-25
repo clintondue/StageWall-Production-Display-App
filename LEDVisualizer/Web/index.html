@@ -2,21 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-7/gZqzFAbm7kWmeerHAF5qtZKGPwGrquv3j8pbAz1m8='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-LzajwSlnc0AamSQkMgtfOJtpgZeYHF+n+sWjForDGzo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <style>
-:root{color-scheme:dark;--bg:#0e1015;--pn:#151820;--pn2:#1b1f29;--ln:#262b37;--ink:#e8ebf2;--mu:#8a93a6;--acc:#4f7bff;--pink:#ff5c8a;--bad:#ff4d4d}
-*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark;--bg:#0e1015;--pn:#151820;--pn2:#1b1f29;--ln:#262b37;--ink:#e8ebf2;--mu:#8a93a6;--acc:#4f7bff;--btn:#3d69ee;--pink:#ff5c8a;--bad:#ff4d4d}
+*{box-sizing:border-box;min-width:0;scrollbar-width:thin;scrollbar-color:#3a4254 transparent}
 [hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
 button,select,input{font:inherit;color:var(--ink)}
 button,select{background:var(--pn2);border:1px solid var(--ln);border-radius:6px;min-height:34px;padding:0 12px;cursor:pointer}
 button:hover,select:hover{border-color:#3a4254}
-button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button.on{background:var(--btn);border-color:var(--btn);color:#fff}
 button.danger{color:var(--pink)}
 input[type=number],input[type=text]{background:#0f1218;border:1px solid var(--ln);border-radius:6px;min-height:34px;padding:0 8px;width:100%}
 :focus-visible{outline:2px solid var(--acc);outline-offset:1px}
@@ -44,7 +44,7 @@ header h1{font:600 18px/1 'Space Grotesk',sans-serif;margin:0 12px 0 0;letter-sp
 header h1 b{color:var(--acc)}
 .seg{display:flex;border:1px solid var(--ln);border-radius:7px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:transparent}
-.seg button.on{background:var(--acc)}
+.seg button.on{background:var(--btn)}
 .sp{flex:1}
 </style>
 <header>
@@ -68,6 +68,8 @@ aside{background:var(--pn);overflow:auto;padding:12px}
 #left{border-right:1px solid var(--ln)}
 #right{border-left:1px solid var(--ln)}
 aside h2{font:600 13px/1 'Space Grotesk',sans-serif;color:var(--mu);margin:4px 0 10px}
+details.help{margin-bottom:10px}.help summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none}.help summary::-webkit-details-marker{display:none}.help h2{margin:0}
+.help summary span{width:24px;height:24px;border:1px solid var(--ln);border-radius:50%;display:grid;place-items:center;font-size:13px;color:var(--mu)}.help[open] summary span{background:var(--btn);border-color:var(--btn);color:#fff}
 aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .slist{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .slist button{display:flex;align-items:center;gap:8px;text-align:left;background:transparent;border-color:transparent;padding:6px 8px;min-height:40px}
@@ -82,9 +84,9 @@ aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 aside label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mu)}
 label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13px;min-height:32px}
-label.chk input{width:16px;height:16px;accent-color:var(--acc)}
+label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
 .rng input{accent-color:var(--acc);width:100%}
-.ph{display:flex;gap:8px;align-items:center}
+.ph{display:flex;gap:8px;align-items:center}.ph .chk{flex:none}
 .ph input[type=text]{font-weight:600}
 .calc{margin-top:14px;background:#0f1218;border:1px solid var(--ln);border-radius:8px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
 .calc dt{color:var(--mu)}.calc dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
@@ -118,17 +120,20 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
   #vpw{position:relative;min-height:0;background:#0b0d12}
   #vp{position:absolute;inset:0}
   #vp canvas{display:block;width:100%;height:100%;touch-action:none}
-  #hud{position:absolute;left:12px;top:10px;font-size:12px;color:var(--mu);pointer-events:none;text-shadow:0 1px 2px #000}
-  #snd{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:6;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;padding:0 16px;min-height:40px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  #msgs{position:absolute;left:12px;right:12px;top:10px;z-index:62;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+  #msgs>*{max-width:min(620px,100%)}
+  #hud:not(:empty),#errs>div{background:var(--pn2);border:1px solid #3a4254;border-radius:8px;padding:8px 14px;font-size:14px;overflow-wrap:anywhere;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  #errs{display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto;pointer-events:auto}
+  #errs>div{display:flex;align-items:center;gap:10px;background:#3a1a20;border-color:var(--bad)}#errs span{flex:1}#errs button{flex:none;min-width:28px;min-height:28px;padding:0;background:none;border:0}
+  #snd{pointer-events:auto;background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600;padding:0 16px;min-height:40px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
   #drop{position:absolute;inset:12px;border:2px dashed var(--acc);border-radius:12px;display:none;place-items:center;font:600 20px 'Space Grotesk',sans-serif;background:rgba(14,16,21,.7);pointer-events:none}
   #loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mu)}
   </style>
   <section id="vpw">
     <div id="loading">Loading the 3D engine…</div>
     <div id="vp"></div>
-    <div id="hud"></div>
+    <div id="msgs"><button id="snd" hidden>🔊 Click to turn on sound</button><div id="errs" role="alert"></div><div id="hud" role="status"></div></div>
     <div id="drop">Drop to play on the screens</div>
-    <button id="snd" hidden>🔊 Click to turn on sound</button>
   </section>
 
   <aside id="right">
@@ -139,8 +144,8 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     #scn .srow{display:flex;gap:6px;align-items:center}
     #scn .srow>button:first-child,#scn .rn{flex:1}
     #scn .rn{min-height:40px;font-weight:500}
-    #scn button.go{flex:none;justify-content:center;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;padding:0 16px;min-height:40px}
-    #scn button.go:hover{filter:brightness(1.15)}
+    #scn button.go{flex:none;justify-content:center;background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600;padding:0 16px;min-height:40px}
+    #scn button.go:hover{filter:brightness(.9)}
     #scn .srow.fired>button:first-child{animation:fire .6s ease-out}
     @keyframes fire{from{background:var(--acc)}}
     .scrow{display:flex;gap:6px;margin-top:8px}.scrow button{flex:1}
@@ -148,15 +153,14 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     #sc-del.arm{background:var(--pink);border-color:var(--pink);color:#fff}
     #right hr{border:0;border-top:1px solid var(--ln);margin:16px -12px}
     </style>
-    <h2>Scenarios</h2>
+    <details class="help"><summary><h2>Scenarios</h2><span role="img" aria-label="Help">?</span></summary><p class="note">Screens, their names, sizes and positions are shared by all scenarios; each scenario keeps its own content and loaded media. Click a name to edit it, double-click to rename it, drag it to change the order, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p></details>
     <div id="scn" class="slist"></div>
     <div id="sc-end" class="g2">
-      <label>At the end of <b id="se-name" style="color:var(--ink);font-weight:600"></b><select id="se-mode" aria-label="What happens at the end"><option value="loop">Loop</option><option value="once">Play once</option></select></label>
+      <label><span>At the end of <b id="se-name" style="color:var(--ink);font-weight:600"></b></span><select id="se-mode" aria-label="What happens at the end"><option value="loop">Loop</option><option value="once">Play once</option></select></label>
       <label id="se-tl">Then<select id="se-next" aria-label="After playing once"></select></label>
     </div>
     <div class="scrow"><button id="sc-add">Add</button><button id="sc-del" class="danger">Delete</button></div>
-    <label class="rng" style="margin-top:12px">Crossfade on Go <b id="sc-fv" style="color:var(--ink);font-weight:600"></b><input id="sc-fade" type="range" min="0" max="5" step="0.1" aria-label="Crossfade time in seconds"></label>
-    <p class="note">Screens, their names, sizes and positions are shared by all scenarios; each scenario keeps its own content and loaded media. Click a name to edit it, double-click to rename it, drag it to change the order, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
+    <label class="rng" style="margin-top:12px"><span>Crossfade on Go <b id="sc-fv" style="color:var(--ink);font-weight:600"></b></span><input id="sc-fade" type="range" min="0" max="5" step="0.1" aria-label="Crossfade time in seconds"></label>
     <hr>
     <h2>Inspector</h2>
     <div id="props"></div>
@@ -168,7 +172,7 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 #b-play{width:44px;padding:0;font-size:16px}
 #tl{flex-basis:100%}
 #tl-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-#tlg{position:relative;display:grid;grid-template-columns:178px minmax(0,1fr);gap:3px 8px;max-height:190px;overflow:auto;padding-right:2px}
+#tlg{position:relative;display:grid;grid-template-columns:178px minmax(0,1fr);gap:3px 8px;max-height:190px;overflow:hidden auto;padding-right:2px}
 #tlg.closed #tl-tracks{display:none}
 #tl-tracks{display:contents}
 .tll{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);overflow:hidden;white-space:nowrap;min-height:26px}
@@ -204,14 +208,15 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 .lyr select{width:100%}
 .tll.lyl{padding-left:14px;color:var(--mu)}
 .tll.val{padding-left:14px;color:#9ff0de}.tll.val span{font-size:11px}
-.va-m{margin-left:auto;min-height:20px!important;height:20px;padding:0 6px!important;font-size:10px!important;flex:none}
+.va-m{margin-left:auto;min-height:24px!important;height:24px;padding:0 6px!important;font-size:10px!important;flex:none}
 .va-lane{height:22px}.va-lane .clip{line-height:18px}.tll.lyl span{font-size:11px}
-.ly-plus{margin-left:auto;min-height:20px!important;height:20px;width:22px;padding:0!important;font-size:13px!important;line-height:1;flex:none}
+.ly-plus{margin-left:auto;min-height:24px!important;height:24px;width:24px;padding:0!important;font-size:13px!important;line-height:1;flex:none}
 .cvr{display:grid;grid-template-columns:16px minmax(0,1fr) minmax(0,1fr) 34px;gap:6px;align-items:end;margin-bottom:6px}
 .cvr>span{color:var(--mu);font-size:12px;padding-bottom:9px}
 .cvr>button{min-height:34px;padding:0}
 .cvr>button:disabled{opacity:.35}
-#tc{font:500 14px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--mu);width:74px}
+#tc{font:600 28px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);min-width:142px;white-space:nowrap}
+#tp{display:flex;align-items:center;gap:10px}
 .file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 footer label{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:12px}
@@ -225,6 +230,11 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
   main{grid-template-columns:minmax(0,1fr);flex:none}
   #vpw{height:62vh;order:-1}
   #left,#right{border:0;border-top:1px solid var(--ln)}
+  /* play and the countdown stay at the bottom of the screen, also with the bottom panel hidden */
+  body{padding-bottom:64px}
+  #tp{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 14px;background:var(--pn);border-top:1px solid var(--ln)}
+  body.no-b footer{display:block;padding:0;border:0}body.no-b footer>:not(#tp){display:none}
+  #msgs{position:fixed}
 }
 </style>
 <footer>
@@ -239,8 +249,8 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
     </div>
     <input id="au-file" type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.aif,.aiff,.aifc,.caf,.wma,.mov,.mp4,.m4v,.mkv,.webm" hidden aria-label="Add audio track">
   </div>
-  <button id="b-play" aria-label="Play or pause">❚❚</button>
-  <span id="tc" title="Time left until the end of this scenario (out point)">-00:00.0</span>
+  <div id="tp"><button id="b-play" aria-label="Play or pause">❚❚</button>
+  <span id="tc" title="Time left until the end of this scenario (out point)">-00:00.0</span></div>
   <button id="b-tcr" aria-expanded="false" title="Choose the timecode each scenario starts at">Timecode</button>
   <span id="sl-bar" role="group" aria-label="Slides" hidden><button id="sl-p" aria-label="Previous slide">‹</button><span id="sl-n"></span><button id="sl-x" aria-label="Next slide">›</button></span>
   <span class="sp"></span>
@@ -411,9 +421,9 @@ setTimeout(async()=>{const C=window.stagewall&&window.stagewall.crash;if(NETP||!
   b.innerHTML=`<span>${why==='page'?'<b>StageWall had a crash and started this window again.</b>':'<b>StageWall didn\'t close normally last time.</b>'} A crash report helps us fix it. It's saved on this computer for you to send.</span><button class="pri" data-a="s" style="white-space:nowrap;flex:none">Save Crash Report</button><button data-a="x" style="flex:none" aria-label="Close">✕</button>`;
   b.querySelector('[data-a=x]').onclick=()=>b.remove();b.querySelector('[data-a=s]').onclick=async()=>{const r=await C.save();if(r&&r.ok)b.remove()};document.body.appendChild(b)},4000);
 setTimeout(()=>{if(NETP||!/SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(GPU_NAME))return;const b=document.createElement('div');b.id='gpu-warn';
-  b.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:9999;max-width:620px;background:#3a1e12;border:1px solid #c8642a;color:#ffd9c2;padding:10px 38px 10px 14px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
+  b.style.cssText='position:relative;pointer-events:auto;background:#3a1e12;border:1px solid #c8642a;color:#ffd9c2;padding:10px 38px 10px 14px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
   b.innerHTML='<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
-  b.querySelector('button').onclick=()=>b.remove();document.body.appendChild(b)},1500);
+  b.querySelector('button').onclick=()=>b.remove();$('msgs').prepend(b)},1500);
 if(/glretry=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
 renderer.domElement.addEventListener('webglcontextlost',e=>e.preventDefault());
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -1937,7 +1947,12 @@ addEventListener('keydown',e=>{
 });
 
 const io=$('io');
-function toast(t){const h=$('hud');h.textContent=t;clearTimeout(toast.t);toast.t=setTimeout(()=>h.textContent='',3500)}
+// something that went wrong stays until it is closed; anything else goes by itself
+// shortcut: told apart by its words, pass bad=1 where the text comes from elsewhere
+const BAD=/^⚠|(?:ca|could|did|is|does)n't|(?:could|did|is) not |\bno (?:audio|scenario|Display|slides)\b|too (?:large|big)|not changed|missing|disconnected|stopped|look different/;
+function toastBad(t){const E=$('errs');if([...E.children].some(d=>d.firstChild.textContent===t))return;
+  const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');s.textContent=t;b.textContent='✕';b.setAttribute('aria-label','Close message');b.onclick=()=>d.remove();d.append(s,b);E.prepend(d)}
+function toast(t,bad=BAD.test(t)){if(!NETP&&bad){$('hud').textContent='';toastBad(t);return}const h=$('hud');h.textContent=t;clearTimeout(toast.t);toast.t=setTimeout(()=>h.textContent='',3500)}
 function showFileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `StageWall-show_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`}
 let lastName='';
 const cleanName=n=>(n||'').replace(/\.(json|zip)$/i,'').replace(/[\\/:*?"<>|#&'`]+/g,'').replace(/\s+/g,' ').trim();
@@ -2085,8 +2100,8 @@ function prjSave(loud){
 // what couldn't be saved stays on the screen until a save works; null: all is well again
 function prjBad(why,files){
   let b=$('save-bad');if(why===null){if(b)b.remove();PRJ_BAD=false;return}PRJ_BAD=true;
-  if(!b){b=document.createElement('div');b.id='save-bad';b.setAttribute('role','alert');b.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:10000;max-width:min(680px,92vw);display:flex;gap:12px;align-items:center;background:#3a1420;border:1px solid #e5484d;color:#ffd5dc;padding:10px 12px 10px 16px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
-    b.innerHTML='<span></span><button style="flex:none">Try Again</button>';b.querySelector('button').onclick=()=>prjSave(true);document.body.appendChild(b)}
+  if(!b){b=document.createElement('div');b.id='save-bad';b.setAttribute('role','alert');b.style.cssText='pointer-events:auto;max-width:min(680px,92vw);display:flex;gap:12px;align-items:center;background:#3a1420;border:1px solid #e5484d;color:#ffd5dc;padding:10px 12px 10px 16px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
+    b.innerHTML='<span></span><button style="flex:none">Try Again</button>';b.querySelector('button').onclick=()=>prjSave(true);$('msgs').prepend(b)}
   const W=/ENOSPC|EDQUOT/.test(why||(files||[]).map(f=>f.why).join())?'The drive is full.':/EACCES|EPERM|EROFS/.test(why||(files||[]).map(f=>f.why).join())?'StageWall isn\'t allowed to write in the project folder.':'';
   b.querySelector('span').textContent=files?`${files.length===1?'A media file was':files.length+' media files were'} not copied into the project: ${files.slice(0,4).map(f=>f.name).join(', ')}${files.length>4?` and ${files.length-4} more`:''}. ${W} The show itself is saved.`:`Your last changes are NOT saved. ${W||'The project folder can\'t be written.'}`}
 var PRJ_BAD=false,PRJ_RUN=0;
@@ -2188,7 +2203,7 @@ async function prjExportPreviz(){
   const r=await api.exportZip({name:PRJ?PRJ.name:showFileName().replace(/\.json$/,''),json:JSON.stringify(show,null,1),files:list});
   if(hud)hud.textContent=was;
   if(!r||r.canceled)return;
-  toast(r.ok?`Exported ${r.name}${r.n?' with '+r.n+' media file'+(r.n>1?'s':''):''}. Open it in StageWall Previz.${hapN?' '+hapN+(hapN>1?' videos are':' video is')+' HAP with no original, which a browser can\'t play.':''}`:(r.error||'The export didn\'t work'));
+  toast(r.ok?`Exported ${r.name}${r.n?' with '+r.n+' media file'+(r.n>1?'s':''):''}. Open it in StageWall Previz.${hapN?' '+hapN+(hapN>1?' videos are':' video is')+' HAP with no original, which a browser can\'t play.':''}`:(r.error||'The export didn\'t work'),r.ok?undefined:1);
 }
 // File ▸ Restore a Previous Version: the project keeps a version every 5 minutes (the last 20) in its
 // history folder; restoring one keeps the current show in the history too, so nothing is lost
@@ -2210,7 +2225,7 @@ async function prjHistoryOpen(){
     const v=list.find(x=>x.name===name);if(!confirm(`Restore the version from ${fmt(v.at)}?\n\nThe show as it is now is kept in the history, so you can go back to it.`))return;
     d.close();d.remove();
     const file=PRJ.file;await prjSave(false);await PRJBUSY;
-    const r=await api.historyRestore(file,name);if(!r||!r.ok){toast((r&&r.error)||'That version couldn\'t be restored');return}
+    const r=await api.historyRestore(file,name);if(!r||!r.ok){toast((r&&r.error)||'That version couldn\'t be restored',1);return}
     const rd=await PRJAPI.read(file);if(!rd||rd.error){toast('The restored version couldn\'t be opened');return}
     PRJ=null;const o=await prjOpenRead(rd);toast('Restored the version from '+fmt(v.at)+(o&&o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing`:''));
   });
@@ -2235,7 +2250,7 @@ window.stagewallShowOn=showRunning;
 async function demoOpen(){
   if(!PRJAPI||!PRJAPI.demo){toast('The demo show comes with StageWall Production.');return}
   let fresh=false;if(await PRJAPI.demoHas()){const a=await swAsk({title:'Open the demo show',text:'You have opened the demo show before. Go on with your copy, or start again with a new one? Your copy stays in Documents/StageWall.',ok:'Open My Copy',extra:'Start Again',extraV:'again',cancel:'Cancel'});if(!a)return;fresh=a==='again'}
-  const f=await PRJAPI.demo(fresh);if(!f||f.error){toast((f&&f.error)||'The demo show couldn\'t be opened');return}
+  const f=await PRJAPI.demo(fresh);if(!f||f.error){toast((f&&f.error)||'The demo show couldn\'t be opened',1);return}
   await prjLeave();const rd=await PRJAPI.read(f.file);if(!rd||rd.error){toast('The demo show couldn\'t be opened');return}
   await prjOpenRead(rd);playing=true;$('b-play').textContent='❚❚';syncVideos();fitView(new THREE.Vector3(...CAMS.foh));
   toast('Demo show: press 1, 2 or 3 to change the scene, Space to pause, and drag to look around')}
@@ -2834,7 +2849,7 @@ class HapPlayer{
   }
   // its picture as a canvas: made when something draws it (an output that shows the video straight doesn't need it)
   get c(){if(this.stale&&this.tex){for(const Q of HAP.players)if(Q!==this&&Q.tex===this.tex&&!Q.stale&&!Q.dead)return Q.cv;this.stale=false;try{hapShow(this,this.tex)}catch(e){this.fail(e)}}return this.cv}
-  fail(e){this.err=e.message;this.dead=true;if(typeof toast==='function')toast('HAP: '+e.message)}
+  fail(e){this.err=e.message;this.dead=true;if(typeof toast==='function')toast('HAP: '+e.message,1)}
   rebase(){this.t=this.time();this.w0=performance.now()}
   time(){if(!this.playing||!this.info)return this.t;let t=this.t+(performance.now()-this.w0)/1000*this.rate;const d=this.info.duration;
     if(t>=d){if(this.v.loop&&d>0){t%=d;this.t=t;this.w0=performance.now()}else{t=d;this.t=d;this.playing=false;this.ended=true;this.v.dispatchEvent(new Event('ended'))}}return t}
@@ -3584,7 +3599,7 @@ function slSay(t){const h=$('hud');clearTimeout(toast.t);h.textContent=t}
 // add a file to a screen: as a new layer, or in the layer l
 function slLoad(s,l,file,still,cid=state.active){
   const sid=s.id,lid=l&&l.id;SL.busy++;
-  SL.q=SL.q.then(()=>!still&&dkIs(file)&&dkApi()?dkAdd(cid,sid,lid,file):slRun(cid,sid,lid,file)).catch(e=>{console.error('slides',e);toast(file.name+': '+(e&&e.message||e))}).finally(()=>SL.busy--);return SL.q}
+  SL.q=SL.q.then(()=>!still&&dkIs(file)&&dkApi()?dkAdd(cid,sid,lid,file):slRun(cid,sid,lid,file)).catch(e=>{console.error('slides',e);toast(file.name+': '+(e&&e.message||e),1)}).finally(()=>SL.busy--);return SL.q}
 // PowerPoint / Keynote → PDF, for still pages. A Keynote file on a computer without Keynote: a display computer that has it does it
 async function slConvert(file,to){
   const api=window.stagewall,p=api.filePath?api.filePath(file):'',q=Object.assign({name:file.name,to},p?{path:p}:{data:new Uint8Array(await file.arrayBuffer())});let r=null,why='';
@@ -4345,7 +4360,7 @@ async function pixelMapExport(){
   });
   files.push({name:'Slices.csv',text:'\ufeff'+csv.join('\r\n')+'\r\n'});
   const r=await api.saveFiles({title:'Choose where to save the pixel maps',folder:(PRJ?PRJ.name:'StageWall')+' pixel maps',files});
-  if(r&&r.ok)toast(`Saved ${outs.length} pixel map${outs.length>1?'s':''} and Slices.csv`);else if(r&&r.error)toast(r.error);
+  if(r&&r.ok)toast(`Saved ${outs.length} pixel map${outs.length>1?'s':''} and Slices.csv`);else if(r&&r.error)toast(r.error,1);
 }
 
 /* ---------- Hardware Test (StageWall Production) ----------
@@ -4377,7 +4392,7 @@ function hwOpen(){
   d=document.createElement('dialog');d.id='hwt';d.setAttribute('aria-label','Hardware Test');document.body.appendChild(d);
   d.addEventListener('click',e=>{const a=e.target.dataset&&e.target.dataset.h;if(!a)return;
     if(a==='x')d.close();if(a==='go')hwStart(+$('hwt-len').value);if(a==='stop')hwStop();if(a==='again'){HW=null;hwDraw()}
-    if(a==='save')window.stagewall.prj.saveFiles({title:'Choose where to save the hardware report',folder:'StageWall hardware report',files:[{name:'hardware report.txt',text:hwReport()}]}).then(r=>{if(r&&r.ok)toast('Hardware report saved');else if(r&&r.error)toast(r.error)})});
+    if(a==='save')window.stagewall.prj.saveFiles({title:'Choose where to save the hardware report',folder:'StageWall hardware report',files:[{name:'hardware report.txt',text:hwReport()}]}).then(r=>{if(r&&r.ok)toast('Hardware report saved');else if(r&&r.error)toast(r.error,1)})});
   d.showModal();hwDraw()}
 function hwStart(len){const L=hwPlaces();if(!L.length||!(LV?LV.playing:playing))return hwDraw();
   HW={t0:Date.now(),len,scn:new Set(),vids:new Set(),P:L.map(x=>Object.assign(x,{n:0,off:0,fps:0,min:Infinity,drop:0,top:0,err:0,temp:0,load:0,hz:60,last:null}))};HW.t=setInterval(hwTick,1000);hwDraw()}
@@ -4547,7 +4562,7 @@ async function clearMediaOpen(){
 const AOCSS=`#ao{position:absolute;inset:0;display:flex;flex-direction:column;background:#0b0d12;z-index:2;color:var(--ink)}
 #vpw.ao-split #ao{bottom:42%;border-bottom:1px solid var(--ln)}
 #vpw.ao-on:not(.ao-split) #vp,#vpw.ao-on:not(.ao-split) #hud{visibility:hidden}
-#vpw.ao-on.ao-split #vp{top:58%}#vpw.ao-on.ao-split #hud{top:calc(58% + 10px)}
+#vpw.ao-on.ao-split #vp{top:58%}#vpw.ao-on.ao-split #msgs{top:calc(58% + 10px)}
 body.ao-win{margin:0;height:100vh;overflow:hidden;background:#0b0d12}body.ao-win #ao{position:fixed;inset:0}
 .ao-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--ln);background:var(--pn);flex-wrap:wrap}
 .ao-bar button,.ao-bar select,.ao-bar input{min-height:30px;font-size:12px}
@@ -4575,7 +4590,7 @@ body.ao-win{margin:0;height:100vh;overflow:hidden;background:#0b0d12}body.ao-win
 .aot-row small{display:block;color:var(--mu);font-size:11px;font-weight:400}
 .aot-row i{width:9px;height:9px;border-radius:2px;flex:none}
 .aot-row .act{display:none;gap:1px}.aot-row.on .act{display:flex}
-.aot-row .act button{min-height:22px;height:22px;padding:0 5px;font-size:11px;background:transparent;border-color:transparent}
+.aot-row .act button{min-height:24px;height:24px;min-width:24px;padding:0 5px;font-size:11px;background:transparent;border-color:transparent}
 .aot-row .act button:hover{border-color:var(--ln)}
 .aot-add{margin:3px 0 2px 14px;min-height:26px!important;font-size:12px!important;padding:0 9px!important}
 .aot-rn{flex:1;min-height:24px!important;padding:0 6px!important;font-size:13px}
@@ -5462,7 +5477,7 @@ async function netUpdate(id,nm){
   if(!confirm(`Update StageWall Display on ${nm} to build ${mine.build}?\n\nIt downloads the new build from this computer and restarts on it. Its outputs are dark for a few seconds, then it rejoins the show.`))return;
   NET.upd=NET.upd||{};NET.upd[id]=Date.now();netRender(true);
   foHold(id,300000);const r=await NET.api.update(id);
-  if(r&&r.ok)toast('Updating StageWall Display on '+nm+'…');else{delete NET.upd[id];toast((r&&r.error)||'The update couldn\'t start');netRender(true)}
+  if(r&&r.ok)toast('Updating StageWall Display on '+nm+'…');else{delete NET.upd[id];toast((r&&r.error)||'The update couldn\'t start',1);netRender(true)}
 }
 // follow the displays: once the last project is open, ask each display where it is right now, then follow
 async function netAdoptStart(){
@@ -5523,7 +5538,7 @@ async function netAdd(id,quiet){if(!quiet){const no=netNoAuto().filter(x=>x!==id
     const pw=await swAsk({title:'Show network password',text:(r.wrong?'That password isn\'t right. ':'')+nm+' has a show network password. Type it to add it to this Production (it is asked once).',input:'password',ok:'Add'});
     if(pw==null){netSaveAdopted(netAdopted().filter(x=>x!==id));netRender(true);return false}
     r=await NET.api.adopt(id,pw)}
-  NET.pw=NET.pw||{};NET.pw[id]=!!r.needPass;if(!r.ok&&!quiet)toast(r.error||'The display computer could not be added');netRender(true);return r.ok}
+  NET.pw=NET.pw||{};NET.pw[id]=!!r.needPass;if(!r.ok&&!quiet)toast(r.error||'The display computer could not be added',1);netRender(true);return r.ok}
 // a small question window (Electron has no prompt()): resolves with the text, true, or null when cancelled
 function swAsk(o){return new Promise(res=>{
   const d=document.createElement('dialog');d.style.cssText='background:var(--pn,#161a22);color:var(--tx,#e6e9ef);border:1px solid var(--ln,#2a3140);border-radius:10px;padding:18px 20px;width:420px;max-width:90vw;font-size:13px';
@@ -5695,7 +5710,7 @@ html,body{margin:0;height:100%;background:#000;color:#e8ebf2;font:13px Inter,sys
 body{display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#151820;border-bottom:1px solid #262b37;flex-wrap:wrap;flex:none}
 header b{font:600 14px 'Space Grotesk',Inter,sans-serif;margin-right:6px}
-button{background:#1b1f29;color:#e8ebf2;border:1px solid #262b37;border-radius:6px;min-height:28px;padding:0 10px;cursor:pointer;font:inherit}button.on{background:#4f7bff;border-color:#4f7bff}
+button{background:#1b1f29;color:#e8ebf2;border:1px solid #262b37;border-radius:6px;min-height:28px;padding:0 10px;cursor:pointer;font:inherit}button.on{background:#3d69ee;border-color:#3d69ee}
 #st{margin-left:auto;color:#8a93a6}#st.err{color:#ff8fab}
 #scr{flex:1;min-height:0;position:relative;outline:none;cursor:default;user-select:none}#scr.live{cursor:crosshair}
 #scr>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none;pointer-events:none}#scr>[hidden]{display:none}
@@ -5980,7 +5995,7 @@ function netBackupRow(){
 const bkPwList=()=>netStandby()?NET.found.filter(f=>NET.bkDisplays.includes(f.id)&&(NET.bkPw||{})[f.id]==='need'):[];
 async function bkTrust(id,ask){const P=NET.bkPw=NET.bkPw||{},f=NET.found.find(x=>x.id===id);let pw='',again=false;P[id]=P[id]||'asked';
   for(;;){if(ask){pw=await swAsk({title:'Show network password',text:(again?'That password isn\'t right. ':'')+`Type the password of ${f&&f.name||'the display computer'}, so that this backup can take it over.`,input:'password',ok:'OK'});if(pw==null)return}
-    const r=await NET.api.trust(id,pw);if(r.ok){P[id]='ok';netRender(true);return}if(!r.needPass){delete P[id];if(ask)toast(r.error||'That didn\'t work');return}P[id]='need';netRender(true);if(!ask)return;again=true}}
+    const r=await NET.api.trust(id,pw);if(r.ok){P[id]='ok';netRender(true);return}if(!r.needPass){delete P[id];if(ask)toast(r.error||'That didn\'t work',1);return}P[id]='need';netRender(true);if(!ask)return;again=true}}
 async function netBackupTick(){
   if(NETP||!NET.api||!NET.api.others)return;if(!NET.bkLoaded){if(!NET.bkLoading){NET.bkLoading=true;await bkLoad()}if(!NET.bkLoaded)return}
   try{NET.others=await NET.api.others()}catch(e){NET.others=[]}
@@ -6311,7 +6326,7 @@ setInterval(()=>{try{txBar()}catch(e){}},400);
    slides, volumes and mute, show control and timecode, remote control of a display. It stays on when Production is opened again. */
 var SLK={on:false,at:0};
 // what may be clicked, moved or changed while locked
-const SLK_OK='#b-lock,#b-play,[data-go],#scn [data-c],#sl-bar *,#snd,#cam,#panes *,#tl-tog,#master-badge,#b-net,#b-ao,#b-save,#netp-x,#au-m,#au-v,#ao-x,[data-tab],#list [data-id],#mlist [data-id],#pw-x,#pw-back,#vp *,#mcbar *,#txbar *,'
+const SLK_OK='#b-lock,#msgs *,.help *,#b-play,[data-go],#scn [data-c],#sl-bar *,#snd,#cam,#panes *,#tl-tog,#master-badge,#b-net,#b-ao,#b-save,#netp-x,#au-m,#au-v,#ao-x,[data-tab],#list [data-id],#mlist [data-id],#pw-x,#pw-back,#vp *,#mcbar *,#txbar *,'
   +['ident','remote','audio','vol','foback'].map(a=>`#netp [data-a="${a}"]`).join(',');
 const SLK_EDIT='button,input,select,textarea,a,label,.lane,.tlh,#tl-bar,.trk,.file,#ao-stage canvas,#ao-tree *,#ao-side *';
 function slkSay(){const n=Date.now();if(n-SLK.at<1200)return;SLK.at=n;toast('The show is locked. Press Locked at the top to unlock it.');
@@ -6630,7 +6645,7 @@ async function ndoPic(R,fps){
 async function ndoStart(o){
   if(NDO.run.has(o.id)||!ndiOn())return;const R={o,n:0,links:0,fps:0,err:'',at:performance.now()};NDO.run.set(o.id,R);ndoUi();
   const r=await window.stagewall.ndi.send(o.name||'StageWall');if(NDO.run.get(o.id)!==R){if(r.id)window.stagewall.ndi.close(r.id);return}
-  if(r.error){R.err=ndoSay(r.error);NDO.run.delete(o.id);NDO.bad=NDO.bad||{};NDO.bad[o.id]=R.err;toast(R.err);ndoUi();return}
+  if(r.error){R.err=ndoSay(r.error);NDO.run.delete(o.id);NDO.bad=NDO.bad||{};NDO.bad[o.id]=R.err;toast(R.err,1);ndoUi();return}
   NDO.bad&&delete NDO.bad[o.id];R.id=r.id;let next=performance.now(),cnt=0,t0=next;ndoUi();
   while(NDO.run.get(o.id)===R){
     const step=1000/(o.fps||30),now=performance.now();if(next>now)await new Promise(f=>setTimeout(f,next-now));else if(now-next>500)next=now;next+=step;if(NDO.run.get(o.id)!==R)break;
