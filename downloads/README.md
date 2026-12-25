@@ -27,6 +27,15 @@ Use it to plan an LED stage in 3D, to work on a computer without StageWall Produ
 
 StageWall Previz is for design and preview. To play a show on LED screens, use StageWall Production and StageWall Display. Previz plays what your browser can play, such as MP4 (H.264), WebM, PNG and JPG, but not HAP.
 
+## Contact
+
+Questions, problems or legal notices: [clinton.due@gmail.com](mailto:clinton.due@gmail.com)
+
 ## Converter source
 
-StageWall Production includes a separate program, [ffmpeg](https://ffmpeg.org), to convert media. It is under the GNU LGPL 2.1 or later. StageWall's changes to it and its build script are in [`converter-source`](converter-source), under the same licence. This doesn't apply to StageWall itself.
+StageWall Production includes a separate program, [FFmpeg](https://ffmpeg.org) 7.1.1, to convert media. It is under the GNU LGPL 2.1 or later, and StageWall changed its HAP encoder.
+
+- [`third-party-source`](third-party-source): the source code of FFmpeg and of the libraries built into it (snappy, dav1d and zlib), with their licences.
+- [`converter-source`](converter-source): StageWall's changes and the build script, under the same licence as FFmpeg.
+
+This doesn't apply to StageWall itself.
