@@ -279,7 +279,7 @@ jobs:
           gh release create "$TAG" dist/* --draft --target "$GITHUB_SHA" --title "StageWall ${TAG#v}" --notes-file /tmp/notes.md
           gh release edit "$TAG" --draft=false --latest
       # the converter's own source is LGPL and stays public, beside the installers that carry it
-      - name: The downloads page and the converter's source
+      - name: The downloads page, the manual and the converter's source
         env:
           TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
         run: |

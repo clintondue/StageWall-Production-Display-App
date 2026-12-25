@@ -2,7 +2,7 @@
 
 Installers for **StageWall Production** and **StageWall Display**, for Mac and Windows.
 
-**[Download the latest version](https://github.com/clintondue/StageWall-Downloads/releases/latest)**
+**[Download the latest version](https://github.com/clintondue/StageWall-Downloads/releases/latest)** · **[Read the manual](MANUAL.md)**
 
 | Computer | Mac | Windows |
 |---|---|---|

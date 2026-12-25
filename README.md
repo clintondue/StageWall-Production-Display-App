@@ -458,13 +458,6 @@ The scenario that starts by itself when the playing one ends is marked **NEXT** 
 - Windows blocks dragging from Explorer into a program that runs as administrator. Close StageWall Production and start it from its normal shortcut. If it still happens, open the shortcut's **Properties ▸ Compatibility** and untick **Run this program as an administrator**.
 - Double-clicking a screen in the 3D view to load media works either way.
 
-### Sending a crash report
-
-1. In StageWall Production or StageWall Display, choose **Help ▸ Save Crash Report…** On a display computer it's also in the StageWall Display menu in the menu bar (Mac) or system tray (Windows).
-2. Save the .zip, and send it with a line about what you were doing when it happened.
-
-The report holds the app's version, the computer's system, graphics card and displays, StageWall's log (which can name files and network addresses), and the last crash files. A crash file is a small copy of the app's memory at that moment, so it can hold pieces of the show. StageWall never sends anything by itself. If a display computer crashed, save the report on that computer.
-
 **A display computer doesn't appear in Production**
 - Both computers must be on the same network, and the network must be **Private** on Windows.
 - Allow the app on the network: Local Network on a Mac, Firewall (Private networks) on Windows.
@@ -475,6 +468,13 @@ Use **Open Anyway** (macOS 15 and later) or right-click ▸ **Open** (macOS 13 t
 
 **Windows says "Windows protected your PC"**
 Click **More info** ▸ **Run anyway**.
+
+### Sending a crash report
+
+1. In StageWall Production or StageWall Display, choose **Help ▸ Save Crash Report…** On a display computer it's also in the StageWall Display menu in the menu bar (Mac) or system tray (Windows).
+2. Save the .zip, and send it with a line about what you were doing when it happened.
+
+The report holds the app's version, the computer's system, graphics card and displays, StageWall's log (which can name files and network addresses), and the last crash files. A crash file is a small copy of the app's memory at that moment, so it can hold pieces of the show. StageWall never sends anything by itself. If a display computer crashed, save the report on that computer.
 
 ---
 
@@ -488,7 +488,7 @@ To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.4.0`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`) and the converter's source there.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.4.0`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`), the manual (made from this README by `downloads/manual.py`) and the converter's source there.
 
 ### On a Mac
 
