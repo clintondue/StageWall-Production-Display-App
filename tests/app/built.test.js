@@ -1,6 +1,7 @@
 // The built StageWall Production, run for real: a PowerPoint file plays with its own player, a video is converted to HAP,
 // and the NDI receiver starts. The cloud build runs this on a Mac, where the player can't be tried any other way.
 //   node tests/app/built.test.js "build/StageWall Production.app"        (Mac)
+//   node tests/app/built.test.js "C:\...\StageWall Production.exe"        (Windows; STAGEWALL_PLAYER = the player's folder)
 //   node tests/app/built.test.js <electron> <app folder>                 (Linux; STAGEWALL_PLAYER = the player's folder)
 // It works on a copy, with its own settings and its own Documents folder. Pictures go to $SHOTS if set.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn, execFileSync } = require('child_process');
@@ -10,6 +11,7 @@ const [, , a, b] = process.argv; if (!a) { console.log('Which app?'); process.ex
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-built-')), MAC = /\.app\/?$/.test(a), PORT = 9321;
 let exe, dir, args = [];
 if (MAC) { const app = path.join(TMP, 'StageWall Production.app'); execFileSync('ditto', [a, app]); exe = path.join(app, 'Contents', 'MacOS', fs.readdirSync(path.join(app, 'Contents', 'MacOS'))[0]); dir = path.join(app, 'Contents', 'Resources', 'app'); }
+else if (/\.exe$/i.test(a)) { const to = path.join(TMP, 'StageWall Production'); fs.cpSync(path.dirname(a), to, { recursive: true }); exe = path.join(to, path.basename(a)); dir = path.join(to, 'resources', 'app'); }
 else { exe = a; dir = path.join(TMP, 'app'); fs.cpSync(b, dir, { recursive: true }); args = [dir, '--no-sandbox']; }
 // a way in for the test, in the copy only
 const page = path.join(dir, 'web', 'index.html'), src = fs.readFileSync(page, 'utf8'), at = src.indexOf('<script>\n{\n') + '<script>\n{\n'.length;

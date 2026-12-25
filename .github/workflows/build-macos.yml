@@ -195,7 +195,7 @@ jobs:
       - name: Run the installed app
         timeout-minutes: 12
         shell: bash
-        run: SHOTS=dist-shots node tests/app/built.test.js "$PROGRAMFILES/StageWall Production/StageWall Production.exe" "$PROGRAMFILES/StageWall Production/resources/app"
+        run: SHOTS=dist-shots node tests/app/built.test.js "$PROGRAMFILES/StageWall Production/StageWall Production.exe"
         env:
           STAGEWALL_PLAYER: C:\Program Files\StageWall Display\resources\player
       - name: Uninstall
