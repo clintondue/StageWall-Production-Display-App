@@ -4,16 +4,58 @@
 #  • When the version in chromium/package.json is new, the run also publishes a Release (such as v1.3.2) with all the installers:
 #    that is what Help ▸ Check for Updates finds. The same version is never published twice
 #  • Or run it by hand: Actions ▸ Build installers ▸ Run workflow
+# Signing (SIGNING.md): a new release is signed on Mac when the repository variable SIGN_MAC is "on", and on Windows when SIGN_WINDOWS
+# is "on". Then it is only published if every signature is good. By hand, "Signing" can also try it: with a test signature
+# (no certificates needed), or signed for real without publishing
 name: Build installers
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      signing:
+        description: Signing
+        type: choice
+        default: as usual
+        options: [as usual, "test signature, nothing is published", "signed for real, nothing is published"]
 permissions:
   contents: write
 jobs:
+  plan:
+    name: What to sign
+    runs-on: ubuntu-latest
+    outputs:
+      mac: ${{ steps.p.outputs.mac }}
+      windows: ${{ steps.p.outputs.windows }}
+      try: ${{ steps.p.outputs.try }}
+      publish: ${{ steps.p.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HOW: ${{ inputs.signing }}
+          SIGN_MAC: ${{ vars.SIGN_MAC }}
+          SIGN_WINDOWS: ${{ vars.SIGN_WINDOWS }}
+        run: |
+          mac=no; windows=no; try=no; publish=no
+          V=$(node -p "require('./chromium/package.json').version")
+          case "$HOW" in
+            test*) mac=test; windows=test; try=yes;;
+            signed*) [ "$SIGN_MAC" != on ] || mac=real; [ "$SIGN_WINDOWS" != on ] || windows=real; try=yes
+                     [ "$mac$windows" != nono ] || { echo "::error::Set the repository variable SIGN_MAC or SIGN_WINDOWS to on first (SIGNING.md)"; exit 1; };;
+            *) # a new version on main is a release
+               if [ "$GITHUB_REF" = refs/heads/main ] && ! gh api "repos/$GH_REPO/releases/tags/v$V" >/dev/null 2>&1; then
+                 publish=yes; [ "$SIGN_MAC" != on ] || mac=real; [ "$SIGN_WINDOWS" != on ] || windows=real; fi;;
+          esac
+          echo "v$V · Mac: $mac · Windows: $windows · publish: $publish"
+          printf 'mac=%s\nwindows=%s\ntry=%s\npublish=%s\n' $mac $windows $try $publish >> "$GITHUB_OUTPUT"
   mac:
     name: Mac (${{ matrix.name }})
+    needs: plan
+    # the certificates are kept in the environment "signing"; builds that aren't signed for real don't touch it
+    environment: ${{ needs.plan.outputs.mac == 'real' && 'signing' || '' }}
     # GitHub's Intel Macs build both kinds; its Apple silicon Macs are often all taken
     runs-on: macos-15-intel
     strategy:
@@ -34,6 +76,33 @@ jobs:
           python3 -m pip install --break-system-packages --user meson ninja
           echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
           command -v nasm || HOMEBREW_NO_AUTO_UPDATE=1 brew install nasm
+      - name: Test signature
+        if: needs.plan.outputs.mac == 'test'
+        run: echo "SIGN_TEST=1" >> "$GITHUB_ENV"
+      - name: Certificates
+        if: needs.plan.outputs.mac == 'real'
+        env:
+          APP_P12: ${{ secrets.MAC_APP_P12 }}
+          INSTALLER_P12: ${{ secrets.MAC_INSTALLER_P12 }}
+          P12_PASSWORD: ${{ secrets.MAC_P12_PASSWORD }}
+          KEY_P8: ${{ secrets.APPLE_KEY_P8 }}
+          KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
+        run: |
+          for n in APP_P12 INSTALLER_P12 P12_PASSWORD KEY_P8 KEY_ID; do [ -n "${!n}" ] || { echo "::error::A Mac certificate setting is missing: $n (SIGNING.md)"; exit 1; }; done
+          K="$RUNNER_TEMP/signing.keychain-db"; PW="$(openssl rand -hex 24)"; umask 077
+          security create-keychain -p "$PW" "$K"; security set-keychain-settings -lut 21600 "$K"; security unlock-keychain -p "$PW" "$K"
+          printf %s "$APP_P12" | base64 --decode > "$RUNNER_TEMP/a.p12"; printf %s "$INSTALLER_P12" | base64 --decode > "$RUNNER_TEMP/i.p12"
+          for f in a i; do security import "$RUNNER_TEMP/$f.p12" -k "$K" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/productsign >/dev/null; done
+          rm -f "$RUNNER_TEMP/a.p12" "$RUNNER_TEMP/i.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PW" "$K" >/dev/null
+          security list-keychains -d user -s "$K" $(security list-keychains -d user | tr -d '"')
+          who(){ security find-identity -v "$K" | sed -nE "s/.*\"($1: [^\"]+)\".*/\1/p" | head -1; }
+          A="$(who 'Developer ID Application')"; I="$(who 'Developer ID Installer')"
+          [ -n "$A" ] || { echo "::error::MAC_APP_P12 has no Developer ID Application certificate"; exit 1; }
+          [ -n "$I" ] || { echo "::error::MAC_INSTALLER_P12 has no Developer ID Installer certificate"; exit 1; }
+          printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/apple.p8"
+          { echo "DEV_ID_APP=$A"; echo "DEV_ID_INSTALLER=$I"; echo "NOTARY_KEY=$RUNNER_TEMP/apple.p8"; echo "NOTARY_KEY_ID=$KEY_ID"; echo "NOTARY_ISSUER=$ISSUER"; } >> "$GITHUB_ENV"
       - name: StageWall Production
         run: ENGINE=chromium ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
       # run it for real, once, on the Mac it was built for: PowerPoint in the built-in player, a conversion, the NDI receiver.
@@ -54,8 +123,13 @@ jobs:
         with:
           name: StageWall-Mac-${{ matrix.name }}
           path: dist/*
+      - name: Remove the certificates
+        if: always() && needs.plan.outputs.mac == 'real'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true; rm -f "$RUNNER_TEMP/apple.p8"
   windows:
     name: Windows
+    needs: plan
+    environment: ${{ needs.plan.outputs.windows == 'real' && 'signing' || '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,17 +138,100 @@ jobs:
           path: .ffmpeg
           key: ffmpeg-win64-${{ hashFiles('build-ffmpeg.sh', 'converter/**') }}
       - name: Build tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build nsis zip unzip >/dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build nsis zip unzip osslsigncode >/dev/null
       - name: StageWall Production and StageWall Display # Production's installer contains Display
-        run: ./build-windows.sh && mkdir -p dist && mv build-windows/*Setup.exe dist/
+        env:
+          WIN_SIGN: ${{ needs.plan.outputs.windows != 'no' && needs.plan.outputs.windows || '' }}
+          WIN_STORETYPE: ${{ needs.plan.outputs.windows == 'real' && secrets.WIN_STORETYPE || '' }}
+          WIN_KEYSTORE: ${{ needs.plan.outputs.windows == 'real' && secrets.WIN_KEYSTORE || '' }}
+          WIN_STOREPASS: ${{ needs.plan.outputs.windows == 'real' && secrets.WIN_STOREPASS || '' }}
+          WIN_ALIAS: ${{ needs.plan.outputs.windows == 'real' && secrets.WIN_ALIAS || '' }}
+          WIN_KEYPASS: ${{ needs.plan.outputs.windows == 'real' && secrets.WIN_KEYPASS || '' }}
+        run: |
+          ./build-windows.sh && mkdir -p dist && mv build-windows/*Setup.exe dist/
+          if [ "$WIN_SIGN" = test ]; then cp .electron-cache/test-certificate/ca.pem "$RUNNER_TEMP/StageWall-TEST-root.cer"; echo "TESTROOT=$RUNNER_TEMP/StageWall-TEST-root.cer" >> "$GITHUB_ENV"; fi
+      - uses: actions/upload-artifact@v4
+        if: needs.plan.outputs.windows == 'test'
+        with:
+          name: Windows-test-root # only for the check below; don't install it on your own computer
+          path: ${{ env.TESTROOT }}
       - uses: actions/upload-artifact@v4
         with:
           name: StageWall-Windows
           path: dist/*
+  # a signed or test-signed build, installed and run on a real Windows and on an Apple silicon Mac
+  try-windows:
+    name: Try it on Windows
+    needs: [plan, windows]
+    if: needs.plan.outputs.try == 'yes'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: StageWall-Windows, path: dist }
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.windows == 'test'
+        with: { name: Windows-test-root, path: root }
+      - name: Install, and let Windows check every signature
+        shell: pwsh
+        env:
+          SIGNED: ${{ needs.plan.outputs.windows }}
+        run: |
+          if ($env:SIGNED -eq 'test') { Import-Certificate -FilePath (Get-Item root/*.cer).FullName -CertStoreLocation Cert:\LocalMachine\Root | Out-Null }
+          $setup = (Get-Item 'dist/StageWall*Production*Setup.exe').FullName
+          $p = Start-Process $setup -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
+          $bad = 0; $files = @(Get-Item dist/*.exe)
+          foreach ($n in 'StageWall Production','StageWall Display') {
+            $d = "$env:ProgramFiles\$n"; foreach ($f in "$n.exe","Uninstall $n.exe") { if (-not (Test-Path "$d\$f")) { Write-Output "::error::$f wasn't installed"; $bad++ } }
+            $files += Get-ChildItem $d -Recurse -File | Where-Object { $_.Extension -in '.exe','.dll','.node' } }
+          if ($env:SIGNED -ne 'no') { foreach ($f in $files) { $s = Get-AuthenticodeSignature $f.FullName
+            if ($s.Status -ne 'Valid') { Write-Output "::error::$($f.Name): $($s.Status) $($s.StatusMessage)"; $bad++ } elseif (-not $s.TimeStamperCertificate) { Write-Output "::error::$($f.Name): no timestamp"; $bad++ } }
+            $files | ForEach-Object { (Get-AuthenticodeSignature $_.FullName).SignerCertificate.Subject } | Group-Object | ForEach-Object { Write-Output "$($_.Count) × $($_.Name)" } }
+          if ($bad) { throw "$bad problem(s)" }
+          Write-Output "::notice title=Windows::ok: installed, and Windows accepts all $($files.Count) signatures"
+      - name: Run the installed app
+        timeout-minutes: 12
+        shell: bash
+        run: SHOTS=dist-shots node tests/app/built.test.js "$PROGRAMFILES/StageWall Production/StageWall Production.exe" "$PROGRAMFILES/StageWall Production/resources/app"
+        env:
+          STAGEWALL_PLAYER: C:\Program Files\StageWall Display\resources\player
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          foreach ($n in 'StageWall Production','StageWall Display') { Start-Process "$env:ProgramFiles\$n\Uninstall $n.exe" -ArgumentList '/S' -Wait }
+          Start-Sleep 15; foreach ($n in 'StageWall Production','StageWall Display') { if (Test-Path "$env:ProgramFiles\$n\$n.exe") { throw "$n is still there" } }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Windows-test-pictures, path: dist-shots/*, if-no-files-found: ignore }
+  try-mac:
+    name: Try it on Apple silicon
+    needs: [plan, mac]
+    if: needs.plan.outputs.try == 'yes'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: StageWall-Mac-AppleSilicon, path: dist }
+      - name: Install it
+        run: |
+          sudo installer -pkg dist/StageWall-Production-*.pkg -target /
+          for n in Production Display; do codesign --verify --deep --strict "/Applications/StageWall $n.app"; done
+      - name: Run the installed app
+        timeout-minutes: 12
+        run: SHOTS=dist-shots node tests/app/built.test.js "/Applications/StageWall Production.app"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Mac-AppleSilicon-test-pictures, path: dist-shots/*, if-no-files-found: ignore }
   release:
     name: Release (when the version is new)
-    needs: [mac, windows]
-    if: github.ref == 'refs/heads/main'
+    needs: [plan, mac, windows]
+    if: needs.plan.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

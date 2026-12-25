@@ -124,3 +124,16 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Change scenario and come back with Go: PDF and PowerPoint start at slide 1.
 - [ ] A PDF fades from page to page on the outputs.
 - [ ] A presenter's clicker changes the slides on the display computers.
+
+## Signed build (see SIGNING.md)
+With a test signature, skip the lines marked "real".
+- [ ] real · Mac: the .pkg installs and both apps open with no "Open Anyway", on a Mac that never had StageWall.
+- [ ] real · Windows: the installer shows your name as the publisher.
+- [ ] Mac (Apple silicon and Intel): a .pptx plays with its sound and videos.
+- [ ] Mac: an NDI source shows, with NDI Tools installed.
+- [ ] Mac: a camera or capture card shows as Live input, and LTC is read from an audio input.
+- [ ] Mac: Remote control shows and controls a display Mac.
+- [ ] Mac: **Play with ▸ Keynote** opens Keynote, and Restart from Screen Deck restarts a display Mac.
+- [ ] Mac and Windows: a video is converted to HAP, and System refresh rate can be changed.
+- [ ] Mac and Windows: Start at Login, and **Update StageWall Display** from Production.
+- [ ] Windows: uninstalling removes both apps.

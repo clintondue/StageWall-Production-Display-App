@@ -20,6 +20,11 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "clintondue"
 
+; signed builds (build-windows.sh with WIN_SIGN): the uninstaller is signed before it goes in. A failed signature stops the build
+!ifdef SIGNER
+  !uninstfinalize '"${SIGNER}" sign "%1"' = 0
+!endif
+
 !define MUI_ICON "StageWall.ico"
 !define MUI_UNICON "StageWall.ico"
 !define MUI_ABORTWARNING

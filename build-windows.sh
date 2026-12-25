@@ -5,13 +5,18 @@
 #   ROLE=display ./build-windows.sh   →  only build-windows/StageWall Display Setup.exe (+ portable .zip)
 # The Setup.exe needs NSIS (makensis): on a Mac  brew install makensis ; on Linux  apt install nsis.
 # Without it you still get the portable zip.
+# WIN_SIGN=real (your certificate) or WIN_SIGN=test (a throwaway one) signs everything: see SIGNING.md and sign-windows.sh.
 set -euo pipefail
 cd "$(dirname "$0")"
 ROLE="${ROLE:-production}"
 if [ "$ROLE" = display ]; then NAME="StageWall Display"; PKGJSON="chromium/package.display.json"; NSIFLAG="-DDISPLAY"
 else NAME="StageWall Production"; PKGJSON="chromium/package.json"; NSIFLAG="-DDISPLAYSETUP=$(pwd)/build-windows/StageWall Display Setup.exe"; fi
+export WIN_SIGN="${WIN_SIGN:-}" WIN_SIGNED="$(pwd)/build-windows/.signed" # (files that are in both apps are signed once)
+[ -z "$WIN_SIGN" ] || NSIFLAG2="-DSIGNER=$(pwd)/sign-windows.sh"
+signed(){ [ -z "$WIN_SIGN" ] || ./sign-windows.sh "$@"; }
+if [ -z "${NESTED:-}" ]; then rm -rf "$WIN_SIGNED"; fi
 # StageWall Production's Setup.exe installs StageWall Display too, so that one is built first
-if [ "$ROLE" != display ]; then ROLE=display "./$(basename "$0")"; echo; fi
+if [ "$ROLE" != display ]; then ROLE=display NESTED=1 "./$(basename "$0")"; echo; fi
 VERSION="$(grep -m1 '"version"' "$PKGJSON" | sed -E 's/.*"([0-9.]+)".*/\1/')"
 EV="45.8.2"; ESHA="995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3"
 CACHE=".electron-cache"; ZIP="$CACHE/electron-v$EV-win32-x64.zip"; OUT="build-windows"; DIR="$OUT/$NAME"
@@ -47,23 +52,28 @@ if [ "$ROLE" != display ]; then ./build-ffmpeg.sh win64; mkdir -p "$DIR/resource
 player(){ ./build-player.sh win64; rm -rf "$DIR/resources/player"; cp -R .electron-cache/player-win64 "$DIR/resources/player"; }
 if [ "$ROLE" = display ]; then player; fi
 
+signed sign "$DIR"; signed verify "$DIR"
+
 if command -v makensis >/dev/null; then
   echo "▸ Making the installer"
-  makensis -V2 -DNAME="$NAME" -DVERSION="$VERSION" -DSRC="$(pwd)/$DIR" -DOUTFILE="$(pwd)/$OUT/$NAME Setup.exe" "$NSIFLAG" installer/windows/setup.nsi
+  makensis -V2 -DNAME="$NAME" -DVERSION="$VERSION" -DSRC="$(pwd)/$DIR" -DOUTFILE="$(pwd)/$OUT/$NAME Setup.exe" "$NSIFLAG" ${NSIFLAG2:+"$NSIFLAG2"} installer/windows/setup.nsi
+  signed sign "$OUT/$NAME Setup.exe"; signed verify "$OUT/$NAME Setup.exe"
   echo "✓ $OUT/$NAME Setup.exe"
 else
   echo "  (no makensis: skipping Setup.exe; install NSIS to get it)"
 fi
 
 echo "▸ Packing the portable zip"
-if [ "$ROLE" != display ]; then player; fi
+if [ "$ROLE" != display ]; then player; signed sign "$DIR"; signed verify "$DIR"; fi
+WARN="Windows may say it protected your PC, because the app isn't signed: click \"More info\", then \"Run anyway\"."
+[ "$WIN_SIGN" != real ] || WARN="Windows may still ask about a new app: click \"More info\" and check the publisher before you choose \"Run anyway\"."
 cat > "$DIR/READ ME FIRST.txt" <<TXT
 $NAME for Windows (portable)
 
 Keep this folder together and double-click "$NAME.exe".
-Windows may say it protected your PC, because the app isn't signed: click "More info", then "Run anyway".
+$WARN
 When Windows Firewall asks, allow $NAME on Private networks.
 TXT
 ( cd "$OUT" && rm -f "$NAME for Windows (portable).zip" && zip -qry "$NAME for Windows (portable).zip" "$NAME" )
-rm -rf "$DIR"
+rm -rf "$DIR"; [ -n "${NESTED:-}" ] || rm -rf "$WIN_SIGNED"
 echo "✓ $OUT/$NAME for Windows (portable).zip"

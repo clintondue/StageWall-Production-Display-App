@@ -448,6 +448,8 @@ Click **More info** ▸ **Run anyway**.
 
 ## Build the installers yourself
 
+To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
+
 ### In the cloud (GitHub Actions)
 
 The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.6`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.

@@ -16,10 +16,11 @@
 # It downloads Electron (about 100 MB, once) and doesn't need the Command Line Tools.
 #
 # Optional, to hand the installer to other Macs without security warnings
-# (needs a paid Apple Developer account):
+# (needs a paid Apple Developer account; see SIGNING.md):
 #   export DEV_ID_APP="Developer ID Application: Your Name (TEAMID)"
 #   export DEV_ID_INSTALLER="Developer ID Installer: Your Name (TEAMID)"
 #   export NOTARY_PROFILE="ledviz"   # made once with: xcrun notarytool store-credentials ledviz
+# SIGN_TEST=1 tries the signing without an account (ENGINE=chromium only)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -40,16 +41,12 @@ DMG="$OUT/$FILE.dmg"
 PKG="$OUT/$FILE.pkg"
 DEV_ID_APP="${DEV_ID_APP:-}"
 DEV_ID_INSTALLER="${DEV_ID_INSTALLER:-}"
-NOTARY_PROFILE="${NOTARY_PROFILE:-}"
+SIGN_TEST="${SIGN_TEST:-}"
+if [ -n "$DEV_ID_APP" ] && [ -z "$DEV_ID_INSTALLER" ]; then echo "DEV_ID_INSTALLER is missing: the .pkg needs its own certificate (see SIGNING.md)"; exit 1; fi
 ENGINE="${ENGINE:-native}"
 ELECTRON_VERSION="45.8.2"
 
 step(){ printf '\n\033[1;34m▸ %s\033[0m\n' "$1"; }
-notarize(){ # notarize a .zip/.dmg/.pkg and staple the ticket when possible
-  [ -n "$NOTARY_PROFILE" ] || return 0
-  echo "  notarizing $(basename "$1") (this takes a few minutes)…"
-  xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait
-}
 
 # StageWall Production's .pkg installs StageWall Display too, so that app is built first (for the same processor)
 WITH=""
@@ -159,14 +156,11 @@ if [ "$ENGINE" = chromium ]; then build_chromium; else build_native; fi
 xattr -cr "$APP" 2>/dev/null || true
 
 step "Signing the app"
-if [ "$ENGINE" = chromium ]; then ENT="chromium/entitlements.plist"; else ENT="$SRC/LEDVisualizer.entitlements"; fi
-if [ -n "$DEV_ID_APP" ]; then
-  for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/swndi" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$FF"; done
-  codesign --force --deep --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$APP"
-  if [ -n "$NOTARY_PROFILE" ]; then
-    ditto -c -k --keepParent "$APP" "$OUT/app.zip"; notarize "$OUT/app.zip"; rm "$OUT/app.zip"
-    xcrun stapler staple "$APP"
-  fi
+ENT="$SRC/LEDVisualizer.entitlements"
+if [ "$ENGINE" = chromium ] && [ -n "$DEV_ID_APP$SIGN_TEST" ]; then
+  ./sign-mac.sh app "$APP"; ./sign-mac.sh notarize "$APP"; ./sign-mac.sh verify "$APP"
+elif [ -n "$DEV_ID_APP" ]; then
+  codesign --force --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$APP"; ./sign-mac.sh notarize "$APP"
 elif [ "$ENGINE" = chromium ]; then
   for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/swndi" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --sign - "$FF"; done
   codesign --force --deep --sign - "$APP"
@@ -233,10 +227,7 @@ sync
 hdiutil detach "$MNT" -quiet || hdiutil detach "$MNT" -force -quiet
 hdiutil convert "$RW" -quiet -format UDZO -imagekey zlib-level=9 -o "$DMG"
 rm -rf "$RW" "$STAGE"
-if [ -n "$DEV_ID_APP" ]; then
-  codesign --force --timestamp --sign "$DEV_ID_APP" "$DMG"
-  notarize "$DMG" && [ -n "$NOTARY_PROFILE" ] && xcrun stapler staple "$DMG"
-fi
+if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then ./sign-mac.sh dmg "$DMG"; ./sign-mac.sh notarize "$DMG"; ./sign-mac.sh verify "$DMG"; fi
 
 # ---------------------------------------------------------------- .pkg
 step "Making the installer package"
@@ -256,7 +247,7 @@ SIGN_PKG=(); [ -n "$DEV_ID_INSTALLER" ] && SIGN_PKG=(--sign "$DEV_ID_INSTALLER" 
 productbuild --quiet --distribution "$OUT/distribution.xml" --resources "$INST/resources" \
   --package-path "$OUT" ${SIGN_PKG[@]+"${SIGN_PKG[@]}"} "$PKG"
 rm -rf "$ROOT" "$OUT/component.pkg" "$OUT/component.plist" "$OUT/distribution.xml"
-if [ -n "$DEV_ID_INSTALLER" ]; then notarize "$PKG" && [ -n "$NOTARY_PROFILE" ] && xcrun stapler staple "$PKG"; fi
+if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then ./sign-mac.sh notarize "$PKG"; [ "$ENGINE" != chromium ] || ./sign-mac.sh verify "$PKG"; fi
 
 # ---------------------------------------------------------------- done
 step "Done"
