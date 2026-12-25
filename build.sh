@@ -46,6 +46,8 @@ if [ -n "$DEV_ID_APP" ] && [ -z "$DEV_ID_INSTALLER" ]; then echo "DEV_ID_INSTALL
 ENGINE="${ENGINE:-native}"
 ELECTRON_VERSION="45.8.2"
 
+# macOS's disk image tool now and then says "Resource busy": try again a few times
+again(){ local i; for i in 1 2 3 4 5; do "$@" && return 0; echo "  (trying again: $1 $2)" >&2; sleep $((i*4)); done; return 1; }
 step(){ printf '\n\033[1;34m▸ %s\033[0m\n' "$1"; }
 
 # StageWall Production's .pkg installs StageWall Display too, so that app is built first (for the same processor)
@@ -137,7 +139,7 @@ build_chromium(){
   /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string $NAME finds and talks to its Director and display computers on your local network." "$PL"
   # screen capture (Remote control, live presentations): Chromium 142 and later ask for this text on macOS 14.2 and later
   /usr/libexec/PlistBuddy -c "Delete :NSAudioCaptureUsageDescription" "$PL" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :NSAudioCaptureUsageDescription string $NAME captures a presentation or this Mac's screen to show it." "$PL"
+  /usr/libexec/PlistBuddy -c "Add :NSAudioCaptureUsageDescription string $NAME captures a presentation or the screen of this Mac to show it." "$PL"
   # the Director can restart or shut down a display Mac (through System Events); macOS asks once
   # live inputs (capture cards, cameras) as screen content
   /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$PL" 2>/dev/null || true
@@ -153,6 +155,8 @@ build_chromium(){
 }
 
 if [ "$ENGINE" = chromium ]; then build_chromium; else build_native; fi
+if [ "$ENGINE" = chromium ]; then for K in NSLocalNetworkUsageDescription NSAudioCaptureUsageDescription NSCameraUsageDescription NSMicrophoneUsageDescription NSAppleEventsUsageDescription; do
+  /usr/libexec/PlistBuddy -c "Print :$K" "$APP/Contents/Info.plist" >/dev/null || { echo "The text for $K is missing"; exit 1; }; done; fi
 xattr -cr "$APP" 2>/dev/null || true
 
 step "Signing the app"
@@ -185,8 +189,8 @@ cp "$SRC/AppIcon.icns" "$STAGE/.VolumeIcon.icns"
 
 # a volume with this name may still be mounted from an earlier build
 [ -d "/Volumes/$NAME" ] && hdiutil detach "/Volumes/$NAME" -force >/dev/null 2>&1 || true
-hdiutil create -quiet -srcfolder "$STAGE" -volname "$NAME" -fs HFS+ -format UDRW -ov "$RW"
-MNT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\//{print $NF; exit}')"
+again hdiutil create -quiet -srcfolder "$STAGE" -volname "$NAME" -fs HFS+ -format UDRW -ov "$RW"
+MNT="$(again hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\//{print $NF; exit}')"
 command -v SetFile >/dev/null 2>&1 && SetFile -a C "$MNT" || true
 
 # Finder window layout: background, icon size and positions. If Finder can't be
@@ -225,7 +229,7 @@ rm -f "$OUT/layout.applescript"
 chmod -Rf go-w "$MNT" 2>/dev/null || true
 sync
 hdiutil detach "$MNT" -quiet || hdiutil detach "$MNT" -force -quiet
-hdiutil convert "$RW" -quiet -format UDZO -imagekey zlib-level=9 -o "$DMG"
+again hdiutil convert "$RW" -quiet -format UDZO -imagekey zlib-level=9 -ov -o "$DMG"
 rm -rf "$RW" "$STAGE"
 if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then ./sign-mac.sh dmg "$DMG"; ./sign-mac.sh notarize "$DMG"; ./sign-mac.sh verify "$DMG"; fi
 

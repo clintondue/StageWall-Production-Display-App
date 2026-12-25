@@ -105,6 +105,11 @@ jobs:
           { echo "DEV_ID_APP=$A"; echo "DEV_ID_INSTALLER=$I"; echo "NOTARY_KEY=$RUNNER_TEMP/apple.p8"; echo "NOTARY_KEY_ID=$KEY_ID"; echo "NOTARY_ISSUER=$ISSUER"; } >> "$GITHUB_ENV"
       - name: StageWall Production
         run: ENGINE=chromium ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
+      - name: The check notices a program without a signature
+        if: needs.plan.outputs.mac == 'test'
+        run: |
+          ditto "$(ls -d build/*.app | head -1)" "$RUNNER_TEMP/x.app"; codesign --remove-signature "$RUNNER_TEMP/x.app/Contents/Resources/app/bin/ffmpeg"
+          if ./sign-mac.sh verify "$RUNNER_TEMP/x.app"; then echo "::error::the check missed it"; exit 1; fi; rm -rf "$RUNNER_TEMP/x.app"
       # run it for real, once, on the Mac it was built for: PowerPoint in the built-in player, a conversion, the NDI receiver.
       # Its results show as notes on the run. If it fails, no release is published
       - name: Try the app on this Mac
