@@ -13,7 +13,7 @@ else NAME="StageWall Production"; PKGJSON="chromium/package.json"; NSIFLAG="-DDI
 # StageWall Production's Setup.exe installs StageWall Display too, so that one is built first
 if [ "$ROLE" != display ]; then ROLE=display "./$(basename "$0")"; echo; fi
 VERSION="$(grep -m1 '"version"' "$PKGJSON" | sed -E 's/.*"([0-9.]+)".*/\1/')"
-EV="33.2.1"; ESHA="c325a6d905c67107e166267813ea2151ae7fd316c0a88de0081db0b9851a9946"
+EV="45.8.2"; ESHA="995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3"
 CACHE=".electron-cache"; ZIP="$CACHE/electron-v$EV-win32-x64.zip"; OUT="build-windows"; DIR="$OUT/$NAME"
 mkdir -p "$CACHE" "$OUT"
 sha(){ if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
@@ -33,7 +33,7 @@ fi
 RESEDIT="$(pwd)/$CACHE/resedit" node installer/windows/brand.js "$DIR/$NAME.exe" installer/windows/StageWall.ico "$NAME" "$VERSION"
 rm -f "$DIR/resources/default_app.asar"
 mkdir -p "$DIR/resources/app"
-cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
+cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/crashlog.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
 cp "$PKGJSON" "$DIR/resources/app/package.json"
 cp -R LEDVisualizer/Web "$DIR/resources/app/web"
 # the NDI receiver: uses the NDI runtime installed on the PC, brings none

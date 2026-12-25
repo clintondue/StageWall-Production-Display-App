@@ -37,9 +37,9 @@ On a Mac, a `.dmg` holds just the one app it's named after, to drag to Applicati
 
 | | Mac | Windows |
 |---|---|---|
-| System | macOS 12 Monterey or later | Windows 10 or 11, 64-bit |
+| System | macOS 13 Ventura or later | Windows 10 or 11, 64-bit |
 | Processor | Intel or Apple silicon (M1 and later) | 64-bit Intel or AMD |
-| Graphics | Any Mac that runs macOS 12 | A graphics card with up-to-date drivers; a dedicated (NVIDIA / AMD) card for large shows |
+| Graphics | Any Mac that runs macOS 13 | A graphics card with up-to-date drivers; a dedicated (NVIDIA / AMD) card for large shows |
 
 Each Mac app comes as a native Apple silicon build and an Intel build. (The Intel build also runs on Apple silicon, through Rosetta 2, but the Apple silicon build is faster.)
 
@@ -54,7 +54,7 @@ For a show network, a wired gigabit network is recommended for display computers
 1. Open the **.pkg** and follow the steps (Welcome ▸ Install ▸ Done), or open the **.dmg** and drag the app to **Applications**.
 2. The apps are not signed by a paid Apple developer account, so the first time macOS warns that it can't check who made them:
    - **macOS 15 and later:** open **System Settings ▸ Privacy & Security**, scroll down, click **Open Anyway**, and confirm.
-   - **macOS 12 to 14:** right-click the file ▸ **Open** ▸ **Open**.
+   - **macOS 13 to 14:** right-click the file ▸ **Open** ▸ **Open**.
 3. When asked, allow the app to find devices on your **Local Network**. Display computers and Production need this to find each other.
 
 On a Mac used as a **display computer**, StageWall Display needs permission once for some features. It asks when they're first used:
@@ -132,7 +132,7 @@ Documents/StageWall/Gala Night/
 - **Layer names:** type a name in the box at the top of a layer. The timeline shows it. An empty box goes back to Layer 2, Layer 3 and so on.
 - **Layer size and position:** every layer has its own **X**, **Y**, **Width** and **Height** in the screen's pixels, measured from the screen's top left corner. **Fill screen** covers the whole screen again, **Centre** puts the layer in the middle. What hangs over the edge of the screen is cut off. **Delete layer** removes the layer; Undo brings it back with its media.
 - **Properties in a pop-up window:** double-click a screen's or a layer's name on the timeline. For a layer the window shows only that layer. Drag it by its title; Esc or ✕ closes it.
-- **Live input:** a screen's content can be **Live input (camera, capture card, NDI)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
+- **Live input:** a screen's content can be **Live input (camera, capture card, NDI®)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
 - **Media formats:** the show runs on HAP video, WAV audio and PNG pictures. Anything else you add is converted by itself. See [Media formats](#media-formats).
 - **NDI sources** on the network can be a Live input too, received by StageWall itself. See [Showing an NDI source](#showing-an-ndi-source).
 - **Number boxes take calculations:** for example `18*0.5`, `3840/128` or `(6+4)*2` (`x`, `×` and `÷` work too). Press **Enter** or leave the box to apply it. **↑ / ↓** step the value, and Shift makes the steps 10× larger.
@@ -197,7 +197,7 @@ Good to know:
 - One full-HD source at 60 fps needs roughly 150 Mbit/s, 4K about 250 to 400. Use a wired 1 Gb/s network or faster.
 - The source must be in the same network (or set up in NDI Access Manager). On a Mac, allow **Local Network** when macOS asks.
 
-NDI® is a registered trademark of Vizrt NDI AB.
+NDI® is a registered trademark of Vizrt NDI AB. More about NDI: [ndi.video](https://ndi.video/).
 
 ### Slides (PDF, PowerPoint and Keynote)
 
@@ -322,8 +322,9 @@ The window says **Ready for the show**, or lists what to fix with a button that 
 
 ### Health and safety nets
 
-- **Health:** each display computer's card shows its frame rate and dropped video frames next to its sync. Production warns as soon as a display computer drops off the network, falls more than half a second out of sync, plays below 24 frames a second, drops many frames, or its graphics card reaches 85 °C. The card is marked red, and the **Display computers** button shows ⚠ with the count.
+- **Health:** each display computer's card shows its frame rate and dropped video frames next to its sync. Production warns as soon as a display computer drops off the network, falls more than half a second out of sync, plays below 24 frames a second, drops many frames, or its graphics card reaches 85 °C. The card is marked red, and the **Screen Deck** button shows ⚠ with the count.
 - **Watchdog:** if StageWall Display's page crashes, or stops responding for 8 seconds, it restarts by itself and rejoins the show.
+- **Crash logs:** both apps keep a log of crashes and errors on the computer. After a crash, Production offers to save a report; a display computer only writes its log, so nothing appears on stage. See [Sending a crash report](#sending-a-crash-report).
 - **Start at Login:** StageWall Display's File menu can start it when you log in (Mac and Windows), for unattended display computers.
 - **Backup Production:** a second Production can stand by for the main one. Open the same project on it (copy the project folder), and in its **Screen Deck** panel set **Backup for** to the main Production. It watches the main one every second and learns its display computers. If the main one stops answering for 3 seconds, the backup adds those display computers and takes over at the exact frame they're playing, without a jump. It then stays in charge until you choose otherwise.
 
@@ -407,13 +408,20 @@ The scenario that starts by itself when the playing one ends is marked **NEXT** 
 - Windows blocks dragging from Explorer into a program that runs as administrator. Close StageWall Production and start it from its normal shortcut. If it still happens, open the shortcut's **Properties ▸ Compatibility** and untick **Run this program as an administrator**.
 - Double-clicking a screen in the 3D view to load media works either way.
 
+### Sending a crash report
+
+1. In StageWall Production or StageWall Display, choose **Help ▸ Save Crash Report…** On a display computer it's also in the StageWall Display menu in the menu bar (Mac) or system tray (Windows).
+2. Save the .zip, and send it with a line about what you were doing when it happened.
+
+The report holds the app's version, the computer's system, graphics card and displays, StageWall's log (which can name files and network addresses), and the last crash files. A crash file is a small copy of the app's memory at that moment, so it can hold pieces of the show. StageWall never sends anything by itself. If a display computer crashed, save the report on that computer.
+
 **A display computer doesn't appear in Production**
 - Both computers must be on the same network, and the network must be **Private** on Windows.
 - Allow the app on the network: Local Network on a Mac, Firewall (Private networks) on Windows.
 - Type the Director's IP address on StageWall Display's status screen.
 
 **macOS says the app can't be opened**
-Use **Open Anyway** (macOS 15 and later) or right-click ▸ **Open** (macOS 12 to 14), as described in [Install](#mac).
+Use **Open Anyway** (macOS 15 and later) or right-click ▸ **Open** (macOS 13 to 14), as described in [Install](#mac).
 
 **Windows says "Windows protected your PC"**
 Click **More info** ▸ **Run anyway**.
@@ -471,6 +479,7 @@ The automatic tests can't measure real playback or the Mac- and Windows-only par
 ```
 chromium/                      App shell (Electron), the same for Mac and Windows
   main.js                      Windows, menus, tray, StageWall Display mode
+  crashlog.js                  Crash logs, and the report a customer can send
   net.js                       Production and display computers: show server, discovery, media, updates
   remote.js                    Remote control: screen capture, mouse and keyboard (the live video is in the page)
   project.js                   Project folders in Documents/StageWall

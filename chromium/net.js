@@ -1,4 +1,4 @@
-// Director and display computers, like WATCHOUT's Director and Runners.
+// Director (StageWall Production) and display computers.
 // Display computers (StageWall Display, or Production in display mode) announce themselves on the network
 // with a UDP beacon (port 47811) and wait. The Director (StageWall Production) lists every display it hears,
 // and adding one tells it (HTTP, port 47812) to connect: it then downloads the show and its media over

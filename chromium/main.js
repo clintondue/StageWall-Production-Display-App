@@ -24,7 +24,7 @@ const PKG = require('./package.json');
 const NAME = PKG.productName || 'StageWall Production';
 // this build: version, a build code made from the app's own code (the same code always has the same
 // code, wherever it was built) and when it was built; global.STAGEWALL_INSTALLED is set when an update runs
-const BUILD = Object.assign(require('./build.js').of(__dirname), { version: PKG.version, updated: !!global.STAGEWALL_INSTALLED });
+const BUILD = Object.assign(require('./build.js').of(__dirname), { version: PKG.version, engine: process.versions.electron, updated: !!global.STAGEWALL_INSTALLED });
 ipcMain.on('build-info', (e) => { e.returnValue = BUILD; });
 // Updates: StageWall Production looks at the repository's latest release (quietly a minute after it starts, or from
 // Help ▸ Check for Updates), downloads the installer for this computer, checks it and opens it
@@ -97,12 +97,14 @@ async function checkUpdates(loud) {
     setTimeout(() => app.quit(), 1500);
   } finally { updating = false; }
 }
+// NDI's licence asks for this line in the About box
+const NDI_LINE = 'NDI® is a registered trademark of Vizrt NDI AB. ndi.video';
 function showAbout() {
   const { dialog } = require('electron');
   dialog.showMessageBox(win || undefined, { type: 'info', title: 'About ' + NAME, message: NAME,
-    detail: `Version ${String(PKG.version).replace(/\.0$/, '')}\nBuild ${BUILD.build}${BUILD.updated ? ' (updated from StageWall Production)' : ''}\nBuilt ${BUILD.date}`, buttons: ['OK'] });
+    detail: `Version ${String(PKG.version).replace(/\.0$/, '')}\nBuild ${BUILD.build}${BUILD.updated ? ' (updated from StageWall Production)' : ''}\nBuilt ${BUILD.date}\n\n${NDI_LINE}`, buttons: ['OK'] });
 }
-if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: NAME, applicationVersion: String(PKG.version).replace(/\.0$/, ''), version: 'Build ' + BUILD.build + ' · ' + BUILD.date });
+if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: NAME, applicationVersion: String(PKG.version).replace(/\.0$/, ''), version: 'Build ' + BUILD.build + ' · ' + BUILD.date, credits: NDI_LINE });
 const LOCKED = PKG.stagewallRole === 'display';
 const WEB_VERSION = 'https://clintondue.github.io/3D-LED-Visualizer-web/';
 app.setName(NAME);
@@ -112,6 +114,8 @@ app.setName(NAME);
 nativeTheme.themeSource = 'dark';
 
 let win = null;
+// crash logs on this computer, and Help ▸ Save Crash Report (crashlog.js)
+const CRASH = require('./crashlog.js')({ app, ipcMain, name: NAME, build: BUILD, getWin: () => win });
 // Director (editing) or display computer (shows its outputs for a Director on the network); see net.js
 // remote control: StageWall Display's screen gets out of the way (still painting) and comes back only if it was showing
 let awayShown = false, remoteAway = false;
@@ -135,6 +139,9 @@ if (!LOCKED) { try { require('./convert.js')({ app, ipcMain, prj: PRJ }); } catc
 // fast one, not the built-in chip; and use the graphics card even where Chromium is unsure of its driver
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+// a computer without a working graphics card still draws the 3D view, slowly and with a warning; Chromium 137 and
+// later only do that when asked. The page is the app's own, so nothing from the web is drawn this way
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 // keep drawing and playing when a window is covered (a display computer's own window sits behind its
 // full-screen outputs): no occlusion detection, no backgrounding of covered windows or their timers
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns');
@@ -147,6 +154,7 @@ if (DISPLAY) app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-re
 // Windows blocks dragging files from Explorer into a program that runs as administrator: say so, and offer to start
 // again as the normal user. Asked once; not again when that didn't help (an account that is always administrator).
 function checkAdmin() {
+  const { dialog } = require('electron');
   if (process.platform !== 'win32' || LOCKED || !app.isPackaged) return;
   const fs = require('fs'), { execFile, spawn } = require('child_process'), mark = path.join(app.getPath('userData'), 'admin-asked');
   execFile('whoami', ['/groups'], { windowsHide: true }, async (err, out) => {
@@ -302,7 +310,7 @@ function menu() {
       { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' } ] },
     // StageWall Display: its Minimize keeps the screen painting (see toGhost), so it replaces the standard one
     LOCKED ? { label: 'Window', submenu: [{ label: 'Minimize', click: minimizeScreen }, { label: 'Show Display Screen', click: showScreen }, { type: 'separator' }, { role: 'close' }] } : { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'About ' + NAME, click: showAbout }, ...(LOCKED ? [] : [{ label: 'Check for Updates…', click: () => checkUpdates(true) }]), { type: 'separator' }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
+    { role: 'help', submenu: [{ label: 'About ' + NAME, click: showAbout }, ...(LOCKED ? [] : [{ label: 'Check for Updates…', click: () => checkUpdates(true) }]), { label: 'Save Crash Report…', click: () => CRASH.save() }, { type: 'separator' }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
       { label: 'Graphics Info', click: () => { const w = new BrowserWindow({ width: 980, height: 820, title: 'Graphics Info', backgroundColor: '#ffffff' }); w.setMenuBarVisibility(false); w.loadURL('chrome://gpu'); } }] }
   ]);
 }
@@ -368,6 +376,7 @@ function trayMenu() {
     { label: BG && !shownByUser ? 'Running in the background with StageWall Production' : 'Running', enabled: false },
     { type: 'separator' },
     shown ? { label: 'Hide Display Screen', click: hideScreen } : { label: 'Show Display Screen', click: showScreen },
+    { label: 'Save Crash Report…', click: () => CRASH.save() },
     { type: 'separator' },
     { label: 'Quit StageWall Display', click: () => app.quit() }
   ]));
@@ -418,6 +427,7 @@ app.whenReady().then(() => {
   if (LOCKED && process.platform === 'win32') { const os = require('os'), up = () => { for (const m of app.getAppMetrics()) try { if (os.getPriority(m.pid) !== os.constants.priority.PRIORITY_ABOVE_NORMAL) os.setPriority(m.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch (e) {} }; setTimeout(up, 3000); setInterval(up, 10000); }
   if (LOCKED) for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => setTimeout(keepOffScreen, 300));
   if (!ONLY) return;
+  CRASH.started();
   HZ = require('./hz.js')({ screen });
   launchLocalDisplay();
   if (BG && app.dock) app.dock.hide();

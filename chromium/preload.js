@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('stagewall', {
   control: { on: (cb) => { ipcRenderer.on('control', (_e, m) => cb(m)); }, status: (s) => ipcRenderer.send('control-status', s), info: () => ipcRenderer.invoke('control-info'), artnet: (on) => ipcRenderer.invoke('control-artnet', !!on) },
   // this app's version and build code (see build.js)
   build: (() => { try { return ipcRenderer.sendSync('build-info'); } catch (e) { return null; } })(),
+  // crash logs (crashlog.js): did the last run crash, and save the report
+  crash: { last: () => ipcRenderer.invoke('crash-last'), save: () => ipcRenderer.invoke('crash-save') },
   displays: () => ipcRenderer.invoke('displays'),
   onDisplaysChanged: (cb) => { ipcRenderer.on('displays-changed', () => cb()); },
   // the file on disk behind a loaded media file, so the Director can serve it without copying

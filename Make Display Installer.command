@@ -1,6 +1,6 @@
 #!/bin/bash
 # Double-click this file to build StageWall Display: the display-computer app for Macs that show
-# outputs for a StageWall Production Director (like a WATCHOUT Runner).
+# outputs for a StageWall Production Director.
 cd "$(dirname "$0")" || exit 1
 clear
 echo "StageWall Display: building the installers"

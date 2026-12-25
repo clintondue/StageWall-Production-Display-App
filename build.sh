@@ -42,7 +42,7 @@ DEV_ID_APP="${DEV_ID_APP:-}"
 DEV_ID_INSTALLER="${DEV_ID_INSTALLER:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 ENGINE="${ENGINE:-native}"
-ELECTRON_VERSION="33.2.1"
+ELECTRON_VERSION="45.8.2"
 
 step(){ printf '\n\033[1;34m▸ %s\033[0m\n' "$1"; }
 notarize(){ # notarize a .zip/.dmg/.pkg and staple the ticket when possible
@@ -91,8 +91,8 @@ build_chromium(){
   local ARCH SUM ZIP URL
   # ELECTRON_ARCH=x64 builds the Intel version (it also runs on Apple silicon, through Rosetta)
   case "${ELECTRON_ARCH:-$(uname -m)}" in
-    arm64) ARCH=arm64; SUM=15615ce68c1a31b0db186af8607c00a30e3f64e63642aab735b4997d0fab7631;;
-    *)     ARCH=x64;   SUM=d4ba6779efea1034b98d6ad3aef5388c16a4fe2f8938cbeb6a6547ebfe4c7bda;;
+    arm64) ARCH=arm64; SUM=4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e;;
+    *)     ARCH=x64;   SUM=5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f;;
   esac
   ZIP=".electron-cache/electron-v$ELECTRON_VERSION-darwin-$ARCH.zip"
   URL="https://github.com/electron/electron/releases/download/v$ELECTRON_VERSION/electron-v$ELECTRON_VERSION-darwin-$ARCH.zip"
@@ -111,7 +111,7 @@ build_chromium(){
   local RES="$APP/Contents/Resources" PL="$APP/Contents/Info.plist"
   rm -f "$RES/default_app.asar"
   mkdir -p "$RES/app"
-  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/crashlog.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
   # refresh-rate helper (CoreGraphics), for System refresh rate; skipped if Swift isn't installed
@@ -138,6 +138,9 @@ build_chromium(){
   # Director / display computers talk over the local network; macOS asks once, with this text
   /usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" "$PL" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string $NAME finds and talks to its Director and display computers on your local network." "$PL"
+  # screen capture (Remote control, live presentations): Chromium 142 and later ask for this text on macOS 14.2 and later
+  /usr/libexec/PlistBuddy -c "Delete :NSAudioCaptureUsageDescription" "$PL" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :NSAudioCaptureUsageDescription string $NAME captures a presentation or this Mac's screen to show it." "$PL"
   # the Director can restart or shut down a display Mac (through System Events); macOS asks once
   # live inputs (capture cards, cameras) as screen content
   /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$PL" 2>/dev/null || true

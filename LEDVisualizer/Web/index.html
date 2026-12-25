@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
-<meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage, in the spirit of media-server software such as disguise d3. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in an Wall Patch window modelled on Resolume Arena's Advanced Output: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
+<meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <style>
 :root{color-scheme:dark;--bg:#0e1015;--pn:#151820;--pn2:#1b1f29;--ln:#262b37;--ink:#e8ebf2;--mu:#8a93a6;--acc:#4f7bff;--pink:#ff5c8a;--bad:#ff4d4d}
@@ -402,6 +402,12 @@ function makeRenderer(){
 const renderer=makeRenderer();
 // which graphics chip draws the 3D view; warn when there is no graphics acceleration at all
 const GPU_NAME=(()=>{try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''}catch(e){return ''}})();
+// after a crash, StageWall Production offers the crash report (a bar, not a dialog: the show may have to go on at once)
+setTimeout(async()=>{const C=window.stagewall&&window.stagewall.crash;if(NETP||!C)return;let why='';try{why=await C.last()}catch(e){}if(!why)return;
+  const b=document.createElement('div');b.id='crash-note';b.setAttribute('role','status');
+  b.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;width:max-content;max-width:min(680px,92vw);display:flex;gap:12px;align-items:center;background:var(--pn);border:1px solid var(--ln);color:var(--tx,#e8ebf2);padding:10px 12px 10px 16px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
+  b.innerHTML=`<span>${why==='page'?'<b>StageWall had a crash and started this window again.</b>':'<b>StageWall didn\'t close normally last time.</b>'} A crash report helps us fix it. It's saved on this computer for you to send.</span><button class="pri" data-a="s" style="white-space:nowrap;flex:none">Save Crash Report</button><button data-a="x" style="flex:none" aria-label="Close">✕</button>`;
+  b.querySelector('[data-a=x]').onclick=()=>b.remove();b.querySelector('[data-a=s]').onclick=async()=>{const r=await C.save();if(r&&r.ok)b.remove()};document.body.appendChild(b)},4000);
 setTimeout(()=>{if(NETP||!/SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(GPU_NAME))return;const b=document.createElement('div');b.id='gpu-warn';
   b.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:9999;max-width:620px;background:#3a1e12;border:1px solid #c8642a;color:#ffd9c2;padding:10px 38px 10px 14px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
   b.innerHTML='<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
@@ -705,7 +711,7 @@ function drawInto(){
   });
 }
 
-/* ---------- Advanced Output (like Resolume Arena): composition -> slices -> output screens -> LED pixel maps ---------- */
+/* ---------- Wall Patch: composition -> slices -> output screens -> LED pixel maps ---------- */
 // state.ao = {screens:[{id,name,on,w,h,col,slices:[slice]}]}. A slice takes an input region of the composition,
 // masks, colours and soft-edges it, and places it (move/scale/rotate/flip/corner pin) on its screen's raster.
 // Every LED screen reads its pixels from a screen (s.feed) at its pixel map (s.fx, s.fy), like an LED processor.
@@ -2339,7 +2345,8 @@ async function ndiLook(){ // while the list is on the screen
 function ndiList(r){const j=JSON.stringify([NDI.list,NDI.err,NDI.known]);NDI.list=(r.sources||[]).slice().sort((a,b)=>a.localeCompare(b));NDI.err=r.error;NDI.known=!!r.known;
   if(j!==JSON.stringify([NDI.list,NDI.err,NDI.known])){const e=$('p-dev');if(e&&e!==document.activeElement)renderProps()}}
 setInterval(()=>{if(ndiOn()&&!NETP&&$('p-dev'))ndiLook()},3000);
-function liveNote(s){const nd=(s.dev||'').startsWith('ndi:');
+const liveNote=s=>liveNote1(s)+(ndiOn()?' <a href="https://ndi.video/" target="_blank" rel="noopener">About NDI®</a>':''); // NDI's licence asks for this link where NDI is chosen
+function liveNote1(s){const nd=(s.dev||'').startsWith('ndi:');
   if(ndiOn()&&NDI.err==='runtime')return `${nd?'This computer can\'t show it: NDI is not installed here.':'For NDI sources,'} ${nd?'Install':'install'} the free <a href="https://ndi.video/tools/" target="_blank" rel="noopener">NDI Tools</a> on this computer and on every display computer that shows them.`;
   return nd?'Every computer that shows this screen receives the source itself, without sound. Each one needs the free <a href="https://ndi.video/tools/" target="_blank" rel="noopener">NDI Tools</a>.':'Each computer shows its own input of this name: a display computer, the capture card plugged into it.'}
 const NDIW=`onmessage=async e=>{
@@ -4185,7 +4192,7 @@ async function netDoPrep(m){
 }
 
 
-/* ---------- Wall Patch window (laid out like Resolume Arena's Advanced Output) ---------- */
+/* ---------- Wall Patch window ---------- */
 // top: presets and the Composition / Output Transformation tabs; left: screens and their
 // slices; middle: canvas; right: properties of the selected screen or slice. Opens in its own window.
 const AOCSS=`#ao{position:absolute;inset:0;display:flex;flex-direction:column;background:#0b0d12;z-index:2;color:var(--ink)}
@@ -4754,7 +4761,7 @@ function aoDraw(){
   if(performance.now()<AO.identUntil&&AO.identScr===sc.id){g.fillStyle='rgba(79,123,255,.25)';g.fillRect(x0,y0,ww,hh)}
 }
 
-/* ---------- video outputs: every screen can go to its own device, like Resolume's output devices ---------- */
+/* ---------- video outputs: every screen can go to its own device ---------- */
 // Disabled, a Window (move it anywhere; double-click for full screen), or any display connected to the Mac
 // (Chromium app), where the screen plays full screen at the display's resolution.
 const OUT={wins:new Map(),devs:{},displays:[]};
@@ -5047,6 +5054,8 @@ function netBuildRow(p){
   const mine=netMyBuild(),b=p.status&&p.status.build,up=NET.upd&&NET.upd[p.id];
   if(!mine)return '';
   if(!b)return `<div class="note warn">This display computer runs an older StageWall Display that doesn't report its build and can't be updated from here. Install StageWall Display ${esc(String(mine.version).replace(/\.0$/,''))} on it once by hand; after that it can be updated from Production.</div>`;
+  // an update from Production brings StageWall's own code, not the engine (Electron) under it: that needs the installer
+  if(mine.engine&&parseInt(b.engine||0)<parseInt(mine.engine))return `<div class="note warn">This display computer has an older engine than Production, without the latest security fixes. Run the StageWall Display ${esc(String(mine.version).replace(/\.0$/,''))} installer on it once; after that it can be updated from here again.</div>`;
   if(b.build===mine.build)return `<small class="bld">StageWall Display build ${esc(b.build)} · same as Production</small>`;
   return `<div class="note warn upd">Build ${esc(b.build)}${b.date?' ('+esc(b.date)+')':''} · Production runs build ${esc(mine.build)} (${esc(mine.date)}).
     <button data-id="${esc(p.id)}" data-a="update"${up&&Date.now()-up<90000?' disabled':''} title="Install Production's build on this computer. StageWall Display restarts; its outputs are dark for a few seconds">${up&&Date.now()-up<90000?'Updating…':'Update StageWall Display'}</button></div>`;

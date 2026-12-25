@@ -22,6 +22,10 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [✅] Help ▸ About shows version 1.3.4 and the same build code on every computer.
 - [✅] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [✅] Help ▸ Check for Updates answers (up to date, or a newer release).
+- [ ] About (Help menu, and the app menu on a Mac) shows "NDI® is a registered trademark of Vizrt NDI AB", in both apps.
+- [ ] Help ▸ Save Crash Report… saves a .zip on Mac and Windows, in Production and in StageWall Display (also from its tray / menu bar menu).
+- [ ] End StageWall Production in Task Manager / Activity Monitor (Force Quit) and open it again: it offers the crash report. Close it normally and open it: it doesn't.
+- [ ] An older StageWall Display (1.3.4 or before) is marked in Screen Deck as needing the new installer.
 
 ## 2. Screen Deck
 

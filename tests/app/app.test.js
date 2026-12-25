@@ -74,6 +74,32 @@ async function round(minimized) {
   await restore(); L = await live(); const st = await status(); ok('restored: Production and the display agree' + tag, L && Math.abs(L.T - st.time) < 0.5 && L.playing === st.playing, { display: L, production: st.time });
 }
 
+// crash logs: the window's page crashes, then the whole app; Production comes back and offers the report, which holds it all
+async function crashes(prod) {
+  console.log('Crash logs:');
+  const UD = path.join(TMP, 'ud-prod'), OUT = path.join(TMP, 'report.zip'), logs = () => fs.readFileSync(path.join(UD, 'logs', 'stagewall.log'), 'utf8');
+  const bar = () => until(() => page(PROD, "const n=document.getElementById('crash-note');return n&&n.textContent"), 40000);
+  ok('nothing to report after a normal start', !(await page(PROD, "return !!document.getElementById('crash-note')")) && /started · engine \d/.test(logs()));
+  await page(PROD, "setTimeout(()=>{throw new Error('a test error')},0);return 1"); await wait(800); ok('an error in the page is in the log', /\[page error\].*a test error/.test(logs()), logs());
+  const list = await (await fetch(`http://127.0.0.1:${PROD}/json`)).json(), t = list.find((x) => x.type === 'page' && /index\.html/.test(x.url)), ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r)); ws.send(JSON.stringify({ id: 1, method: 'Page.crash' })); await wait(3000); try { ws.close(); } catch (e) {}
+  ok('the page crashed: it loads again and offers the report', /had a crash/.test(await bar() || '')); ok('and it is in the log', /\[page crashed\]/.test(logs()), logs());
+  const P = procs[procs.length - 1]; P.kill('SIGKILL'); await wait(2500);
+  // the same app again, with the file dialog answered for it
+  fs.writeFileSync(path.join(prod, 'test-main.js'), `const {dialog,shell}=require('electron');dialog.showSaveDialog=async()=>({canceled:false,filePath:${JSON.stringify(OUT)}});shell.showItemInFolder=()=>{};require('./main.js');`);
+  const pk = path.join(prod, 'package.json'), j = JSON.parse(fs.readFileSync(pk, 'utf8')); j.main = 'test-main.js'; fs.writeFileSync(pk, JSON.stringify(j));
+  const again = () => start(ELECTRON, ['--no-sandbox', `--remote-debugging-port=${PROD}`, `--user-data-dir=${UD}`, prod]);
+  let p = again(); ok('the app was killed: the next start says so', /close normally/.test(await bar() || ''));
+  if (process.env.SHOTS) try { execFileSync('import', ['-window', 'root', path.join(process.env.SHOTS, 'crash-bar.png')], { env }); } catch (e) {}
+  await page(PROD, "document.querySelector('#crash-note [data-a=s]').click();return 1"); await until(() => fs.existsSync(OUT) && fs.statSync(OUT).size > 500, 15000); await wait(500);
+  const z = execFileSync('python3', ['-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip(),*z.namelist());print(z.read("report.txt").decode());print(z.read("stagewall.log").decode())', OUT]).toString();
+  ok('Save Crash Report makes a .zip with the report, the log and a crash file', /^None report\.txt .*stagewall\.log.*\.dmp/.test(z) && /Engine\s+Electron \d/.test(z) && /a test error/.test(z), z.slice(0, 1500));
+  ok('without the user\'s home folder in it', !z.includes(os.homedir() + '/'));
+  if (process.env.SHOTS) fs.copyFileSync(OUT, path.join(process.env.SHOTS, 'report.zip'));
+  p.kill('SIGTERM'); await wait(3000); p = again(); await until(() => page(PROD, 'return !!NET'), 30000); await wait(6000);
+  ok('closed normally: the next start says nothing', !(await page(PROD, "return !!document.getElementById('crash-note')")), logs());
+}
+
 (async () => {
   console.log('Starting a screen, StageWall Display and StageWall Production…');
   start('Xvfb', [XD, '-screen', '0', '1600x1000x24', '-nolisten', 'tcp']); await wait(1500); start('openbox', []); await wait(1000);
@@ -89,5 +115,6 @@ async function round(minimized) {
   console.log('Minimize and restore with no commands:');
   await osc('/stagewall/play', '1'); await wait(1000); await minimize(); const free = await page(PROD, 'return !!NET.free'); await wait(4000); await restore(); await wait(1500);
   const L = await live(), s = await status(); ok('the display keeps playing on its own, and Production picks up from it', free && L && L.playing && s.playing && Math.abs(L.T - s.time) < 0.5, { display: L, production: s.time });
+  await crashes(prod);
   quit(); done('app');
 })().catch((e) => { console.log('  FAIL ' + e.stack); quit(); process.exit(1); });
