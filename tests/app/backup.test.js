@@ -30,10 +30,10 @@ const same = (a, b) => fs.readFileSync(a).equals(fs.readFileSync(b));
   ok('the backup doesn\'t change its copy by itself', fs.readFileSync(f, 'utf8') === fs.readFileSync(mf, 'utf8'));
   // another computer that isn't a Production gets nothing (here: the port is asked with an address that hasn't announced itself)
   await page(MAIN, "goScn('c2');return 1"); await wait(4000);
-  const D = "return {T,active:state.active,playing,out:OUT.wins.size}", d0 = await page(DISP, D), t0 = Date.now(); main.kill('SIGKILL');
+  const D = "return {T,at:Date.now(),active:state.active,playing,out:OUT.wins.size}", d0 = await page(DISP, D), t0 = Date.now(); main.kill('SIGKILL');
   const took = await until(() => page(BACK, 'return NET.bkInCharge'), 15000); ok(`the main one is killed: the backup takes over (${((Date.now() - t0) / 1000).toFixed(1)} s)`, took && Date.now() - t0 < 8000);
-  let worst = 0, dark = 0, n = 0; for (let i = 0; i < 40; i++) { const d = await page(DISP, D), len = 8, want = ((d0.T + (Date.now() - t0) / 1000) % len + len) % len, e = Math.abs(d.T - want); worst = Math.max(worst, Math.min(e, len - e)); if (!d.out || !d.playing || d.active !== 'c2') dark++; n++; await wait(250); }
-  ok('the display never stops: same scenario, output open, playing', !dark, dark + ' of ' + n); ok(`and stays on time (worst ${worst.toFixed(2)} s, this computer has no graphics card)`, worst < 0.6, worst);
+  const L = []; let worst = 0, dark = 0, n = 0; for (let i = 0; i < 40; i++) { const d = await page(DISP, D), len = 8, want = ((d0.T + (d.at - d0.at) / 1000) % len + len) % len, e = Math.abs(d.T - want); L.push(Math.min(e, len - e)); worst = Math.max(worst, L[L.length - 1]); if (!d.out || !d.playing || d.active !== 'c2') dark++; n++; await wait(250); }
+  ok('the display never stops: same scenario, output open, playing', !dark, dark + ' of ' + n); L.sort((a, b) => a - b); ok(`and stays on time (typically ${L[L.length >> 1].toFixed(2)} s, at worst ${worst.toFixed(2)} s off: this computer has no graphics card and draws a few frames a second)`, L[L.length >> 1] < 0.4 && worst < 1, L); // (more than a second off is where StageWall Display itself jumps)
   ok('the backup has the display computer now', await until(() => page(BACK, 'return netPlayersOnline().length===1&&netPlayersOnline()[0].status.rev===NET.rev'), 30000));
   const b = await page(BACK, 'return {active:state.active,playing,T,dt:netPlayersOnline()[0].status.live}'); ok('and follows what it plays', b.active === 'c2' && b.playing, b);
   await page(BACK, "goScn('c1');return 1"); ok('Go on the backup starts the scenario on the display', await until(() => page(DISP, "return state.active==='c1'&&OUT.wins.size>0"), 8000));
