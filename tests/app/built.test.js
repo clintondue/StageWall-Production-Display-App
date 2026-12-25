@@ -27,7 +27,7 @@ const home = path.join(TMP, 'home'); fs.mkdirSync(path.join(home, 'Documents'), 
 const log = fs.openSync(path.join(TMP, 'log.txt'), 'w');
 const app = spawn(exe, [...args, '--remote-debugging-port=' + PORT, '--user-data-dir=' + path.join(TMP, 'data'), '--use-mock-keychain', '--use-fake-ui-for-media-stream', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], { env: Object.assign({}, process.env, { HOME: home, STAGEWALL_NO_UPDATE: '1', STAGEWALL_NO_UPDATE_CHECK: '1' }), stdio: ['ignore', log, log] });
 const quit = () => { try { app.kill('SIGKILL'); } catch (e) {} }; process.on('exit', quit);
-const over = setTimeout(() => { ok('finished in time', false); show(); process.exit(1); }, 420000);
+const over = setTimeout(() => { ok('finished in time', false); show(); process.exit(1); }, 600000);
 const show = () => { try { console.log(fs.readFileSync(path.join(TMP, 'log.txt'), 'utf8').split('\n').slice(-25).join('\n')); } catch (e) {} };
 
 let ws, n = 0; const wait4 = new Map(), errs = [];
@@ -61,7 +61,11 @@ const pic = () => E(`const [k,r]=[...DK.on][0]||[];if(!r)return null;const v=r.c
   ok('the right arrow goes on, click by click', steps.size >= 4, [...steps].join(' ')); ok('and the picture changes with it', changed >= 2, changed); await shot('slide-later');
   await key('ArrowLeft', 37); await wait(1500); ok('the left arrow goes back', (await step()) !== [...steps].pop(), await step());
 
-  await E(`state.screens.push(mk({name:'Video',pw:16,ph:9,x:6,y:3,z:-3,pitch:5,src:'black'}));state.sel=state.screens[1].id;syncScreens();renderAll();commit()`);
+  // the demo show: finished HAP video from the installed app, played from its project folder. When that isn't smooth here, the notes say what is slow
+  { const why = () => E(`const L=[...HAP.players],t0=performance.now();let gl='';try{const g=document.createElement('canvas').getContext('webgl2');gl=g?(g.getExtension('WEBGL_compressed_texture_s3tc')?'s3tc':'no s3tc')+' '+g.getParameter(g.VERSION):'none'}catch(e){gl=String(e)}await new Promise(r=>requestAnimationFrame(r));return JSON.stringify({failed:HAP.failed,G:HAP.G.length,players:L.map(p=>[p.name,p.ready,p.err||'',p.total]),gl,frame:Math.round(performance.now()-t0),project:PRJ&&PRJ.name})`).catch(String);
+    await E('demoOpen();return 1'); const t = Date.now(), on = await until(() => E("return PRJ&&PRJ.name==='StageWall Demo'&&liveVids().length>=2&&liveVids().every(v=>v._hap&&v.readyState>=2)"), 120000); ok('the demo show plays its HAP video' + (on ? ` (after ${((Date.now() - t) / 1000).toFixed(0)} s)` : ''), on, await why()); await shot('demo'); console.log('  hap: ' + await why()); }
+  await E('await prjLeave();newProject();state.screens.push(mk({name:"A"}));syncScreens();renderAll();commit()');
+  await E(`state.screens.push(mk({name:'Video',pw:16,ph:9,x:6,y:3,z:-3,pitch:5,src:'black'}));state.sel=state.screens[state.screens.length-1].id;syncScreens();renderAll();commit()`);
   await load('clip.mp4');
   ok(nogl ? 'an MP4 is converted to HAP and opens' : 'an MP4 is converted to HAP and plays', await until(() => E('return liveVids().some(v=>v._hap&&v.readyState>=2)'), 240000), await E('return JSON.stringify([...screenMedia.values()].map(m=>{const x=mcOf(m.el._file)||{};return [m.name,x.s,x.err,x.p]}))'));
   ok('its sound became a WAV', await until(() => E('return collectMedia().files.some(f=>/\\.wav$/i.test(f.name))'), 20000), await E('return collectMedia().files.map(f=>f.name).join()'));
