@@ -10,8 +10,7 @@ const welcome = "try{localStorage.setItem('stagewall-welcomed','1')}catch(e){}do
   const file = path.join(a.docs, 'Test', 'Test.json'), show = () => JSON.parse(fs.readFileSync(file, 'utf8')), asked = () => { try { return fs.readFileSync(path.join(a.downloads, 'asked.txt'), 'utf8'); } catch (e) { return ''; } };
   await inside(P, "document.getElementById('b-new').click();await new Promise(r=>setTimeout(r,300));document.getElementById('pjn-n').value='Test';document.getElementById('pjn-f').requestSubmit();return 1"); await until(() => fs.existsSync(file)); await wait(2500);
   console.log('Saving:');
-  if (process.getuid && process.getuid() === 0) { // (root may write everywhere: a folder in the way of the file does the same)
-    await inside(P, `state.scenarios[0].name='While blocked';renderScn();return 1`); fs.mkdirSync(file + '.tmp'); } else fs.mkdirSync(file + '.tmp');
+  await inside(P, `state.scenarios[0].name='While blocked';renderScn();return 1`); fs.mkdirSync(file + '.tmp'); // a folder in the way of the file: nobody can write it
   await inside(P, 'commit();return 1'); ok('an automatic save that fails says so, and stays on the screen', /NOT saved/.test(await until(() => page(P, "return document.getElementById('save-bad')?.innerText"), 6000) || ''));
   ok('and the updater isn\'t told that it was saved', await inside(P, 'return await stagewallSave()') === false); H.shot('save-bad');
   close(); ok('closing asks first, and Go Back stays', await until(() => /couldn't be saved completely/.test(asked()), 8000) && a.exitCode == null && await inside(P, 'return 1') === 1, asked());
