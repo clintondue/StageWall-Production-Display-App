@@ -1,6 +1,7 @@
 # Builds every installer on GitHub's own computers, so you don't need a Mac yourself:
 #   StageWall Production and StageWall Display for Mac (.pkg and .dmg, for Intel and for Apple silicon) and for Windows (Setup.exe)
-#  • Every push to main: Actions tab ▸ latest "Build installers" run ▸ "Artifacts" ▸ StageWall-Windows, StageWall-Mac-Intel, StageWall-Mac-AppleSilicon
+#  • A push to main builds only when the version in chromium/package.json is new. A run by hand always builds:
+#    Actions tab ▸ the run ▸ "Artifacts" ▸ StageWall-Windows, StageWall-Mac-Intel, StageWall-Mac-AppleSilicon (kept for one day)
 #  • When the version in chromium/package.json is new, the run also publishes a Release (such as v1.3.2) with all the installers
 #    in the public repository StageWall-Downloads: that is what Help ▸ Check for Updates finds. The same version is never published twice.
 #    It needs the secret DOWNLOADS_TOKEN (a fine-grained token for StageWall-Downloads, Contents: read and write).
@@ -33,6 +34,7 @@ jobs:
       windows: ${{ steps.p.outputs.windows }}
       try: ${{ steps.p.outputs.try }}
       publish: ${{ steps.p.outputs.publish }}
+      build: ${{ steps.p.outputs.build }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -54,11 +56,13 @@ jobs:
                  [ "$HAS_TOKEN" = true ] || { echo "::error::The secret DOWNLOADS_TOKEN is missing, so v$V can't be published"; exit 1; }
                  publish=yes; [ "$SIGN_MAC" != on ] || mac=real; [ "$SIGN_WINDOWS" != on ] || windows=real; fi;;
           esac
-          echo "v$V · Mac: $mac · Windows: $windows · publish: $publish"
-          printf 'mac=%s\nwindows=%s\ntry=%s\npublish=%s\n' $mac $windows $try $publish >> "$GITHUB_OUTPUT"
+          build=$publish; [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || build=yes
+          echo "v$V · build: $build · Mac: $mac · Windows: $windows · publish: $publish"
+          printf 'mac=%s\nwindows=%s\ntry=%s\npublish=%s\nbuild=%s\n' $mac $windows $try $publish $build >> "$GITHUB_OUTPUT"
   mac:
     name: Mac (${{ matrix.name }})
     needs: plan
+    if: needs.plan.outputs.build == 'yes'
     # the certificates are kept in the environment "signing"; builds that aren't signed for real don't touch it
     environment: ${{ needs.plan.outputs.mac == 'real' && 'signing' || '' }}
     # GitHub's Intel Macs build both kinds; its Apple silicon Macs are often all taken
@@ -124,6 +128,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && matrix.arch == 'x64'
         with:
+          retention-days: 1
           name: Mac-test-pictures
           path: dist-shots/*
           if-no-files-found: ignore
@@ -131,6 +136,7 @@ jobs:
         run: ROLE=display ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mv build-display/*.dmg build-display/*.pkg dist/
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: StageWall-Mac-${{ matrix.name }}
           path: dist/*
       - name: Remove the certificates
@@ -139,6 +145,7 @@ jobs:
   windows:
     name: Windows
     needs: plan
+    if: needs.plan.outputs.build == 'yes'
     environment: ${{ needs.plan.outputs.windows == 'real' && 'signing' || '' }}
     runs-on: ubuntu-latest
     steps:
@@ -163,10 +170,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: needs.plan.outputs.windows == 'test'
         with:
+          retention-days: 1
           name: Windows-test-root # only for the check below; don't install it on your own computer
           path: ${{ env.TESTROOT }}
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: StageWall-Windows
           path: dist/*
   # a signed or test-signed build, installed and run on a real Windows and on an Apple silicon Mac
@@ -215,7 +224,7 @@ jobs:
           Start-Sleep 15; foreach ($n in 'StageWall Production','StageWall Display') { if (Test-Path "$env:ProgramFiles\$n\$n.exe") { throw "$n is still there" } }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: Windows-test-pictures, path: dist-shots/*, if-no-files-found: ignore }
+        with: { retention-days: 1, name: Windows-test-pictures, path: dist-shots/*, if-no-files-found: ignore }
   try-mac:
     name: Try it on Apple silicon
     needs: [plan, mac]
@@ -237,7 +246,7 @@ jobs:
         run: SHOTS=dist-shots node tests/app/built.test.js "/Applications/StageWall Production.app"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: Mac-AppleSilicon-test-pictures, path: dist-shots/*, if-no-files-found: ignore }
+        with: { retention-days: 1, name: Mac-AppleSilicon-test-pictures, path: dist-shots/*, if-no-files-found: ignore }
   release:
     name: Release (when the version is new)
     needs: [plan, mac, windows]
