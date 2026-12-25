@@ -24,6 +24,8 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/backup.test.js` | A backup Production copies the show by itself; the main one is killed; the display computer doesn't stop, and the backup goes on |
 | `app/update.test.js` | Updating and going back: never during a show, damaged downloads refused, the project saved first, install when closing |
 | `app/safety.test.js` | The app as installed: closing right after a change, saves that fail, a crash, shows that bring code, its security policy, remote control |
+| `app/media.test.js` | Undo after deleting a screen or scenario, no Undo into the show before, files that are missing for a while, saving while the show is locked |
+| `app/old.test.js` | StageWall Display 1.4.1 as it was released, with this Production, as on two computers: it joins, plays, comes back and gets updated |
 | `app/built.test.js` | The built app, run once on a Mac in the cloud build: PowerPoint in the built-in player, a conversion, the NDI receiver |
 | `app/app.test.js` | Both apps running: every command and MIDI and Art-Net timecode reach the display computer, with Production's window open and minimized; a crash, and the report it offers |
 

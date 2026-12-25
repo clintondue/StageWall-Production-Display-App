@@ -71,6 +71,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Range', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Max-Age': '7200', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' };
   // StageWall's own pages have no web address: a page from a website gets nothing
   const website = (req) => /^https?:/i.test(req.headers.origin || '');
+  const address = (req, res) => { try { return new URL(req.url, 'http://x'); } catch (e) { res.writeHead(400); res.end(); return null; } };
   const json = (res, code, obj) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, cors)); res.end(JSON.stringify(obj)); };
   const udp = () => { const u = dgram.createSocket({ type: 'udp4', reuseAddr: true }); u.on('error', () => {}); return u; };
   const beaconTo = (sock, obj) => { const b = Buffer.from(JSON.stringify(obj)); for (const a of bcasts()) sock.send(b, BEACON_PORT, a, () => {}); };
@@ -117,7 +118,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     const local = isLocal;
     // who gets the show: display computers that this Production added (by address, kept over a restart) and this computer itself.
     // shortcut: an address can be faked on a network without protection; give display computers keys of their own when that matters
-    const added = (ip) => isMe(ip) || Object.values(cfg.known || {}).includes(ip);
+    const added = (ip) => !process.env.STAGEWALL_TEST_APART && isMe(ip) || Object.values(cfg.known || {}).includes(ip);
     const OPEN = ['/time', '/hello', '/nonce', '/update/manifest', '/update/file', '/project', '/project/file'];
     // a backup Production gets the project once somebody here allowed it, by its key; after a No nobody is asked again until the next start
     const nonce = PAIR.nonces(), prjPass = crypto.randomBytes(24).toString('hex'); let mayAsk = true;
@@ -126,7 +127,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     const server = http.createServer((req, res) => {
       const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
       if (!local(ip) || website(req)) { res.writeHead(403); res.end(); return; }      // local network only
-      const u = new URL(req.url, 'http://x');
+      const u = address(req, res); if (!u) return;
       if (!OPEN.includes(u.pathname) && !added(ip)) return json(res, 403, { error: 'This display computer isn\'t added to this Production' });
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
       if (u.pathname === '/time') return json(res, 200, { now: Date.now() });
@@ -524,7 +525,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
       if (!isLocal(ip) || website(req)) { res.writeHead(403); res.end(); return; }
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
-      const u = new URL(req.url, 'http://x');
+      const u = address(req, res); if (!u) return;
       const cm = (req.method === 'GET' || req.method === 'HEAD') && u.pathname.match(/^\/cache\/([0-9a-f]{64})$/);
       if (cm) { // this computer's own page reads cached media here (videos stream from disk)
         if (ip !== '127.0.0.1' && ip !== '::1') { res.writeHead(403); res.end(); return; }

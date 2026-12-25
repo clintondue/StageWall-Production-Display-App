@@ -36,3 +36,7 @@ jobs:
         run: node tests/app/update.test.js
       - name: Nothing is lost, and nothing gets in
         run: node tests/app/safety.test.js
+      - name: Media stays with its show
+        run: node tests/app/media.test.js
+      - name: With StageWall Display 1.4.1
+        run: node tests/app/old.test.js
