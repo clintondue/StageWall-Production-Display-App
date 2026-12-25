@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.3.9 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.3.10 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,10 +21,10 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.3.9-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.3.9-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.3.10-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.3.10-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
-- **Releases** (right side of this page): installers published for a version.
+- **Installers:** [StageWall-Downloads ▸ latest release](https://github.com/clintondue/StageWall-Downloads/releases/latest).
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
 
 **Which one to install:**
@@ -488,7 +488,7 @@ To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.9`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.3.10`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`) and the converter's source there.
 
 ### On a Mac
 
@@ -536,6 +536,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer
   player.js                    StageWall's presentation player (drives LibreOffice's slide engine)
+downloads/                     The public downloads page, and what is copied there with each release
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
 LEDVisualizer/Web/             The app's page (index.html) with three.js, pdf.js and fonts
 LEDVisualizer/, *.xcodeproj    The WebKit edition (Mac only)

@@ -26,10 +26,11 @@ const NAME = PKG.productName || 'StageWall Production';
 // code, wherever it was built) and when it was built; global.STAGEWALL_INSTALLED is set when an update runs
 const BUILD = Object.assign(require('./build.js').of(__dirname), { version: PKG.version, engine: process.versions.electron, updated: !!global.STAGEWALL_INSTALLED });
 ipcMain.on('build-info', (e) => { e.returnValue = BUILD; });
-// Updates: StageWall Production looks at the repository's latest release (quietly a minute after it starts, or from
+// Updates: StageWall Production looks at the latest release in the public downloads repository (quietly a minute after it starts, or from
 // Help ▸ Check for Updates), downloads the installer for this computer, checks it and opens it
-const RELEASES = 'https://github.com/clintondue/StageWall-Production-Display-App/releases/latest';
-const RELEASE_API = 'https://api.github.com/repos/clintondue/StageWall-Production-Display-App/releases/latest';
+const DOWNLOADS = 'clintondue/StageWall-Downloads';
+const RELEASES = `https://github.com/${DOWNLOADS}/releases/latest`;
+const RELEASE_API = `https://api.github.com/repos/${DOWNLOADS}/releases/latest`;
 const verOf = (t) => { const m = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(t)); return m ? [+m[1], +m[2], +(m[3] || 0)] : [0, 0, 0]; }; // also from names like StageWall-v1.3.0
 const newer = (a, b) => { const x = verOf(a), y = verOf(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
 const verText = (t) => verOf(t).join('.');
@@ -49,7 +50,7 @@ function latestRelease() {
 function installerOf(assets) {
   const chip = process.arch === 'arm64' || app.runningUnderARM64Translation ? 'AppleSilicon' : 'Intel';
   const want = process.platform === 'win32' ? /^StageWall.Production.Setup.*\.exe$/i : process.platform === 'darwin' ? new RegExp('^StageWall.Production.*-' + chip + '\\.pkg$', 'i') : null;
-  const a = want && assets.find((x) => want.test(x.name)); if (!a || !/^https:\/\/github\.com\/clintondue\/StageWall-Production-Display-App\/releases\/download\//i.test(a.browser_download_url || '')) return null;
+  const a = want && assets.find((x) => want.test(x.name)); if (!a || !String(a.browser_download_url || '').toLowerCase().startsWith(`https://github.com/${DOWNLOADS}/releases/download/`.toLowerCase())) return null;
   return { name: path.basename(a.name), url: a.browser_download_url, size: a.size, sha: (/^sha256:([0-9a-f]{64})$/.exec(a.digest || '') || [])[1] || '' };
 }
 // into Downloads, with a small progress window (closing it cancels); what arrived is checked against GitHub's own fingerprint

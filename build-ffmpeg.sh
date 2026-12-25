@@ -6,7 +6,7 @@
 # Needs: python3, nasm, meson, ninja, cmake, curl. The result is .ffmpeg/<target>/ffmpeg(.exe); it is built once and reused.
 set -e
 T="$1"; cd "$(dirname "$0")"; ROOT="$PWD"; OUT="$ROOT/.ffmpeg/$T"
-FFV=7.1.1; SNV=1.2.1; DAV=1.5.0; REV=3
+FFV=7.1.1; SNV=1.2.1; DAV=1.5.0; REV=4
 EXE=ffmpeg; [ "$T" = win64 ] && EXE=ffmpeg.exe
 if [ -f "$OUT/$EXE" ] && [ "$(cat "$OUT/rev" 2>/dev/null)" = "$FFV-$REV" ]; then echo "✓ converter ready ($T)"; exit 0; fi
 W="${TMPDIR:-/tmp}/sw-ffmpeg-$T"; rm -rf "$W"; mkdir -p "$W" "$OUT"; P="$W/pre"; mkdir -p "$P"; cd "$W"
@@ -41,5 +41,5 @@ PKG_CONFIG_LIBDIR="$P/lib/pkgconfig" ./configure $FC --prefix="$P" --pkg-config-
   --disable-filters --enable-filter=scale,pad,fillborders,format,fps,aresample,aformat,null,anull,transpose,hflip,vflip,rotate,crop,setsar --disable-bsfs --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe_split,av1_frame_merge > conf.log 2>&1 || { tail -5 conf.log; tail -30 ffbuild/config.log; exit 1; }
 grep -E "^License" conf.log; make -j$J ffmpeg$( [ "$T" = win64 ] && echo .exe ) > make.log 2>&1 || { grep -E "error|undefined" make.log | head; tail -10 make.log; exit 1; }
 cp $EXE "$OUT/$EXE"; case "$T" in win64) $X-strip "$OUT/$EXE";; mac-*) strip "$OUT/$EXE";; linux) strip "$OUT/$EXE";; esac
-{ echo "StageWall Production uses this ffmpeg $FFV to convert media to HAP, WAV and PNG. It is a separate program."; echo "Its HAP encoder was made faster by StageWall: the changes are in the converter folder of https://github.com/clintondue/StageWall-Production-Display-App (also LGPL 2.1 or later)."; echo "Licence: GNU LGPL 2.1 or later (below). Source: https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n$FFV.tar.gz"; echo "Includes snappy $SNV (BSD, https://github.com/google/snappy) and dav1d $DAV (BSD, https://github.com/videolan/dav1d), and on Windows zlib 1.3.1 (zlib licence, https://github.com/madler/zlib)."; echo "Built with build-ffmpeg.sh in the StageWall Production source; you may replace it with your own build."; echo; cat COPYING.LGPLv2.1; echo; echo "--- snappy ---"; cat ../sn/COPYING; echo; echo "--- dav1d ---"; cat ../dv/COPYING; } > "$OUT/ffmpeg-LICENSE.txt"
+{ echo "StageWall Production uses this ffmpeg $FFV to convert media to HAP, WAV and PNG. It is a separate program."; echo "Its HAP encoder was made faster by StageWall: the changes are in the converter-source folder of https://github.com/clintondue/StageWall-Downloads (also LGPL 2.1 or later)."; echo "Licence: GNU LGPL 2.1 or later (below). Source: https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n$FFV.tar.gz"; echo "Includes snappy $SNV (BSD, https://github.com/google/snappy) and dav1d $DAV (BSD, https://github.com/videolan/dav1d), and on Windows zlib 1.3.1 (zlib licence, https://github.com/madler/zlib)."; echo "Built with build-ffmpeg.sh, in the same folder; you may replace it with your own build."; echo; cat COPYING.LGPLv2.1; echo; echo "--- snappy ---"; cat ../sn/COPYING; echo; echo "--- dav1d ---"; cat ../dv/COPYING; } > "$OUT/ffmpeg-LICENSE.txt"
 echo "$FFV-$REV" > "$OUT/rev"; ls -la "$OUT"; cd /; rm -rf "$W"
