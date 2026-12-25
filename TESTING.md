@@ -19,7 +19,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [✅] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [✅] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [✅] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [✅] Help ▸ About shows version 1.3.8 and the same build code on every computer.
+- [✅] Help ▸ About shows version 1.3.9 and the same build code on every computer.
 - [✅] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [✅] Help ▸ Check for Updates answers (up to date, or a newer release).
 - [ ] About (Help menu, and the app menu on a Mac) shows "NDI® is a registered trademark of Vizrt NDI AB", in both apps.
@@ -38,6 +38,8 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 - [ ] A 1:1 mapped output looks sharp at its full resolution (compare with the source video).
 - [ ] A composition wider than 4096 px still looks sharp on each output.
+- [ ] Open a project with many large files for the first time and press Go while **Preparing** still runs: the scenario plays as soon as its own files are ready.
+- [ ] Close Production and open the same project again: no long Preparing.
 - [ ] One HAP video over all outputs plays smoothly. Add a layer while it plays, and delete it: no black frame and no shift in the picture.
 - [ ] Go with a fade between two HAP scenarios, Blackout and Identify: right on every output.
 - [ ] One clip on several screens: all show the same frame.
@@ -107,6 +109,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Also switch that display PC off with its power button: the spare takes over.
 - [ ] Phone Remote: scan the code with an iPhone and an Android phone. Go, blackout, volume and slides work.
 - [ ] User Role: set a PIN, change to Operator, close and open Production: locked. A wrong PIN is refused, the right one unlocks.
+- [ ] Setting a PIN shows a recovery code once. **Forgot PIN?** with that code removes the PIN; a wrong code is refused. The master PIN unlocks too.
 - [ ] With an audio interface of 4 or more channels: a track on 3–4 comes out of 3–4 only, on Production and on a display PC.
 - [ ] Audio delay of 100 ms on a display PC: a clap in a video comes that much later there.
 - [ ] NDI Output of the composition and of one screen: NDI Studio Monitor on another computer shows them in the right colours.

@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.3.8 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.3.9 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.3.8-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.3.8-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.3.9-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.3.9-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Releases** (right side of this page): installers published for a version.
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
@@ -253,7 +253,14 @@ Press **Show Lock** at the top (or Cmd/Ctrl+Shift+L) before a show, so nothing i
 
 Production starts as **Admin**, who can do everything. For a show run by somebody else, choose **File ▸ User Role…**, set a PIN of 4 to 8 digits and change to **Operator**. The show is then locked, also after a restart, and only the PIN unlocks it or changes the role back to Admin. After 5 wrong tries it waits 30 seconds.
 
-The PIN protects against mistakes, not against somebody with full access to the computer. If it is lost, start Production once with `--reset-pin`.
+The PIN protects against mistakes, not against somebody with full access to the computer. There is also a master PIN, which works wherever the PIN is asked.
+
+**Forgot the PIN?** When you set a PIN, Production shows a **recovery code** once: write it down and keep it away from the operator. Press **Forgot PIN?** where the PIN is asked and type the code. That removes the PIN, makes you Admin again and lets you set a new one; the show isn't touched. As Admin, **New recovery code** replaces a lost code.
+
+Without the code, close Production and start it once with `--reset-pin`:
+
+- **Windows:** right-click the StageWall Production shortcut ▸ Properties, add a space and `--reset-pin` at the end of Target after the quote, open it once, then remove it again.
+- **Mac:** `open -a "StageWall Production" --args --reset-pin` in Terminal.
 
 ### Phone remote
 
@@ -346,6 +353,8 @@ The window says **Ready for the show**, or lists what to fix with a button that 
 - Each display computer downloads only the media its own outputs need. Files are identified by their content (SHA-256), checked after download and kept on its disk, so nothing downloads twice, even after a restart. They only receive HAP, WAV and PNG files, plus 3D models.
 - **One copy on a shared computer:** when StageWall Display runs on the Production computer, it uses the project's own media files instead of copying them. If the project is on the same drive as the Display's storage, the files keep playing there even if you delete the project. On another drive, that drive has to stay connected.
 - **New media is sent as soon as it is converted,** also while a show plays. A bar at the bottom of Production's window shows the percentage and the time left, first while the file is prepared (read once for its fingerprint), then while it is sent.
+- **Preparing:** Production reads each media file once to give it its fingerprint, and remembers it. Opening the same project again reads only files that are new or changed.
+- **A scenario plays as soon as its own files are ready.** The others are prepared and sent meanwhile. Press Go on one that isn't ready, and its files are prepared and sent next.
 - **Go before the media is there:** a display computer keeps the picture it is showing, and changes to the scenario by itself as soon as its media has arrived, at the right point in time. Production says so.
 - When the show changes (a new scenario or a setting), display computers keep playing the videos they already have; only new media is loaded.
 - **If Production closes or is minimized,** display computers keep playing on their own clock: the scenario loops or moves to the next one as set, and videos are held to that clock, so a main and a backup display computer stay together. When Production opens again with the same project, it first loads its own media. It then lines up on the exact frame the display computers are playing and takes charge without a jump. Clicking around while it starts doesn't interrupt this; pressing play, pause or Go puts you in charge right away.
@@ -479,7 +488,7 @@ To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.8`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.9`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
 
 ### On a Mac
 

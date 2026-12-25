@@ -5186,15 +5186,43 @@ function netMediaKey(){const {files,man}=mcSend(collectMedia());return JSON.stri
 function netPathOf(f){const P=typeof PRJ!=='undefined'&&PRJ;if(P&&f.__rel&&f.__prj===P.dir)return P.dir+(/\\/.test(P.dir)?'\\'+f.__rel.split('/').join('\\'):'/'+f.__rel);return f.__path||(window.stagewall.filePath?window.stagewall.filePath(f):'')||''}
 // the project was saved: its media have their own place now, and are served and shared from there
 function netPaths(){if(!netOn()||NETP||!NET.rev||netMediaKey()!==NET.mediaKey)return;const {files}=mcSend(collectMedia());NET.api.paths&&NET.api.paths(files.map((f,i)=>({i,size:f.size,path:netPathOf(f)})).filter(x=>x.path))}
+/* Publishing the show. Each file is read once for its fingerprint (kept on disk). Display computers get the show as soon as the
+   files of the scenario that plays are read, and again whenever another scenario is complete; Go moves its files to the front. */
 async function netPublishShow(){
-  if(!netOn()||NETP)return;
-  const a=act();if(a)a.snap=snap();
-  const {files,man}=mcSend(collectMedia()),list=[];
+  if(!netOn()||NETP)return;NET.mediaKey=netMediaKey();NET.pubWant=(NET.pubWant||0)+1;if(NET.pubKick)NET.pubKick();if(NET.pubRun)return NET.pubRun;
+  NET.pub=(NET.pub||0)+1;NET.pubRun=netPubLoop().catch(e=>{console.error('publish',e);NET.mediaKey=''}).finally(()=>{NET.pub--;NET.pubRun=null;NET.pubKick=null;TX.prep=null});return NET.pubRun}
+const netLiveId=()=>LV?LV.id:state.active;
+// the files of a scenario
+function netScnFiles(id){const S=new Set(),add=f=>f&&S.add(f);add(showMedia.get(id)?._file);for(const [k,m] of screenMedia)if(k.startsWith(id+':')){add(m.el?._file);add(m.au?.file)}
+  for(const [c,au] of audioMap)if(c.split('~')[0]===id)add(au.file);return S}
+async function netPubLoop(){
+  const run=new Map(),bad=new Set(),R=NET.pubRead=new Map(),T0=Date.now();let sent=-1,left0=null,at=0,done=0,n=0,last='';
+  for(;;){
+    const want=NET.pubWant,{files}=mcSend(collectMedia()),P=files.map(f=>({f,p:netPathOf(f)})).filter(x=>x.p),ids=await NET.api.ids(P.map(x=>x.p));
+    const need=P.filter((x,i)=>!ids[i]&&!bad.has(x.p)),left=new Set(need.map(x=>x.f)),live=netLiveId(),order=[live,state.active,...state.scenarios.map(c=>c.id)],of=new Map([...new Set(order)].map(id=>[id,netScnFiles(id)]));
+    const rank=x=>{let i=0;for(const S of of.values()){if(S.has(x.f))return i;i++}return i};need.sort((a,b)=>rank(a)-rank(b));
+    const urgent=need.filter(x=>of.get(live).has(x.f)),whole=id=>![...of.get(id)].some(f=>left.has(f));
+    // enough for a new revision? the scenario that plays has all its files, and there is something new to tell
+    const fresh=left0&&[...of.keys()].filter(id=>whole(id)&&[...of.get(id)].some(f=>left0.has(f)));
+    if(!urgent.length&&(want!==sent||fresh.includes(live)||left0.size&&!need.length||fresh.length&&Date.now()-at>4000)){
+      if(!need.length&&n){TX.exp={name:n===1?last:n+' files',until:Date.now()+20000,rev:NET.rev};TX.prep=null}
+      await netPubSend(files,left);sent=want;left0=left;at=Date.now();if(!need.length&&want===NET.pubWant)return;continue}
+    const go=x=>{n++;last=x.f.name;R.set(x.p,0);run.set(x.f,NET.api.id(x.p).then(async ok=>{const q=netPathOf(x.f);if(!ok)bad.add(x.p);else if(q&&q!==x.p)await NET.api.idSame(x.p,q)}).catch(()=>bad.add(x.p)).then(()=>{run.delete(x.f);R.delete(x.p);done+=x.f.size}))};
+    const next=need.find(x=>!run.has(x.f));
+    if(next&&(!run.size||run.size<2&&urgent.includes(next)&&!urgent.some(x=>run.has(x.f))))go(next); // (a file of the scenario that plays doesn't wait for a big one of another)
+    NET.pubStat={done,total:done+[...new Map(need.map(x=>[x.p,x.f.size])).values()].reduce((a,b)=>a+b,0),files:n+need.filter(x=>!run.has(x.f)).length,name:last,t0:T0};netPubBar();
+    let k;const kick=new Promise(r=>{k=NET.pubKick=r}),wait=setTimeout(()=>k(),4000);await Promise.race([kick,...run.values()]);clearTimeout(wait);
+  }
+}
+function netPubBar(){const s=NET.pubStat;if(!s||!NET.pubRun&&!NET.pub||!s.total)return;let b=s.done;for(const v of (NET.pubRead||new Map()).values())b+=v;
+  TX.prep={t0:s.t0,bytes:Math.max(Math.min(b,s.total),TX.prep?TX.prep.bytes:0),total:s.total,files:s.files,name:s.name};txBar()}
+// one revision of the show, without the fingerprints of the files in left
+async function netPubSend(files,left){
+  const a=act();if(a)a.snap=snap();const {man}=mcSend(collectMedia()),list=[];
   for(let i=0;i<files.length;i++){const f=files[i],p=netPathOf(f);
-    const e=p?{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,path:p}:{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,buf:await f.arrayBuffer()};
-    list.push(e)}
+    list.push(p?{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,path:p}:{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,buf:await f.arrayBuffer()})}
   const manifest={app:'StageWall Production',name:(typeof PRJ!=='undefined'&&PRJ&&PRJ.name)||lastName||'',state:netShowState(),man:Object.assign({},man,{files:files.map((f,i)=>({i,name:f.name||'file',type:f.type||guessType(f.name||''),size:f.size,k:(f.name||'')+'|'+f.size+'|'+(f.lastModified||0)}))})};
-  NET.mediaKey=netMediaKey();NET.pub=(NET.pub||0)+1;try{NET.rev=await NET.api.show({manifest,files:list});NET.sentF=new Set(files)}finally{NET.pub--}netClockNow();
+  NET.rev=await NET.api.show({manifest,files:list});NET.sentF=new Set(files.filter(f=>!left.has(f)));netClockNow();
 }
 // every edit: send the state; if the media changed, publish the show again
 // at once, for something that is being dragged (the media stay the same)
@@ -5212,8 +5240,8 @@ function netNotReady(id){if(!netOn()||NETP)return null;
   let r=no(showMedia.get(id));for(const [k,m] of screenMedia)if(!r&&k.startsWith(id+':'))r=no(m.el);return r}
 function netClockNow(){if(!netOn()||NETP||netHolding()||NET.free)return;const sk=NET.seekN||0,m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now(),sk}:{t:'clock',T,playing,active:state.active,at:Date.now(),sk};m.w=!!netNotReady(m.active);m.rev=NET.rev;NET.api.send(m)} // sk counts your seeks, which displays follow at once
 function netClockSoon(){if(!netOn()||NETP)return;clearTimeout(NET.clT);NET.clT=setTimeout(netClockNow,30)}
-function netGo(id,hold){if(!netOn()||NETP)return;if(NET.goSent!==id)NET.api.send({t:'go',id,hold:!!hold,at:Date.now(),w:!!netNotReady(id),rev:NET.rev});netClockNow();
-  const f=netPlayersOnline().length&&netNotReady(id);if(f)setTimeout(()=>toast(`${(f.name||'Its media')} is still being ${mcHeld(f)?'converted':'sent'}. The displays keep their picture until it is there.`),60)} // (goSent: they know already, tcroute.js)
+function netGo(id,hold){if(!netOn()||NETP)return;if(NET.goSent!==id)NET.api.send({t:'go',id,hold:!!hold,at:Date.now(),w:!!netNotReady(id),rev:NET.rev});netClockNow();if(NET.pubKick)NET.pubKick();
+  const f=netPlayersOnline().length&&netNotReady(id);if(f)setTimeout(()=>toast(`${(f.name||'Its media')} is still being ${mcHeld(f)?'converted':'prepared'}. The displays keep their picture until it is there.`),60)} // (goSent: they know already, tcroute.js)
 // Wall Patch: output screens shown on display computers
 function netAssignAll(){if(!netOn()||NETP||netHolding())return; // not before Production has taken over the displays' outputs
   const all={};
@@ -5399,7 +5427,7 @@ function swAsk(o){return new Promise(res=>{
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">${o.extra?`<button data-v="extra">${esc(o.extra)}</button>`:''}<button data-v="no">${esc(o.cancel||'Cancel')}</button><button data-v="ok" class="pri">${esc(o.ok||'OK')}</button></div>`;
   document.body.appendChild(d);const inp=d.querySelector('input');let done=false;
   const end=v=>{if(done)return;done=true;d.close();d.remove();res(v)};
-  d.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;const v=b.dataset.v;end(v==='ok'?(inp?inp.value:true):v==='extra'?'':null)});
+  d.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;const v=b.dataset.v;end(v==='ok'?(inp?inp.value:true):v==='extra'?(o.extraV??''):null)});
   d.addEventListener('cancel',e=>{e.preventDefault();end(null)});
   if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();end(inp.value)}});
   d.showModal();if(inp)inp.focus();
@@ -5703,7 +5731,7 @@ async function netMsg(m){
   if(m.t==='show'){if(m.mh&&m.mh===NET.loadedMh&&NET.loadedRev&&!NET.loading){NET.loadedRev=m.rev;netStatusPost();return}if(m.rev!==NET.loadedRev)netLoadShow(m.rev);return}
   if(m.t==='state'){if(!NET.loadedRev||NET.loading){NET.pendingState=m.state;return}netApplyState(m.state);return}
   if(m.t==='assign'){NET.assign=m.map||{};{const k=JSON.stringify(m.spare||[]);if(k!==JSON.stringify(NET.spare||[])){NET.spare=m.spare||[];if(NET.loadedRev&&!NET.loading){clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),300)}}}if(NET.loadedRev&&!NET.loading)netApplyAssign();return}
-  if(m.t==='go'){if(m.on){netGoAt(m);return}netGoAt(null);NET.goWait=netWait(m)?m.id:null;if(NET.goWait){netStatusPost();return}if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){holdNext=!!m.hold;goScn(m.id)}return}
+  if(m.t==='go'){if(m.on){netGoAt(m);return}netGoAt(null);NET.goWait=netWait(m)?m.id:null;if(NET.goWait){netStatusPost();if(NET.fetching)netEnsureMedia(true);return}if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){holdNext=!!m.hold;goScn(m.id)}return}
   if(m.t==='go-off'){netGoAt(null);return}
   if(m.t==='clock'){NET.clock=m;NET.clockRx=Date.now();netApplyClock();return}
   if(m.t==='audio'){if(NET.audioOn!==!!m.on)netSetAudio(!!m.on);return}
@@ -5985,19 +6013,12 @@ function netAttachHave(){
   netVideoSound(M,byI);
   media=showMedia.get(state.active)||null;
 }
-async function netEnsureMedia(force){
-  const M=NET.man&&NET.man.man;if(!M||!NET.base)return;
-  const F=(M.files||[]).filter(f=>f.h),need=[...netNeeded()].map(i=>F.find(f=>f.i===i)).filter(Boolean),missing=need.filter(f=>!NET.have.has(f.h));
-  if(!missing.length&&!force)return;
-  if(NET.fetching){NET.again=true;return}
-  NET.fetching=true;NET.dl=null;NET.dlName=missing.length?missing[0].name:'';
-  try{
-    const r=await NET.api.fetch({base:NET.base,files:need.map(f=>({h:f.h,size:f.size,name:f.name}))});NET.lastFetch=r;
-    (r.ready||[]).forEach(h=>NET.have.add(h));
-    if(r.failed&&r.failed.length)NET.err='Some media could not be downloaded: '+r.failed.slice(0,3).join(', ');else NET.err='';
-    // attach what's ready
+// the scenario this display waits for or plays: its files come first
+function netFirst(M,f){const t=[NET.goWait,NET.clock&&NET.clock.active,state&&state.active];for(let i=0;i<t.length;i++)if(t[i]&&((M.show||{})[t[i]]===f.i||[M.screens,M.vaudio,M.audio].some(o=>Object.entries(o||{}).some(([k,n])=>n===f.i&&(k===t[i]||k.startsWith(t[i]+':')||k.startsWith(t[i]+'~'))))))return i;return 9}
+// attach what's here
+function netAttachReady(){const M=NET.man&&NET.man.man;if(!M||!state||!NET.loadedRev)return;const F=(M.files||[]).filter(f=>f.h);
     const byI=new Map(F.map(f=>[f.i,f])),el=i=>{const f=byI.get(i);if(!f||!NET.have.has(f.h))return null;if(!NET.els.has(f.h))NET.els.set(f.h,netMediaEl(f));return NET.els.get(f.h)};
-    const ni=new Set(need.map(f=>f.i));
+    const ni=new Set(netNeeded());
     for(const [c,i] of Object.entries(M.show||{}))if(ni.has(i)){const e=el(i);if(e)showMedia.set(c,e)}
     for(const [k,i] of Object.entries(M.screens||{}))if(ni.has(i)){const e=el(i);if(e)screenMedia.set(k,{el:e,name:byI.get(i).name})}
     if(NET.audioOn!==false){NET.aus=NET.aus||new Map();
@@ -6005,6 +6026,21 @@ async function netEnsureMedia(force){
       for(const [k,i] of Object.entries(M.vaudio||{})){const f=byI.get(i);if(f&&ni.has(i)&&NET.have.has(f.h)&&!NET.aus.has(f.h))NET.aus.set(f.h,netAudioEl(f))}
       netVideoSound(M,byI);unlockAudio();const ca=curAudio();if(ca)setVol(ca,state.amute?0:(state.avol??1))}
     media=showMedia.get(state.active)||null;syncVideos();dirty=true;
+}
+// a file has arrived: it can be played, also while others are still on their way
+function netFileReady(h){if(!NET.have||NET.have.has(h))return;NET.have.add(h);clearTimeout(NET.attT);NET.attT=setTimeout(()=>{if(NET.loading)return;netAttachReady();netApplyClock()},60)}
+async function netEnsureMedia(force){
+  const M=NET.man&&NET.man.man;if(!M||!NET.base)return;
+  const F=(M.files||[]).filter(f=>f.h),need=[...netNeeded()].map(i=>F.find(f=>f.i===i)).filter(Boolean),missing=need.filter(f=>!NET.have.has(f.h));
+  if(!missing.length&&!force)return;
+  need.sort((a,b)=>netFirst(M,a)-netFirst(M,b));
+  if(NET.fetching){NET.again=true;NET.api.more(missing.length?need.filter(f=>!NET.have.has(f.h)).map(f=>({h:f.h,size:f.size,name:f.name,first:netFirst(M,f)===0})):[]);return}
+  NET.fetching=true;NET.dl=null;NET.dlName=missing.length?missing[0].name:'';
+  try{
+    const r=await NET.api.fetch({base:NET.base,files:need.map(f=>({h:f.h,size:f.size,name:f.name,first:netFirst(M,f)===0}))});NET.lastFetch=r;
+    (r.ready||[]).forEach(h=>NET.have.add(h));
+    if(r.failed&&r.failed.length)NET.err='Some media could not be downloaded: '+r.failed.slice(0,3).join(', ');else NET.err='';
+    netAttachReady();
   }catch(e){NET.err='Media download failed: '+(e.message||e)}
   NET.fetching=false;NET.dl=null;netScreen();netStatusPost();
   if(NET.again){NET.again=false;netEnsureMedia()}
@@ -6049,6 +6085,7 @@ async function netDisplayBoot(){
   // reconnect only to the Director that added this display (its id is saved); others must add it first
   const pick=()=>{if(NET.es)return;const want=(()=>{try{return localStorage.getItem('ledviz-netdir')}catch(e){return null}})();
     const x=want&&NET.dirs.find(x=>x.id===want);if(x)netConnect('http://'+x.host+':'+x.port,x.name)};
+  NET.api.onReady(netFileReady);
   NET.api.onProgress(d=>{NET.dl=Object.assign(d,{name:NET.dlName||''});const now=Date.now();if(now-(NET.dlPost||0)>700){NET.dlPost=now;netStatusPost();netScreen()}});
   if(NET.api.onUpdateProgress)NET.api.onUpdateProgress(u=>{NET.power=`Updating StageWall Display from StageWall Production… ${u.done} of ${u.of} files`;netScreen()});
   NET.api.onPower(a=>{NET.err='';NET.power=({update:'Updating StageWall Display from StageWall Production…',relaunch:'Relaunching StageWall Display…',restart:'The Director asked this computer to restart. Restarting…',shutdown:'The Director asked this computer to shut down. Shutting down…'})[a];netScreen()});
@@ -6096,9 +6133,7 @@ async function netBoot(){
    First each new file is read once for its fingerprint (Preparing), then every display computer fetches it (Sending). */
 const TX={w:new Map(),at:0,to:new Map(),prep:null,exp:null};
 const txName=p=>netNum(p.id)?'Display '+netNum(p.id):(p.info&&p.info.name||'the display computer');
-if(window.stagewall&&window.stagewall.net&&window.stagewall.net.onPrep)window.stagewall.net.onPrep(m=>{
-  const now=Date.now();if(!TX.prep)TX.prep={t0:now};Object.assign(TX.prep,m);
-  if(m.end){TX.exp={name:m.files===1?m.name:m.files+' files',until:now+20000,rev:NET.rev};TX.prep=null}txBar()});
+if(window.stagewall&&window.stagewall.net&&window.stagewall.net.onPrep)window.stagewall.net.onPrep(m=>{if(NET.pubRead&&NET.pubRead.has(m.path)){NET.pubRead.set(m.path,m.read);netPubBar()}});
 function txBar(){
   if(NETP||!netOn())return;const now=Date.now(),on=netPlayersOnline(),L=on.filter(p=>p.status&&p.status.dl&&p.status.dl.files&&p.status.dl.done<p.status.dl.files);
   // a display that waits for the media of the scenario you started
@@ -6330,29 +6365,47 @@ if(!NETP)setInterval(foTick,500);
 /* ---------- User role: Admin or Operator ----------
    Admin is the default and can do everything. As Operator the show is locked (Show Lock) and only the PIN unlocks it.
    The PIN is kept on this computer as a salted hash. */
-var ROLE={op:false,h:'',salt:'',bad:0,until:0};
+var ROLE={op:false,h:'',salt:'',rh:'',bad:0,until:0};
 try{Object.assign(ROLE,JSON.parse(localStorage.getItem('ledviz-role')||'{}'),{bad:0,until:0})}catch(e){}
-if(/[?&]resetpin=1/.test(location.search)){ROLE.op=false;ROLE.h=ROLE.salt='';try{localStorage.removeItem('ledviz-role');localStorage.setItem('ledviz-lock','0')}catch(e){}}
-const roleSave=()=>{try{localStorage.setItem('ledviz-role',JSON.stringify({op:ROLE.op,h:ROLE.h,salt:ROLE.salt}))}catch(e){}};
+if(/[?&]resetpin=1/.test(location.search)){ROLE.op=false;ROLE.h=ROLE.salt=ROLE.rh='';try{localStorage.removeItem('ledviz-role');localStorage.setItem('ledviz-lock','0')}catch(e){}}
+// the master PIN works wherever the PIN is asked; as Admin you can then set a new PIN
+const ROLE_MASTER='0000';
+const roleSave=()=>{try{localStorage.setItem('ledviz-role',JSON.stringify({op:ROLE.op,h:ROLE.h,salt:ROLE.salt,rh:ROLE.rh}))}catch(e){}};
 async function rolePinHash(pin,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']),b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:120000},k,256);return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-async function rolePinSet(pin){ROLE.salt=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');ROLE.h=await rolePinHash(pin,ROLE.salt);roleSave()}
+async function rolePinSet(pin){ROLE.salt=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');ROLE.h=await rolePinHash(pin,ROLE.salt);return roleCodeNew()}
+// a recovery code for a forgotten PIN: shown once, when the PIN is set; only its hash is kept (no 0, O, 1, I, L: they look alike)
+const roleCodeTidy=c=>String(c).toUpperCase().replace(/[^A-Z0-9]/g,'');
+async function roleCodeNew(){const A='23456789ABCDEFGHJKMNPQRSTUVWXYZ',r=[];while(r.length<12)for(const x of crypto.getRandomValues(new Uint8Array(24)))if(x<248&&r.length<12)r.push(A[x%31]);
+  const c=r.join('');ROLE.rh=await rolePinHash(c,ROLE.salt);roleSave();return c.match(/.{4}/g).join('-')}
+function roleWait(){const left=Math.ceil((ROLE.until-Date.now())/1000);if(left>0)toast(`Too many wrong tries. Try again in ${left} seconds.`);return left>0}
+function roleWrong(){if(++ROLE.bad>=5){ROLE.bad=0;ROLE.until=Date.now()+30000}}
+// Forgot PIN: the recovery code takes the PIN away and makes this Production Admin again; true when it was right
+async function roleForgot(){
+  if(!ROLE.rh){await swAsk({title:'This PIN has no recovery code',text:'It was set with an older version. Close StageWall Production, start it once with --reset-pin (the README says how), then set a new PIN: you get a recovery code with it.',ok:'OK',cancel:'Back'});return false}
+  let note='';for(;;){if(roleWait())return false;
+    const v=await swAsk({title:'Forgot PIN',text:note+'Type the recovery code you got when the PIN was set.',input:'text',ok:'Remove PIN',cancel:'Back'});if(v==null)return false;
+    if(await rolePinHash(roleCodeTidy(v),ROLE.salt)===ROLE.rh){ROLE.bad=0;ROLE.op=false;ROLE.h=ROLE.salt=ROLE.rh='';roleSave();setTimeout(()=>{roleOpen();toast('The PIN is removed. You are Admin: set a new PIN.')},400);return true}
+    roleWrong();note='That code isn\'t right. '}}
 // asks for the PIN; true when it was right
 async function rolePin(title,ok){let note='';
-  for(;;){const left=Math.ceil((ROLE.until-Date.now())/1000);if(left>0){toast(`Wrong PIN 5 times. Try again in ${left} seconds.`);return false}
-    const v=await swAsk({title,text:note+'Type the PIN.',input:'password',ok});if(v==null)return false;if(await rolePinHash(String(v).trim(),ROLE.salt)===ROLE.h){ROLE.bad=0;return true}
-    if(++ROLE.bad>=5){ROLE.bad=0;ROLE.until=Date.now()+30000}note='That PIN isn\'t right. '}}
+  for(;;){if(roleWait())return false;
+    const v=await swAsk({title,text:note+'Type the PIN.',input:'password',ok,extra:'Forgot PIN?',extraV:-1});if(v==null)return false;if(v===-1){if(await roleForgot())return true;note='';continue}if((String(v).trim()===ROLE_MASTER||await rolePinHash(String(v).trim(),ROLE.salt)===ROLE.h)){ROLE.bad=0;return true}
+    roleWrong();note='That PIN isn\'t right. '}}
 function roleApply(){slkSet(SLK.on)}
 async function roleSet(op){if(op===ROLE.op)return true;
   if(op){if(!ROLE.h){toast('Set a PIN first');return false}ROLE.op=true;roleSave();slkSet(true);toast('Operator: the show is locked. The PIN unlocks it.');return true}
   if(ROLE.h&&!await rolePin('Change to Admin','Change to Admin'))return false;ROLE.op=false;roleSave();slkSet(false);toast('Admin: everything can be edited');return true}
 function roleOpen(){
   const d=toolDlg('role-dlg',460);
-  const draw=msg=>{d.innerHTML=`<h3 style="margin:0 0 4px">User role</h3><p style="margin:0 0 12px;opacity:.75">Admin can do everything. An Operator runs the show: it is locked, and only the PIN unlocks it for editing.</p>
+  const draw=(msg,code)=>{d.innerHTML=`<h3 style="margin:0 0 4px">User role</h3><p style="margin:0 0 12px;opacity:.75">Admin can do everything. An Operator runs the show: it is locked, and only the PIN unlocks it for editing.</p>
     <label class="chk" style="display:flex;gap:8px"><input type="radio" name="role" value="ad"${ROLE.op?'':' checked'}>Admin</label><label class="chk" style="display:flex;gap:8px"><input type="radio" name="role" value="op"${ROLE.op?' checked':''}${ROLE.h?'':' disabled'}>Operator${ROLE.h?'':' (set a PIN first)'}</label>
     ${ROLE.op?'':`<div style="margin-top:12px;border-top:1px solid var(--ln,#2a3140);padding-top:12px"><label>${ROLE.h?'New PIN':'PIN'}, 4 to 8 digits<span style="display:flex;gap:8px;margin-top:4px"><input type="password" id="role-pin" inputmode="numeric" autocomplete="off" maxlength="8" style="width:130px"><button data-set>${ROLE.h?'Change PIN':'Set PIN'}</button></span></label></div>`}
+    ${code?`<div data-code style="margin-top:12px;border:1px solid #4f7bff;border-radius:8px;padding:12px"><b>Recovery code</b><div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="font:600 19px ui-monospace,Consolas,monospace;letter-spacing:1px;user-select:text">${code}</span><button data-copy>Copy</button></div>Write it down and keep it away from the operator. If the PIN is forgotten, this code removes it. It is shown only now.</div>`:ROLE.h&&!ROLE.op?`<button data-new style="margin-top:8px">New recovery code</button>`:''}
     <p style="min-height:18px;margin:10px 0 0;font-size:12px" role="status">${esc(msg||'')}</p><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button data-x>Close</button></div>`};
   draw();
-  d.addEventListener('click',async e=>{if(e.target.closest('[data-x]')){d.close();return}if(e.target.closest('[data-set]')){const v=$('role-pin').value.trim();if(!/^\d{4,8}$/.test(v)){draw('A PIN has 4 to 8 digits.');return}await rolePinSet(v);draw('PIN saved. Keep it somewhere safe.')}});
+  d.addEventListener('click',async e=>{if(e.target.closest('[data-x]')){d.close();return}if(e.target.closest('[data-set]')){const v=$('role-pin').value.trim();if(!/^\d{4,8}$/.test(v)){draw('A PIN has 4 to 8 digits.');return}const c=await rolePinSet(v);draw('PIN saved.',c);return}
+    if(e.target.closest('[data-new]')&&ROLE.h&&!ROLE.op){draw('The old recovery code no longer works.',await roleCodeNew());return}
+    if(e.target.closest('[data-copy]')){const t=d.querySelector('[data-code] span').textContent;try{await navigator.clipboard.writeText(t)}catch(x){const r=document.createRange();r.selectNodeContents(d.querySelector('[data-code] span'));const g=getSelection();g.removeAllRanges();g.addRange(r);document.execCommand('copy')}e.target.textContent='Copied'}});
   d.addEventListener('change',async e=>{if(e.target.name!=='role')return;const op=e.target.value==='op';await roleSet(op);draw()});d.showModal()}
 
 /* ---------- QR code for a web address (byte mode, error correction M, versions 1 to 6) ---------- */

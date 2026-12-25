@@ -70,8 +70,14 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       catch (e) { try { res.destroy(); } catch (_) {} }
     };
     ipcMain.on('dir-limit', (_e, v) => { limitMbit = Math.max(0, +v || 0); tokens = 0; });
-    const hashCache = new Map(); // path|size|mtime → hash
-    const hashOf = async (file, read) => { const st = fs.statSync(file), k = file + '|' + st.size + '|' + st.mtimeMs; const h = hashCache.get(k) || await hashFile(file, read); hashCache.set(k, h); return h; };
+    // path|size|mtime → hash. Kept on disk, so that a project that is opened again isn't read again; a file that changed is.
+    const idFile = path.join(app.getPath('userData'), 'media-ids.json'), hashCache = new Map(), reading = new Map(); let idT = null;
+    try { for (const [k, h] of JSON.parse(fs.readFileSync(idFile, 'utf8'))) if (typeof k === 'string' && /^[0-9a-f]{64}$/.test(h)) hashCache.set(k, h); } catch (e) {}
+    const idKey = (file) => { const st = fs.statSync(file); return file + '|' + st.size + '|' + st.mtimeMs; };
+    const idSave = () => { clearTimeout(idT); idT = null; try { fs.writeFileSync(idFile + '.part', JSON.stringify([...hashCache].filter(([k]) => !k.startsWith(tmpDir)).slice(-20000))); fs.renameSync(idFile + '.part', idFile); } catch (e) {} };
+    app.on('before-quit', () => { if (idT) idSave(); });
+    const hashOf = (file, read) => { const k = idKey(file); if (hashCache.has(k)) return Promise.resolve(hashCache.get(k)); if (reading.has(k)) return reading.get(k);
+      const p = hashFile(file, read).then((h) => { if (idKey(file) === k) { hashCache.set(k, h); if (!idT) idT = setTimeout(idSave, 500); } return h; }).finally(() => reading.delete(k)); reading.set(k, p); return p; };
     // video optimizing was removed: delete copies an older version left behind
     try { fs.rmSync(path.join(app.getPath('userData'), 'optimized'), { recursive: true, force: true }); } catch (e) {}
     let publishing = Promise.resolve(); // one publish at a time, in order
@@ -240,18 +246,19 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
 
     // the page publishes the show (state + media), live state, the clock and assignments
     ipcMain.handle('dir-show', (_e, p) => (publishing = publishing.then(() => publishShow(p)).catch(() => show.rev)));
+    // which media files have their fingerprint already (or can't be read at all), and reading one (Preparing)
+    ipcMain.handle('dir-ids', (_e, l) => (l || []).map((f) => { try { return hashCache.has(idKey(f)); } catch (e) { return true; } }));
+    ipcMain.handle('dir-id', async (_e, f) => { let n = 0, told = 0; try { return !!await hashOf(f, (b) => { n += b; const now = Date.now(); if (now - told > 200) { told = now; send('dir-prep', { path: f, read: n }); } }); } catch (e) { return false; } });
+    // the project copied a file while it was being read: the copy has the same fingerprint
+    ipcMain.handle('dir-id-same', (_e, a, b) => { try { const h = hashCache.get(idKey(a)); if (!h || fs.statSync(a).size !== fs.statSync(b).size) return false; hashCache.set(idKey(b), h); if (!idT) idT = setTimeout(idSave, 500); return true; } catch (e) { return false; } });
     async function publishShow(p) {
       const rev = show.rev + 1, files = [];
-      // new files are read once for their fingerprint: the page shows how far that is (txBar)
-      const fresh = (p.files || []).filter((f) => { try { const st = f.path && fs.statSync(f.path); return st && !hashCache.has(f.path + '|' + st.size + '|' + st.mtimeMs); } catch (e) { return false; } });
-      const total = fresh.reduce((a, f) => a + (+f.size || 0), 0); let read = 0, told = 0, name = '';
-      const tell = (end) => { const now = Date.now(); if (total && (end || now - told > 250)) { told = now; send('dir-prep', { bytes: read, total, files: fresh.length, name, end: !!end }); } };
       for (const f of p.files || []) {
-        if (fresh.includes(f)) { name = f.name; tell(); }
         let file = f.path && fs.existsSync(f.path) ? f.path : null;
         if (!file && f.buf) { file = path.join(tmpDir, rev + '_' + f.i); fs.writeFileSync(file, Buffer.from(f.buf)); }
         let h = null, type = f.type, size = f.size;
-        if (file) { try { h = await hashOf(file, (n) => { read += n; tell(); }); } catch (e) {} }
+        // a file that hasn't been read yet goes without its fingerprint: displays wait for it, and get it with the next revision
+        if (file) { try { h = f.path ? hashCache.get(idKey(file)) || null : await hashOf(file); } catch (e) {} }
         files[f.i] = { file, type, name: f.name, size, h };
       }
       // remove media copies of older revisions
@@ -261,11 +268,12 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       // the media fingerprint: a display that already has exactly this media keeps playing instead of
       // reloading (e.g. after Production restarts and publishes the same show again)
       if (manifest.man) { const m = manifest.man; manifest.mh = crypto.createHash('sha256').update(JSON.stringify([(m.files || []).map((f) => [f.h || null, f.type || '', f.optimized || false]), m.show || {}, m.screens || {}, m.audio || {}])).digest('hex').slice(0, 32); }
-      tell(true); show = { rev, files, manifest };
+      show = { rev, files, manifest };
       all({ t: 'show', rev, mh: manifest.mh || '' }); return rev;
     }
     ipcMain.on('dir-paths', (_e, l) => { for (const x of l || []) { const f = show.files[x.i]; if (!f || !x.path || f.file === x.path) continue; try { if (fs.statSync(x.path).size !== fs.statSync(f.file).size) continue; } catch (e) { continue; }
-      const was = f.file; f.file = x.path; if (was.startsWith(tmpDir)) fs.rm(was, { force: true }, () => {}); } });
+      const was = f.file; f.file = x.path; if (f.h) try { hashCache.set(idKey(x.path), f.h); if (!idT) idT = setTimeout(idSave, 500); } catch (e) {} // (the project's own copy of the same file: not read again)
+      if (was.startsWith(tmpDir)) fs.rm(was, { force: true }, () => {}); } });
     ipcMain.on('dir-send', (_e, msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'state') lastState = msg;
@@ -345,6 +353,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       try { for (const f of fs.readdirSync(cacheDir)) { if (!/^[0-9a-f]{64}$/.test(f) || K.has(f)) continue; const p = path.join(cacheDir, f), sz = fs.statSync(p).size; try { fs.unlinkSync(p); n++; bytes += sz; } catch (e) {} } } catch (e) {}
       return { deleted: n, bytes, usage: mediaUsage(keep) };
     });
+    let more = null; ipcMain.handle('disp-more', (_e, files) => (more ? more(files) : false));
     ipcMain.handle('disp-fetch', async (_e, p) => {
       const my = ++job, base = String(p && p.base || ''), list = (Array.isArray(p && p.files) ? p.files : []).filter((f) => /^[0-9a-f]{64}$/.test(f.h));
       if (!/^http:\/\/[^/]+$/.test(base)) return { ok: false, error: 'bad request' };
@@ -352,7 +361,8 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       let here = false; try { const ip = new URL(base).hostname; here = ip === '127.0.0.1' || ip === 'localhost' || Object.values(os.networkInterfaces()).flat().some((i) => i && i.address === ip); } catch (e) {}
       let shared = 0; if (here && !process.env.STAGEWALL_TEST_APART) for (const f of list) if (!cached(f.h) && await share(base, f.h)) shared++;
       if (here && !process.env.STAGEWALL_TEST_APART) mineNow = { base, list }; else mineNow = null;
-      const need = list.filter((f) => !cached(f.h)), total = need.reduce((a, f) => a + (+f.size || 0), 0);
+      const need = list.filter((f) => !cached(f.h)); let total = need.reduce((a, f) => a + (+f.size || 0), 0);
+      for (const f of list) if (!need.includes(f)) send('disp-ready', f.h);
       let got = 0, done = 0, failed = [], t0 = Date.now(), lastT = t0, lastB = 0, speed = 0;
       const report = (force) => { const now = Date.now(); if (!force && now - lastT < 400) return; speed = (got - lastB) / Math.max(.001, (now - lastT) / 1000); lastT = now; lastB = got;
         send('disp-progress', { job: my, files: need.length, done, bytes: got, total, speed: Math.round(speed), name: '' }); };
@@ -362,13 +372,18 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
           if (res.statusCode !== 200) { res.resume(); out.destroy(); fs.rm(tmp, () => {}); failed.push(f.name); resolve(); return; }
           res.on('data', (d) => { got += d.length; h.update(d); report(); });
           res.pipe(out);
-          out.on('finish', () => { if (h.digest('hex') === f.h) fs.renameSync(tmp, path.join(cacheDir, f.h)); else { fs.rm(tmp, () => {}); failed.push(f.name); } done++; report(true); resolve(); });
+          out.on('finish', () => { if (h.digest('hex') === f.h) { fs.renameSync(tmp, path.join(cacheDir, f.h)); send('disp-ready', f.h); } else { fs.rm(tmp, () => {}); failed.push(f.name); } done++; report(true); resolve(); });
         });
         r.on('timeout', () => r.destroy(new Error('timeout')));
         r.on('error', () => { out.destroy(); fs.rm(tmp, () => {}); failed.push(f.name); resolve(); });
       });
-      const queue = need.slice(); const workers = Array.from({ length: Math.min(3, queue.length) }, async () => { while (queue.length && my === job) await one(queue.shift()); });
-      report(true); await Promise.all(workers); report(true);
+      const queue = need.slice(), work = async () => { while (queue.length && my === job) { const f = queue[0]; if (hot.size && !f.first) { await new Promise((r) => setTimeout(r, 40)); continue; } queue.shift(); if (f.first) hot.add(f.h); try { await one(f); } finally { hot.delete(f.h); } } }, hot = new Set(), workers = [];
+      const crew = () => { while (workers.filter((w) => !w.end).length < Math.min(3, queue.length + workers.filter((w) => !w.end).length) && queue.length) { const w = { end: false }; w.p = work().finally(() => { w.end = true; }); workers.push(w); if (workers.length > 5000) break; } };
+      more = (files) => { // the show changed, or another scenario was started: its files next
+        const F = (files || []).filter((f) => /^[0-9a-f]{64}$/.test(f.h));
+        for (const f of F) if (cached(f.h)) send('disp-ready', f.h); else if (need.some((x) => x.h === f.h)) { const q = queue.find((x) => x.h === f.h); if (q) q.first = f.first; } else { need.push(f); list.push(f); queue.push(f); total += +f.size || 0; }
+        const at = new Map(F.map((f, i) => [f.h, i])); queue.sort((a, b) => (at.has(a.h) ? at.get(a.h) : 1e9) - (at.has(b.h) ? at.get(b.h) : 1e9)); crew(); report(true); return true; };
+      report(true); crew(); for (let i = 0; i < workers.length; i++) await workers[i].p; more = null; report(true);
       return { ok: !failed.length, failed, ready: list.filter((f) => cached(f.h)).map((f) => f.h), shared, downloaded: need.length - failed.length, bytes: got, seconds: (Date.now() - t0) / 1000 };
     });
     // remote desktop: only the Director this display is connected to may watch or control it
