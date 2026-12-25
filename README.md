@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.3.10 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.4.0 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.3.10-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.3.10-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.4.0-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.4.0-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Installers:** [StageWall-Downloads ▸ latest release](https://github.com/clintondue/StageWall-Downloads/releases/latest).
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. They are kept for one day. You need to be signed in to GitHub to download artifacts.
@@ -488,7 +488,7 @@ To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.3.10`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`) and the converter's source there.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.4.0`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`) and the converter's source there.
 
 ### On a Mac
 
