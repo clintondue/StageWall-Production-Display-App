@@ -39,3 +39,9 @@ StageWall Production includes a separate program, [FFmpeg](https://ffmpeg.org) 7
 - [`converter-source`](converter-source): StageWall's changes and the build script, under the same licence as FFmpeg.
 
 This doesn't apply to StageWall itself.
+
+## Third-party software and trademarks
+
+StageWall is made with other software too, such as Electron, LibreOffice, three.js and PDF.js: see the [full list](THIRD-PARTY.md). Versions after 1.4.0 also show it in the app: **Help ▸ Licences**.
+
+NDI® is a registered trademark of Vizrt NDI AB ([ndi.video](https://ndi.video/)). Microsoft, Windows and PowerPoint are trademarks of the Microsoft group of companies. Apple, Mac and Keynote are trademarks of Apple Inc. All other names belong to their owners. StageWall is not affiliated with or endorsed by any of them.

@@ -4,7 +4,7 @@
 # Usage: downloads/sync.sh <folder of StageWall-Downloads>
 set -e
 D="$(cd "$1" && pwd)"; cd "$(dirname "$0")/.."
-cp downloads/README.md "$D/README.md"
+cp downloads/README.md "$D/README.md"; cp downloads/THIRD-PARTY.md "$D/THIRD-PARTY.md"
 python3 downloads/manual.py "$D/MANUAL.md"
 rm -rf "$D/converter-source"; mkdir -p "$D/converter-source"
 cp -R build-ffmpeg.sh converter "$D/converter-source/"
