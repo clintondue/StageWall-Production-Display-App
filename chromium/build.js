@@ -1,11 +1,13 @@
 // The build code: a short fingerprint of the app's own code (not its package file, which differs between
 // StageWall Production and StageWall Display), so both apps built from the same code show the same build.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const CODE = ['main.js', 'preload.js', 'net.js', 'remote.js', 'project.js', 'hz.js', 'build.js', 'control.js', 'gpu.js', 'convert.js', 'slides.js', 'deck.js', 'player.js', 'ndi.js', 'phone.js', 'crashlog.js', 'web/index.html'];
+const CODE = ['main.js', 'preload.js', 'net.js', 'pair.js', 'transfer.js', 'remote.js', 'project.js', 'hz.js', 'build.js', 'control.js', 'gpu.js', 'convert.js', 'slides.js', 'deck.js', 'player.js', 'ndi.js', 'phone.js', 'crashlog.js', 'update.js', 'licences.js', 'web/index.html'];
 exports.CODE = CODE;
-exports.of = (dir) => {
+// the list in 1.3.9 to 1.4.0: a StageWall Display of that time works out an update's build code with it
+exports.OLD = ['main.js', 'preload.js', 'net.js', 'remote.js', 'project.js', 'hz.js', 'build.js', 'control.js', 'gpu.js', 'convert.js', 'slides.js', 'deck.js', 'player.js', 'ndi.js', 'phone.js', 'crashlog.js', 'web/index.html'];
+exports.of = (dir, list) => {
   const h = crypto.createHash('sha256'); let t = 0;
-  for (const f of CODE) {
+  for (const f of list || CODE) {
     try { const b = fs.readFileSync(path.join(dir, f)); h.update(f + '\0' + b.length + '\0'); h.update(b); } catch (e) { h.update(f + '\0missing\0'); }
     try { t = Math.max(t, fs.statSync(path.join(dir, f)).mtimeMs); } catch (e) {}
   }

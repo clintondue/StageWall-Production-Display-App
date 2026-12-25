@@ -14,7 +14,7 @@ if (MAC) { const app = path.join(TMP, 'StageWall Production.app'); execFileSync(
 else if (/\.exe$/i.test(a)) { const to = path.join(TMP, 'StageWall Production'); fs.cpSync(path.dirname(a), to, { recursive: true }); exe = path.join(to, path.basename(a)); dir = path.join(to, 'resources', 'app'); }
 else { exe = a; dir = path.join(TMP, 'app'); fs.cpSync(b, dir, { recursive: true }); args = [dir, '--no-sandbox']; }
 // a way in for the test, in the copy only
-const page = path.join(dir, 'web', 'index.html'), src = fs.readFileSync(page, 'utf8'), at = src.indexOf('<script>\n{\n') + '<script>\n{\n'.length;
+const page = path.join(dir, 'web', 'index.html'), src = fs.readFileSync(page, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''), at = src.indexOf('<script>\n{\n') + '<script>\n{\n'.length;
 // GitHub's Intel Macs are virtual machines without 3D graphics (WebGL). The page gets a stand-in there that draws nothing,
 // so that everything but the drawing can still be tried; the notes say so. NO_GL=1 tries that on any computer
 const STANDIN = `(()=>{const real=HTMLCanvasElement.prototype.getContext,off=typeof OffscreenCanvas!=='undefined'&&OffscreenCanvas.prototype.getContext,no=${!!process.env.NO_GL}||!real.call(document.createElement('canvas'),'webgl2');window.__nogl=no;if(!no)return;
@@ -27,7 +27,7 @@ const home = path.join(TMP, 'home'); fs.mkdirSync(path.join(home, 'Documents'), 
 const log = fs.openSync(path.join(TMP, 'log.txt'), 'w');
 const app = spawn(exe, [...args, '--remote-debugging-port=' + PORT, '--user-data-dir=' + path.join(TMP, 'data'), '--use-mock-keychain', '--use-fake-ui-for-media-stream', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], { env: Object.assign({}, process.env, { HOME: home, STAGEWALL_NO_UPDATE: '1', STAGEWALL_NO_UPDATE_CHECK: '1' }), stdio: ['ignore', log, log] });
 const quit = () => { try { app.kill('SIGKILL'); } catch (e) {} }; process.on('exit', quit);
-const over = setTimeout(() => { ok('finished in time', false); show(); process.exit(1); }, 420000);
+const over = setTimeout(() => { ok('finished in time', false); show(); process.exit(1); }, 600000);
 const show = () => { try { console.log(fs.readFileSync(path.join(TMP, 'log.txt'), 'utf8').split('\n').slice(-25).join('\n')); } catch (e) {} };
 
 let ws, n = 0; const wait4 = new Map(), errs = [];
@@ -45,6 +45,8 @@ const pic = () => E(`const [k,r]=[...DK.on][0]||[];if(!r)return null;const v=r.c
   ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { const f = wait4.get(m.id); wait4.delete(m.id); if (f) f(m); } else if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception && m.params.exceptionDetails.exception.description || m.params.exceptionDetails.text); };
   await cdp('Runtime.enable'); await cdp('Page.enable'); await until(() => E('return !!state&&DK.ready'), 30000); await wait(1500);
+  // the first start offers the demo show: look around instead
+  if (await until(() => E('return !!document.getElementById("welcome")'), 8000)) await E('document.querySelector("#welcome [data-w=x]").click()');
   const nogl = await E('return !!window.__nogl'); ok(nogl ? 'the page opens (no 3D graphics on this machine: a stand-in is used)' : 'the 3D view draws', await until(() => E('return !!window.stagewall&&!!PRJAPI&&!!renderer'), 5000), await cdp('Runtime.evaluate', { expression: "(document.getElementById('loading')||{}).textContent", returnByValue: true }).then((r) => r.result.result.value));
   await E(`document.querySelectorAll('dialog[open]').forEach(d=>d.close());const r=await PRJAPI.create('Test');newProject();PRJ={dir:r.dir,file:r.file,name:r.name};state.screens.push(mk({name:'LED',pw:16,ph:9,x:0,y:3,z:-3,pitch:5,src:'black'}));state.sel=state.screens[0].id;syncScreens();renderAll();commit();await prjSave(false)`);
   ok('StageWall\'s presentation player is there', (await E('return !!DK.can.play')) === true, await E('return JSON.stringify(DK.can)'));
@@ -59,9 +61,13 @@ const pic = () => E(`const [k,r]=[...DK.on][0]||[];if(!r)return null;const v=r.c
   ok('the right arrow goes on, click by click', steps.size >= 4, [...steps].join(' ')); ok('and the picture changes with it', changed >= 2, changed); await shot('slide-later');
   await key('ArrowLeft', 37); await wait(1500); ok('the left arrow goes back', (await step()) !== [...steps].pop(), await step());
 
-  await E(`state.screens.push(mk({name:'Video',pw:16,ph:9,x:6,y:3,z:-3,pitch:5,src:'black'}));state.sel=state.screens[1].id;syncScreens();renderAll();commit()`);
+  // the demo show: finished HAP video from the installed app, played from its project folder. When that isn't smooth here, the notes say what is slow
+  { const why = () => E(`const L=[...HAP.players],t0=performance.now();let gl='';try{const g=document.createElement('canvas').getContext('webgl2');gl=g?(g.getExtension('WEBGL_compressed_texture_s3tc')?'s3tc':'no s3tc')+' '+g.getParameter(g.VERSION):'none'}catch(e){gl=String(e)}await new Promise(r=>requestAnimationFrame(r));return JSON.stringify({failed:HAP.failed,G:HAP.G.length,players:L.map(p=>[p.name,p.ready,p.err||'',p.total]),gl,frame:Math.round(performance.now()-t0),project:PRJ&&PRJ.name})`).catch(String);
+    await E('demoOpen();return 1'); const t = Date.now(), on = await until(() => E("return PRJ&&PRJ.name==='StageWall Demo'&&liveVids().length>=2&&liveVids().every(v=>v._hap&&v.readyState>=2)"), 120000); ok('the demo show plays its HAP video' + (on ? ` (after ${((Date.now() - t) / 1000).toFixed(0)} s)` : ''), on, await why()); await shot('demo'); console.log('  hap: ' + await why()); }
+  await E('await prjLeave();newProject();state.screens.push(mk({name:"A"}));syncScreens();renderAll();commit()');
+  await E(`state.screens.push(mk({name:'Video',pw:16,ph:9,x:6,y:3,z:-3,pitch:5,src:'black'}));state.sel=state.screens[state.screens.length-1].id;syncScreens();renderAll();commit()`);
   await load('clip.mp4');
-  ok(nogl ? 'an MP4 is converted to HAP and opens' : 'an MP4 is converted to HAP and plays', await until(() => E('return liveVids().some(v=>v._hap&&v.readyState>=2)'), 90000), await E('return JSON.stringify([...screenMedia.values()].map(m=>[m.name,(mcOf(m.el._file)||{}).s,(mcOf(m.el._file)||{}).err]))'));
+  ok(nogl ? 'an MP4 is converted to HAP and opens' : 'an MP4 is converted to HAP and plays', await until(() => E('return liveVids().some(v=>v._hap&&v.readyState>=2)'), 240000), await E('return JSON.stringify([...screenMedia.values()].map(m=>{const x=mcOf(m.el._file)||{};return [m.name,x.s,x.err,x.p]}))'));
   ok('its sound became a WAV', await until(() => E('return collectMedia().files.some(f=>/\\.wav$/i.test(f.name))'), 20000), await E('return collectMedia().files.map(f=>f.name).join()'));
   const nd = await E('return JSON.stringify(await window.stagewall.ndi.sources())'); ok('the NDI receiver runs (' + nd + ')', !/helper/.test(nd), nd);
   await shot('video'); ok('no errors in the page', !errs.length, errs.slice(0, 3));

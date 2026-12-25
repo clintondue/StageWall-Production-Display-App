@@ -19,12 +19,15 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [✅] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [✅] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [✅] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [✅] Help ▸ About shows version 1.4 and the same build code on every computer.
+- [✅] Help ▸ About shows version 1.4.1 and the same build code on every computer.
 - [✅] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [✅] Help ▸ Check for Updates answers (up to date, or a newer release).
 - [ ] About (Help menu, and the app menu on a Mac) shows "NDI® is a registered trademark of Vizrt NDI AB", in both apps.
 - [ ] Help ▸ Save Crash Report… saves a .zip on Mac and Windows, in Production and in StageWall Display (also from its tray / menu bar menu).
 - [ ] End StageWall Production in Task Manager / Activity Monitor (Force Quit) and open it again: it offers the crash report. Close it normally and open it: it doesn't.
+- [ ] First start on a computer without projects: the demo show is offered and plays within a minute, with sound.
+- [ ] While an output plays: Help ▸ Check for Updates and Go Back say "Not during a show".
+- [ ] Mac: Help ▸ Go Back to a Previous Version installs the earlier version (Help ▸ About shows it), and updating again works. The same on Windows.
 - [ ] An older StageWall Display (1.3.4 or before) is marked in Screen Deck as needing the new installer.
 
 ## 2. Screen Deck
@@ -79,6 +82,14 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Unplug a display computer's network: Production warns, and the card and Screen Deck button are marked; plug it back: it rejoins.
 - [ ] File ▸ Restore a Previous Version: an earlier version opens; the one you left is listed too.
 
+- [ ] Mac with Keynote, and with PowerPoint: play a layer with **Play with** set to the program, open another presentation in front, then remove the layer. Only StageWall's copy closes.
+- [ ] Help ▸ Licences opens on Mac and Windows, in both apps, and every text can be read.
+- [ ] A PowerPoint file plays on a Windows PC without the Visual C++ Redistributable installed.
+- [ ] Update a 1.4.0 display computer from Screen Deck: it comes back by itself.
+- [ ] Close Production right after a change and open it again: the change is there.
+- [ ] Backup Production on a second computer: it copies the show by itself; pull the main one's network cable while a scenario plays. The outputs don't stop, and Go on the backup works.
+- [ ] The same with the spare display computer.
+- [ ] Help ▸ Hardware Test for 8 hours on each computer; add the report as a row in `downloads/HARDWARE.md` (the list goes public with its first result). Do it with 1, 2, 4 and 8 outputs to find what each graphics card can handle.
 - [ ] Graphics card on each display card: Windows with NVIDIA shows name, temperature and load (compare with Task Manager); Windows with AMD/Intel and Mac show the load.
 - [ ] Mac: the load matches Activity Monitor ▸ Window ▸ GPU History.
 

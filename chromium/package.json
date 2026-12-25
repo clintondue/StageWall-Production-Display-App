@@ -1,7 +1,7 @@
 {
   "name": "stagewall-previz",
   "productName": "StageWall Production",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Virtual Stage for LED screens",
   "main": "main.js"
 }

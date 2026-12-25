@@ -1,6 +1,6 @@
 # Third-party software and trademarks
 
-StageWall is made with the software below. It belongs to its authors and is used under their licences. In versions after 1.4.0 the licence texts are also in the apps: **Help ▸ Licences**.
+StageWall is made with the software below. It belongs to its authors and is used under their licences. From version 1.4.1 the licence texts are also in the apps: **Help ▸ Licences**.
 
 ## In StageWall Production and StageWall Display
 
@@ -14,7 +14,7 @@ StageWall is made with the software below. It belongs to its authors and is used
 | Foxit fonts (from PDFium) and [Liberation fonts](https://github.com/liberationfonts/liberation-fonts) | Fonts for PDF files that don't bring their own | BSD; SIL Open Font License 1.1 |
 | Keynote reader by Kevin McAleer, with [fflate](https://github.com/101arrowz/fflate) | Reads Keynote files | MIT |
 | [Inter](https://github.com/rsms/inter) and [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | Fonts of the apps | SIL Open Font License 1.1 |
-| Microsoft Visual C++ Runtime | Needed by LibreOffice, in the Windows versions | Microsoft Software License Terms |
+| [Microsoft Visual C++ Runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 14.51.36247 | Needed by LibreOffice, in the Windows versions. Unchanged, from Microsoft's own download | [Microsoft Software License Terms](https://visualstudio.microsoft.com/license-terms/) |
 
 ## Only in StageWall Production
 

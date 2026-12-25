@@ -6,6 +6,13 @@ const scripts = [...src.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/
 let parsed = true; scripts.forEach((code, i) => { try { new vm.Script(code, { filename: 'inline-' + i }); } catch (e) { parsed = false; console.log(e.message); } });
 ok(`all ${scripts.length} inline scripts of index.html parse`, parsed);
 
+{ const C = require('./csp'); ok('its security policy names exactly its own scripts (after a change: node tests/csp.js)', C.apply(src) === src && !/unsafe-inline/.test(C.policy(src).split(';')[1])); }
+// a show from a file: values that hold markup
+{ const c = sandbox(cut(src, 'const SHOW_NUM=', '\nfunction load(st){') + ';this.f=showClean', {}); const s = c.f({ screens: [{ name: 'A <b> "x"', curves: [{ p: '"><img src=x onerror=alert(1)>', a: '12' }], pw: '18', layers: [{ text: '3 < 4', op: '<i>' }] }], ao: { screens: [{ w: '<script>' }] }, '<b>': 1 }, ''), j = JSON.stringify(s);
+  ok('a show can\'t bring code: numbers are cleaned, names and texts stay', s.screens[0].curves[0].a === 12 && s.screens[0].pw === 18 && !/[<>"]/.test(s.screens[0].curves[0].p + s.screens[0].layers[0].op + s.ao.screens[0].w) && s.screens[0].name === 'A <b> "x"' && s.screens[0].layers[0].text === '3 < 4' && !('<b>' in s), j); }
+// presentations on a Mac: only the copy StageWall opened
+{ const { AS } = (() => { const M = require('module'), l = M._load; M._load = function (r) { return r === 'electron' ? {} : l.apply(this, arguments); }; const m = require('../chromium/deck.js'); M._load = l; return m; })();
+  ok('closing or moving a live presentation never means "the one in front"', Object.values(AS).every((a) => ['next', 'prev', 'goto', 'stat', 'close', 'open'].every((k) => !/front document|active presentation|slide show window 1/.test(a[k]) && (/swDoc\(item 1 of a\)/.test(a[k]) || k === 'open')))); }
 // display audio on / off from show control, against stand-in display computers
 const pieces = [/function netAudioMap\(\)\{[^\n]*\}/, /function netAudioOn\(id\)\{[^\n]*\}/, /function netSendAudio\(id\)\{[^\n]*\}/, /function netToggleAudio\(id\)\{[^\n]*\}/, /function netSetAudioFor\(id,on\)\{[^\n]*\}/, /function ctlRun\(m\)\{[\s\S]*?\n\}\n/]
   .map((re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0]; }).join('\n');

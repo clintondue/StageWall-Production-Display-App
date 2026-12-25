@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-7/gZqzFAbm7kWmeerHAF5qtZKGPwGrquv3j8pbAz1m8='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -1168,7 +1169,7 @@ function renderProps(){
   <h3>Position, metres</h3><div class="g3">${F('x','X')}${F('y','Y')}${F('z','Z')}</div>
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
-  <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="live">Live input (camera, capture card, NDI)</option>${state.content==='black'?'':'<option value="black">Black</option>'}</select>
+  <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="live">Live input (camera, capture card, NDI®)</option>${state.content==='black'?'':'<option value="black">Black</option>'}</select>
   ${s.src==='live'?`<label style="margin-top:8px">Input<select id="p-dev" data-k="dev">${liveOptions(s.dev)}</select></label><p class="note" style="margin-top:6px">${liveNote(s)}</p>`:''}
   ${s.src==='crawl'?`<label style="margin-top:8px">Crawl text<input id="p-text" data-k="text" type="text" placeholder="Type the text to scroll"></label>`:''}
   <span class="file" style="display:flex;margin-top:8px"><button tabindex="-1" style="width:100%">Load media for this screen</button><input id="p-file" type="file" accept="${MCV}${SLX}" aria-label="Load media for this screen"></span>
@@ -1903,7 +1904,14 @@ function dlFrame(){
 let hist=[],hi=-1;
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
 function commit(){scrPosSync();if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save();netState()}
-function load(st){queueMicrotask(lvAfterLoad);POSB=null;queueMicrotask(scrBase);queueMicrotask(lyBack);
+// a show comes from a file or the network: numbers have to be numbers, and only names and texts (which are always written with esc())
+// may hold characters that mean something in a page
+const SHOW_NUM=new Set('pw ph panW panH pitch curve x y z rx ry rz fx fy bright w h p a ix iy iw ih rot op br ct r g b t gam soft tin tout avol fade speed pages pg n scale unit0 in out dur t0 l0 mi mf cl cr ctp cb vol'.split(' ')),SHOW_TEXT=new Set(['name','text','deck','dev','label','title','note']);
+function showClean(v,k){
+  if(typeof v==='string'){if(SHOW_NUM.has(k)&&v.trim()!==''&&isFinite(+v))return +v;return SHOW_TEXT.has(k)?v:/[<>"`]/.test(v)?v.replace(/[<>"`]/g,''):v}
+  if(Array.isArray(v)){for(let i=0;i<v.length;i++)v[i]=showClean(v[i],k);return v}
+  if(v&&typeof v==='object'){for(const q of Object.keys(v)){if(q==='__proto__'||/[<>"`]/.test(q)){delete v[q];continue}v[q]=showClean(v[q],q)}}return v}
+function load(st){if(st)showClean(st,'');queueMicrotask(lvAfterLoad);POSB=null;queueMicrotask(scrBase);queueMicrotask(lyBack);
   const base=sample();
   st=Object.assign(base,st||{});
   st.out={w:+st.out?.w||3840,h:+st.out?.h||2160};
@@ -1962,10 +1970,17 @@ function collectMedia(){
   return {files,man};
 }
 const hasMedia=()=>collectMedia().files.length>0;
+// The show format. Raise it only when an older StageWall would open the show wrongly or lose something; every older format must
+// still open (tests/app/shows.test.js opens shows made by every version so far)
+const SHOW_FORMAT=1;
+const showStamp=()=>({format:SHOW_FORMAT,madeWith:String((window.stagewall&&window.stagewall.build||{}).version||'')});
+// reads the stamps off a show; the newer version it needs, or ''
+function showUnstamp(st){const n=+st.format>SHOW_FORMAT?String(st.madeWith||'a newer version'):'';for(const k of ['app','saved','format','madeWith'])delete st[k];return n}
+const showNewer=v=>swAsk({title:'This show was made with a newer StageWall',text:`It was saved by StageWall ${v}. It opens here, but things this version doesn't have may be missing or look different, and saving it here can lose them. A copy of the show as it was is kept in its project (File ▸ Restore a Previous Version). Update StageWall to use everything in it.`,ok:'OK',cancel:null});
 async function saveShow(name){
   const a=act();if(a)a.snap=snap();
   const {files,man}=collectMedia(),pack=files.length>0;
-  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state);
+  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,showStamp());
   let data=JSON.stringify(show,null,1);
   if(pack){
     const used=new Set();
@@ -1994,7 +2009,7 @@ async function openShow(f){
   if(/\.zip$/i.test(f.name)||f.type.includes('zip')){ents=await readZip(f);const j=ents.get('show.json');if(!j)throw 0;st=JSON.parse(await j.text())}
   else st=JSON.parse(await f.text());
   if(!Array.isArray(st.screens))throw 0;
-  const man=st.packed;delete st.app;delete st.saved;delete st.packed;
+  const man=st.packed,newer=showUnstamp(st);delete st.packed;
   let n=0;
   if(man&&ents){
     clearAllMedia();
@@ -2006,7 +2021,7 @@ async function openShow(f){
     for(const [c,i] of Object.entries(man.audio||{})){if(!fo[i])continue;if(!aus.has(i))aus.set(i,makeAudio(fo[i]));audioMap.set(c,aus.get(i));n++}
     for(const md of man.models||[]){const fl=fo[md.i];if(!fl)continue;try{const m=addModel(md.name+'.obj',await fl.text());m.file=fl;Object.assign(m,{unit:md.unit,scale:md.scale,x:md.x,y:md.y,z:md.z,rx:md.rx,ry:md.ry,rz:md.rz,vis:md.vis});applyModel(m);n++}catch(e){}}
   }
-  load(st);commit();
+  load(st);commit();if(newer)setTimeout(()=>showNewer(newer),300);
   return n;
 }
 $('b-open').onchange=e=>{if(PRJAPI){const f=e.target.files[0];e.target.value='';if(f)prjOpenFile(f);return}
@@ -2039,13 +2054,14 @@ function prjShow(){
   const used=new Set(files.filter(f=>f.__rel).map(f=>f.__rel.toLowerCase()));
   const rels=files.map(f=>{if(f.__rel)return f.__rel;const base=prjSub(f)+'/'+prjSafe(f.name);let r=base,k=2;const ext=(base.match(/\.[^./]+$/)||[''])[0];
     while(used.has(r.toLowerCase()))r=base.slice(0,base.length-ext.length)+' '+(k++)+ext;used.add(r.toLowerCase());return r});
-  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,{project:Object.assign({},man,{files:files.map((f,i)=>(Object.assign({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')},f.__orig?{orig:f.__orig}:null)))})});
+  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,showStamp(),{project:Object.assign({},man,{files:files.map((f,i)=>(Object.assign({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')},f.__orig?{orig:f.__orig}:null)))})});
   return {files,rels,show};
 }
 // save the project: the show file, plus copies of media that isn't in the project folder yet
 function prjSave(loud){
-  if(!PRJ||!PRJAPI)return Promise.resolve();
-  return PRJBUSY=PRJBUSY.then(async()=>{
+  if(!PRJ||!PRJAPI)return Promise.resolve(false);
+  clearTimeout(prjAutosave.t);prjAutosave.on=false;
+  PRJ_RUN++;return PRJBUSY=PRJBUSY.then(async()=>{
     const {files,rels,show}=prjShow(),media=[];let nw=0;
     for(let i=0;i<files.length;i++){const f=files[i];
       if(f.__rel&&f.__prj===PRJ.dir){media.push({rel:f.__rel,keep:true});continue}
@@ -2059,16 +2075,26 @@ function prjSave(loud){
     // presentations added before there was a project: the file itself comes along with its pages
     for(const f of files)if(f.__deck){media.push(f.__deck);delete f.__deck}
     const r=await PRJAPI.save({file:PRJ.file,json:JSON.stringify(show),media});
-    if(!r||r.error){toast('The project couldn\'t be saved');return}
+    if(!r||r.error){prjBad(r&&r.error);return false}
     files.forEach((f,i)=>{if(r.rels[i]){f.__rel=r.rels[i];f.__prj=PRJ.dir}});try{netPaths()}catch(e){}
     let more=false;own.forEach((f,i)=>{const x=r.rels[files.length+i];if(x&&!f.__orig){f.__orig=x;more=true}});if(more)prjAutosave();
-    if(loud)toast('Saved '+PRJ.name+' in Documents/StageWall/'+PRJ.name);
-  }).catch(()=>{if(loud)toast('The project couldn\'t be saved')});
+    if(r.failed&&r.failed.length){prjBad('',r.failed);return false}
+    prjBad(null);if(loud)toast('Saved '+PRJ.name+' in Documents/StageWall/'+PRJ.name);return true;
+  }).catch(e=>{console.error('save',e);prjBad(e&&e.message);return false}).finally(()=>{PRJ_RUN--});
 }
-function prjAutosave(){if(!PRJ)return;clearTimeout(prjAutosave.t);prjAutosave.t=setTimeout(()=>prjSave(false),1500)}
+// what couldn't be saved stays on the screen until a save works; null: all is well again
+function prjBad(why,files){
+  let b=$('save-bad');if(why===null){if(b)b.remove();PRJ_BAD=false;return}PRJ_BAD=true;
+  if(!b){b=document.createElement('div');b.id='save-bad';b.setAttribute('role','alert');b.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:10000;max-width:min(680px,92vw);display:flex;gap:12px;align-items:center;background:#3a1420;border:1px solid #e5484d;color:#ffd5dc;padding:10px 12px 10px 16px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
+    b.innerHTML='<span></span><button style="flex:none">Try Again</button>';b.querySelector('button').onclick=()=>prjSave(true);document.body.appendChild(b)}
+  const W=/ENOSPC|EDQUOT/.test(why||(files||[]).map(f=>f.why).join())?'The drive is full.':/EACCES|EPERM|EROFS/.test(why||(files||[]).map(f=>f.why).join())?'StageWall isn\'t allowed to write in the project folder.':'';
+  b.querySelector('span').textContent=files?`${files.length===1?'A media file was':files.length+' media files were'} not copied into the project: ${files.slice(0,4).map(f=>f.name).join(', ')}${files.length>4?` and ${files.length-4} more`:''}. ${W} The show itself is saved.`:`Your last changes are NOT saved. ${W||'The project folder can\'t be written.'}`}
+var PRJ_BAD=false,PRJ_RUN=0;
+function prjAutosave(){if(!PRJ||typeof mirOn==='function'&&mirOn())return; // (a backup's copy follows the main Production)
+  clearTimeout(prjAutosave.t);prjAutosave.on=true;prjAutosave.t=setTimeout(()=>prjSave(false),1500)}
 // open a project's show file, with its media from the project folder
 async function prjOpenRead(r){
-  const st=JSON.parse(r.json),man=st.project;delete st.app;delete st.saved;delete st.project;delete st.packed;
+  const st=JSON.parse(r.json),man=st.project,newer=showUnstamp(st);delete st.project;delete st.packed;if(newer)setTimeout(()=>showNewer(newer),300);
   clearAllMedia();inspAudio=false;let n=0,miss=0;PRJ_MISS=[];
   if(man){
     const fo=(man.files||[]).map((x,i)=>{const f=prjFile(x,r);if(f)f.__prj=r.dir;else if(Object.values(man.vaudio||{}).includes(i)){}else{miss++;
@@ -2126,7 +2152,7 @@ var PRJREADY=false; // the last project has been reopened (or there was none)
 async function prjBoot(){
   try{
     if(!PRJAPI)return;
-    const last=await PRJAPI.last();if(!last)return;
+    const last=await PRJAPI.last();if(!last){let w='1';try{w=localStorage.getItem('stagewall-welcomed')}catch(e){}if(!w&&PRJAPI.demo&&!await PRJAPI.any())setTimeout(welcomeOpen,600);return}
     const r=await PRJAPI.read(last);if(!r||r.error)return;
     try{const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing`:''))}catch(e){}
   }finally{PRJREADY=true}
@@ -2148,7 +2174,7 @@ async function prjExportPreviz(){
   for(let i=0;i<used.length;i++){const f=used[i];
     if(f.__orig&&PRJ&&await api.has(f.__orig)){const nm=f.__orig.split('/').pop();files.push({name:nm,type:mcType({name:nm})});rels.push(f.__orig)}
     else{files.push(f);rels.push(own[i]);if(mcExt(f)==='mov'&&mcOf(f)&&mcOf(f).s==='ok')hapN++}}
-  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},SV);
+  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},SV,showStamp());
   const list=[];
   if(files.length){
     man.files=files.map((f,i)=>({path:'media/'+i+'_'+(f.name||'file').replace(/[\\/:*?"<>|]+/g,'_'),name:f.name,type:f.type||guessType(f.name||'')}));
@@ -2174,8 +2200,8 @@ async function prjHistoryOpen(){
   d.style.cssText='background:var(--pn,#161a22);color:var(--tx,#e6e9ef);border:1px solid var(--ln,#2a3140);border-radius:10px;padding:18px 20px;min-width:420px;max-width:560px';
   const fmt=t=>new Date(t).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
   d.innerHTML=`<h3 style="margin:0 0 6px">Restore a previous version of ${esc(PRJ.name)}</h3>
-    <p style="margin:0 0 12px;opacity:.75;font-size:12px">Production keeps a version of the show every 5 minutes while you work (the last 20). Restoring one keeps the current show in this list too. Media files aren't affected.</p>
-    ${list.length?`<div style="max-height:320px;overflow:auto">${list.map(v=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--ln,#2a3140)"><span style="flex:1">${esc(fmt(v.at))}</span><small style="opacity:.6">${Math.max(1,Math.round(v.size/1024))} KB</small><button data-v="${esc(v.name)}">Restore</button></div>`).join('')}</div>`:'<p>No earlier versions yet. The first one is kept 5 minutes after you start working on this project.</p>'}
+    <p style="margin:0 0 12px;opacity:.75;font-size:12px">Production keeps a version of the show every 5 minutes while you work (the last 20), and one whenever StageWall's own version changes. Restoring one keeps the current show in this list too. Media files aren't affected.</p>
+    ${list.length?`<div style="max-height:320px;overflow:auto">${list.map(v=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--ln,#2a3140)"><span style="flex:1">${esc(fmt(v.at))}${v.label?`<br><small style="opacity:.7">${esc(v.label)}</small>`:''}</span><small style="opacity:.6">${Math.max(1,Math.round(v.size/1024))} KB</small><button data-v="${esc(v.name)}">Restore</button></div>`).join('')}</div>`:'<p>No earlier versions yet. The first one is kept 5 minutes after you start working on this project.</p>'}
     <div style="text-align:right;margin-top:14px"><button data-x>Close</button></div>`;
   document.body.appendChild(d);d.showModal();
   d.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
@@ -2190,7 +2216,37 @@ async function prjHistoryOpen(){
   });
 }
 // before an update is installed (main.js): the open project is saved. false: there is no project to save to
-window.stagewallSave=async()=>{if(!PRJ)return false;clearTimeout(prjAutosave.t);await prjSave(false);await PRJBUSY;return true};
+window.stagewallSave=async why=>{if(!PRJ)return false;if(mirOn())return true;if(!await prjSave(false))return false;if(why&&PRJAPI.keep)await PRJAPI.keep(PRJ.file,why);return true};
+// closing the window (main.js): is something still to be saved?
+window.stagewallUnsaved=()=>!!PRJ&&!mirOn()&&(!!prjAutosave.on||PRJ_RUN>0||PRJ_BAD);
+window.stagewallSay=t=>toast(String(t));
+// is a show running? Updates ask this first (main.js, Screen Deck). '' or the reason, as a sentence
+function showRunning(){
+  if(NETP)return '';if(SLK.on)return 'The show is locked.';
+  if(typeof netStandby==='function'&&netStandby()&&NET.bkState==='ok')return `This computer is standing by for ${NET.bk.name}.`;
+  const on=!!(LV?LV.playing:playing);if(!on)return '';if(OUT.wins.size)return 'A show is playing on this computer\'s outputs.';
+  const p=netOn()&&netPlayersOnline().find(q=>(q.status&&q.status.outputs||[]).some(o=>o.open));
+  return p?`A show is playing on ${p.info&&p.info.name||'a display computer'}.`:''}
+window.stagewallShowOn=showRunning;
+
+/* ---------- Demo show and first start (StageWall Production) ----------
+   A finished stage with media, so that something plays within a minute. It comes with the app (demo/) and is copied to a project
+   of its own, so it can be changed freely. The very first start offers it. */
+async function demoOpen(){
+  if(!PRJAPI||!PRJAPI.demo){toast('The demo show comes with StageWall Production.');return}
+  let fresh=false;if(await PRJAPI.demoHas()){const a=await swAsk({title:'Open the demo show',text:'You have opened the demo show before. Go on with your copy, or start again with a new one? Your copy stays in Documents/StageWall.',ok:'Open My Copy',extra:'Start Again',extraV:'again',cancel:'Cancel'});if(!a)return;fresh=a==='again'}
+  const f=await PRJAPI.demo(fresh);if(!f||f.error){toast((f&&f.error)||'The demo show couldn\'t be opened');return}
+  await prjLeave();const rd=await PRJAPI.read(f.file);if(!rd||rd.error){toast('The demo show couldn\'t be opened');return}
+  await prjOpenRead(rd);playing=true;$('b-play').textContent='❚❚';syncVideos();fitView(new THREE.Vector3(...CAMS.foh));
+  toast('Demo show: press 1, 2 or 3 to change the scene, Space to pause, and drag to look around')}
+function welcomeOpen(){
+  const d=document.createElement('dialog');d.id='welcome';d.style.width='min(520px,92vw)';
+  d.innerHTML=`<h2 style="margin:0 0 6px">Welcome to StageWall Production</h2><p style="margin:0 0 16px;opacity:.8">See a finished stage play first, or start your own show.</p>
+    <div style="display:grid;gap:8px"><button data-w="demo" class="on" style="min-height:44px">Open the demo show</button><button data-w="new" style="min-height:40px">Start a new project</button><button data-w="x" style="min-height:40px">Look around</button></div>
+    <p class="hint" style="margin:14px 0 0">The demo show is always in Help ▸ Open the Demo Show.</p>`;
+  const end=()=>{try{localStorage.setItem('stagewall-welcomed','1')}catch(e){}d.close();d.remove()};
+  d.onclick=e=>{const a=e.target.dataset&&e.target.dataset.w;if(!a)return;end();if(a==='demo')demoOpen();if(a==='new')prjNewDialog()};d.addEventListener('cancel',e=>{e.preventDefault();end()});
+  document.body.appendChild(d);d.showModal();d.querySelector('[data-w=demo]').focus()}
 
 /* ---------- System refresh rate (StageWall Production) ----------
    One refresh rate for the whole system (default 60 Hz). Choosing it checks every display: this
@@ -4292,13 +4348,60 @@ async function pixelMapExport(){
   if(r&&r.ok)toast(`Saved ${outs.length} pixel map${outs.length>1?'s':''} and Slices.csv`);else if(r&&r.error)toast(r.error);
 }
 
+/* ---------- Hardware Test (StageWall Production) ----------
+   Help ▸ Hardware Test: measures the show that is playing, on this computer's outputs and on every display computer, and writes
+   down the computers it ran on. The report can be saved, for the list of tested hardware (downloads/HARDWARE.md). */
+var HW=null;
+const HW_LEN=[[60,'1 minute'],[600,'10 minutes'],[3600,'1 hour'],[28800,'8 hours'],[86400,'24 hours']];
+const hwOuts=ds=>ds.map(d=>`${d.width}×${d.height}${d.hz?' at '+Math.round(d.hz*100)/100+' Hz':''}`);
+// the computers that show something now
+function hwPlaces(){const L=[];
+  if(OUT.wins.size){const ds=[...OUT.wins.keys()].map(sid=>OUT.displays.find(d=>OUT.devs[sid]&&String(d.id)===String(OUT.devs[sid].id))).filter(Boolean);L.push({id:'here',name:(NET.info&&NET.info.name)||'This computer',outs:OUT.wins.size,ds})}
+  for(const p of netOn()?netPlayersOnline():[]){const s=p.status||{},o=(s.outputs||[]).filter(x=>x.open);if(o.length)L.push({id:p.id,name:p.info&&p.info.name||'Display computer',outs:o.length,ds:o.map(x=>(s.displays||[]).find(d=>String(d.id)===x.display)).filter(Boolean)})}
+  return L}
+const hwRead=id=>{if(id==='here')return {fps:NET.hwFps||0,drop:netDropRate(),err:0,gpu:NET.gpu,hw:(NET.info||{}).hw,os:(NET.info||{}).os,ver:(netMyBuild()||{}).version};
+  const p=netPlayer(id);if(!p||!p.online)return null;const s=p.status||{};return {fps:s.fps||0,drop:s.drop||0,err:s.err==null?null:Math.abs(s.err),gpu:s.gpu,hw:s.hw,os:s.os,ver:(s.build||{}).version}};
+// frames drawn on this computer in the last second
+(()=>{let n=0,t=performance.now();const f=now=>{n++;if(now-t>=1000){NET.hwFps=Math.round(n*1000/(now-t));n=0;t=now}requestAnimationFrame(f)};if(!NETP)requestAnimationFrame(f)})();
+function hwAdd(P,r){P.n++;if(!r){P.off++;return}const hz=Math.min(...P.ds.map(d=>d.hz||60),60);P.last=r;P.fps+=r.fps;P.min=Math.min(P.min,r.fps);P.drop+=r.drop;P.top=Math.max(P.top,r.drop);if(r.err!=null)P.err=Math.max(P.err,r.err);if(r.gpu){if(r.gpu.temp!=null)P.temp=Math.max(P.temp,r.gpu.temp);if(r.gpu.load!=null)P.load=Math.max(P.load,r.gpu.load)}P.hz=hz}
+// what the numbers mean: smooth = every frame, or nearly; the limits are in downloads/HARDWARE.md too
+function hwSay(P){const n=P.n-P.off;if(!n)return ['bad','No answer'];const fps=P.fps/n,drop=P.drop/n;
+  if(P.off>3)return ['bad','Left the network'];if(fps>=P.hz*.97&&drop<=6&&P.err<.1)return ['ok','Smooth'];if(fps>=P.hz*.9&&drop<=60&&P.err<.5)return ['warn','Small stutters'];return ['bad','Not smooth']}
+const hwLine=P=>{const n=Math.max(1,P.n-P.off);return `${(P.fps/n).toFixed(1)} frames a second (lowest ${isFinite(P.min)?P.min:0}, display ${Math.round(P.hz||60)} Hz) · ${Math.round(P.drop/n)} dropped a minute${P.temp?' · graphics card up to '+Math.round(P.temp)+' °C':''}${P.load?', '+Math.round(P.load)+'% busy':''}`};
+function hwReport(){const H=HW,sc=[...H.scn].join(', '),vids=[...H.vids];
+  return ['StageWall hardware report','',`Date       ${new Date(H.t0).toLocaleString()}`,`Measured   ${Math.round((H.t1-H.t0)/1000)} seconds`,`Scenarios  ${sc}`,`Videos     ${vids.join('; ')||'none'}`,'',
+    ...H.P.flatMap(P=>{const r=P.last||{},h=r.hw||{};return [`== ${P.id==='here'?'StageWall Production':'StageWall Display'} ${r.ver||''}`,`Result     ${hwSay(P)[1]}`,`Playback   ${hwLine(P)}`,`Outputs    ${P.outs}: ${hwOuts(P.ds).join(', ')}`,`Computer   ${[h.model,h.cpu&&h.cpu+(h.cores?' ('+h.cores+' threads)':''),h.ram&&h.ram+' GB memory'].filter(Boolean).join(' · ')||'not reported'}`,`System     ${[r.os,h.os].filter(Boolean).join(' ')}`,`Graphics   ${(r.gpu&&r.gpu.name)||(P.id==='here'?GPU_NAME:'')||'not reported'}`,'']}),
+    'This report has no names, addresses or show content except the scenario names and the sizes of the videos.'].join('\n')}
+function hwOpen(){
+  let d=$('hwt');if(d){d.showModal();hwDraw();return}
+  d=document.createElement('dialog');d.id='hwt';d.setAttribute('aria-label','Hardware Test');document.body.appendChild(d);
+  d.addEventListener('click',e=>{const a=e.target.dataset&&e.target.dataset.h;if(!a)return;
+    if(a==='x')d.close();if(a==='go')hwStart(+$('hwt-len').value);if(a==='stop')hwStop();if(a==='again'){HW=null;hwDraw()}
+    if(a==='save')window.stagewall.prj.saveFiles({title:'Choose where to save the hardware report',folder:'StageWall hardware report',files:[{name:'hardware report.txt',text:hwReport()}]}).then(r=>{if(r&&r.ok)toast('Hardware report saved');else if(r&&r.error)toast(r.error)})});
+  d.showModal();hwDraw()}
+function hwStart(len){const L=hwPlaces();if(!L.length||!(LV?LV.playing:playing))return hwDraw();
+  HW={t0:Date.now(),len,scn:new Set(),vids:new Set(),P:L.map(x=>Object.assign(x,{n:0,off:0,fps:0,min:Infinity,drop:0,top:0,err:0,temp:0,load:0,hz:60,last:null}))};HW.t=setInterval(hwTick,1000);hwDraw()}
+function hwTick(){const H=HW;if(!H||H.t1)return;const now=Date.now(),on=!!(LV?LV.playing:playing);if(now-H.t0<3000)return hwDraw(); // (the first seconds settle)
+  if(on){H.P.forEach(P=>hwAdd(P,hwRead(P.id)));H.scn.add((act()||{}).name||'');for(const [k,m] of screenMedia)if(k.startsWith(state.active+':')&&m.el&&m.el.videoWidth)H.vids.add(`${m.el.videoWidth}×${m.el.videoHeight}`)}
+  if(now-H.t0>=H.len*1000)hwStop();else hwDraw()}
+function hwStop(){if(!HW||HW.t1)return;clearInterval(HW.t);HW.t1=Date.now();hwDraw();if(!$('hwt').open)toast('The hardware test is done: Help ▸ Hardware Test')}
+function hwDraw(){const d=$('hwt');if(!d||!d.open)return;const H=HW,L=H?H.P:hwPlaces(),on=!!(LV?LV.playing:playing),C={ok:'#21c7a8',warn:'#ffb23f',bad:'#ff8fab'};
+  const rows=L.map(P=>{const s=H&&P.n?hwSay(P):null;return `<div style="padding:9px 0;border-top:1px solid var(--ln)"><div style="display:flex;gap:10px"><b style="flex:1">${esc(P.name)}</b>${s?`<b style="color:${C[s[0]]}">${s[1]}</b>`:''}</div><small style="opacity:.75">${P.outs} output${P.outs>1?'s':''}: ${esc(hwOuts(P.ds).join(', '))}${H&&P.n?'<br>'+esc(hwLine(P)):''}</small></div>`}).join('');
+  const left=H&&!H.t1?Math.max(0,H.len-(Date.now()-H.t0)/1000):0,why=!L.length?'No output is open. Send an output to a display in Wall Patch ▸ Device first.':!on&&!H?'Press play first: it measures the show while it plays.':'';
+  const keep=$('hwt-len')?.value||'60';
+  d.innerHTML=`<h2 style="margin:0 0 6px">Hardware Test</h2><p style="margin:0 0 12px;opacity:.8">Plays nothing by itself and changes nothing. It measures how smoothly the show that is playing runs on each computer, and which hardware that is.</p>${rows}
+    ${why?`<p style="margin:10px 0 0">${why}</p>`:''}
+    <div class="row" style="margin-top:14px;align-items:center">${H?(H.t1?'<button class="on" data-h="save">Save Report…</button><button data-h="again">New Test</button>':`<span style="flex:1">Measuring… ${left>90?Math.ceil(left/60)+' minutes':Math.ceil(left)+' seconds'} left</span><button data-h="stop">Stop</button>`)
+      :`<label>Measure for <select id="hwt-len">${HW_LEN.map(([v,t])=>`<option value="${v}"${String(v)===keep?' selected':''}>${t}</option>`).join('')}</select></label><button class="on" data-h="go"${why?' disabled':''}>Start</button>`}<button data-h="x">Close</button></div>`}
+setInterval(()=>{const d=$('hwt');if(d&&d.open&&!HW&&!d.contains(document.activeElement&&document.activeElement.tagName==='SELECT'?document.activeElement:null))hwDraw()},1500);
+
 /* ---------- The app's own menus ----------
    The menu lives outside the page and can't see the page's functions, so it calls these by name. */
 window.stagewallMenu=name=>{
-  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,password:netPassDialog,lock:slkToggle,sound:sndOpen,phone:phoneOpen,role:roleOpen,ndiout:ndoOpen,channels:audOpen}[name];
+  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,demo:demoOpen,hardware:hwOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,password:netPassDialog,lock:slkToggle,sound:sndOpen,phone:phoneOpen,role:roleOpen,ndiout:ndoOpen,channels:audOpen}[name];
   const bad=e=>{console.error('menu '+name,e);toast("That didn't work: "+(e&&e.message||e))};
   if(!F){bad(new Error('unknown command '+name));return false}
-  if(SLK.on&&!['previz','pixelmaps','password','lock','phone','role'].includes(name)){slkSay();return true}
+  if(SLK.on&&!['hardware','previz','pixelmaps','password','lock','phone','role'].includes(name)){slkSay();return true}
   try{Promise.resolve(F()).catch(bad)}catch(e){bad(e)}return true};
 
 /* ---------- Prepare Show (StageWall Production) ----------
@@ -5353,11 +5456,12 @@ function netBuildRow(p){
   return `<div class="note warn upd">Build ${esc(b.build)}${b.date?' ('+esc(b.date)+')':''} · Production runs build ${esc(mine.build)} (${esc(mine.date)}).
     <button data-id="${esc(p.id)}" data-a="update"${up&&Date.now()-up<90000?' disabled':''} title="Install Production's build on this computer. StageWall Display restarts; its outputs are dark for a few seconds">${up&&Date.now()-up<90000?'Updating…':'Update StageWall Display'}</button></div>`;
 }
-async function netUpdate(id,nm){foHold(id,300000);
+async function netUpdate(id,nm){
   const mine=netMyBuild();if(!mine)return;
+  {const why=showRunning();if(why){await swAsk({title:'Not during a show',text:why+' An update makes the outputs of '+nm+' dark for a few seconds. Pause the show first, and unlock it if it is locked.',ok:'OK',cancel:null});return}}
   if(!confirm(`Update StageWall Display on ${nm} to build ${mine.build}?\n\nIt downloads the new build from this computer and restarts on it. Its outputs are dark for a few seconds, then it rejoins the show.`))return;
   NET.upd=NET.upd||{};NET.upd[id]=Date.now();netRender(true);
-  const r=await NET.api.update(id);
+  foHold(id,300000);const r=await NET.api.update(id);
   if(r&&r.ok)toast('Updating StageWall Display on '+nm+'…');else{delete NET.upd[id];toast((r&&r.error)||'The update couldn\'t start');netRender(true)}
 }
 // follow the displays: once the last project is open, ask each display where it is right now, then follow
@@ -5419,12 +5523,12 @@ async function netAdd(id,quiet){if(!quiet){const no=netNoAuto().filter(x=>x!==id
     const pw=await swAsk({title:'Show network password',text:(r.wrong?'That password isn\'t right. ':'')+nm+' has a show network password. Type it to add it to this Production (it is asked once).',input:'password',ok:'Add'});
     if(pw==null){netSaveAdopted(netAdopted().filter(x=>x!==id));netRender(true);return false}
     r=await NET.api.adopt(id,pw)}
-  if(!r.ok&&!quiet)toast(r.error||'The display computer could not be added');netRender(true);return r.ok}
+  NET.pw=NET.pw||{};NET.pw[id]=!!r.needPass;if(!r.ok&&!quiet)toast(r.error||'The display computer could not be added');netRender(true);return r.ok}
 // a small question window (Electron has no prompt()): resolves with the text, true, or null when cancelled
 function swAsk(o){return new Promise(res=>{
   const d=document.createElement('dialog');d.style.cssText='background:var(--pn,#161a22);color:var(--tx,#e6e9ef);border:1px solid var(--ln,#2a3140);border-radius:10px;padding:18px 20px;width:420px;max-width:90vw;font-size:13px';
   d.innerHTML=`<h3 style="margin:0 0 6px">${esc(o.title||'')}</h3><p style="margin:0 0 12px;opacity:.8">${esc(o.text||'')}</p>${o.input?`<input type="${o.input}" style="width:100%;box-sizing:border-box" autocomplete="off">`:''}
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">${o.extra?`<button data-v="extra">${esc(o.extra)}</button>`:''}<button data-v="no">${esc(o.cancel||'Cancel')}</button><button data-v="ok" class="pri">${esc(o.ok||'OK')}</button></div>`;
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">${o.extra?`<button data-v="extra">${esc(o.extra)}</button>`:''}${o.cancel===null?'':`<button data-v="no">${esc(o.cancel||'Cancel')}</button>`}<button data-v="ok" class="pri">${esc(o.ok||'OK')}</button></div>`;
   document.body.appendChild(d);const inp=d.querySelector('input');let done=false;
   const end=v=>{if(done)return;done=true;d.close();d.remove();res(v)};
   d.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;const v=b.dataset.v;end(v==='ok'?(inp?inp.value:true):v==='extra'?(o.extraV??''):null)});
@@ -5490,6 +5594,7 @@ function netBuildPanel(){
     if(b.id==='netp-srchk'){srCheck(false,true);return}
     if(b.dataset.id&&b.dataset.a==='ident')netIdentify(b.dataset.id);
     if(b.dataset.id&&b.dataset.a==='add'){if(b.dataset.other&&!confirm(`${b.closest('.pc').querySelector('b').textContent} is used by ${b.dataset.other}. Take it over? It stops showing that Director's outputs.`))return;b.disabled=true;b.textContent='Adding…';netAdd(b.dataset.id)}
+    if(b.dataset.id&&b.dataset.a==='bkpw'){bkTrust(b.dataset.id,true);return}
     if(b.dataset.id&&b.dataset.a==='spare'){foMark(b.dataset.id,!foIs(b.dataset.id));return}
     if(b.dataset.id&&b.dataset.a==='foback'){foBack(b.dataset.id);return}
     if(b.dataset.id&&b.dataset.a==='remove'){netRemove(b.dataset.id)}
@@ -5505,7 +5610,7 @@ function netBuildPanel(){
   d.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='vol'){netSetVol(t.dataset.id,t.value);const o=t.parentNode.querySelector('output');if(o)o.textContent=t.value+'%'}});
   d.addEventListener('pointerdown',e=>{if(e.target.dataset&&e.target.dataset.a==='vol')NET.volDrag=true});
   addEventListener('pointerup',()=>{if(NET.volDrag){NET.volDrag=false;netRender()}});
-  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-bk')netBackupSet(e.target.value);if(e.target.id==='netp-sr')srSet(e.target.value);sndPick(e.target)});
+  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-bk')netBackupSet(e.target.value);if(e.target.id==='netp-same')mirSet(e.target.checked);if(e.target.id==='netp-sr')srSet(e.target.value);sndPick(e.target)});
 }
 function netPanel(on){netBuildPanel();const d=$('netp'),o=on??d.hidden;d.hidden=!o;$('b-net').classList.toggle('on',o);if(o)netRender(true)}
 function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().length;b.title=n?n+' display computer'+(n>1?'s':'')+' connected':'Screen Deck: the display computers on the network';const bad=Object.values(NET.health||{}).filter(h=>h.msg).length;b.innerHTML='Screen Deck'+(n?`<span class="cnt">${n}</span>`:'')+(bad?`<span class="cnt bad" title="${bad} display computer${bad>1?'s need':' needs'} attention">⚠ ${bad}</span>`:'')}
@@ -5519,7 +5624,7 @@ function netRender(force){
     d.addEventListener('change',e=>{if(e.target.tagName==='SELECT'){NET.selOpen=false;if(NET.renderLater){NET.renderLater=false;setTimeout(()=>netRender(),50)}}},true);
     d.addEventListener('focusout',()=>{NET.selOpen=false;if(NET.renderLater){NET.renderLater=false;setTimeout(()=>netRender(),0)}},true)}
   {const f=document.activeElement;if(f&&d.contains(f)&&((f.tagName==='SELECT'&&NET.selOpen)||(f.tagName==='INPUT'&&!/^(range|checkbox|radio|button)$/.test(f.type))||f.tagName==='TEXTAREA')){NET.renderLater=true;return}}
-  const rk=JSON.stringify([NET.bk,NET.bkState,(NET.others||[]).map(o=>o.id+o.name),NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),FO.cur,Object.keys(foSpares()),SO.list,SO.want,NET.err,NET.rev,OUT.devs,I.ips,NET.gpu&&[NET.gpu.temp,NET.gpu.load,NET.gpu.name]]);if(!force&&rk===NET.rk)return;NET.rk=rk;
+  const rk=JSON.stringify([NET.bk,NET.bkState,NET.mir&&[NET.mir.err,NET.mir.busy,NET.mir.p,NET.mir.at],(NET.others||[]).map(o=>o.id+o.name),NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),NET.pw,NET.bkPw,netAdopted(),FO.cur,Object.keys(foSpares()),SO.list,SO.want,NET.err,NET.rev,OUT.devs,I.ips,NET.gpu&&[NET.gpu.temp,NET.gpu.load,NET.gpu.name]]);if(!force&&rk===NET.rk)return;NET.rk=rk;
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
   d.innerHTML=`<div class="wh"><b>Screen Deck</b><button id="netp-x" aria-label="Close">✕</button></div>
   <div class="note">This computer is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Wall Patch</b> → screen → <b>Device</b>.</div>
@@ -5534,10 +5639,10 @@ function netRender(force){
     return L.length?L.map(p=>{const s=p.status||{},ds=Array.isArray(s.displays)?s.displays:[],outs=Object.entries(OUT.devs).filter(([,v])=>v&&v.kind==='remote'&&v.player===p.id),f=NET.found.find(x=>x.id===p.id);
     const sync=s.err==null?'':(Math.abs(s.err)<1?'in sync (±'+Math.round(Math.abs(s.err)*1000)+' ms)':'out of sync by '+Math.abs(s.err).toFixed(1)+' s');
     const dl=p.online&&s.dl&&s.dl.files?s.dl:null;
-    const line=dl?`Downloading media ${dl.done} of ${dl.files} · ${netPct(dl)}%${dl.speed?' · '+netSpeed(dl.speed):''}`:!p.online?(f?(f.dir&&f.dir!==(NET.info&&NET.info.id)?'In use by '+(f.dirName||'another Director'):'Connecting…'):'Not on the network'):s.loading?s.loading:s.rev&&s.rev===NET.rev?[s.wait?'Keeps its picture until the media of '+((state.scenarios.find(c=>c.id===s.wait)||{}).name||'the scenario')+' is there':'Show loaded',sync,s.fps?s.fps+' fps':'',s.drop?s.drop+' dropped frames a minute':''].filter(Boolean).join(' · '):'Loading the show…';
+    const line=dl?`Downloading media ${dl.done} of ${dl.files} · ${netPct(dl)}%${dl.speed?' · '+netSpeed(dl.speed):''}`:!p.online?(f?(f.dir&&f.dir!==(NET.info&&NET.info.id)?'In use by '+(f.dirName||'another Director'):NET.pw&&NET.pw[p.id]?'Needs its show network password':'Connecting…'):'Not on the network'):s.loading?s.loading:s.rev&&s.rev===NET.rev?[s.wait?'Keeps its picture until the media of '+((state.scenarios.find(c=>c.id===s.wait)||{}).name||'the scenario')+' is there':'Show loaded',sync,s.fps?s.fps+' fps':'',s.drop?s.drop+' dropped frames a minute':''].filter(Boolean).join(' · '):'Loading the show…';
     const hp=NET.health&&NET.health[p.id];
     return `<div class="pc${hp&&hp.msg?' bad':''}">${hp&&hp.msg?`<div class="note warn">⚠ ${esc(hp.msg)}</div>`:''}<div class="t"><span class="ndot ${p.online?(s.loading?'warn':'on'):''}"></span><b>${netNum(p.id)?'Display '+netNum(p.id)+' · ':''}${esc(p.info&&p.info.name||'Display computer')}</b>
-      ${foBtn(p)}${p.online?`<button data-id="${esc(p.id)}" data-a="ident" title="Show this computer's name on its displays">Identify</button>`:''}<button data-id="${esc(p.id)}" data-a="remove" title="Let this computer go; its outputs are switched off">Remove</button></div>
+      ${foBtn(p)}${!p.online&&NET.pw&&NET.pw[p.id]?`<button data-id="${esc(p.id)}" data-a="add">Password…</button>`:''}${p.online?`<button data-id="${esc(p.id)}" data-a="ident" title="Show this computer's name on its displays">Identify</button>`:''}<button data-id="${esc(p.id)}" data-a="remove" title="Let this computer go; its outputs are switched off">Remove</button></div>
       <small>${esc([p.info&&p.info.os||f&&f.os,p.ip||f&&f.host].filter(Boolean).join(' · '))} · ${esc(line)}</small>
       ${dl?`<div class="pbar"><i style="width:${netPct(dl)}%"></i></div>`:''}
       ${p.online?`<div class="pw"><button data-id="${esc(p.id)}" data-a="audio" class="${netAudioOn(p.id)?'on':''}" title="Play the show's audio on this computer">${netAudioOn(p.id)?'Audio on':'Audio off'}</button><button data-id="${esc(p.id)}" data-a="remote" title="See this computer's screens and use its mouse and keyboard">Remote control</button>${(()=>{const c=p.status&&p.status.cache;return `<button data-id="${esc(p.id)}" data-a="clean"${c&&!c.n?' disabled':''} title="Delete the media files on that computer that the current show doesn't use${c?` (media kept there: ${netBytes(c.total)})`:''}">Clear unused media${c&&c.n?' · '+netBytes(c.unused):''}</button>`})()}<button data-id="${esc(p.id)}" data-a="relaunch" title="Quit and reopen StageWall Display on that computer">Relaunch app</button><button data-id="${esc(p.id)}" data-a="restart" title="Restart that computer">Restart computer</button><button data-id="${esc(p.id)}" data-a="shutdown" title="Shut down that computer">Shut down</button></div>
@@ -5583,7 +5688,7 @@ async function rcSend(v,d){
 function netRemote(id){
   const p=netPlayer(id),f=NET.found.find(x=>x.id===id),host=f?f.host:p&&p.ip;
   if(!p||!p.online||!host){toast('That display computer isn\'t connected');return}
-  const base='http://'+host+':'+(f&&f.port||47812),dir=NET.info.id,os=(p.info&&p.info.os)||'',name=(netNum(id)?'Display '+netNum(id)+' · ':'')+(p.info&&p.info.name||'Display computer');
+  const base='http://'+host+':'+(f&&f.port||47812),os=(p.info&&p.info.os)||'',name=(netNum(id)?'Display '+netNum(id)+' · ':'')+(p.info&&p.info.name||'Display computer');
   const w=window.open('','stagewall-remote-'+id+'-'+Date.now(),'width=1280,height=820');if(!w){toast('The remote control window could not open');return}
   const d=w.document;d.open();d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Remote control · ${esc(name)}</title><style>
 html,body{margin:0;height:100%;background:#000;color:#e8ebf2;font:13px Inter,system-ui,sans-serif;overflow:hidden}
@@ -5596,7 +5701,7 @@ button{background:#1b1f29;color:#e8ebf2;border:1px solid #262b37;border-radius:6
 #scr>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none;pointer-events:none}#scr>[hidden]{display:none}
 </style></head><body><header><b>${esc(name)}</b><span id="tabs"></span><span id="st">Connecting…</span></header><main id="scr" tabindex="0" aria-label="Screen of ${esc(name)}"><video id="vid" muted autoplay playsinline hidden></video><img id="pic" alt="" hidden></main></body></html>`);d.close();
   const scr=d.getElementById('scr'),vid=d.getElementById('vid'),pic=d.getElementById('pic'),st=d.getElementById('st'),tabs=d.getElementById('tabs');
-  let disp=null,q=[],held=new Set(),btns=new Set(),lastMove=null,cur=null,tries=0,gone=false;
+  let dir='',disp=null,q=[],held=new Set(),btns=new Set(),lastMove=null,cur=null,tries=0,gone=false;
   const displays=(p.status&&p.status.displays||[]).slice();if(!displays.length)displays.push({id:'',label:'Screen',primary:true});
   const say=(t,bad)=>{st.className=bad?'err':'';st.textContent=t},live=()=>{scr.classList.add('live');say('Live · click the picture, then use your mouse and keyboard on '+(p.info&&p.info.name||'it'))};
   const wide=()=>Math.round((w.innerWidth||1280)*(w.devicePixelRatio||1));
@@ -5620,7 +5725,8 @@ button{background:#1b1f29;color:#e8ebf2;border:1px solid #262b37;border-radius:6
   const pick=ds=>{disp=ds;tries=0;tabs.innerHTML=displays.length>1?displays.map(x=>`<button data-d="${esc(x.id)}" class="${x.id===ds.id?'on':''}">${esc(x.label||'Display')}</button>`).join(' '):'';
     scr.classList.remove('live');say('Connecting…');if((netPlayer(id)||p).status?.rc)video();else stills()};
   tabs.addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b)pick(displays.find(x=>x.id===b.dataset.d))});
-  pick(displays.find(x=>x.primary)||displays[0]);
+  // the pass for this display computer, got with a signed request (net.js)
+  NET.api.session(id).then(k=>{if(gone)return;if(!k){say('This display computer doesn\'t accept control from this Production.',1);return}dir=k;pick(displays.find(x=>x.primary)||displays[0])});
   // where in the picture: 0..1 of the remote display (the picture is letterboxed to fit)
   const at=e=>{const r=scr.getBoundingClientRect(),v=!vid.hidden,iw=(v?vid.videoWidth:pic.naturalWidth)||1,ih=(v?vid.videoHeight:pic.naturalHeight)||1,k=Math.min(r.width/iw,r.height/ih),dw=iw*k,dh=ih*k,ox=r.left+(r.width-dw)/2,oy=r.top+(r.height-dh)/2;
     return {x:(e.clientX-ox)/dw,y:(e.clientY-oy)/dh}};
@@ -5691,8 +5797,8 @@ body.netp{background:#000}
   let it=0;const wake=()=>{d.classList.remove('idle');clearTimeout(it);it=setTimeout(()=>d.classList.add('idle'),3000)};d.addEventListener('mousemove',wake);wake();
   d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='pl-det'){NET.det=!NET.det;netScreen();return}
-    if(b.dataset.dir){const x=NET.dirs.find(x=>x.id===b.dataset.dir);if(x){try{localStorage.setItem('ledviz-netdir',x.id)}catch(e){}netConnect('http://'+x.host+':'+x.port,x.name)}}
-    if(b.id==='pl-man'){const v=$('pl-addr').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(v){NET.api.set({director:v});netConnect('http://'+(v.includes(':')?v:v+':47810'),v)}}
+    if(b.dataset.dir){const x=NET.dirs.find(x=>x.id===b.dataset.dir);if(x){try{localStorage.setItem('ledviz-netdir',x.id)}catch(e){}netFind('http://'+x.host+':'+x.port,x.name,true)}}
+    if(b.id==='pl-man'){const v=$('pl-addr').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(v){NET.api.set({director:v});if(NET.es){NET.es.close();NET.es=null}netFind('http://'+(v.includes(':')?v:v+':47810'),v,true)}}
     if(b.id==='pl-name'){const v=$('pl-nm').value.trim();if(v)NET.api.set({name:v}).then(i=>{NET.info=i;netStatusPost();netScreen()})}
     if(b.id==='pl-dir'){NET.api.mode('director')}});
   d.addEventListener('keydown',e=>e.stopPropagation());
@@ -5712,13 +5818,18 @@ function netScreen(){
   ${NET.power?`<div class="pwr">${esc(NET.power)}</div>`:''}
   <div class="bar"><span class="s"><span class="ndot ${NET.conn==='on'?'on':NET.conn==='off'?'':'warn'}"></span>${esc(line)}</span></div>`;
 }
-function netConnect(base,name){
+// before every connection the display computer asks whether that is really its Production (pair.js), until it is; choose: picked on this screen
+async function netFind(base,name,choose){
+  const me=NET.finding={};NET.base=base;NET.dirName=name||base;if(NET.conn!=='lost')NET.conn='wait';netScreen();
+  for(;;){const ok=choose?await NET.api.choose(base):await NET.api.check(base);if(NET.finding!==me)return;if(ok)break;await new Promise(r=>setTimeout(r,1000));if(NET.finding!==me)return}
+  NET.finding=null;netConnect(base,name)}
+function netConnect(base,name){NET.finding=null;
   if(NET.es){NET.es.close();NET.es=null}NET.base=base;NET.dirName=name||base;NET.conn='wait';NET.err='';netScreen();netHereCheck();
   const I=NET.info||{};
   const es=new EventSource(`${base}/events?id=${encodeURIComponent(I.id)}&name=${encodeURIComponent(I.name||'')}&os=${encodeURIComponent(I.os||'')}`);NET.es=es;
   es.onopen=()=>{NET.conn='on';NET.err='';netTimeSync();netStatusPost();netScreen()};
   // losing Production: forget its last clock, so a reconnect doesn't jump to where that clock would be now
-  es.onerror=()=>{if(NET.es!==es)return;NET.clock=null;NET.conn=NET.conn==='on'||NET.conn==='lost'?'lost':'wait';netScreen()};
+  es.onerror=()=>{if(NET.es!==es||NET.finding)return;NET.clock=null;NET.conn=NET.conn==='on'||NET.conn==='lost'?'lost':'wait';es.close();netScreen();netFind(base,NET.dirName)};
   es.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}netMsg(m)};
 }
 async function netTimeSync(){
@@ -5845,40 +5956,78 @@ setInterval(netHealth,2000);
 /* Backup Production: this Production watches a main one. While the main one answers, it stands by and leaves
    the display computers alone; when the main one stops answering for 3 seconds, it adds the main one's display
    computers and takes over at the exact frame they're playing (as Production does when it opens). It then
-   stays in charge until you choose otherwise. Open the same project here as on the main Production. */
+   stays in charge until you choose otherwise. With "Keep the same show here" it also copies the main one's project, media
+   included, and every change to it, into a project folder of its own ("Name (backup)"), so there is nothing to copy by hand. */
+// what it needs after a crash is written to a file at once (localStorage reaches the disk up to a minute later)
 try{NET.bk=JSON.parse(localStorage.getItem('stagewall-backup')||'null')}catch(e){NET.bk=null}
 try{NET.bkDisplays=JSON.parse(localStorage.getItem('stagewall-backup-displays')||'[]')}catch(e){NET.bkDisplays=[]}
+NET.bkWas=''; // it was in charge when it closed, since …
+function bkSave(){const N=NET;try{localStorage.setItem('stagewall-backup',JSON.stringify(N.bk));localStorage.setItem('stagewall-backup-displays',JSON.stringify(N.bkDisplays))}catch(e){}
+  if(N.api&&N.api.backupSet)N.api.backupSet({bk:N.bk,displays:N.bkDisplays,charge:N.bkInCharge?N.bkAt||'before':N.bkWas||''})}
+async function bkLoad(){let r=null;try{r=await NET.api.backupGet()}catch(e){}if(r){NET.bk=r.bk&&r.bk.id?r.bk:null;NET.bkDisplays=Array.isArray(r.displays)?r.displays:[];NET.bkWas=NET.bk&&r.charge||''}NET.bkLoaded=true}
 const netStandby=()=>!!(NET.bk&&!NET.bkInCharge);
 function netBackupSet(id){
-  const o=(NET.others||[]).find(x=>x.id===id);NET.bk=id&&o?{id,name:o.name}:null;NET.bkInCharge=false;NET.bkMissed=0;
-  try{localStorage.setItem('stagewall-backup',JSON.stringify(NET.bk))}catch(e){}
-  if(NET.bk)toast('Backup for '+NET.bk.name+': standing by. Open the same project here as on '+NET.bk.name+'.');netRender(true);
+  const o=(NET.others||[]).find(x=>x.id===id);NET.bk=id&&o?{id,name:o.name,same:true}:null;NET.bkWas='';NET.bkDisplays=[];NET.bkPw={};NET.bkInCharge=false;NET.bkMissed=0;NET.mir=null;bkSave();
+  if(NET.bk)toast('Backup for '+NET.bk.name+': standing by. It gets a copy of the show from '+NET.bk.name+' now.');netRender(true);
 }
 function netBackupRow(){
   if(NETP)return '';const L=NET.others||[];if(!L.length&&!NET.bk)return '';
   const st=!NET.bk?'':NET.bkInCharge?`<b style="color:#21c7a8">In charge</b> since ${esc(NET.bkAt||'')}: ${esc(NET.bk.name)} stopped answering.`:NET.bkState==='ok'?`Standing by: ${esc(NET.bk.name)} is running.`:`Looking for ${esc(NET.bk.name)}…`;
-  return `<div class="sr"><label class="lim" title="This Production takes over the display computers if the main one stops">Backup for<select id="netp-bk"><option value="">Off (this is a main Production)</option>${[...L,...(NET.bk&&!L.some(o=>o.id===NET.bk.id)?[NET.bk]:[])].map(o=>`<option value="${esc(o.id)}"${NET.bk&&NET.bk.id===o.id?' selected':''}>${esc(o.name)}</option>`).join('')}</select></label>${st?`<small style="display:block;margin-top:4px;opacity:.85">${st}</small>`:''}</div>`;
+  const M=NET.mir||{},same=!NET.bk||NET.bkInCharge?'':`<label class="chk" style="margin-top:6px" title="Copies the project of the main Production, its media and every change to it, to this computer"><input type="checkbox" id="netp-same"${NET.bk.same?' checked':''}>Keep the same show here</label><small style="display:block;margin-top:2px;opacity:.85">${!NET.bk.same?'Open the same project here yourself, or this Production can\'t follow the show.':M.err?`<b style="color:#ff8fab">${esc(M.err)}</b>`:M.busy?`Copying ${esc(M.name||'the show')}${M.p!=null?' · '+Math.round(M.p*100)+'%':'…'}`:M.at?`${esc(M.name)}: the same as there, checked ${esc(M.at)}`:'Waiting for the show…'}</small>`;
+  return `<div class="sr"><label class="lim" title="This Production takes over the display computers if the main one stops">Backup for<select id="netp-bk"><option value="">Off (this is a main Production)</option>${[...L,...(NET.bk&&!L.some(o=>o.id===NET.bk.id)?[NET.bk]:[])].map(o=>`<option value="${esc(o.id)}"${NET.bk&&NET.bk.id===o.id?' selected':''}>${esc(o.name)}</option>`).join('')}</select></label>${st?`<small style="display:block;margin-top:4px;opacity:.85">${st}</small>`:''}${same}${bkPwList().map(f=>`<div class="note warn">${esc(f.name)} has a show network password. Without it this Production can't take it over. <button data-id="${esc(f.id)}" data-a="bkpw">Password…</button></div>`).join('')}</div>`;
 }
+// display computers with a password: the backup gives it ahead, once
+const bkPwList=()=>netStandby()?NET.found.filter(f=>NET.bkDisplays.includes(f.id)&&(NET.bkPw||{})[f.id]==='need'):[];
+async function bkTrust(id,ask){const P=NET.bkPw=NET.bkPw||{},f=NET.found.find(x=>x.id===id);let pw='',again=false;P[id]=P[id]||'asked';
+  for(;;){if(ask){pw=await swAsk({title:'Show network password',text:(again?'That password isn\'t right. ':'')+`Type the password of ${f&&f.name||'the display computer'}, so that this backup can take it over.`,input:'password',ok:'OK'});if(pw==null)return}
+    const r=await NET.api.trust(id,pw);if(r.ok){P[id]='ok';netRender(true);return}if(!r.needPass){delete P[id];if(ask)toast(r.error||'That didn\'t work');return}P[id]='need';netRender(true);if(!ask)return;again=true}}
 async function netBackupTick(){
-  if(NETP||!NET.api||!NET.api.others)return;
+  if(NETP||!NET.api||!NET.api.others)return;if(!NET.bkLoaded){if(!NET.bkLoading){NET.bkLoading=true;await bkLoad()}if(!NET.bkLoaded)return}
   try{NET.others=await NET.api.others()}catch(e){NET.others=[]}
+  // in charge, but a display computer still answers to the main one, which is gone: ask it again
+  if(NET.bk&&NET.bkInCharge&&!NET.others.some(o=>o.id===NET.bk.id))for(const f of NET.found)if(NET.bkDisplays.includes(f.id)&&f.dir===NET.bk.id&&Date.now()-(NET.tries[f.id]||0)>900)netAdd(f.id,true);
   if(!NET.bk||NET.bkInCharge)return;
+  // this Production was restarted after it took over: the display computers are still its own
+  // (main has them again: it stands by. Until one of the two is clear, nothing is copied over the show that is here)
+  if(NET.bkWas){const of=NET.found.filter(f=>NET.bkDisplays.includes(f.id)).map(f=>f.dir);
+    if(NET.info&&of.includes(NET.info.id)||!of.includes(NET.bk.id)&&Date.now()-NET.bootAt>20000){NET.bkInCharge=true;NET.bkState='charge';NET.bkAt=NET.bkWas;NET.bkWas='';bkSave();netRender(true);return}
+    if(!of.includes(NET.bk.id))return;NET.bkWas='';bkSave()}
   const o=NET.others.find(x=>x.id===NET.bk.id)||NET.bkHost;let alive=false;
   if(o){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),1500);const r=await fetch(`http://${o.host}:${o.port}/hello`,{signal:c.signal,cache:'no-store'});clearTimeout(t);alive=r.ok;netRead(r)}catch(e){}}
   if(alive){NET.bkHost=o;NET.bkMissed=0;if(NET.bkState!=='ok'){NET.bkState='ok';netRender(true)}
     // remember the main Production's display computers
-    const ds=NET.found.filter(f=>f.dir===NET.bk.id).map(f=>f.id);if(ds.length&&JSON.stringify(ds)!==JSON.stringify(NET.bkDisplays)){NET.bkDisplays=ds;try{localStorage.setItem('stagewall-backup-displays',JSON.stringify(ds))}catch(e){}}
-    return}
+    const ds=NET.found.filter(f=>f.dir===NET.bk.id).map(f=>f.id);if(ds.length&&JSON.stringify(ds)!==JSON.stringify(NET.bkDisplays)){NET.bkDisplays=ds;bkSave()}
+    for(const f of NET.found)if(NET.bkDisplays.includes(f.id)&&!(NET.bkPw||{})[f.id])bkTrust(f.id);
+    mirTick(o);return}
   if(NET.bkState==='ok'&&++NET.bkMissed>=3)netBackupTakeover();
 }
+// the main one's project, copied here (net.js does the copying) and opened; asked for every 2 seconds, copied when it changed
+const mirOn=()=>!!(NET.bk&&NET.bk.same&&!NET.bkInCharge);
+function mirSet(on){if(!NET.bk)return;NET.bk.same=!!on;NET.mir=null;bkSave();netRender(true)}
+async function mirTick(o){
+  if(!mirOn()||!PRJREADY||!PRJAPI||NET.mirRun||Date.now()-(NET.mirT||0)<2000)return;NET.mirRun=true;NET.mirT=Date.now();
+  const M=NET.mir=NET.mir||{},id=NET.bk.id;
+  try{
+    const r=await NET.api.mirror({host:o.host,port:o.port,id,have:M.rev||''});if(!mirOn()||NET.bk.id!==id)return;
+    if(!r||r.error){const e=(r&&r.error)||'The show couldn\'t be copied';if(M.err!==e){M.err=e;M.busy=false;netRender(true)}return}
+    if(!r.same)await mirLoad(M,r);
+    const was=M.err||M.busy||M.at!==new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});M.err='';M.busy=false;M.name=r.name||M.name;M.at=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(was)netRender(true);
+  }catch(e){console.error('backup copy',e)}finally{NET.mirRun=false}
+}
+async function mirLoad(M,r){
+  const st=JSON.parse(r.json),pj=JSON.stringify(st.project||null);
+  if(PRJ&&PRJ.file===r.file&&M.pj===pj&&M.rev){showUnstamp(st);delete st.project;delete st.packed;load(st);commit();clearTimeout(prjAutosave.t)} // only the show changed: the media stay loaded
+  else{if(!PRJ||PRJ.file!==r.file)await prjLeave();const rd=await PRJAPI.read(r.file);if(!rd||rd.error)throw new Error('unreadable');await prjOpenRead(rd);clearTimeout(prjAutosave.t)}
+  M.pj=pj;M.rev=r.rev}
 async function netBackupTakeover(){
-  NET.bkInCharge=true;NET.bkState='charge';NET.bkAt=new Date().toLocaleTimeString();
+  NET.bkInCharge=true;NET.bkState='charge';NET.bkAt=new Date().toLocaleTimeString();bkSave();
   toast('⚠ '+NET.bk.name+' stopped answering: this Production is taking over the display computers');
   // the same smooth takeover as when Production opens: follow the displays' exact frame first
   NET.bootAt=Date.now();NET.touched=false;NET.userTook=false;NET.hold=true;NET.followed=null;
   for(const id of NET.bkDisplays){const a=netAdopted();if(!a.includes(id))netSaveAdopted(a.concat(id));netAdd(id,true)}
   netRender(true);
 }
+setTimeout(()=>{if(!NETP&&NET.api&&NET.api.onMirror)NET.api.onMirror(m=>{const M=NET.mir=NET.mir||{};M.busy=true;M.err='';M.name=m.name;M.p=m.p;netRender()})},0);
 setInterval(netBackupTick,1000);
 // a display computer led by Production: connected, not running free, and hearing its clock (sent 4 times a
 // second); when Production goes quiet it loops and moves on by itself instead of waiting at a scenario's end
@@ -6060,7 +6209,7 @@ function netRead(r){r.arrayBuffer().catch(()=>{})}
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
-  const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,sndout:sndState(),adelay:AUD.ms,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
+  const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,hw:I.hw||null,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,sndout:sndState(),adelay:AUD.ms,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),wait:NET.goWait||null,fetch:!!NET.fetching,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}))}catch(e){}
@@ -6083,21 +6232,21 @@ async function netDisplayBoot(){
   NET.api.onError(m=>{NET.err=m;if(/^Update failed/.test(m||''))NET.power='';netScreen()});
   window.stagewall.onDisplaysChanged?.(async()=>{await outLoadDisplays();netApplyAssign()});
   // reconnect only to the Director that added this display (its id is saved); others must add it first
-  const pick=()=>{if(NET.es)return;const want=(()=>{try{return localStorage.getItem('ledviz-netdir')}catch(e){return null}})();
-    const x=want&&NET.dirs.find(x=>x.id===want);if(x)netConnect('http://'+x.host+':'+x.port,x.name)};
+  const pick=()=>{if(NET.es||NET.finding)return;const want=(()=>{try{return localStorage.getItem('ledviz-netdir')}catch(e){return null}})();
+    const x=want&&NET.dirs.find(x=>x.id===want);if(x)netFind('http://'+x.host+':'+x.port,x.name)};
   NET.api.onReady(netFileReady);
   NET.api.onProgress(d=>{NET.dl=Object.assign(d,{name:NET.dlName||''});const now=Date.now();if(now-(NET.dlPost||0)>700){NET.dlPost=now;netStatusPost();netScreen()}});
   if(NET.api.onUpdateProgress)NET.api.onUpdateProgress(u=>{NET.power=`Updating StageWall Display from StageWall Production… ${u.done} of ${u.of} files`;netScreen()});
   NET.api.onPower(a=>{NET.err='';NET.power=({update:'Updating StageWall Display from StageWall Production…',relaunch:'Relaunching StageWall Display…',restart:'The Director asked this computer to restart. Restarting…',shutdown:'The Director asked this computer to shut down. Shutting down…'})[a];netScreen()});
   NET.api.onConnect(d=>{try{localStorage.setItem('ledviz-netdir',d.id)}catch(e){}if(NET.es&&NET.dirId===d.id&&NET.conn==='on')return;NET.api.set({director:''}).then(i=>{NET.info=i});netConnect('http://'+d.host+':'+d.port,d.name)});
   NET.api.onRelease(d=>{if(NET.dirId&&d.id!==NET.dirId)return;try{localStorage.removeItem('ledviz-netdir')}catch(e){}
-    if(NET.es){NET.es.close();NET.es=null}NET.conn='off';NET.dirId='';NET.dirName='';NET.num=0;try{localStorage.removeItem('ledviz-netnum')}catch(e){}NET.api.state({});NET.assign={};for(const id of [...OUT.wins.keys()])outClose(id);OUT.devs={};netScreen()});
+    NET.finding=null;if(NET.es){NET.es.close();NET.es=null}NET.conn='off';NET.dirId='';NET.dirName='';NET.num=0;try{localStorage.removeItem('ledviz-netnum')}catch(e){}NET.api.state({});NET.assign={};for(const id of [...OUT.wins.keys()])outClose(id);OUT.devs={};netScreen()});
   NET.api.onDirectors(l=>{NET.dirs=l||[];
     // the Director we follow moved to another address: follow it there
-    const cur=NET.dirId&&NET.dirs.find(x=>x.id===NET.dirId);if(cur&&NET.conn!=='on'&&NET.base!=='http://'+cur.host+':'+cur.port)netConnect('http://'+cur.host+':'+cur.port,cur.name);
+    const cur=NET.dirId&&NET.dirs.find(x=>x.id===NET.dirId);if(cur&&NET.conn!=='on'&&NET.base!=='http://'+cur.host+':'+cur.port)netFind('http://'+cur.host+':'+cur.port,cur.name);
     if(!NET.es&&!(NET.info&&NET.info.director))pick();netScreen()});
   NET.dirs=await NET.api.directors()||[];
-  if(NET.info.director)netConnect('http://'+(NET.info.director.includes(':')?NET.info.director:NET.info.director+':47810'),NET.info.director);else pick();
+  if(NET.info.director)netFind('http://'+(NET.info.director.includes(':')?NET.info.director:NET.info.director+':47810'),NET.info.director);else pick();
   // fps, status and clock-keeping
   let fr=0,ft=performance.now();(function f(){fr++;const n=performance.now();if(n-ft>=1000){NET.fps=Math.round(fr*1000/(n-ft));fr=0;ft=n}requestAnimationFrame(f)})();
   // on Production's own computer: say at once which sounds play here, so Production goes silent or takes over
@@ -6448,7 +6597,7 @@ var NDO={L:[],run:new Map(),err:''};
 try{const j=JSON.parse(localStorage.getItem('ledviz-ndiout')||'[]');if(Array.isArray(j))NDO.L=j.slice(0,4)}catch(e){}
 const ndoSave=()=>{try{localStorage.setItem('ledviz-ndiout',JSON.stringify(NDO.L))}catch(e){}};
 const NDO_SZ=[1280,1920,2560,3840],NDO_FPS=[24,25,30,50,60];
-const ndoSay=e=>({helper:'The NDI part is missing. Install StageWall Production again.',runtime:'NDI is not installed on this computer. Install the free NDI Tools or NDI Runtime from ndi.video, then try again.',start:'NDI could not start.',stopped:'NDI stopped.','no answer':'NDI does not answer.'})[e]||String(e||'');
+const ndoSay=e=>({helper:'The NDI part is missing. Install StageWall Production again.',runtime:'NDI is not installed on this computer. Install the free NDI Tools or NDI Runtime from ndi.video/tools, then try again.',start:'NDI could not start.',stopped:'NDI stopped.','no answer':'NDI does not answer.'})[e]||String(e||'');
 function ndoBox(o){if(!o.src)return {x:0,y:0,w:state.comp.w,h:state.comp.h};const b=aoCompLayout().boxes.get(o.src);return b?{x:b.x,y:b.y,w:b.w,h:b.h}:null}
 // the picture that is sent, on its own canvas
 function ndoDraw(o,R){
@@ -6497,7 +6646,7 @@ function ndoUi(soft){const d=$('ndo-dlg');if(!d)return;if(soft){d.querySelectorA
   d.innerHTML=`<h3 style="margin:0 0 4px">NDI output</h3><p style="margin:0 0 10px;opacity:.75">Sends the composition or one LED screen to other programs on the network. The picture only, without sound. It is sent by this computer, so Production has to stay open.</p>
   ${NDO.L.map(o=>`<div style="border-top:1px solid var(--ln,#2a3140);padding:10px 0" data-o="${esc(o.id)}"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" data-f="name" value="${esc(o.name)}" maxlength="60" aria-label="Name of the NDI source" style="flex:1;min-width:140px"><select data-f="src" aria-label="Picture"><option value="">Composition</option>${state.screens.map(s=>`<option value="${esc(s.id)}"${o.src===s.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select>
     <select data-f="size" aria-label="Largest side">${NDO_SZ.map(z=>`<option value="${z}"${(o.size||1920)===z?' selected':''}>up to ${z} px</option>`).join('')}</select><select data-f="fps" aria-label="Pictures a second">${NDO_FPS.map(z=>`<option value="${z}"${(o.fps||30)===z?' selected':''}>${z} fps</option>`).join('')}</select><button data-t class="${o.on?'on':''}">${o.on?'On':'Off'}</button><button data-r aria-label="Remove">✕</button></div><p data-st="${esc(o.id)}" style="margin:6px 0 0;font-size:12px;opacity:.8" role="status">${esc(ndoState(o))}</p></div>`).join('')||'<p>No NDI output yet.</p>'}
-  <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px"><button data-add${NDO.L.length>=4?' disabled':''}>+ Add NDI output</button><button data-x>Close</button></div><p style="margin:12px 0 0;font-size:11px;opacity:.6">NDI® is a registered trademark of Vizrt NDI AB.</p>`}
+  <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px"><button data-add${NDO.L.length>=4?' disabled':''}>+ Add NDI output</button><button data-x>Close</button></div><p style="margin:12px 0 0;font-size:11px;opacity:.6">NDI® is a registered trademark of Vizrt NDI AB. More about NDI: <a href="https://ndi.video/" target="_blank" rel="noopener">ndi.video</a></p>`}
 function ndoOpen(){const d=toolDlg('ndo-dlg',680);ndoUi();
   d.addEventListener('click',e=>{const o=NDO.L.find(x=>x.id===e.target.closest('[data-o]')?.dataset.o);if(e.target.closest('[data-x]')){d.close();return}
     if(e.target.closest('[data-add]')){let n=1;while(NDO.L.some(x=>x.id==='o'+n))n++;NDO.L.push({id:'o'+n,name:'StageWall'+(n>1?' '+n:''),src:'',size:1920,fps:30,on:false})}

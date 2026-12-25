@@ -45,9 +45,8 @@ module.exports = ({ app, ipcMain }) => {
 
   // Export for StageWall Previz: one .zip with show.json and every media file under media/, the same as the
   // web version saves, written straight from the files on disk (stored, not compressed) so big videos are fine
-  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-  const crcOf = (buf, c) => { for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return c; };
-  const crcFile = (f) => new Promise((res, rej) => { let c = 0xffffffff; fs.createReadStream(f, { highWaterMark: 1 << 20 }).on('data', (b) => { c = crcOf(b, c); }).on('end', () => res((c ^ 0xffffffff) >>> 0)).on('error', rej); });
+  const crc32 = require('zlib').crc32;
+  const crcFile = (f) => new Promise((res, rej) => { let c = 0; fs.createReadStream(f, { highWaterMark: 1 << 20 }).on('data', (b) => { c = crc32(b, c); }).on('end', () => res(c)).on('error', rej); });
   ipcMain.handle('prj-export', async (e, p) => {
     const { dialog, BrowserWindow } = require('electron');
     const files = Array.isArray(p && p.files) ? p.files : [];
@@ -72,7 +71,7 @@ module.exports = ({ app, ipcMain }) => {
     };
     const prog = () => { try { e.sender.send('prj-export-progress', Math.min(1, done / Math.max(1, total))); } catch (x) {} };
     try {
-      header('show.json', json.length, (crcOf(json, 0xffffffff) ^ 0xffffffff) >>> 0); write(json); done += json.length;
+      header('show.json', json.length, crc32(json)); write(json); done += json.length;
       for (const f of files) {
         header(String(f.zip), f.size, await crcFile(f.path));
         await new Promise((res, rej) => { const s = fs.createReadStream(f.path, { highWaterMark: 1 << 20 }); let t = 0;
@@ -88,26 +87,45 @@ module.exports = ({ app, ipcMain }) => {
   // Version history: <project>/history/<name> YYYY-MM-DD HH.MM.SS.json
   const HIST = 'history', KEEP = 20;
   const histDir = (file) => path.join(path.dirname(file), HIST);
-  const versions = (file) => { try { const d = histDir(file); return fs.readdirSync(d).filter((n) => n.endsWith('.json')).map((n) => { const st = fs.statSync(path.join(d, n)); return { file: path.join(d, n), name: n, at: st.mtimeMs, size: st.size }; }).sort((a, b) => b.at - a.at); } catch (e) { return []; } };
-  function keepVersion(file, force) {
+  // a version kept for a reason has it in its name, "Gala 2026-12-25 23.10.05 (before 1.4.1).json": these aren't counted in the 20, the last 10 stay
+  const labelOf = (n) => (/ \(([^()]+)\)\.json$/.exec(n) || [])[1] || '';
+  const versions = (file) => { try { const d = histDir(file); return fs.readdirSync(d).filter((n) => n.endsWith('.json')).map((n) => { const st = fs.statSync(path.join(d, n)); return { file: path.join(d, n), name: n, at: st.mtimeMs, size: st.size, label: labelOf(n) }; }).sort((a, b) => b.at - a.at); } catch (e) { return []; } };
+  function keepVersion(file, force, why) {
     try {
       if (!fs.existsSync(file)) return;
       const v = versions(file), st = fs.statSync(file);
-      if (!force && v.length && st.mtimeMs - v[0].at < 5 * 60e3) return;
+      const p = v.filter((x) => !x.label)[0]; if (!force && p && st.mtimeMs - p.at < 5 * 60e3) return;
       const d = histDir(file), t = new Date(st.mtimeMs), z = (n) => String(n).padStart(2, '0');
       fs.mkdirSync(d, { recursive: true });
-      const n = `${path.basename(file, '.json')} ${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())} ${z(t.getHours())}.${z(t.getMinutes())}.${z(t.getSeconds())}.json`;
+      const n = `${path.basename(file, '.json')} ${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())} ${z(t.getHours())}.${z(t.getMinutes())}.${z(t.getSeconds())}${why ? ` (${clean(why).replace(/[()]/g, '')})` : ''}.json`;
       fs.copyFileSync(file, path.join(d, n)); fs.utimesSync(path.join(d, n), t, t);
-      versions(file).slice(KEEP).forEach((x) => { try { fs.unlinkSync(x.file); } catch (e) {} });
+      const all = versions(file), old = [...all.filter((x) => !x.label).slice(KEEP), ...all.filter((x) => x.label).slice(10)];
+      old.forEach((x) => { try { fs.unlinkSync(x.file); } catch (e) {} });
     } catch (e) {}
   }
-  ipcMain.handle('prj-history', (_e, file) => (cur && path.dirname(file) === cur ? versions(file).map(({ name, at, size }) => ({ name, at, size })) : []));
+  ipcMain.handle('prj-history', (_e, file) => (cur && path.dirname(file) === cur ? versions(file).map(({ name, at, size, label }) => ({ name, at, size, label })) : []));
   ipcMain.handle('prj-history-restore', (_e, file, name) => {
     if (!cur || path.dirname(file) !== cur) return { error: 'That project isn\'t open' };
     const v = versions(file).find((x) => x.name === name); if (!v) return { error: 'That version is gone' };
     keepVersion(file, true); // the version you leave stays in the history too
     const tmp = file + '.tmp'; fs.copyFileSync(v.file, tmp); fs.renameSync(tmp, file); return { ok: true };
   });
+  ipcMain.handle('prj-keep', (_e, file, why) => { if (cur && path.dirname(file) === cur) keepVersion(file, true, why); return true; });
+  // the demo show that comes with the app, copied to a project of its own; fresh: a new copy beside the one you have
+  const DEMO = path.join(__dirname, 'demo'), DEMO_NAME = 'StageWall Demo', demoFile = (d) => path.join(d, DEMO_NAME + '.json');
+  const demoDirs = () => { try { return fs.readdirSync(ROOT()).filter((n) => /^StageWall Demo( \d+)?$/.test(n) && fs.existsSync(demoFile(path.join(ROOT(), n)))).map((n) => path.join(ROOT(), n)).sort((a, b) => fs.statSync(demoFile(b)).mtimeMs - fs.statSync(demoFile(a)).mtimeMs); } catch (e) { return []; } };
+  ipcMain.handle('prj-demo-has', () => demoDirs().length > 0);
+  ipcMain.handle('prj-demo', (_e, fresh) => {
+    try {
+      const mine = demoDirs(); if (mine.length && !fresh) return { file: demoFile(mine[0]) };
+      if (!fs.existsSync(demoFile(DEMO))) return { error: 'The demo show isn\'t part of this build' };
+      let d = path.join(ROOT(), DEMO_NAME), k = 2; while (fs.existsSync(d)) d = path.join(ROOT(), DEMO_NAME + ' ' + k++);
+      const tmp = d + '.part'; fs.rmSync(tmp, { recursive: true, force: true }); make(tmp);
+      const copy = (a, b) => { for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = path.join(a, e.name), y = path.join(b, e.name); if (e.isDirectory()) { fs.mkdirSync(y, { recursive: true }); copy(x, y); } else { fs.writeFileSync(y, fs.readFileSync(x)); } } }; // (written new: files of an installed app can be read-only)
+      copy(DEMO, tmp); fs.renameSync(tmp, d); return { file: demoFile(d) };
+    } catch (e) { return { error: 'The demo show couldn\'t be copied: ' + (e.message || e) }; }
+  });
+  ipcMain.handle('prj-any', () => { try { return fs.readdirSync(ROOT(), { withFileTypes: true }).some((e) => e.isDirectory() && !e.name.startsWith('.')); } catch (e) { return false; } });
   // save several files into a new folder inside one you choose (pixel maps); show a file in Finder / Explorer
   ipcMain.handle('save-files', async (e, p) => {
     const { dialog, BrowserWindow, shell } = require('electron');
@@ -137,35 +155,38 @@ module.exports = ({ app, ipcMain }) => {
     while (fs.existsSync(path.join(ROOT(), n))) n = b + ' ' + i++;
     return open(path.join(ROOT(), n), n);
   });
-  // save: write the show file and copy into the project the media that isn't there yet
+  // is the file in the project the same as the one that comes in? The same name and size isn't enough: a WAV that was exported again often has both
+  const sumOf = async (f) => { const h = crypto.createHash('sha256'); for await (const d of fs.createReadStream(f, { highWaterMark: 1 << 20 })) h.update(d); return h.digest('hex'); };
+  const sameFile = async (dest, m) => { try { if (fs.statSync(dest).size !== m.size) return false; const a = m.src && fs.existsSync(m.src) ? await sumOf(m.src) : m.buf ? crypto.createHash('sha256').update(Buffer.from(m.buf)).digest('hex') : null; return !!a && a === await sumOf(dest); } catch (e) { return false; } };
+  // save: write the show file and copy into the project the media that isn't there yet. What couldn't be copied is in "failed"
   ipcMain.handle('prj-save', async (_e, p) => {
     const dir = path.dirname(p.file); if (dir !== cur) return { error: 'not current' };
-    make(dir); const rels = [];
+    make(dir); const rels = [], failed = [], bad = (m, why) => { rels.push(null); failed.push({ name: path.basename(String(m.rel || '')), why: String(why || '') }); };
     for (const m of p.media || []) {
       let rel = String(m.rel || '').replace(/\\/g, '/'), dest = path.join(dir, ...rel.split('/'));
-      if (!inside(dir, dest)) { rels.push(null); continue; }
+      if (!inside(dir, dest)) { bad(m, 'name'); continue; }
       try {
         if (m.keep) { rels.push(fs.existsSync(dest) ? rel : null); continue; }
         // a different file of the same name already there: next free name
         const ext = path.extname(rel), stem = rel.slice(0, rel.length - ext.length); let k = 2;
-        while (fs.existsSync(dest) && fs.statSync(dest).size !== m.size) { rel = `${stem} ${k++}${ext}`; dest = path.join(dir, ...rel.split('/')); }
+        while (fs.existsSync(dest) && !await sameFile(dest, m)) { rel = `${stem} ${k++}${ext}`; dest = path.join(dir, ...rel.split('/')); }
         if (!fs.existsSync(dest)) {
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           const tmp = dest + '.part';
           if (m.src && fs.existsSync(m.src)) await fs.promises.copyFile(m.src, tmp);
           else if (m.buf) await fs.promises.writeFile(tmp, Buffer.from(m.buf));
-          else { rels.push(null); continue; }
+          else { bad(m, 'the file isn\'t there any more'); continue; }
           fs.renameSync(tmp, dest);
         }
         rels.push(rel);
-      } catch (e) { rels.push(null); }
+      } catch (e) { fs.rm(dest + '.part', { force: true }, () => {}); bad(m, e.code || e.message); }
     }
     const show = JSON.parse(p.json);
     if (show.project && Array.isArray(show.project.files)) show.project.files.forEach((f, i) => { if (rels[i]) f.path = rels[i]; });
     keepVersion(p.file); // the show as it was, kept in history/ (one version every 5 minutes, the last 20)
     const tmp = p.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(show, null, 1)); fs.renameSync(tmp, p.file);
     remember(p.file);
-    return { ok: true, rels };
+    return { ok: true, rels, failed };
   });
   // Clear unused media: what is in the media folders that the show doesn't use. original/, history/ and the show itself
   // aren't looked at. A presentation stays as long as one of its pages (in the folder beside it) is used, and the other way round
@@ -200,11 +221,15 @@ module.exports = ({ app, ipcMain }) => {
         if (inside(dir, p) && fs.existsSync(p)) { const s = fs.statSync(p); files[f.path] = { size: s.size, mtime: s.mtimeMs, path: p }; }
       }
       cur = dir; remember(file);
+      // saved by another version of StageWall: keep it as that version left it, so going back to that version finds its show
+      const by = String(st.madeWith || ''); if (by !== app.getVersion()) { const why = by ? 'saved by StageWall ' + by : 'saved by StageWall 1.4.0 or earlier'; if (st.project && !versions(file).some((v) => v.label === why && Math.abs(v.at - fs.statSync(file).mtimeMs) < 2000)) keepVersion(file, true, why); }
       return { json, dir, file, name: path.basename(file, '.json'), base: base(), files, root: ROOT() };
     } catch (e) { return { error: 'unreadable' }; }
   });
   ipcMain.handle('prj-last', () => { try { const f = JSON.parse(fs.readFileSync(lastFile(), 'utf8')).file; return f && fs.existsSync(f) ? f : null; } catch (e) { return null; } });
   ipcMain.handle('prj-close', () => { cur = null; try { fs.unlinkSync(lastFile()); } catch (e) {} });
   ipcMain.handle('prj-has', (_e, rel) => { try { const f = path.join(cur, ...String(rel).split('/')); return inside(cur, f) && fs.existsSync(f); } catch (e) { return false; } });
-  return { current: () => cur, root: ROOT, base: (shared) => base() + (shared ? '~converted/' : '') };
+  // the show file that is open: the last one read or saved
+  const showFile = () => { try { const f = JSON.parse(fs.readFileSync(lastFile(), 'utf8')).file; return cur && path.dirname(f) === cur ? f : null; } catch (e) { return null; } };
+  return { current: () => cur, file: showFile, keep: (f, why) => keepVersion(f, true, why), root: ROOT, base: (shared) => base() + (shared ? '~converted/' : '') };
 };

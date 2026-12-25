@@ -15,8 +15,24 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `master.test.js` | Blackout and master brightness fades, what goes to the display computers, the outputs' drawing |
 | `page.test.js` | The page loads; display audio commands do what the buttons do; `/status` |
 | `crashlog.test.js` | The crash log and its .zip, that both build scripts pack every part of the app, and use the same Electron |
+| `net.test.js` | Who may command a display computer (copied ids, repeated and passed-on requests, passwords), downloads that are cut, what a display computer reports |
+| `project.test.js` | Saving: media with the same name and size, copies that fail, the .zip export |
+| `licences.test.js` | Every library in the app is on the list with its licence text; Microsoft's files come from Microsoft |
+| `update.test.js` | Which installer belongs to which computer, which versions are newer, going back on a Mac |
+| `app/shows.test.js` | **Shows from every version so far** (`tests/shows/`) open with all their media, keep every setting when saved again, and are kept as they were |
+| `app/backup.test.js` | A backup Production copies the show by itself; the main one is killed; the display computer doesn't stop, and the backup goes on |
+| `app/update.test.js` | Updating and going back: never during a show, damaged downloads refused, the project saved first, install when closing |
+| `app/safety.test.js` | The app as installed: closing right after a change, saves that fail, a crash, shows that bring code, its security policy, remote control |
 | `app/built.test.js` | The built app, run once on a Mac in the cloud build: PowerPoint in the built-in player, a conversion, the NDI receiver |
 | `app/app.test.js` | Both apps running: every command and MIDI and Art-Net timecode reach the display computer, with Production's window open and minimized; a crash, and the report it offers |
+
+**After changing the page** (`LEDVisualizer/Web/index.html`), run `node tests/csp.js`: only scripts whose fingerprint is in the page may run. The build scripts do it too.
+
+**Before each release**, when the version number in `chromium/package.json` is new, make that version's own show and commit it. The tests fail without it, and a release isn't published when a test fails:
+
+```
+ELECTRON=/path/to/electron node tests/app/make-show.js      # writes tests/shows/<version>/
+```
 
 The compatibility tests use [Show Captain](https://github.com/vx-edgar/ShowCaptain)'s real senders. They fetch it once into
 `tests/.showcaptain`, or use `SHOWCAPTAIN=/path/to/ShowCaptain`. The app test needs Linux with Xvfb, openbox and

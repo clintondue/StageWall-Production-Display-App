@@ -3,6 +3,7 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  workflow_call: # before a release: build-macos.yml
 jobs:
   quick:
     name: Show control, timecode, blackout, page
@@ -27,3 +28,11 @@ jobs:
           node "$RUNNER_TEMP/electron/node_modules/electron/install.js"   # since Electron 42, npm doesn't fetch the program itself
           echo "ELECTRON=$RUNNER_TEMP/electron/node_modules/electron/dist/electron" >> "$GITHUB_ENV"
       - run: node tests/app/app.test.js
+      - name: Shows made by every version so far
+        run: node tests/app/shows.test.js
+      - name: The backup takes over
+        run: node tests/app/backup.test.js
+      - name: Updating and going back
+        run: node tests/app/update.test.js
+      - name: Nothing is lost, and nothing gets in
+        run: node tests/app/safety.test.js

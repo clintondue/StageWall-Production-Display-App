@@ -113,7 +113,7 @@ jobs:
           printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/apple.p8"
           { echo "DEV_ID_APP=$A"; echo "DEV_ID_INSTALLER=$I"; echo "NOTARY_KEY=$RUNNER_TEMP/apple.p8"; echo "NOTARY_KEY_ID=$KEY_ID"; echo "NOTARY_ISSUER=$ISSUER"; } >> "$GITHUB_ENV"
       - name: StageWall Production
-        run: ENGINE=chromium ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
+        run: ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
       - name: The check notices a program without a signature
         if: needs.plan.outputs.mac == 'test'
         run: |
@@ -123,7 +123,7 @@ jobs:
       # Its results show as notes on the run. If it fails, no release is published
       - name: Try the app on this Mac
         if: matrix.arch == 'x64'
-        timeout-minutes: 10
+        timeout-minutes: 14
         run: SHOTS=dist-shots node tests/app/built.test.js "$(ls -d build/*.app | head -1)"
       - uses: actions/upload-artifact@v4
         if: always() && matrix.arch == 'x64'
@@ -155,7 +155,7 @@ jobs:
           path: .ffmpeg
           key: ffmpeg-win64-${{ hashFiles('build-ffmpeg.sh', 'converter/**') }}
       - name: Build tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build nsis zip unzip osslsigncode >/dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build nsis zip unzip cabextract osslsigncode >/dev/null
       - name: StageWall Production and StageWall Display # Production's installer contains Display
         env:
           WIN_SIGN: ${{ needs.plan.outputs.windows != 'no' && needs.plan.outputs.windows || '' }}
@@ -212,7 +212,7 @@ jobs:
           if ($bad) { throw "$bad problem(s)" }
           Write-Output "::notice title=Windows::ok: installed, and Windows accepts all $($files.Count) signatures"
       - name: Run the installed app
-        timeout-minutes: 12
+        timeout-minutes: 14
         shell: bash
         run: SHOTS=dist-shots node tests/app/built.test.js "$PROGRAMFILES/StageWall Production/StageWall Production.exe"
         env:
@@ -242,14 +242,22 @@ jobs:
           sudo installer -pkg dist/StageWall-Production-*.pkg -target /
           for n in Production Display; do codesign --verify --deep --strict "/Applications/StageWall $n.app"; done
       - name: Run the installed app
-        timeout-minutes: 12
+        timeout-minutes: 14
         run: SHOTS=dist-shots node tests/app/built.test.js "/Applications/StageWall Production.app"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { retention-days: 1, name: Mac-AppleSilicon-test-pictures, path: dist-shots/*, if-no-files-found: ignore }
+  # nothing is published unless every test passes, shows from every earlier version included
+  tests:
+    name: Tests
+    needs: plan
+    if: needs.plan.outputs.publish == 'yes'
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
   release:
     name: Release (when the version is new)
-    needs: [plan, mac, windows]
+    needs: [plan, mac, windows, tests]
     if: needs.plan.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     steps:

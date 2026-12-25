@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.4.0 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.4.1 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz**, for designing and showing a s
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.4.0-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.4.0-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.4.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.4.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Installers:** [StageWall-Downloads ▸ latest release](https://github.com/clintondue/StageWall-Downloads/releases/latest).
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. They are kept for one day. You need to be signed in to GitHub to download artifacts.
@@ -97,6 +97,12 @@ The build code comes from the app's own code, so StageWall Production and StageW
 
 On Windows, use **Ctrl** where this guide says Cmd.
 
+### Demo show
+
+The first time StageWall Production opens, it offers a **demo show**: a finished stage with four screens, three scenarios, video and music. It plays straight away. Press **1**, **2** and **3** to change the scene and **Space** to pause, and drag in the Virtual Stage to look around.
+
+It's a normal project in **Documents/StageWall/StageWall Demo**, so change whatever you like. **Help ▸ Open the Demo Show** opens it again, or starts again with a new copy.
+
 ### Projects
 
 Every show lives in its own project folder in **Documents/StageWall**:
@@ -115,11 +121,13 @@ Documents/StageWall/Gala Night/
 
 - **New** asks for the project name and creates its folder. A name that's already used is refused.
 - Media you load is **copied** into the project's folders; your original files stay where they are.
+- If something can't be saved, for example because the drive is full, a red bar says what and stays until it is saved. Closing Production saves the last changes first.
 - The show saves itself a moment after every change. **Save** (Cmd/Ctrl+S) saves it right away.
 - **Open** a show from anywhere (.zip or .json): Production makes a project folder for it and copies its media in. Opening a project's own .json opens it in place.
 - Production reopens the project you last worked on when it starts.
 - **File ▸ Show Project Folder** opens the current project's folder.
-- **Version history:** while you work, Production keeps a version of the show every 5 minutes (the last 20) in the project's `history` folder. **File ▸ Restore a Previous Version** lists them; restoring one keeps the show you leave in the list too.
+- **Version history:** while you work, Production keeps a version of the show every 5 minutes (the last 20) in the project's `history` folder. **File ▸ Restore a Previous Version** lists them; restoring one keeps the show you leave in the list too. It also keeps the show as it was before each StageWall update.
+- **Shows from other versions:** a newer StageWall opens shows from every earlier version. The first time it does, it keeps the show as the earlier version left it. If a show was made with a newer StageWall than yours, Production opens it and tells you.
 - **File ▸ Media Library** lists every media file of the show: its size, picture size and length, where it's used, and **Show in Folder**. Files that went missing from the project folder are listed with **Find…**, which puts the file you pick back everywhere it was used. Videos larger than 4096 px are flagged (see below).
 - **File ▸ Clear Unused Media** (also a button in the Media Library) lists the files in the project folder that no scenario uses, and moves them to the Trash or Recycle Bin. The `original` folder is left alone. Undo and previous versions of the show can't bring back media that was cleared.
 
@@ -415,7 +423,34 @@ The window says **Ready for the show**, or lists what to fix with a button that 
 - **Watchdog:** if StageWall Display's page crashes, or stops responding for 8 seconds, it restarts by itself and rejoins the show.
 - **Crash logs:** both apps keep a log of crashes and errors on the computer. After a crash, Production offers to save a report; a display computer only writes its log, so nothing appears on stage. See [Sending a crash report](#sending-a-crash-report).
 - **Start at Login:** StageWall Display's File menu can start it when you log in (Mac and Windows), for unattended display computers.
-- **Backup Production:** a second Production can stand by for the main one. Open the same project on it (copy the project folder), and in its **Screen Deck** panel set **Backup for** to the main Production. It watches the main one every second and learns its display computers. If the main one stops answering for 3 seconds, the backup adds those display computers and takes over at the exact frame they're playing, without a jump. It then stays in charge until you choose otherwise.
+- **Backup Production:** a second Production can stand by for the main one, on another computer on the same network. See [If the main computer fails](#if-the-main-computer-fails).
+
+### If the main computer fails
+
+**The Production computer** can have a backup:
+
+1. Install StageWall Production, the same version, on a second computer on the same network.
+2. There, open **Screen Deck** and set **Backup for** to the main Production.
+3. Leave **Keep the same show here** on. The backup copies the main one's project with all its media into a folder of its own, **Name (backup)**, and follows every change. The line below says when it was last checked.
+
+The display computers don't stop when Production does. When the main Production hasn't answered for about 3 seconds, the backup takes them over at the frame they are playing, and you go on from there. It stays in charge, also after a restart and when the main one is back.
+
+To give the show back: on the backup, set **Backup for** to **Off**, **Remove** the display computers, and add them on the main Production. Then choose **Backup for** again. What you changed on the backup meanwhile isn't sent to the main one; it's in the backup's **File ▸ Restore a Previous Version**.
+
+- Outputs, displays and scenarios come along. Settings of the computer itself don't: show control ports, timecode input, sound output and the phone remote. Set those on the backup too.
+- MIDI, OSC and timecode have to reach both computers.
+- If a display computer has a show network password, the backup asks for it once in Screen Deck. Without it, the backup can't take that one over.
+- The first copy of a big show takes a while. Wait until the backup says it has the same show.
+
+**A display computer** can have a spare: see **Spare display computer** under [Screen Deck](#screen-deck). Its outputs go to the backup inputs of your LED processors.
+
+Try both before every show: pull the network cable of the main computer while something plays.
+
+### Hardware Test
+
+**Help ▸ Hardware Test** measures the show that is playing, for 1 minute up to 24 hours, on this computer's outputs and on every display computer: frames shown, frames dropped, sync, and the graphics card's load and temperature. It says **Smooth**, **Small stutters** or **Not smooth** for each computer. It changes nothing in the show.
+
+**Save Report** writes a text file with the results and the computers' processor, memory, graphics card and displays. It has no names, addresses or content of the show, except the scenario names and the video sizes.
 
 ### System refresh rate
 
@@ -425,11 +460,16 @@ At the top of Screen Deck (60 Hz by default). Choosing a rate reads every displa
 
 - **Ports:** 47810 TCP on Production, 47812 TCP on each display computer, 47811 UDP for discovery, and for show control 47815 TCP (HTTP) and 47816 UDP (OSC) on Production, plus 6454 UDP when the timecode comes from Art-Net.
 - Production only answers computers on the local network (private address ranges, or the same subnet as one of its network ports, such as a 2.x.x.x show network).
-- **Show network password:** on a display computer, **File ▸ Show Network Password** sets one. A Production then has to type it once to add that display computer, and a wrong one is refused. The Production it's already added to stays connected. Without a password, use StageWall on your show network, not a public one.
+- **Who may command a display computer:** only the Production that it is added to. Every command, update and remote control is signed with that Production's own key, so another computer can't copy it. This needs 1.4.1 on both; until a display computer is updated, keep it on a private, wired show network.
+- **Show network password:** on a display computer, **File ▸ Show Network Password** sets one. A Production then has to type it once to add that display computer, and a wrong one is refused. The Production it's already added to stays connected. Set one on every show with other people on the network: **without a password, any StageWall Production on the network can add a display computer that is free or whose Production is off.** One that is in use can't be taken.
+- After the update to 1.4.1, a display computer with a password asks for it once more: press **Password…** on its card in Screen Deck.
+- Show and media travel without encryption. Use a network of your own, not a public one.
 
 ### Show control (OSC, HTTP, MIDI)
 
-Other systems can run the show: Stream Deck with Companion, QLab, a lighting desk, or a script. **File ▸ Show Control** in Production lists the commands and this computer's address. Only computers on the local network are answered.
+Other systems can run the show: Stream Deck with Companion, QLab, a lighting desk, or a script. **File ▸ Show Control** in Production lists the commands and this computer's address. Only computers on the local network are answered, and web pages from elsewhere are refused.
+
+Over HTTP, volume and brightness are always 0–100 (`/volume/1` is 1%). Over OSC they are 0–1.
 
 | | HTTP (port 47815) | OSC (UDP port 47816) |
 |---|---|---|
@@ -490,7 +530,7 @@ The scenario that starts by itself when the playing one ends is marked **NEXT** 
 - In **Settings ▸ System ▸ Display ▸ Graphics**, add StageWall Production and StageWall Display and choose **High performance**.
 - On an ASUS ROG laptop, set **GPU Mode** in Armoury Crate to **Standard** or **Ultimate**, not Eco, and run on the charger: on battery, Windows slows the graphics card down.
 - Update the graphics driver.
-- **Help ▸ Check for Updates** looks for a newer release on GitHub, downloads the installer for your computer, checks it, saves your project and opens the installer (Production also looks by itself a minute after it starts). Then update the display computers with **Update StageWall Display**.
+- Install the newest StageWall (see [Updates](#updates)).
 - **Help ▸ Graphics Info** shows which graphics chip StageWall uses. If it's drawing without the graphics card, StageWall shows a warning at the top of the window.
 
 **Files can't be dragged onto a screen (Windows)**
@@ -507,6 +547,14 @@ Use **Open Anyway** (macOS 15 and later) or right-click ▸ **Open** (macOS 13 t
 
 **Windows says "Windows protected your PC"**
 Click **More info** ▸ **Run anyway**.
+
+### Updates
+
+- **Help ▸ Check for Updates** looks for a newer release, downloads the installer for your computer and checks it. You then choose **Install Now**, **When I Close StageWall** or **Not Now**. Your project is saved first, and a copy of it is kept.
+- Production also looks by itself, a minute after it starts and every 6 hours. **Later** means that it doesn't ask about that version again. To switch it off, untick **Help ▸ Check for Updates Automatically**.
+- **Never during a show:** while something plays on an output, or the show is locked, StageWall doesn't look for, offer or install updates, for display computers either.
+- **Help ▸ Go Back to a Previous Version** lists earlier releases and installs the one you choose. Your projects stay. A show saved by the newer version opens in the earlier one, without what that version doesn't have; the show as the earlier version left it is in **File ▸ Restore a Previous Version**. Without internet, it lists the installers that are still in your Downloads folder. On a Mac, versions before 1.4.1 open as a disk image: drag StageWall Production onto Applications and choose **Replace**.
+- Then bring the display computers to the same build with **Update StageWall Display** in Screen Deck.
 
 ### Sending a crash report
 
@@ -527,18 +575,17 @@ To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.4.0`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`), the manual (made from this README by `downloads/manual.py`) and the converter's source there.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.4.1`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`), the manual (made from this README by `downloads/manual.py`) and the converter's source there.
 
 ### On a Mac
 
 | Double-click | Builds |
 |---|---|
-| `Make Installer (Chromium).command` | StageWall Production for Mac (.pkg with both apps, and .dmg, in `build/`) |
+| `Make Installer.command` | StageWall Production for Mac (.pkg with both apps, and .dmg, in `build/`) |
 | `Make Display Installer.command` | StageWall Display for Mac (in `build-display/`) |
 | `Make Windows App.command` | StageWall Production and StageWall Display for Windows (Setup.exe and a portable .zip of each, in `build-windows/`) |
-| `Make Installer.command` | A lighter Mac-only edition on Apple's WebKit engine, without display computers |
 
-The first time, right-click the file ▸ **Open**. The Windows build needs NSIS and Node.js (`brew install makensis node`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display and `ENGINE=chromium` for the full Mac edition.
+The first time, right-click the file ▸ **Open**. The Windows build needs NSIS and Node.js and cabextract (`brew install makensis node cabextract`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display.
 
 ### Updating the page from the web version
 
@@ -561,6 +608,11 @@ The automatic tests can't measure real playback or the Mac- and Windows-only par
 ```
 chromium/                      App shell (Electron), the same for Mac and Windows
   main.js                      Windows, menus, tray, StageWall Display mode
+  pair.js                      Signed requests: who may command a display computer
+  transfer.js                  Downloads between computers: checked, and tried again when they are cut
+  licences.js                  Help ▸ Licences
+  update.js                    Updates, and going back to an earlier version
+  demo/                        The demo show and its media (StageWall Production only)
   crashlog.js                  Crash logs, and the report a customer can send
   net.js                       Production and display computers: show server, discovery, media, updates
   remote.js                    Remote control: screen capture, mouse and keyboard (the live video is in the page)
@@ -578,7 +630,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
 downloads/                     The public downloads page, and what is copied there with each release
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
 LEDVisualizer/Web/             The app's page (index.html) with three.js, pdf.js and fonts
-LEDVisualizer/, *.xcodeproj    The WebKit edition (Mac only)
+LEDVisualizer/                 Also the app's icon and its version for the Mac (Info.plist)
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg
 build-windows.sh               Builds the Windows Setup.exe and portable .zip
