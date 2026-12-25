@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('stagewall', {
     info: () => ipcRenderer.invoke('net-info'),
     set: (o) => ipcRenderer.invoke('net-set', o),
     show: (p) => ipcRenderer.invoke('dir-show', p),
+    onPrep: (cb) => { ipcRenderer.removeAllListeners('dir-prep'); ipcRenderer.on('dir-prep', (_e, m) => cb(m)); },
     paths: (l) => ipcRenderer.send('dir-paths', l),
     send: (m) => ipcRenderer.send('dir-send', m),
     players: () => ipcRenderer.invoke('dir-players'),

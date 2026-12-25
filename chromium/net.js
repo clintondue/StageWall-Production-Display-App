@@ -51,7 +51,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
   const beaconTo = (sock, obj) => { const b = Buffer.from(JSON.stringify(obj)); for (const a of bcasts()) sock.send(b, BEACON_PORT, a, () => {}); };
 
   // SHA-256 of a file, streamed (media is identified by its content, so nothing is sent twice)
-  const hashFile = async (file) => { const h = crypto.createHash('sha256'); for await (const d of fs.createReadStream(file, { highWaterMark: 1 << 20 })) { h.update(d); await calm(d.length, 80e6); } return h.digest('hex'); };
+  const hashFile = async (file, read) => { const h = crypto.createHash('sha256'); for await (const d of fs.createReadStream(file, { highWaterMark: 1 << 20 })) { h.update(d); if (read) read(d.length); await calm(d.length, 400e6); } return h.digest('hex'); };
   // while a show plays on this same computer (conv-easy), big files are read and copied here at an even, modest speed
   let easy = false, calmT = 0; ipcMain.on('conv-easy', (_e, v) => { easy = !!v; });
   const calm = async (n, rate) => { if (!easy) return; const now = Date.now(); calmT = Math.max(calmT, now) + n / rate * 1000; if (calmT - now > 8) await new Promise((r) => setTimeout(r, Math.min(1000, calmT - now))); };
@@ -71,7 +71,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     };
     ipcMain.on('dir-limit', (_e, v) => { limitMbit = Math.max(0, +v || 0); tokens = 0; });
     const hashCache = new Map(); // path|size|mtime → hash
-    const hashOf = async (file) => { const st = fs.statSync(file), k = file + '|' + st.size + '|' + st.mtimeMs; const h = hashCache.get(k) || await hashFile(file); hashCache.set(k, h); return h; };
+    const hashOf = async (file, read) => { const st = fs.statSync(file), k = file + '|' + st.size + '|' + st.mtimeMs; const h = hashCache.get(k) || await hashFile(file, read); hashCache.set(k, h); return h; };
     // video optimizing was removed: delete copies an older version left behind
     try { fs.rmSync(path.join(app.getPath('userData'), 'optimized'), { recursive: true, force: true }); } catch (e) {}
     let publishing = Promise.resolve(); // one publish at a time, in order
@@ -242,11 +242,16 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     ipcMain.handle('dir-show', (_e, p) => (publishing = publishing.then(() => publishShow(p)).catch(() => show.rev)));
     async function publishShow(p) {
       const rev = show.rev + 1, files = [];
+      // new files are read once for their fingerprint: the page shows how far that is (txBar)
+      const fresh = (p.files || []).filter((f) => { try { const st = f.path && fs.statSync(f.path); return st && !hashCache.has(f.path + '|' + st.size + '|' + st.mtimeMs); } catch (e) { return false; } });
+      const total = fresh.reduce((a, f) => a + (+f.size || 0), 0); let read = 0, told = 0, name = '';
+      const tell = (end) => { const now = Date.now(); if (total && (end || now - told > 250)) { told = now; send('dir-prep', { bytes: read, total, files: fresh.length, name, end: !!end }); } };
       for (const f of p.files || []) {
+        if (fresh.includes(f)) { name = f.name; tell(); }
         let file = f.path && fs.existsSync(f.path) ? f.path : null;
         if (!file && f.buf) { file = path.join(tmpDir, rev + '_' + f.i); fs.writeFileSync(file, Buffer.from(f.buf)); }
         let h = null, type = f.type, size = f.size;
-        if (file) { try { h = await hashOf(file); } catch (e) {} }
+        if (file) { try { h = await hashOf(file, (n) => { read += n; tell(); }); } catch (e) {} }
         files[f.i] = { file, type, name: f.name, size, h };
       }
       // remove media copies of older revisions
@@ -256,7 +261,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       // the media fingerprint: a display that already has exactly this media keeps playing instead of
       // reloading (e.g. after Production restarts and publishes the same show again)
       if (manifest.man) { const m = manifest.man; manifest.mh = crypto.createHash('sha256').update(JSON.stringify([(m.files || []).map((f) => [f.h || null, f.type || '', f.optimized || false]), m.show || {}, m.screens || {}, m.audio || {}])).digest('hex').slice(0, 32); }
-      show = { rev, files, manifest };
+      tell(true); show = { rev, files, manifest };
       all({ t: 'show', rev, mh: manifest.mh || '' }); return rev;
     }
     ipcMain.on('dir-paths', (_e, l) => { for (const x of l || []) { const f = show.files[x.i]; if (!f || !x.path || f.file === x.path) continue; try { if (fs.statSync(x.path).size !== fs.statSync(f.file).size) continue; } catch (e) { continue; }

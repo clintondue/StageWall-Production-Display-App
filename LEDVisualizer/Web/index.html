@@ -4147,7 +4147,7 @@ function psLook(){
     const p=netPlayer(id)||{id,online:false,info:{name:(NET.found.find(f=>f.id===id)||{}).name}},s=p.status||{},mine=use(id),nm=psName(p);
     if(!p.online){if(mine.length)add('bad',nm,'Not on the network: '+some(mine.map(([sid])=>aoScr(sid).name)));else add('warn',nm,'Not on the network, but no output uses it');continue}
     if(todo.length){add('wait',nm,'Waits for the media');continue}
-    if(!cur||s.rev!==NET.rev){add('work',nm,NET.pub?'Reading the media files…':s.loading||'Loading the show…');continue}
+    if(!cur||s.rev!==NET.rev){add('work',nm,NET.pub?'Reading the media files…'+(TX.prep&&TX.prep.total?' '+Math.round(TX.prep.bytes/TX.prep.total*100)+'%':''):s.loading||'Loading the show…');continue}
     // the show is there: have it fetch and open everything once more, and say what it found
     const key=NET.rev+'|'+JSON.stringify(mine)+'|'+netAudioOn(id);let q=PS.sent.get(id);
     if(!q||q.key!==key){q={key,req:Date.now()%1e9*10+(++PS.req)%10,at:Date.now()};PS.sent.set(id,q);NET.api.send({t:'prep',to:id,req:q.req})}
@@ -5819,7 +5819,7 @@ async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
   const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
-    hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),wait:NET.goWait||null,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
+    hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),wait:NET.goWait||null,fetch:!!NET.fetching,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}))}catch(e){}
 }
@@ -5886,23 +5886,33 @@ async function netBoot(){
   setInterval(netReadopt,3000);
 }
 
-/* Media on its way to the display computers: progress at the bottom of the window, like converting */
-const TX={w:new Map(),at:0,to:new Map(),pub:0};
+/* Media on its way to the display computers: a bar at the bottom of the window that looks and reads like the converting one.
+   First each new file is read once for its fingerprint (Preparing), then every display computer fetches it (Sending). */
+const TX={w:new Map(),at:0,to:new Map(),prep:null,exp:null};
+const txName=p=>netNum(p.id)?'Display '+netNum(p.id):(p.info&&p.info.name||'the display computer');
+if(window.stagewall&&window.stagewall.net&&window.stagewall.net.onPrep)window.stagewall.net.onPrep(m=>{
+  const now=Date.now();if(!TX.prep)TX.prep={t0:now};Object.assign(TX.prep,m);
+  if(m.end){TX.exp={name:m.files===1?m.name:m.files+' files',until:now+20000,rev:NET.rev};TX.prep=null}txBar()});
 function txBar(){
-  if(NETP||!netOn())return;const now=Date.now(),L=netPlayersOnline().filter(p=>p.status&&p.status.dl&&p.status.dl.files&&p.status.dl.done<p.status.dl.files);
-  TX.pub=NET.pub?TX.pub||now:0;const prep=!L.length&&TX.pub&&now-TX.pub>700&&netPlayersOnline().length;
+  if(NETP||!netOn())return;const now=Date.now(),on=netPlayersOnline(),L=on.filter(p=>p.status&&p.status.dl&&p.status.dl.files&&p.status.dl.done<p.status.dl.files);
   // a display that waits for the media of the scenario you started
-  for(const p of netPlayersOnline()){const w=p.status&&p.status.wait||'',c=w&&state.scenarios.find(x=>x.id===w);if(w!==(TX.w.get(p.id)||'')){TX.w.set(p.id,w);if(c&&!netNotReady(w))toast(`${psName(p)} changes to ${c.name} as soon as its media has arrived`)}}
-  for(const p of L)TX.to.set(p.id,psName(p));if(L.length||prep)TX.at=now;
+  for(const p of on){const w=p.status&&p.status.wait||'',c=w&&state.scenarios.find(x=>x.id===w);if(w!==(TX.w.get(p.id)||'')){TX.w.set(p.id,w);if(c&&!netNotReady(w))toast(`${txName(p)} changes to ${c.name} as soon as its media has arrived`)}}
+  for(const p of L)TX.to.set(p.id,txName(p));
+  // the file is ready to go: until every display has the new show and has looked at what it needs
+  const X=TX.exp,wait=X&&on.length&&now<X.until&&(NET.pub||X.rev===NET.rev||on.some(p=>p.status&&(p.status.rev!==NET.rev||p.status.fetch)));
+  const prep=TX.prep&&on.length?TX.prep:null,busy=L.length||prep||wait;if(busy)TX.at=now;
   let b=$('txbar');
-  if(!L.length&&!prep){if(b&&now-TX.at>900){b.remove();if(TX.to.size){const N=[...TX.to.values()];TX.to.clear();toast('Media sent to '+(N.length>2?N.length+' display computers':N.join(' and ')))}}return}
-  if(!b){b=document.createElement('div');b.id='txbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;width:max-content;min-width:380px;max-width:min(640px,92vw);box-sizing:border-box;padding:9px 14px 10px;border-radius:10px;background:#171c27;border:1px solid #2f3850;color:#e8ecf5;font:13px Inter,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45)';
-    b.innerHTML='<div data-t style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div style="height:5px;margin-top:6px;border-radius:3px;background:#2a3245;overflow:hidden"><i style="display:block;height:100%;width:0;background:#4f7bff;transition:width .5s"></i></div>';document.body.appendChild(b)}
+  if(!busy){if(b&&now-TX.at>700){b.remove();const N=[...TX.to.values()];TX.to.clear();TX.exp=null;
+    if(N.length)toast('Media sent to '+(N.length>2?N.length+' display computers':N.join(' and ')));else if(X)toast(X.name+(/ files$/.test(X.name)?' are':' is')+' ready on the display computers')}return}
+  if(!b){b=document.createElement('div');b.id='txbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;box-sizing:border-box;min-width:min(380px,92vw);max-width:min(620px,92vw);padding:9px 14px;border-radius:10px;background:#171c27;border:1px solid #2f3850;color:#e8ecf5;font:13px Inter,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45)';
+    b.innerHTML='<div data-t style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div style="height:5px;margin-top:6px;border-radius:3px;background:#2a3245;overflow:hidden"><i style="display:block;height:100%;width:0;background:#21c7a8"></i></div>';document.body.appendChild(b)}
   const mb=$('mcbar');b.style.bottom=(mb?18+mb.offsetHeight+8:18)+'px'; // above the converting bar
-  if(prep){b.querySelector('[data-t]').textContent='Getting the media ready to send…';b.querySelector('i').style.width='0';return}
-  const D=L.map(p=>p.status.dl),sum=k=>D.reduce((a,d)=>a+(+d[k]||0),0),tot=sum('total'),got=Math.min(tot,sum('bytes')),n=Math.max(...D.map(d=>d.files)),sp=sum('speed'),left=sp?(tot-got)/sp:0,q=tot?got/tot:0;
-  b.querySelector('[data-t]').textContent=`Sending ${n===1&&D[0].name?D[0].name:n===1?'1 file':n+' files'} to ${L.length===1?psName(L[0]):L.length+' display computers'} · ${Math.round(q*100)}%${sp?' · '+netSpeed(sp):''}${left>2?' · '+(left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min')+' left':''}`;
-  b.querySelector('i').style.width=(q*100).toFixed(1)+'%';
+  const say=(t,q,left,extra)=>{b.querySelector('[data-t]').textContent=`${t} · ${Math.round(q*100)}%${extra||''}${left>2?' · '+(left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min')+' left':''}`;b.querySelector('i').style.width=(q*100).toFixed(1)+'%'};
+  const to=A=>A.length===1?txName(A[0]):A.length+' display computers';
+  if(L.length){const D=L.map(p=>p.status.dl),sum=k=>D.reduce((a,d)=>a+(+d[k]||0),0),tot=sum('total'),got=Math.min(tot,sum('bytes')),n=Math.max(...D.map(d=>d.files)),sp=sum('speed');
+    say(`Sending ${n===1?D[0].name||'1 file':n+' files'} to ${to(L)}`,tot?got/tot:0,sp?(tot-got)/sp:0,sp?' · '+netSpeed(sp):'');return}
+  if(prep){const q=prep.total?Math.min(1,prep.bytes/prep.total):0,el=(now-prep.t0)/1000;say(`Preparing ${prep.files>1?prep.files+' files':prep.name} for the displays`,q,q>.03&&el>1?el/q-el:0);return}
+  say(`Sending ${X.name} to ${to(on)}`,0,0);
 }
 setInterval(()=>{try{txBar()}catch(e){}},400);
 
