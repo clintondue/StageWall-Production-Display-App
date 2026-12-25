@@ -14,7 +14,7 @@ if (MAC) { const app = path.join(TMP, 'StageWall Production.app'); execFileSync(
 else if (/\.exe$/i.test(a)) { const to = path.join(TMP, 'StageWall Production'); fs.cpSync(path.dirname(a), to, { recursive: true }); exe = path.join(to, path.basename(a)); dir = path.join(to, 'resources', 'app'); }
 else { exe = a; dir = path.join(TMP, 'app'); fs.cpSync(b, dir, { recursive: true }); args = [dir, '--no-sandbox']; }
 // a way in for the test, in the copy only
-const page = path.join(dir, 'web', 'index.html'), src = fs.readFileSync(page, 'utf8'), at = src.indexOf('<script>\n{\n') + '<script>\n{\n'.length;
+const page = path.join(dir, 'web', 'index.html'), src = fs.readFileSync(page, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''), at = src.indexOf('<script>\n{\n') + '<script>\n{\n'.length;
 // GitHub's Intel Macs are virtual machines without 3D graphics (WebGL). The page gets a stand-in there that draws nothing,
 // so that everything but the drawing can still be tried; the notes say so. NO_GL=1 tries that on any computer
 const STANDIN = `(()=>{const real=HTMLCanvasElement.prototype.getContext,off=typeof OffscreenCanvas!=='undefined'&&OffscreenCanvas.prototype.getContext,no=${!!process.env.NO_GL}||!real.call(document.createElement('canvas'),'webgl2');window.__nogl=no;if(!no)return;

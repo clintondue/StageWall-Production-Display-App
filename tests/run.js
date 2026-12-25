@@ -3,7 +3,7 @@
 //   node tests/run.js --app    and the real-app tests (need Linux, Xvfb, openbox, xdotool and ELECTRON)
 const { spawnSync } = require('child_process'), fs = require('fs'), path = require('path');
 const files = fs.readdirSync(__dirname).filter((f) => f.endsWith('.test.js')).sort().map((f) => path.join(__dirname, f));
-if (process.argv.includes('--app')) for (const n of ['app', 'shows', 'backup', 'update']) files.push(path.join(__dirname, 'app', n + '.test.js'));
+if (process.argv.includes('--app')) for (const n of ['app', 'shows', 'backup', 'update', 'safety']) files.push(path.join(__dirname, 'app', n + '.test.js'));
 let bad = [];
 for (const f of files) {
   console.log('\n== ' + path.relative(path.join(__dirname, '..'), f));

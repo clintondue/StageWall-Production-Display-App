@@ -34,3 +34,5 @@ jobs:
         run: node tests/app/backup.test.js
       - name: Updating and going back
         run: node tests/app/update.test.js
+      - name: Nothing is lost, and nothing gets in
+        run: node tests/app/safety.test.js

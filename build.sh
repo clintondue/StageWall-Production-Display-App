@@ -6,21 +6,17 @@
 #   build/StageWall-Production-<ver>.pkg    installer: step-by-step, installs StageWall Production and
 #                                           StageWall Display into /Applications
 #
-# Needs only Apple's Command Line Tools (xcode-select --install), not the full Xcode.
+# It downloads Electron (about 100 MB, once). Apple's Command Line Tools (xcode-select --install) add the refresh-rate and NDI helpers.
 #
-# ROLE=display ./build.sh builds StageWall Display instead: the display-computer app (always
-# Chromium), into build-display/, with its own name and bundle ID so it can sit next to Production.
-#
-# ENGINE=chromium ./build.sh builds the same app on Chromium (Electron) instead of
-# Apple's WebKit, for Macs where WebKit's 3D graphics (WebGL) doesn't start.
-# It downloads Electron (about 100 MB, once) and doesn't need the Command Line Tools.
+# ROLE=display ./build.sh builds StageWall Display instead: the display-computer app, into build-display/, with its own name and
+# bundle ID so it can sit next to Production.
 #
 # Optional, to hand the installer to other Macs without security warnings
 # (needs a paid Apple Developer account; see SIGNING.md):
 #   export DEV_ID_APP="Developer ID Application: Your Name (TEAMID)"
 #   export DEV_ID_INSTALLER="Developer ID Installer: Your Name (TEAMID)"
 #   export NOTARY_PROFILE="ledviz"   # made once with: xcrun notarytool store-credentials ledviz
-# SIGN_TEST=1 tries the signing without an account (ENGINE=chromium only)
+# SIGN_TEST=1 tries the signing without an account
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -32,7 +28,7 @@ OUT="build"
 INST="installer"
 FILEBASE="StageWall-Production"
 if [ "$ROLE" = display ]; then
-  NAME="StageWall Display"; BUNDLE_ID="com.clintondue.StageWallDisplay"; OUT="build-display"; INST="installer/display"; FILEBASE="StageWall-Display"; ENGINE=chromium
+  NAME="StageWall Display"; BUNDLE_ID="com.clintondue.StageWallDisplay"; OUT="build-display"; INST="installer/display"; FILEBASE="StageWall-Display"
 fi
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$SRC/Info.plist")"
 FILE="$FILEBASE-$VERSION${FILE_SUFFIX:-}"   # FILE_SUFFIX: -Intel / -AppleSilicon when both are built
@@ -43,7 +39,6 @@ DEV_ID_APP="${DEV_ID_APP:-}"
 DEV_ID_INSTALLER="${DEV_ID_INSTALLER:-}"
 SIGN_TEST="${SIGN_TEST:-}"
 if [ -n "$DEV_ID_APP" ] && [ -z "$DEV_ID_INSTALLER" ]; then echo "DEV_ID_INSTALLER is missing: the .pkg needs its own certificate (see SIGNING.md)"; exit 1; fi
-ENGINE="${ENGINE:-native}"
 ELECTRON_VERSION="45.8.2"
 
 # macOS's disk image tool now and then says "Resource busy": try again a few times
@@ -60,33 +55,10 @@ fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
+! command -v node >/dev/null || node tests/csp.js
 
 # ---------------------------------------------------------------- app
-build_native(){
-  if ! xcrun --find swiftc >/dev/null 2>&1; then
-    echo "Apple's Command Line Tools are missing. Install them with:  xcode-select --install"
-    echo "(Or build the Chromium version, which doesn't need them:  ENGINE=chromium ./build.sh)"
-    exit 1
-  fi
-  local SDK; SDK="$(xcrun --show-sdk-path --sdk macosx)"
-  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-  step "Compiling for Apple silicon and Intel"
-  for ARCH in arm64 x86_64; do
-    xcrun swiftc -O -swift-version 5 -sdk "$SDK" -target "$ARCH-apple-macos12.0" \
-      -module-name LEDVisualizer "$SRC"/*.swift -o "$OUT/bin-$ARCH"
-  done
-  lipo -create -output "$APP/Contents/MacOS/$NAME" "$OUT/bin-arm64" "$OUT/bin-x86_64"
-  rm "$OUT"/bin-*
-  step "Assembling the app"
-  sed -e "s/\$(EXECUTABLE_NAME)/$NAME/" -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$BUNDLE_ID/" \
-    "$SRC/Info.plist" > "$APP/Contents/Info.plist"
-  printf 'APPL????' > "$APP/Contents/PkgInfo"
-  cp -R "$SRC/Web" "$APP/Contents/Resources/Web"
-  cp "$SRC/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-}
-
-
-build_chromium(){
+build_app(){
   local ARCH SUM ZIP URL
   # ELECTRON_ARCH=x64 builds the Intel version (it also runs on Apple silicon, through Rosetta)
   case "${ELECTRON_ARCH:-$(uname -m)}" in
@@ -106,11 +78,12 @@ build_chromium(){
   fi
   step "Assembling the app (Chromium engine)"
   ditto -x -k "$ZIP" "$OUT/electron"
-  mv "$OUT/electron/Electron.app" "$APP"; rm -rf "$OUT/electron"
+  mv "$OUT/electron/Electron.app" "$APP"
   local RES="$APP/Contents/Resources" PL="$APP/Contents/Info.plist"
+  cp "$OUT/electron/LICENSE" "$RES/electron-LICENSE.txt"; cp "$OUT/electron/LICENSES.chromium.html" "$RES/"; rm -rf "$OUT/electron" # (Help ▸ Licences)
   rm -f "$RES/default_app.asar"
   mkdir -p "$RES/app"
-  cp chromium/main.js chromium/preload.js chromium/net.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
   [ "$ROLE" = display ] || cp -R chromium/demo "$RES/app/demo" # the demo show
@@ -155,23 +128,17 @@ build_chromium(){
   /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string $NAME opens presentations with PowerPoint or Keynote, and restarts or shuts down this Mac when its Director asks." "$PL"
 }
 
-if [ "$ENGINE" = chromium ]; then build_chromium; else build_native; fi
-if [ "$ENGINE" = chromium ]; then for K in NSLocalNetworkUsageDescription NSAudioCaptureUsageDescription NSCameraUsageDescription NSMicrophoneUsageDescription NSAppleEventsUsageDescription; do
-  /usr/libexec/PlistBuddy -c "Print :$K" "$APP/Contents/Info.plist" >/dev/null || { echo "The text for $K is missing"; exit 1; }; done; fi
+build_app
+for K in NSLocalNetworkUsageDescription NSAudioCaptureUsageDescription NSCameraUsageDescription NSMicrophoneUsageDescription NSAppleEventsUsageDescription; do
+  /usr/libexec/PlistBuddy -c "Print :$K" "$APP/Contents/Info.plist" >/dev/null || { echo "The text for $K is missing"; exit 1; }; done
 xattr -cr "$APP" 2>/dev/null || true
 
 step "Signing the app"
-ENT="$SRC/LEDVisualizer.entitlements"
-if [ "$ENGINE" = chromium ] && [ -n "$DEV_ID_APP$SIGN_TEST" ]; then
+if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then
   ./sign-mac.sh app "$APP"; ./sign-mac.sh notarize "$APP"; ./sign-mac.sh verify "$APP"
-elif [ -n "$DEV_ID_APP" ]; then
-  codesign --force --options runtime --timestamp --sign "$DEV_ID_APP" --entitlements "$ENT" "$APP"; ./sign-mac.sh notarize "$APP"
-elif [ "$ENGINE" = chromium ]; then
+else
   for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/swndi" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --sign - "$FF"; done
   codesign --force --deep --sign - "$APP"
-  echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
-else
-  codesign --force --sign - --entitlements "$ENT" "$APP"
   echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
 fi
 codesign --verify --deep --strict "$APP"
@@ -255,7 +222,7 @@ SIGN_PKG=(); [ -n "$DEV_ID_INSTALLER" ] && SIGN_PKG=(--sign "$DEV_ID_INSTALLER" 
 productbuild --quiet --distribution "$OUT/distribution.xml" --resources "$INST/resources" \
   --package-path "$OUT" ${SIGN_PKG[@]+"${SIGN_PKG[@]}"} "$PKG"
 rm -rf "$ROOT" "$OUT/component.pkg" "$OUT/component.plist" "$OUT/distribution.xml"
-if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then ./sign-mac.sh notarize "$PKG"; [ "$ENGINE" != chromium ] || ./sign-mac.sh verify "$PKG"; fi
+if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then ./sign-mac.sh notarize "$PKG"; ./sign-mac.sh verify "$PKG"; fi
 
 # ---------------------------------------------------------------- done
 step "Done"

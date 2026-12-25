@@ -83,6 +83,10 @@ contextBridge.exposeInMainWorld('stagewall', {
     onPlayers: (cb) => { ipcRenderer.on('dir-players', (_e, l) => cb(l)); },
     found: () => ipcRenderer.invoke('dir-found'),
     onFound: (cb) => { ipcRenderer.on('dir-found', (_e, l) => cb(l)); },
+    session: (id) => ipcRenderer.invoke('dir-session', id),
+    trust: (id, pass) => ipcRenderer.invoke('dir-trust', id, pass),
+    check: (base) => ipcRenderer.invoke('disp-check', base),
+    choose: (base) => ipcRenderer.invoke('disp-choose', base),
     adopt: (id, pass) => ipcRenderer.invoke('dir-adopt', id, pass),
     others: () => ipcRenderer.invoke('dir-others'),
     // a backup Production copies the main one's project

@@ -30,10 +30,11 @@ ipcMain.on('build-info', (e) => { e.returnValue = BUILD; });
 const UPD = require('./update.js')({ app, name: NAME, version: PKG.version, build: BUILD, getWin: () => win });
 // NDI's licence asks for this line in the About box
 const NDI_LINE = 'NDI® is a registered trademark of Vizrt NDI AB. ndi.video';
+const licences = require('./licences.js')({ app, getWin: () => win });
 function showAbout() {
   const { dialog } = require('electron');
-  dialog.showMessageBox(win || undefined, { type: 'info', title: 'About ' + NAME, message: NAME,
-    detail: `Version ${String(PKG.version).replace(/\.0$/, '')}\nBuild ${BUILD.build}${BUILD.updated ? ' (updated from StageWall Production)' : ''}\nBuilt ${BUILD.date}\n\n${NDI_LINE}`, buttons: ['OK'] });
+  dialog.showMessageBox(win || undefined, { type: 'info', noLink: true, title: 'About ' + NAME, message: NAME,
+    detail: `Version ${String(PKG.version).replace(/\.0$/, '')}\nBuild ${BUILD.build}${BUILD.updated ? ' (updated from StageWall Production)' : ''}\nBuilt ${BUILD.date}\n\n${NDI_LINE}\nOther names belong to their owners: see Licences.`, buttons: ['OK', 'Licences', 'About NDI®'], defaultId: 0, cancelId: 0 }).then((r) => { if (r.response === 1) licences(); if (r.response === 2) shell.openExternal('https://ndi.video/'); });
 }
 if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: NAME, applicationVersion: String(PKG.version).replace(/\.0$/, ''), version: 'Build ' + BUILD.build + ' · ' + BUILD.date, credits: NDI_LINE });
 const LOCKED = PKG.stagewallRole === 'display';
@@ -101,7 +102,27 @@ function checkAdmin() {
   });
 }
 
+// closing Production: what isn't saved yet is saved first (a change is saved 1.5 seconds after it, and media can still be copying)
+let mayClose = false, asking = false;
+app.on('before-quit', () => { quitting = true; }); let quitting = false;
+async function closing(e) {
+  if (mayClose || !win || win.webContents.isCrashed()) return; e.preventDefault(); if (asking) return; asking = true;
+  const { dialog } = require('electron'), wc = win.webContents, js = (c) => wc.executeJavaScript(c).catch(() => null), late = (ms) => new Promise((r) => setTimeout(() => r('late'), ms));
+  const ask = (message, detail, buttons) => dialog.showMessageBox(win, { type: 'warning', noLink: true, message, detail, buttons, defaultId: 0, cancelId: 0 }).then((r) => r.response);
+  const go = () => { mayClose = true; asking = false; if (quitting) app.quit(); else if (win && !win.isDestroyed()) win.close(); }, stay = () => { asking = false; quitting = false; };
+  try {
+    const open = await Promise.race([js('window.stagewallUnsaved?window.stagewallUnsaved():false'), late(5000)]);
+    if (!open) return go();
+    if (open === 'late') return (await ask('StageWall Production isn\'t answering', 'Changes from the last seconds may not be saved.', ['Wait', 'Close Anyway'])) ? go() : stay();
+    const save = js('window.stagewallSave()'); js('window.stagewallSay&&window.stagewallSay("Saving…")');
+    for (;;) { const r = await Promise.race([save, late(20000)]); if (r === true) return go();
+      if (r === 'late') { if (await ask('The project is still being saved', 'Large media files can take a while to copy.', ['Keep Waiting', 'Close Without Saving'])) return go(); continue; }
+      return (await ask('The show couldn\'t be saved completely', 'If you close now, what the red bar at the top names is lost.', ['Go Back', 'Close Without Saving'])) ? go() : stay(); }
+  } catch (x) { console.error('closing', x); go(); }
+}
+
 function createWindow() {
+  mayClose = false;
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 960, minHeight: 620,
     title: DISPLAY && !LOCKED ? NAME + ' · Display computer' : NAME, backgroundColor: '#151820', show: false,
@@ -114,8 +135,9 @@ function createWindow() {
   win.webContents.on('render-process-gone', (_e, d) => {
     if (!d || d.reason === 'clean-exit') return;
     if (process.env.STAGEWALL_DEBUG) console.log('stagewall: page gone (' + d.reason + '), reloading');
-    setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 1000);
+    setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 300);
   });
+  if (!LOCKED) win.on('close', closing);
   let hangT = null;
   win.on('unresponsive', () => { if (!LOCKED) return; clearTimeout(hangT); hangT = setTimeout(() => { if (!win || win.isDestroyed()) return;
     if (process.env.STAGEWALL_DEBUG) console.log('stagewall: not responding, restarting the page');
@@ -177,8 +199,6 @@ function createWindow() {
     child.webContents.on('before-input-event', (e, input) => { if (input.key === 'Escape') e.preventDefault(); });
   });
   wc.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); } });
-  // if the page's renderer crashes (e.g. a huge video), come back instead of a blank window
-  wc.on('render-process-gone', () => { if (win) win.reload(); });
   // closing the main window also closes the Wall Patch window
   win.on('closed', () => { win = null; BrowserWindow.getAllWindows().forEach((w) => w.close()); });
 }
@@ -244,7 +264,7 @@ function menu() {
     { role: 'editMenu' },
     { label: 'View', submenu: [
       // (not while the show is locked)
-      DISPLAY ? { role: 'reload' } : { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => win && win.webContents.executeJavaScript('!!window.__showLocked', true).catch(() => false).then((l) => { if (l) win.webContents.executeJavaScript('window.stagewallMenu("history")', true).catch(() => {}); else win.webContents.reload(); }) },
+      DISPLAY ? { role: 'reload' } : { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => win && win.webContents.executeJavaScript('!!window.__showLocked', true).catch(() => false).then((l) => { if (l) win.webContents.executeJavaScript('window.stagewallMenu("history")', true).catch(() => {}); else win.webContents.executeJavaScript('window.stagewallUnsaved&&window.stagewallUnsaved()?window.stagewallSave():true').catch(() => true).then((ok) => { if (ok && win) win.webContents.reload(); }); }) },
       { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
       { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' } ] },
@@ -253,7 +273,7 @@ function menu() {
     { role: 'help', submenu: [{ label: 'About ' + NAME, click: showAbout }, ...(LOCKED ? [] : [{ label: 'Check for Updates…', click: () => UPD.check(true) },
         { label: 'Check for Updates Automatically', type: 'checkbox', checked: UPD.auto(), click: (mi) => UPD.setAuto(mi.checked) },
         { label: 'Go Back to a Previous Version…', click: () => UPD.back() }, { type: 'separator' },
-        { label: 'Open the Demo Show', click: cmd('demo') }, { label: 'Hardware Test…', click: cmd('hardware') }]), { label: 'Save Crash Report…', click: () => CRASH.save() }, { type: 'separator' }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
+        { label: 'Open the Demo Show', click: cmd('demo') }, { label: 'Hardware Test…', click: cmd('hardware') }]), { label: 'Save Crash Report…', click: () => CRASH.save() }, { type: 'separator' }, { label: 'Licences', click: () => licences() }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
       { label: 'Graphics Info', click: () => { const w = new BrowserWindow({ width: 980, height: 820, title: 'Graphics Info', backgroundColor: '#ffffff' }); w.setMenuBarVisibility(false); w.loadURL('chrome://gpu'); } }] }
   ]);
 }

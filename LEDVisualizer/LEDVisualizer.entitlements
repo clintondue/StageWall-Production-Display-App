@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<!-- No App Sandbox: the app is installed directly (not from the App Store), and the
-     sandbox can get in the way of WebKit's access to the graphics card for WebGL. -->
-<dict/>
-</plist>

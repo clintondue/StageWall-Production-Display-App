@@ -8,6 +8,17 @@
 const http = require('http'), dgram = require('dgram'), os = require('os'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFile } = require('child_process');
 const HTTP_PORT = +process.env.STAGEWALL_TEST_HTTP_PORT || 47810, BEACON_PORT = 47811, DISPLAY_PORT = 47812; // the test setting runs two Productions on one computer
 
+const PAIR = require('./pair.js'), GET = require('./transfer.js');
+// what another computer reports goes into Production's windows: numbers become numbers, and text can't hold markup
+const NUM = new Set(['width', 'height', 'hz', 'rates', 'bpc', 'scale', 'lw', 'lh', 'fps', 'drop', 'err', 'vol', 'tvol', 'num', 'temp', 'load', 'adelay', 'lvl', 'bo', 'rev', 'files', 'done', 'bytes', 'total', 'speed', 'unused', 'n', 'free', 'size', 'cores', 'ram', 'T', 'vT', 'vD', 'need', 'ok', 'req', 'deleted']);
+function plain(v, k, deep = 0) {
+  if (typeof v === 'string') { if (NUM.has(k)) return isFinite(parseFloat(v)) ? parseFloat(v) : null; return v.replace(/[<>"`]/g, '').slice(0, 2000); }
+  if (deep > 8 || v === undefined || typeof v === 'function') return null;
+  if (Array.isArray(v)) return v.slice(0, 2000).map((x) => plain(x, k, deep + 1));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).slice(0, 2000).map(([a, b]) => [plain(a, '', deep), plain(b, a, deep + 1)]));
+  return v;
+}
+
 module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked, screenAway, screenBack, project }) {
   // the computer, for the hardware report
   const hw = { cpu: ((os.cpus()[0] || {}).model || '').replace(/\s+/g, ' ').trim(), cores: os.cpus().length, ram: Math.round(os.totalmem() / 1073741824), os: process.getSystemVersion ? process.getSystemVersion() : os.release(), model: '' };
@@ -63,6 +74,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
 
   /* ---------- Director ---------- */
   if (cfg.mode === 'director') {
+    const KEY = PAIR.keys(path.join(app.getPath('userData'), 'pair-key.json'));
     // bandwidth limit for media sent to display computers (all of them together), in Mbit/s; 0 = no limit
     let limitMbit = 0, tokens = 0;
     setInterval(() => { if (limitMbit > 0) tokens = Math.min(tokens + limitMbit * 125000 / 20, limitMbit * 125000 / 4); }, 50);
@@ -100,9 +112,11 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       const u = new URL(req.url, 'http://x');
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
       if (u.pathname === '/time') return json(res, 200, { now: Date.now() });
+      // a display computer asks whether this is really the Production it was added to; signed only for an address of this computer
+      if (u.pathname === '/who') { const n = String(u.searchParams.get('n')), h = String(u.searchParams.get('h')), here = String(req.socket.localAddress || '').replace(/^::ffff:/, ''); return /^[0-9a-f]{32}$/.test(n) && h === here ? json(res, 200, { id: cfg.id, name: cfg.name, pub: KEY.pub, sig: PAIR.sign(KEY, 'who', h, n, cfg.id) }) : json(res, 400, { error: 'bad request' }); }
       if (u.pathname === '/hello') return json(res, 200, { app: app.getName(), role: 'director', name: cfg.name, rev: show.rev });
       // Update StageWall Display: this app's code (the same for both apps, apart from the package file)
-      if (u.pathname === '/update/manifest') return json(res, 200, updManifest());
+      if (u.pathname === '/update/manifest') return json(res, 200, u.searchParams.get('v') ? updManifest() : Object.assign({}, updManifest(), { build: require('./build.js').of(__dirname, require('./build.js').OLD).build }));
       if (u.pathname === '/update/file') {
         const f = updManifest().files.find((x) => x.p === u.searchParams.get('p'));
         if (!f) { res.writeHead(404, cors); res.end(); return; }
@@ -115,7 +129,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         res.writeHead(200, Object.assign({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }, cors));
         res.write('retry: 2000\n\n');
         const old = clients.get(id); if (old && old.res && old.res !== res) try { old.res.end(); } catch (e) {}
-        const c = Object.assign(old || { id, status: {} }, { res, ip, seen: Date.now(), info: { name: String(u.searchParams.get('name') || 'Display computer').slice(0, 60), os: String(u.searchParams.get('os') || '').slice(0, 20) } });
+        const c = Object.assign(old || { id, status: {} }, { res, ip, seen: Date.now(), info: { name: plain(String(u.searchParams.get('name') || 'Display computer')).slice(0, 60), os: plain(String(u.searchParams.get('os') || '')).slice(0, 20) } });
         clients.set(id, c);
         sse(c, { t: 'hello', name: cfg.name, id: cfg.id });
         if (show.rev) sse(c, { t: 'show', rev: show.rev, mh: (show.manifest && show.manifest.mh) || '' });
@@ -129,7 +143,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       }
       if (u.pathname === '/status' && req.method === 'POST') {
         let b = ''; req.on('data', (d) => { b += d; if (b.length > 1e5) req.destroy(); });
-        req.on('end', () => { try { const s = JSON.parse(b); const c = clients.get(String(s.id)); if (c) { c.status = s; c.seen = Date.now(); if (s.name) c.info.name = String(s.name).slice(0, 60); playersOut(); } } catch (e) {} json(res, 200, {}); });
+        req.on('end', () => { try { const s = plain(JSON.parse(b)); const c = clients.get(String(s.id)); if (c) { c.status = s; c.seen = Date.now(); if (s.name) c.info.name = String(s.name).slice(0, 60); playersOut(); } } catch (e) {} json(res, 200, {}); });
         return;
       }
       // messages between computers of this show, passed on by Production: setting up the live picture of a presentation
@@ -196,11 +210,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       return { rev, name: path.basename(file, '.json'), show: text, files };
     }
     const ask = (o, p) => new Promise((resolve, reject) => { const r = http.get({ host: o.host, port: o.port, path: p, timeout: 60000 }, (res) => { let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; if (b.length > 2e8) r.destroy(new Error('too much')); }); res.on('end', () => { try { const j = JSON.parse(b); res.statusCode === 200 ? resolve(j) : reject(Object.assign(new Error(j.error), { code: res.statusCode })); } catch (e) { reject(e); } }); res.on('error', reject); }); r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', reject); });
-    const bring = (o, f, to, read) => new Promise((resolve, reject) => { const part = to + '.part', h = crypto.createHash('sha256'); fs.mkdirSync(path.dirname(to), { recursive: true });
-      const bad = (e) => { try { r.destroy(); } catch (x) {} out.destroy(); fs.rm(part, { force: true }, () => reject(e)); }, out = fs.createWriteStream(part);
-      const r = http.get({ host: o.host, port: o.port, path: '/project/file?h=' + f.h, timeout: 30000 }, (res) => { if (res.statusCode !== 200) return bad(new Error('the main Production answered ' + res.statusCode));
-        res.on('data', (d) => { h.update(d); read(d.length); }); res.on('error', bad); res.pipe(out); });
-      out.on('finish', () => { if (h.digest('hex') !== f.h) return bad(new Error('a file arrived damaged')); try { fs.renameSync(part, to); resolve(); } catch (e) { bad(e); } }); out.on('error', bad); r.on('timeout', () => bad(new Error('the main Production stopped sending'))); r.on('error', bad); });
+    const bring = (o, f, to, read) => { fs.mkdirSync(path.dirname(to), { recursive: true }); return GET.get(`http://${o.host}:${o.port}/project/file?h=${f.h}`, to, { hash: f.h, read }); };
     // which Production this one stands by for, its display computers, and whether this one is in charge: on disk at once
     const bkFile = path.join(app.getPath('userData'), 'backup.json');
     ipcMain.handle('dir-backup-get', () => { try { return JSON.parse(fs.readFileSync(bkFile, 'utf8')); } catch (e) { return null; } });
@@ -230,7 +240,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     ipcMain.handle('dir-others', () => [...others.values()].filter((o) => Date.now() - o.seen < 6000));
     const beacon = udp();
     beacon.on('message', (buf, rinfo) => {
-      try { const m = JSON.parse(buf.toString()); if (m.sw !== 'stagewall' || !/^[\w-]{4,40}$/.test(String(m.id))) return;
+      try { const m = plain(JSON.parse(buf.toString())); if (m.sw !== 'stagewall' || !/^[\w-]{4,40}$/.test(String(m.id))) return;
         if (!isLocal(rinfo.address)) return;
         // other Productions on the network (a backup Production watches its main one)
         if (m.role === 'director') { if (m.id !== cfg.id) others.set(m.id, { id: m.id, name: String(m.name || 'StageWall Production').slice(0, 60), host: rinfo.address, port: +m.port || HTTP_PORT, seen: Date.now() }); return; }
@@ -246,16 +256,27 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     setInterval(() => { let ch = false; for (const [k, d] of found) if (Date.now() - d.seen > 5000) { found.delete(k); ch = true; } if (ch) foundOut(); }, 1500);
     ipcMain.handle('dir-found', () => { foundOut(); return [...found.values()]; });
     // add a display: tell it to connect to this Director; remove: tell it to let go
-    const tell = (d, what, pass) => new Promise((resolve) => {
-      const body = Buffer.from(JSON.stringify({ id: cfg.id, name: cfg.name, port: HTTP_PORT, pass: pass || undefined }));
-      const r = http.request({ host: d.host, port: d.port || DISPLAY_PORT, path: '/' + what, method: 'POST', timeout: 3000,
-        headers: { 'Content-Type': 'application/json', 'Content-Length': body.length } }, (res) => {
-          const c = []; res.on('data', (x) => c.push(x)); res.on('end', () => { let j = {}; try { j = JSON.parse(Buffer.concat(c).toString('utf8')); } catch (e) {}
-            resolve(res.statusCode === 200 ? { ok: true } : j.need === 'password' ? { ok: false, needPass: true, wrong: !!pass, error: pass ? 'Wrong show network password' : 'This display computer has a show network password' } : { ok: false, error: j.error || 'It answered ' + res.statusCode }); }); });
+    const post = (d, p, body, head) => new Promise((resolve) => {
+      const r = http.request({ host: d.host, port: d.port || DISPLAY_PORT, path: p, method: body == null ? 'GET' : 'POST', timeout: 3000, headers: Object.assign(body == null ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }, head) }, (res) => {
+        const c = []; res.on('data', (x) => c.push(x)); res.on('error', () => {}); res.on('end', () => { let j = {}; try { j = JSON.parse(Buffer.concat(c).toString('utf8')); } catch (e) {} resolve({ code: res.statusCode, j }); }); });
       r.on('timeout', () => r.destroy(new Error('timeout')));
-      r.on('error', (e) => resolve({ ok: false, error: e.message === 'timeout' ? 'No answer from the display computer' : 'Can\'t reach the display computer (' + (e.code || e.message) + ')' }));
-      r.end(body);
+      r.on('error', (e) => resolve({ code: 0, error: e.message === 'timeout' ? 'No answer from the display computer' : 'Can\'t reach the display computer (' + (e.code || e.message) + ')' }));
+      r.end(body == null ? undefined : body);
     });
+    // every request is signed (pair.js). A StageWall Display from before 1.4.1 doesn't know that, and is asked the old way: that is how it gets updated
+    async function tell(d, what, pass, more) {
+      const n = await post(d, '/nonce'); if (!n.code) return { ok: false, error: n.error };
+      const old = n.code === 404, nonce = String(n.j.n || ''), body = JSON.stringify(Object.assign({ id: cfg.id, name: cfg.name, port: HTTP_PORT }, more, old ? { pass: pass || undefined } : { pub: KEY.pub, nonce, proof: pass ? PAIR.passProof(nonce, PAIR.passHash(n.j.salt, pass)) : undefined }));
+      const a = await post(d, '/' + what, body, old ? {} : { 'X-StageWall-Sign': PAIR.sign(KEY, what, d.host, nonce, body) });
+      if (a.code === 200) return Object.assign({}, a.j, { ok: true });
+      return a.j && a.j.need === 'password' ? { ok: false, needPass: true, wrong: !!pass, error: pass ? 'Wrong show network password' : 'This display computer has a show network password' } : { ok: false, code: a.code, error: a.error || (a.j && a.j.error) || 'It answered ' + a.code };
+    }
+    const where = (id) => found.get(id) || (clients.get(id) && clients.get(id).ip ? { host: clients.get(id).ip, port: DISPLAY_PORT } : null), AWAY = { ok: false, error: 'That display computer isn\'t on the network right now' };
+    // remote control and Keynote: a pass for this display computer, until it restarts or gets another Production (an old one takes the id)
+    async function session(id) { const d = where(id); if (!d) return null; const r = await tell(d, 'session'); return r.ok ? r.t : r.code === 404 ? cfg.id : null; }
+    ipcMain.handle('dir-session', (_e, id) => session(id));
+    // a backup Production gives a display computer's password ahead, so that it can take over at once
+    ipcMain.handle('dir-trust', async (_e, id, pass) => { const d = where(id); if (!d) return AWAY; const r = await tell(d, 'trust', pass); return r.code === 404 ? { ok: true } : r; });;
     // the code a display gets when it's updated: every file of this app except its package file and helpers
     let updCache = null;
     function updManifest() {
@@ -271,7 +292,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     }
     ipcMain.handle('dir-update', (_e, id) => {
       const d = found.get(id) || (clients.get(id) && clients.get(id).ip ? { host: clients.get(id).ip, port: DISPLAY_PORT } : null);
-      return d ? tell(d, 'update') : { ok: false, error: 'That display computer isn\'t on the network right now' };
+      return d ? tell(d, 'update', null, { man: PAIR.sha(JSON.stringify(updManifest())) }) : { ok: false, error: 'That display computer isn\'t on the network right now' };
     });
     // relaunch the display app, or restart / shut down the display computer (only the Director that added it may)
     ipcMain.handle('dir-power', (_e, id, action) => {
@@ -285,8 +306,9 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (!d) return { ok: false, error: 'That display computer isn\'t on the network right now' };
       const onDisk = !p.data, size = onDisk ? fs.statSync(p.path).size : p.data.length;
       if (onDisk && fs.statSync(p.path).isDirectory()) return { ok: false, error: 'This Keynote file is a folder. Save it as a single file in Keynote (File ▸ Advanced ▸ Change File Type)' };
+      const pass = await session(id); if (!pass) return { ok: false, error: 'That display computer doesn\'t accept it' };
       return new Promise((resolve) => {
-        const rq = http.request({ host: d.host, port: d.port, method: 'POST', path: `/slides?dir=${encodeURIComponent(cfg.id)}&name=${encodeURIComponent(String(p.name || 'slides.key'))}`, headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': size }, timeout: 420000 }, (res) => {
+        const rq = http.request({ host: d.host, port: d.port, method: 'POST', path: `/slides?dir=${encodeURIComponent(pass)}&name=${encodeURIComponent(String(p.name || 'slides.key'))}`, headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': size }, timeout: 420000 }, (res) => {
           const b = []; res.on('data', (x) => b.push(x)); res.on('error', (e) => resolve({ ok: false, error: e.message }));
           res.on('end', () => { const B = Buffer.concat(b); if (res.statusCode === 200) return resolve({ ok: true, pdf: B }); let m = {}; try { m = JSON.parse(B.toString('utf8')); } catch (e) {} resolve({ ok: false, error: m.error || (res.statusCode === 404 ? 'its StageWall Display is an older build: update it' : 'it answered ' + res.statusCode) }); });
         });
@@ -329,9 +351,9 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       show = { rev, files, manifest };
       all({ t: 'show', rev, mh: manifest.mh || '' }); return rev;
     }
-    ipcMain.on('dir-paths', (_e, l) => { for (const x of l || []) { const f = show.files[x.i]; if (!f || !x.path || f.file === x.path) continue; try { if (fs.statSync(x.path).size !== fs.statSync(f.file).size) continue; } catch (e) { continue; }
-      const was = f.file; f.file = x.path; if (f.h) try { hashCache.set(idKey(x.path), f.h); if (!idT) idT = setTimeout(idSave, 500); } catch (e) {} // (the project's own copy of the same file: not read again)
-      if (was.startsWith(tmpDir)) fs.rm(was, { force: true }, () => {}); } });
+    // the project's own copy takes the place of the file it was made from, once it is known to be the same (read once, then remembered)
+    ipcMain.on('dir-paths', async (_e, l) => { for (const x of l || []) { const f = show.files[x.i]; if (!f || !x.path || f.file === x.path || !f.h) continue; try { if (fs.statSync(x.path).size !== fs.statSync(f.file).size || await hashOf(x.path) !== f.h) continue; } catch (e) { continue; }
+      const was = f.file; f.file = x.path; if (was.startsWith(tmpDir)) fs.rm(was, { force: true }, () => {}); } });
     ipcMain.on('dir-send', (_e, msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'state') lastState = msg;
@@ -349,10 +371,20 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
   if (cfg.mode === 'display') {
     const found = new Map(); // director id → {name, host, port, seen}
     let mine = { id: '', name: '' }; // the Director this display is connected to (set by the page)
+    // the Production that may command it: { id, name, pub }, and others that gave the show network password (a backup). Kept in the settings file
+    const nonce = PAIR.nonces(); let sess = null; const owner = () => cfg.owner || null;
+    const own = (o) => { if (!o || !cfg.owner || cfg.owner.pub !== o.pub) sess = null; if (o) cfg.owner = { id: o.id, name: o.name, pub: o.pub }; else delete cfg.owner; save(); };
+    // is a Production at this address really the one it was added to? Asked before every connection
+    const who = async (base) => { const u = new URL(base), n = nonce.give(); nonce.take(n);
+      const j = await new Promise((resolve) => { const r = http.get(`${base}/who?n=${n}&h=${encodeURIComponent(u.hostname)}`, { timeout: 3000 }, (res) => { let b = ''; res.on('data', (d) => { b += d; if (b.length > 1e4) r.destroy(); }); res.on('error', () => resolve(null)); res.on('end', () => { try { resolve(res.statusCode === 200 ? JSON.parse(b) : null); } catch (e) { resolve(null); } }); }); r.on('timeout', () => r.destroy()); r.on('error', () => resolve(null)); });
+      return j && /^[\w-]{4,40}$/.test(String(j.id)) && PAIR.verify(j.pub, j.sig, 'who', u.hostname, n, String(j.id)) ? { id: String(j.id), name: plain(String(j.name || '')).slice(0, 60), pub: String(j.pub) } : null; };
+    ipcMain.handle('disp-check', async (_e, base) => { try { const w = owner() && await who(base); return !!w && w.pub === owner().pub; } catch (e) { return false; } });
+    // chosen on this display computer's own screen: that Production is the one from now on
+    ipcMain.handle('disp-choose', async (_e, base) => { try { const w = await who(base); if (w) own(w); return !!w; } catch (e) { return false; } });
     const sock = udp();
     sock.on('error', (e) => send('disp-error', 'Can\'t use UDP port ' + BEACON_PORT + ' to talk to the Director: ' + e.message));
     sock.on('message', (buf, rinfo) => {
-      try { const m = JSON.parse(buf.toString()); if (m.sw !== 'stagewall' || m.role !== 'director' || !isLocal(rinfo.address)) return;
+      try { const m = plain(JSON.parse(buf.toString())); if (m.sw !== 'stagewall' || m.role !== 'director' || !isLocal(rinfo.address)) return;
         const was = found.get(m.id); found.set(m.id, { id: m.id, name: String(m.name || 'Director').slice(0, 60), host: rinfo.address, port: +m.port || HTTP_PORT, seen: Date.now() });
         if (!was || was.host !== rinfo.address) send('disp-directors', [...found.values()]);
       } catch (e) {}
@@ -363,7 +395,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     setInterval(() => { let ch = false; for (const [k, d] of found) if (Date.now() - d.seen > 6000) { found.delete(k); ch = true; } if (ch) send('disp-directors', [...found.values()]); }, 2000);
     ipcMain.handle('disp-directors', () => [...found.values()]);
     // show network password: a Director must give it once to add this display computer ('' takes it away)
-    ipcMain.handle('disp-set-pass', (_e, p) => { p = String(p || ''); if (p) { cfg.passSalt = crypto.randomBytes(8).toString('hex'); cfg.passHash = crypto.createHash('sha256').update(cfg.passSalt + p).digest('hex'); } else { delete cfg.passSalt; delete cfg.passHash; } save(); return { ok: true, on: !!p }; });
+    ipcMain.handle('disp-set-pass', (_e, p) => { p = String(p || ''); if (p) { cfg.passSalt = crypto.randomBytes(8).toString('hex'); cfg.passHash = PAIR.passHash(cfg.passSalt, p); } else { delete cfg.passSalt; delete cfg.passHash; } delete cfg.trusted; save(); return { ok: true, on: !!p }; });
     ipcMain.handle('disp-has-pass', () => !!cfg.passHash);
     ipcMain.on('disp-state', (_e, st) => { mine = { id: String(st && st.id || ''), name: String(st && st.name || '') }; });
 
@@ -424,17 +456,10 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       let got = 0, done = 0, failed = [], t0 = Date.now(), lastT = t0, lastB = 0, speed = 0;
       const report = (force) => { const now = Date.now(); if (!force && now - lastT < 400) return; speed = (got - lastB) / Math.max(.001, (now - lastT) / 1000); lastT = now; lastB = got;
         send('disp-progress', { job: my, files: need.length, done, bytes: got, total, speed: Math.round(speed), name: '' }); };
-      const one = (f) => new Promise((resolve) => {
-        const tmp = path.join(cacheDir, f.h + '.part'), out = fs.createWriteStream(tmp), h = crypto.createHash('sha256');
-        const r = http.get(base + '/blob/' + f.h, { timeout: 30000 }, (res) => {
-          if (res.statusCode !== 200) { res.resume(); out.destroy(); fs.rm(tmp, () => {}); failed.push(f.name); resolve(); return; }
-          res.on('data', (d) => { got += d.length; h.update(d); report(); });
-          res.pipe(out);
-          out.on('finish', () => { if (h.digest('hex') === f.h) { fs.renameSync(tmp, path.join(cacheDir, f.h)); send('disp-ready', f.h); } else { fs.rm(tmp, () => {}); failed.push(f.name); } done++; report(true); resolve(); });
-        });
-        r.on('timeout', () => r.destroy(new Error('timeout')));
-        r.on('error', () => { out.destroy(); fs.rm(tmp, () => {}); failed.push(f.name); resolve(); });
-      });
+      let why = ''; const one = async (f) => {
+        try { await GET.get(base + '/blob/' + f.h, path.join(cacheDir, f.h), { hash: f.h, read: (n) => { got += n; report(); }, stop: () => my !== job }); send('disp-ready', f.h); }
+        catch (e) { failed.push(f.name); why = e.message; if (e.code === 'ENOSPC') send('disp-error', 'This computer\'s drive is full: media is missing. Make space, or press Clear unused media in Production.'); }
+        done++; report(true); };
       const queue = need.slice(), work = async () => { while (queue.length && my === job) { const f = queue[0]; if (hot.size && !f.first) { await new Promise((r) => setTimeout(r, 40)); continue; } queue.shift(); if (f.first) hot.add(f.h); try { await one(f); } finally { hot.delete(f.h); } } }, hot = new Set(), workers = [];
       const crew = () => { while (workers.filter((w) => !w.end).length < Math.min(3, queue.length + workers.filter((w) => !w.end).length) && queue.length) { const w = { end: false }; w.p = work().finally(() => { w.end = true; }); workers.push(w); if (workers.length > 5000) break; } };
       more = (files) => { // the show changed, or another scenario was started: its files next
@@ -442,7 +467,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         for (const f of F) if (cached(f.h)) send('disp-ready', f.h); else if (need.some((x) => x.h === f.h)) { const q = queue.find((x) => x.h === f.h); if (q) q.first = f.first; } else { need.push(f); list.push(f); queue.push(f); total += +f.size || 0; }
         const at = new Map(F.map((f, i) => [f.h, i])); queue.sort((a, b) => (at.has(a.h) ? at.get(a.h) : 1e9) - (at.has(b.h) ? at.get(b.h) : 1e9)); crew(); report(true); return true; };
       report(true); crew(); for (let i = 0; i < workers.length; i++) await workers[i].p; more = null; report(true);
-      return { ok: !failed.length, failed, ready: list.filter((f) => cached(f.h)).map((f) => f.h), shared, downloaded: need.length - failed.length, bytes: got, seconds: (Date.now() - t0) / 1000 };
+      return { ok: !failed.length, failed, why, ready: list.filter((f) => cached(f.h)).map((f) => f.h), shared, downloaded: need.length - failed.length, bytes: got, seconds: (Date.now() - t0) / 1000 };
     });
     // remote desktop: only the Director this display is connected to may watch or control it
     // while the Director has remote control, the StageWall Display screen gets out of the way (minimized),
@@ -459,10 +484,12 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         else w.minimize();
       } else backT = setTimeout(() => { if (w.isDestroyed()) return; w.restore(); w.show(); if (locked) w.setFullScreen(true); }, 3000);
     };
-    const remote = require('./remote.js')({ isAllowed: (id) => !!mine.id && String(id || '') === mine.id,
+    const remote = require('./remote.js')({ isAllowed: (id) => allowed(id),
       onError: (m) => send('disp-error', 'Remote control: ' + m), onViewing: viewing });
     ipcMain.handle('remote-source', (_e, d) => (mine.id ? remote.source(d).catch(() => null) : null));
     ipcMain.on('remote-watch', (_e, id, on) => { if (!on || mine.id) remote.watch(id, !!on); });
+    // the pass that its Production got with a signed request
+    const allowed = (t) => { const a = Buffer.from(String(t || '')), b = Buffer.from(sess || ''); return !!sess && a.length === b.length && crypto.timingSafeEqual(a, b); };
     // a Director adds this display (connect) or lets it go (release)
     const srv = http.createServer((req, res) => {
       const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
@@ -481,7 +508,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       }
       if (req.method === 'GET' && u.pathname === '/screen.mjpg') { remote.stream(req, res, u.searchParams); return; }
       if (req.method === 'GET' && u.pathname === '/displays') {
-        if (!mine.id || u.searchParams.get('dir') !== mine.id) { res.writeHead(403, cors); res.end(); return; }
+        if (!allowed(u.searchParams.get('dir'))) { res.writeHead(403, cors); res.end(); return; }
         return json(res, 200, require('electron').screen.getAllDisplays().map((d, i) => ({ id: String(d.id), label: d.label || 'Display ' + (i + 1), width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor), primary: d.id === require('electron').screen.getPrimaryDisplay().id })));
       }
       if (req.method === 'POST' && u.pathname === '/input') {
@@ -489,9 +516,10 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         req.on('end', () => { let m = null; try { m = JSON.parse(b); } catch (e) {} if (!remote.input(m)) return json(res, 403, { error: 'not allowed' }); json(res, 200, { ok: true }); });
         return;
       }
+      if (req.method === 'GET' && u.pathname === '/nonce') return json(res, 200, { n: nonce.give(), salt: cfg.passHash ? cfg.passSalt : undefined });
       if (req.method === 'GET' && req.url === '/info') return json(res, 200, Object.assign(info(), { dir: mine.id, dirName: mine.name }));
       if (req.method === 'POST' && u.pathname === '/slides') { // Keynote for a Production that can't have it
-        if (!mine.id || u.searchParams.get('dir') !== mine.id) { req.resume(); return json(res, 403, { error: 'Only the Director this display computer is added to can do that' }); }
+        if (!allowed(u.searchParams.get('dir'))) { req.resume(); return json(res, 403, { error: 'Only the Director this display computer is added to can do that' }); }
         const name = path.basename(String(u.searchParams.get('name') || ''));
         if (!/\.key$/i.test(name) || !keynote()) { req.resume(); return json(res, 422, { error: 'Keynote isn\'t installed there' }); }
         const tmp = path.join(app.getPath('temp'), 'stagewall-key-' + crypto.randomBytes(8).toString('hex')), out = fs.createWriteStream(tmp), end = () => fs.rm(tmp, { force: true }, () => {});
@@ -503,52 +531,44 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         });
         req.pipe(out); return;
       }
-      const power = (req.url.match(/^\/power\/(relaunch|restart|shutdown)$/) || [])[1];
-      const upd = req.url === '/update';
-      if (req.method !== 'POST' || (req.url !== '/connect' && req.url !== '/release' && !power && !upd)) { res.writeHead(404, cors); res.end(); return; }
-      let b = ''; req.on('data', (d) => { b += d; if (b.length > 4096) req.destroy(); });
+      const what = req.url.slice(1), power = (/^power\/(relaunch|restart|shutdown)$/.exec(what) || [])[1];
+      if (req.method !== 'POST' || !power && !['connect', 'release', 'update', 'session', 'trust'].includes(what)) { res.writeHead(404, cors); res.end(); return; }
+      let b = ''; req.setEncoding('utf8'); req.on('data', (d) => { b += d; if (b.length > 4096) req.destroy(); });
       req.on('end', () => {
-        let m = {}; try { m = JSON.parse(b || '{}'); } catch (e) {}
-        if (!/^[\w-]{4,40}$/.test(String(m.id || ''))) return json(res, 400, { error: 'bad request' });
-        if (upd) {
-          if (!mine.id || String(m.id) !== mine.id) return json(res, 403, { error: 'Only the Director this display computer is added to can do that' });
-          if (updating) return json(res, 409, { error: 'It is already updating' });
-          json(res, 200, { ok: true }); send('disp-power', 'update');
-          selfUpdate(ip, +m.port || HTTP_PORT); return;
+        let m = {}; try { m = plain(JSON.parse(b || '{}')) || {}; } catch (e) {}
+        const no = (code, o) => json(res, code, o), yes = (o) => json(res, 200, o || { ok: true }), id = String(m.id || ''), who = { id, name: String(m.name || 'Director').slice(0, 60), pub: String(m.pub || '') };
+        if (!/^[\w-]{4,40}$/.test(id)) return no(400, { error: 'bad request' });
+        if (!m.pub) return no(403, { error: 'This StageWall Display needs StageWall Production 1.4.1 or later' });
+        if (!nonce.take(String(m.nonce)) || !PAIR.verify(who.pub, req.headers['x-stagewall-sign'], what, req.socket.localAddress, String(m.nonce), b)) return no(403, { error: 'The request isn\'t signed correctly' });
+        const o = owner(), isOwner = !!o && o.pub === who.pub, passOk = !!cfg.passHash && !!m.proof && PAIR.passProof(String(m.nonce), cfg.passHash) === m.proof, known = (cfg.trusted || []).includes(who.pub);
+        const trust = () => { if (passOk && !known) { cfg.trusted = [...(cfg.trusted || []), who.pub].slice(-20); save(); } };
+        if (what === 'trust') { if (cfg.passHash && !passOk && !known && !isOwner) return no(403, { need: 'password' }); trust(); return yes(); }
+        if (what === 'connect') {
+          if (!isOwner && !known && cfg.passHash && !passOk) return no(403, { need: 'password' });
+          // without a password, a display computer that is in use can't be taken from the Production that leads it
+          if (!isOwner && !cfg.passHash && o) { const d = found.get(o.id); if (d && Date.now() - d.seen < 2500) return no(409, { error: `It is in use by ${o.name}. Remove it there first`, busy: true }); }
+          trust(); own(who); send('disp-connect', { id, name: who.name, host: ip, port: +m.port || HTTP_PORT }); return yes();
         }
-        if (power) {
-          if (!mine.id || String(m.id) !== mine.id) return json(res, 403, { error: 'Only the Director this display computer is added to can do that' });
-          json(res, 200, { ok: true }); send('disp-power', power);
-          setTimeout(() => doPower(power), 1500);  // let the answer and the status screen get out first
-          return;
+        if (!isOwner) return no(403, { error: 'Only the Director this display computer is added to can do that' });
+        if (what === 'release') { own(null); send('disp-release', { id }); return yes(); }
+        if (what === 'session') { if (!sess) sess = crypto.randomBytes(24).toString('hex'); return yes({ ok: true, t: sess }); }
+        if (what === 'update') {
+          if (updating) return no(409, { error: 'It is already updating' });
+          yes(); send('disp-power', 'update'); selfUpdate(ip, +m.port || HTTP_PORT, String(m.man || '')); return;
         }
-        if (req.url === '/connect' && cfg.passHash && String(m.id) !== mine.id) {
-          const h = crypto.createHash('sha256').update(String(cfg.passSalt || '') + String(m.pass || '')).digest('hex');
-          if (h !== cfg.passHash) { return json(res, 403, { need: 'password' }); }
-        }
-        if (req.url === '/connect') send('disp-connect', { id: String(m.id), name: String(m.name || 'Director').slice(0, 60), host: ip, port: +m.port || HTTP_PORT });
-        else send('disp-release', { id: String(m.id) });
-        json(res, 200, { ok: true });
+        yes(); send('disp-power', power); setTimeout(() => doPower(power), 1500); // let the answer and the status screen get out first
       });
     });
     // download the Director's code into the user's data folder (checked file by file), then start again on it;
     // main.js runs it from there for as long as this installed build stays installed
     let updating = false;
-    function getUrl(host, port, p, toFile) {
-      return new Promise((resolve, reject) => {
-        const r = http.get({ host, port, path: p, timeout: 15000 }, (res) => {
-          if (res.statusCode !== 200) { res.resume(); reject(new Error('the Director answered ' + res.statusCode)); return; }
-          if (toFile) { const h = crypto.createHash('sha256'), out = fs.createWriteStream(toFile); res.on('data', (d) => h.update(d)); res.pipe(out); out.on('finish', () => resolve(h.digest('hex'))); out.on('error', reject); }
-          else { const b = []; res.on('data', (d) => b.push(d)); res.on('end', () => { try { resolve(JSON.parse(Buffer.concat(b).toString('utf8'))); } catch (e) { reject(e); } }); }
-        });
-        r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', reject);
-      });
-    }
-    async function selfUpdate(host, port) {
+    async function selfUpdate(host, port, sum) {
       updating = true;
       const OVR = path.join(app.getPath('userData'), 'app-update'), PART = OVR + '.part', INST = global.STAGEWALL_INSTALLED || __dirname;
       try {
-        const man = await getUrl(host, port, '/update/manifest');
+        const at = `http://${host}:${port}`, list = path.join(app.getPath('userData'), 'update-list.json');
+        // the list of files is the one its Production signed, and every file is the one on the list
+        await GET.get(at + '/update/manifest?v=2', list, { hash: sum }); const man = JSON.parse(fs.readFileSync(list, 'utf8')); fs.rmSync(list, { force: true });
         if (!man || !/^[0-9a-f]{7}$/.test(String(man.build)) || !Array.isArray(man.files) || !man.files.some((f) => f.p === 'main.js')) throw new Error('the update is incomplete');
         const installed = require('./build.js').of(INST).build;
         if (man.build === installed) { fs.rmSync(OVR, { recursive: true, force: true }); } // the installed build is the one wanted: drop any update
@@ -559,12 +579,11 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
             const p = String(f.p || '');
             if (!/^[\w@.\-]+(\/[\w@.\-]+)*$/.test(p) || p.split('/').includes('..') || !(f.size >= 0 && f.size < 500e6)) throw new Error('the update has a bad file name');
             const dest = path.join(PART, ...p.split('/')); fs.mkdirSync(path.dirname(dest), { recursive: true });
-            const h = await getUrl(host, port, '/update/file?p=' + encodeURIComponent(p), dest);
-            if (h !== f.h) throw new Error(p + ' arrived damaged');
+            await GET.get(at + '/update/file?p=' + encodeURIComponent(p), dest, { hash: String(f.h) });
             send('disp-error', ''); send('disp-update-progress', { done: ++n, of: man.files.length });
           }
           fs.copyFileSync(path.join(INST, 'package.json'), path.join(PART, 'package.json')); // stays StageWall Display
-          if (require('./build.js').of(PART).build !== man.build) throw new Error('the update doesn\'t match the Director\'s build');
+          if (require(path.join(PART, 'build.js')).of(PART).build !== man.build) throw new Error('the update doesn\'t match the Director\'s build');
           fs.writeFileSync(path.join(PART, 'update.json'), JSON.stringify({ base: installed, build: man.build, from: host, at: new Date().toISOString() }));
           fs.rmSync(OVR, { recursive: true, force: true }); fs.renameSync(PART, OVR);
         }
@@ -586,3 +605,4 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
   }
   return cfg;
 };
+module.exports.plain = plain;

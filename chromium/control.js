@@ -80,13 +80,16 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
   const srv = http.createServer((req, res) => {
     const cors = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
     if (!local(req.socket.remoteAddress)) { res.writeHead(403, cors); res.end('{"error":"local network only"}'); return; }
-    let u; try { u = new URL(req.url, 'http://x'); } catch (e) { res.writeHead(400, cors); res.end(); return; }
-    const parts = u.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x));
+    // a web page from somewhere else, open in a browser on this network, can't control the show. (Buttons, scripts and other programs don't send these)
+    const from = req.headers.origin || req.headers.referer, site = req.headers['sec-fetch-site'];
+    let own = true; if (from) try { own = new URL(from).host === req.headers.host; } catch (e) { own = false; }
+    if (site === 'cross-site' || !own) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end('{"error":"not from another web page"}'); return; }
+    let u, parts; try { u = new URL(req.url, 'http://x'); parts = u.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x)); } catch (e) { res.writeHead(400, cors); res.end('{"error":"This address isn\'t written correctly. Write % as %25"}'); return; }
     // the phone remote (phone.js): its volume is always in percent
     if (phone && phone.handle(req, res, parts, () => status, (p) => fromPath(p, (v) => Math.max(0, Math.min(1, (parseFloat(v) || 0) / 100))))) return;
     if (!parts.length || parts[0] === 'status') { res.writeHead(200, cors); res.end(JSON.stringify(status)); return; }
-    // volume as 0–100 (or 0–1)
-    const r = fromPath(parts, (v) => { v = parseFloat(v); return v > 1 ? v / 100 : v; });
+    // volume and brightness are always in percent here: 1 is 1 %. (OSC: 0–1)
+    const r = fromPath(parts, (v) => parseFloat(v) / 100);
     if (r == null) { res.writeHead(404, cors); res.end(JSON.stringify({ error: 'Unknown command', commands: ['/go/<number or name>', '/next', '/prev', '/play', '/pause', '/toggle', '/slides/<next|prev|first|last|page number>', '/volume/<0-100>', '/display/<n>/volume/<0-100>', '/display/<n>/audio/<on|off|toggle>', '/blackout/<on|off|toggle>[/<fade s>]', '/master/<0-100>[/<fade s>]', '/status'] })); return; }
     res.writeHead(r ? 200 : 503, cors); res.end(JSON.stringify({ ok: !!r }));
   });

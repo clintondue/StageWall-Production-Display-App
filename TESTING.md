@@ -82,6 +82,11 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Unplug a display computer's network: Production warns, and the card and Screen Deck button are marked; plug it back: it rejoins.
 - [ ] File ▸ Restore a Previous Version: an earlier version opens; the one you left is listed too.
 
+- [ ] Mac with Keynote, and with PowerPoint: play a layer with **Play with** set to the program, open another presentation in front, then remove the layer. Only StageWall's copy closes.
+- [ ] Help ▸ Licences opens on Mac and Windows, in both apps, and every text can be read.
+- [ ] A PowerPoint file plays on a Windows PC without the Visual C++ Redistributable installed.
+- [ ] Update a 1.4.0 display computer from Screen Deck: it comes back by itself.
+- [ ] Close Production right after a change and open it again: the change is there.
 - [ ] Backup Production on a second computer: it copies the show by itself; pull the main one's network cable while a scenario plays. The outputs don't stop, and Go on the backup works.
 - [ ] The same with the spare display computer.
 - [ ] Help ▸ Hardware Test for 8 hours on each computer; add the report as a row in `downloads/HARDWARE.md` (the list goes public with its first result). Do it with 1, 2, 4 and 8 outputs to find what each graphics card can handle.

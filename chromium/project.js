@@ -45,9 +45,8 @@ module.exports = ({ app, ipcMain }) => {
 
   // Export for StageWall Previz: one .zip with show.json and every media file under media/, the same as the
   // web version saves, written straight from the files on disk (stored, not compressed) so big videos are fine
-  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-  const crcOf = (buf, c) => { for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return c; };
-  const crcFile = (f) => new Promise((res, rej) => { let c = 0xffffffff; fs.createReadStream(f, { highWaterMark: 1 << 20 }).on('data', (b) => { c = crcOf(b, c); }).on('end', () => res((c ^ 0xffffffff) >>> 0)).on('error', rej); });
+  const crc32 = require('zlib').crc32;
+  const crcFile = (f) => new Promise((res, rej) => { let c = 0; fs.createReadStream(f, { highWaterMark: 1 << 20 }).on('data', (b) => { c = crc32(b, c); }).on('end', () => res(c)).on('error', rej); });
   ipcMain.handle('prj-export', async (e, p) => {
     const { dialog, BrowserWindow } = require('electron');
     const files = Array.isArray(p && p.files) ? p.files : [];
@@ -72,7 +71,7 @@ module.exports = ({ app, ipcMain }) => {
     };
     const prog = () => { try { e.sender.send('prj-export-progress', Math.min(1, done / Math.max(1, total))); } catch (x) {} };
     try {
-      header('show.json', json.length, (crcOf(json, 0xffffffff) ^ 0xffffffff) >>> 0); write(json); done += json.length;
+      header('show.json', json.length, crc32(json)); write(json); done += json.length;
       for (const f of files) {
         header(String(f.zip), f.size, await crcFile(f.path));
         await new Promise((res, rej) => { const s = fs.createReadStream(f.path, { highWaterMark: 1 << 20 }); let t = 0;
@@ -156,35 +155,38 @@ module.exports = ({ app, ipcMain }) => {
     while (fs.existsSync(path.join(ROOT(), n))) n = b + ' ' + i++;
     return open(path.join(ROOT(), n), n);
   });
-  // save: write the show file and copy into the project the media that isn't there yet
+  // is the file in the project the same as the one that comes in? The same name and size isn't enough: a WAV that was exported again often has both
+  const sumOf = async (f) => { const h = crypto.createHash('sha256'); for await (const d of fs.createReadStream(f, { highWaterMark: 1 << 20 })) h.update(d); return h.digest('hex'); };
+  const sameFile = async (dest, m) => { try { if (fs.statSync(dest).size !== m.size) return false; const a = m.src && fs.existsSync(m.src) ? await sumOf(m.src) : m.buf ? crypto.createHash('sha256').update(Buffer.from(m.buf)).digest('hex') : null; return !!a && a === await sumOf(dest); } catch (e) { return false; } };
+  // save: write the show file and copy into the project the media that isn't there yet. What couldn't be copied is in "failed"
   ipcMain.handle('prj-save', async (_e, p) => {
     const dir = path.dirname(p.file); if (dir !== cur) return { error: 'not current' };
-    make(dir); const rels = [];
+    make(dir); const rels = [], failed = [], bad = (m, why) => { rels.push(null); failed.push({ name: path.basename(String(m.rel || '')), why: String(why || '') }); };
     for (const m of p.media || []) {
       let rel = String(m.rel || '').replace(/\\/g, '/'), dest = path.join(dir, ...rel.split('/'));
-      if (!inside(dir, dest)) { rels.push(null); continue; }
+      if (!inside(dir, dest)) { bad(m, 'name'); continue; }
       try {
         if (m.keep) { rels.push(fs.existsSync(dest) ? rel : null); continue; }
         // a different file of the same name already there: next free name
         const ext = path.extname(rel), stem = rel.slice(0, rel.length - ext.length); let k = 2;
-        while (fs.existsSync(dest) && fs.statSync(dest).size !== m.size) { rel = `${stem} ${k++}${ext}`; dest = path.join(dir, ...rel.split('/')); }
+        while (fs.existsSync(dest) && !await sameFile(dest, m)) { rel = `${stem} ${k++}${ext}`; dest = path.join(dir, ...rel.split('/')); }
         if (!fs.existsSync(dest)) {
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           const tmp = dest + '.part';
           if (m.src && fs.existsSync(m.src)) await fs.promises.copyFile(m.src, tmp);
           else if (m.buf) await fs.promises.writeFile(tmp, Buffer.from(m.buf));
-          else { rels.push(null); continue; }
+          else { bad(m, 'the file isn\'t there any more'); continue; }
           fs.renameSync(tmp, dest);
         }
         rels.push(rel);
-      } catch (e) { rels.push(null); }
+      } catch (e) { fs.rm(dest + '.part', { force: true }, () => {}); bad(m, e.code || e.message); }
     }
     const show = JSON.parse(p.json);
     if (show.project && Array.isArray(show.project.files)) show.project.files.forEach((f, i) => { if (rels[i]) f.path = rels[i]; });
     keepVersion(p.file); // the show as it was, kept in history/ (one version every 5 minutes, the last 20)
     const tmp = p.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(show, null, 1)); fs.renameSync(tmp, p.file);
     remember(p.file);
-    return { ok: true, rels };
+    return { ok: true, rels, failed };
   });
   // Clear unused media: what is in the media folders that the show doesn't use. original/, history/ and the show itself
   // aren't looked at. A presentation stays as long as one of its pages (in the folder beside it) is used, and the other way round

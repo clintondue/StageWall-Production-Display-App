@@ -9,14 +9,16 @@ process.on('exit', quit); process.on('SIGINT', () => process.exit(1));
 const env = Object.assign({}, process.env, { DISPLAY: XD, STAGEWALL_NO_UPDATE: '1', STAGEWALL_NO_UPDATE_CHECK: '1', STAGEWALL_TEST_APART: '1' });
 async function screen() { for (const [c, a] of [['Xvfb', [XD, '-screen', '0', '1600x1000x24', '-nolisten', 'tcp']], ['openbox', []]]) { procs.push(spawn(c, a, { env, stdio: 'ignore' })); await wait(1200); } }
 // the app as the installers pack it, from a folder of the repository (this version, or an older one checked out elsewhere)
-function assemble(name, role = 'prod', root = ROOT) {
+// (real: the page exactly as it is installed; else the tests get a way in, and its security policy, which would stop that, is left out)
+function assemble(name, role = 'prod', root = ROOT, real = false) {
   const d = path.join(TMP, name), c = path.join(root, 'chromium'); fs.mkdirSync(d);
   for (const f of fs.readdirSync(c)) if (/\.(js|png)$/.test(f)) fs.copyFileSync(path.join(c, f), path.join(d, f));
   if (role !== 'disp' && fs.existsSync(path.join(c, 'demo'))) fs.cpSync(path.join(c, 'demo'), path.join(d, 'demo'), { recursive: true });
   fs.copyFileSync(path.join(c, role === 'disp' ? 'package.display.json' : 'package.json'), path.join(d, 'package.json'));
   fs.cpSync(path.join(root, 'LEDVisualizer', 'Web'), path.join(d, 'web'), { recursive: true });
+  if (root === ROOT) fs.copyFileSync(path.join(ROOT, 'downloads', 'THIRD-PARTY.md'), path.join(d, 'THIRD-PARTY.md')); if (real) return d;
   // a way in for the tests: the page's own variables can't be reached from outside
-  const w = path.join(d, 'web', 'index.html'), h = fs.readFileSync(w, 'utf8'), at = h.lastIndexOf('\nfunction start(d){'); if (at < 0) throw new Error('no start() in the page');
+  const w = path.join(d, 'web', 'index.html'), h = fs.readFileSync(w, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''), at = h.lastIndexOf('\nfunction start(d){'); if (at < 0) throw new Error('no start() in the page');
   fs.writeFileSync(w, h.slice(0, at) + '\nwindow.__in=c=>eval(c);' + h.slice(at)); return d;
 }
 // starts one; docs is its Documents folder. first: extra code run before the app's own (stand-ins for the system's windows)
@@ -31,7 +33,7 @@ function launch(dir, port, { user = 'ud-' + port, docs = 'docs-' + port, more = 
 async function page(port, js) {
   const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json(), t = list.find((x) => x.type === 'page' && /index\.html/.test(x.url)); if (!t) throw new Error('no page yet');
   const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r, x) => { ws.onopen = r; ws.onerror = x; });
-  const r = await new Promise((res) => { ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) res(m.result); }; ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(async()=>{${js}})()`, awaitPromise: true, returnByValue: true } })); });
+  const r = await new Promise((res, rej) => { ws.onclose = () => rej(new Error('the page went away')); ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) res(m.result); }; ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(async()=>{${js}})()`, awaitPromise: true, returnByValue: true } })); });
   ws.close(); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception && r.exceptionDetails.exception.description); return r.result.value;
 }
 // the same, inside the page's own code

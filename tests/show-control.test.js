@@ -43,6 +43,11 @@ const one = (name, want) => ok(name, JSON.stringify(norm(got[0] || null)) === JS
     ['/display/2/audio/off', { cmd: 'display-audio', arg: 'off', display: 2 }], ['/display/4/audio/toggle', { cmd: 'display-audio', arg: 'toggle', display: 4 }],
     ['/blackout/on', { cmd: 'blackout', arg: 'on', fade: null }], ['/blackout/off/2', { cmd: 'blackout', arg: 'off', fade: 2 }],
     ['/master/60', { cmd: 'master', arg: 0.6, fade: null }], ['/master/25/4', { cmd: 'master', arg: 0.25, fade: 4 }]]) { const r = await http(p); one('GET ' + p, want); ok('  and Show Captain reports it as done', r.ok, r); }
+  for (const [p, want] of [['/volume/3', 0.03], ['/volume/1', 0.01], ['/volume/0', 0], ['/volume/100', 1], ['/master/1', 0.01], ['/display/2/volume/1', 0.01]]) { got.length = 0; await http(p); ok(`GET ${p} is ${want * 100} %, never full by accident`, got.length === 1 && Math.abs(got[0].arg - want) < 1e-9, got); }
+  { const get = (p, headers) => new Promise((r) => require('http').get({ host: '127.0.0.1', port: 47815, path: p, headers, timeout: 3000 }, (x) => { x.resume(); r(x.statusCode); }).on('timeout', () => r('no answer')).on('error', () => r('error'))); got.length = 0;
+    ok('another web page can\'t control the show', (await get('/blackout/on', { 'Sec-Fetch-Site': 'cross-site' })) === 403 && (await get('/blackout/on', { Origin: 'https://example.com' })) === 403 && (await get('/blackout/on', { Referer: 'http://example.com/x' })) === 403 && (await get('/blackout/on', { Origin: 'null' })) === 403 && !got.length, got);
+    ok('StageWall\'s own page can, and so can a program', (await get('/next', { Referer: 'http://127.0.0.1:47815/', Host: '127.0.0.1:47815' })) === 200 && (await get('/next', {})) === 200 && got.length === 2, got);
+    ok('a % that isn\'t written right gets an answer', (await get('/go/50%', {})) === 400 && (await get('/go/50%25', {})) === 200); }
   for (const p of ['/display/2/audio/loud', '/blackout/maybe', '/master/50/slow', '/nothing']) { const r = await http(p); ok('GET ' + p + ': nothing sent, Show Captain shows it failed', !got.length && !r.ok, r); }
   { const r = await http('/status'); ok('GET /status answers', r.ok, r); }
   done('show control');

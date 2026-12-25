@@ -121,6 +121,7 @@ Documents/StageWall/Gala Night/
 
 - **New** asks for the project name and creates its folder. A name that's already used is refused.
 - Media you load is **copied** into the project's folders; your original files stay where they are.
+- If something can't be saved, for example because the drive is full, a red bar says what and stays until it is saved. Closing Production saves the last changes first.
 - The show saves itself a moment after every change. **Save** (Cmd/Ctrl+S) saves it right away.
 - **Open** a show from anywhere (.zip or .json): Production makes a project folder for it and copies its media in. Opening a project's own .json opens it in place.
 - Production reopens the project you last worked on when it starts.
@@ -438,6 +439,7 @@ To give the show back: on the backup, set **Backup for** to **Off**, **Remove** 
 
 - Outputs, displays and scenarios come along. Settings of the computer itself don't: show control ports, timecode input, sound output and the phone remote. Set those on the backup too.
 - MIDI, OSC and timecode have to reach both computers.
+- If a display computer has a show network password, the backup asks for it once in Screen Deck. Without it, the backup can't take that one over.
 - The first copy of a big show takes a while. Wait until the backup says it has the same show.
 
 **A display computer** can have a spare: see **Spare display computer** under [Screen Deck](#screen-deck). Its outputs go to the backup inputs of your LED processors.
@@ -458,11 +460,16 @@ At the top of Screen Deck (60 Hz by default). Choosing a rate reads every displa
 
 - **Ports:** 47810 TCP on Production, 47812 TCP on each display computer, 47811 UDP for discovery, and for show control 47815 TCP (HTTP) and 47816 UDP (OSC) on Production, plus 6454 UDP when the timecode comes from Art-Net.
 - Production only answers computers on the local network (private address ranges, or the same subnet as one of its network ports, such as a 2.x.x.x show network).
-- **Show network password:** on a display computer, **File ▸ Show Network Password** sets one. A Production then has to type it once to add that display computer, and a wrong one is refused. The Production it's already added to stays connected. Without a password, use StageWall on your show network, not a public one.
+- **Who may command a display computer:** only the Production that it is added to. Every command, update and remote control is signed with that Production's own key, so another computer can't copy it. This needs 1.4.1 on both; until a display computer is updated, keep it on a private, wired show network.
+- **Show network password:** on a display computer, **File ▸ Show Network Password** sets one. A Production then has to type it once to add that display computer, and a wrong one is refused. The Production it's already added to stays connected. Set one on every show with other people on the network: **without a password, any StageWall Production on the network can add a display computer that is free or whose Production is off.** One that is in use can't be taken.
+- After the update to 1.4.1, a display computer with a password asks for it once more: press **Password…** on its card in Screen Deck.
+- Show and media travel without encryption. Use a network of your own, not a public one.
 
 ### Show control (OSC, HTTP, MIDI)
 
-Other systems can run the show: Stream Deck with Companion, QLab, a lighting desk, or a script. **File ▸ Show Control** in Production lists the commands and this computer's address. Only computers on the local network are answered.
+Other systems can run the show: Stream Deck with Companion, QLab, a lighting desk, or a script. **File ▸ Show Control** in Production lists the commands and this computer's address. Only computers on the local network are answered, and web pages from elsewhere are refused.
+
+Over HTTP, volume and brightness are always 0–100 (`/volume/1` is 1%). Over OSC they are 0–1.
 
 | | HTTP (port 47815) | OSC (UDP port 47816) |
 |---|---|---|
@@ -574,12 +581,11 @@ The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when
 
 | Double-click | Builds |
 |---|---|
-| `Make Installer (Chromium).command` | StageWall Production for Mac (.pkg with both apps, and .dmg, in `build/`) |
+| `Make Installer.command` | StageWall Production for Mac (.pkg with both apps, and .dmg, in `build/`) |
 | `Make Display Installer.command` | StageWall Display for Mac (in `build-display/`) |
 | `Make Windows App.command` | StageWall Production and StageWall Display for Windows (Setup.exe and a portable .zip of each, in `build-windows/`) |
-| `Make Installer.command` | A lighter Mac-only edition on Apple's WebKit engine, without display computers |
 
-The first time, right-click the file ▸ **Open**. The Windows build needs NSIS and Node.js (`brew install makensis node`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display and `ENGINE=chromium` for the full Mac edition.
+The first time, right-click the file ▸ **Open**. The Windows build needs NSIS and Node.js and cabextract (`brew install makensis node cabextract`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display.
 
 ### Updating the page from the web version
 
@@ -602,6 +608,9 @@ The automatic tests can't measure real playback or the Mac- and Windows-only par
 ```
 chromium/                      App shell (Electron), the same for Mac and Windows
   main.js                      Windows, menus, tray, StageWall Display mode
+  pair.js                      Signed requests: who may command a display computer
+  transfer.js                  Downloads between computers: checked, and tried again when they are cut
+  licences.js                  Help ▸ Licences
   update.js                    Updates, and going back to an earlier version
   demo/                        The demo show and its media (StageWall Production only)
   crashlog.js                  Crash logs, and the report a customer can send
@@ -621,7 +630,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
 downloads/                     The public downloads page, and what is copied there with each release
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
 LEDVisualizer/Web/             The app's page (index.html) with three.js, pdf.js and fonts
-LEDVisualizer/, *.xcodeproj    The WebKit edition (Mac only)
+LEDVisualizer/                 Also the app's icon and its version for the Mac (Info.plist)
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg
 build-windows.sh               Builds the Windows Setup.exe and portable .zip

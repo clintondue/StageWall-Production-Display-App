@@ -47,15 +47,36 @@ while(($line=[Console]::In.ReadLine()) -ne $null){
 foreach($doc in @($docs.Values)){try{$doc.Saved=-1;$doc.Close()}catch{}}
 if($ppt -ne $null -and $had -eq 0 -and $ppt.Presentations.Count -eq 0){$ppt.Quit()}`;
 
-// Mac: one short script a command; "d" is the presentation, found again by its name
+// Mac: one short script a command. Item 1 is always the name of StageWall's own copy, which no other file has (see start): "d" is that
+// document, found by its name each time. When it isn't open any more nothing happens; what else is open is never touched.
+const KN = `on swDoc(n)
+tell application "Keynote"
+repeat with x in documents
+if (name of x) is n or ((name of x) & ".key") is n then return contents of x
+end repeat
+end tell
+return missing value
+end swDoc
+`, PP = `on swDoc(n)
+tell application "Microsoft PowerPoint"
+repeat with x in presentations
+if (name of x) is n then return contents of x
+end repeat
+end tell
+return missing value
+end swDoc
+`;
+const kn = (body, none = '') => `${KN}on run a\nset d to my swDoc(item 1 of a)\nif d is missing value then return "${none}"\ntell application "Keynote"\n${body}\nend tell\nend run`;
+const pp = (body, none = '') => `${PP}on run a\nset d to my swDoc(item 1 of a)\nif d is missing value then return "${none}"\ntell application "Microsoft PowerPoint"\n${body}\nend tell\nend run`;
+const VIEW = 'set v to slide show view of slide show window of d\n';
 const AS = {
   keynote: {
     app: 'Keynote',
     open: `on run a
 tell application "Keynote"
-set d to open (POSIX file (item 1 of a))
+set d to open (POSIX file (item 2 of a))
 set n to count of slides of d
-set k to (item 2 of a) as integer
+set k to (item 3 of a) as integer
 if k > n then set k to 1
 end tell
 try
@@ -64,51 +85,47 @@ end try
 tell application "Keynote" to start d from slide k of d
 return n
 end run`,
-    next: 'tell application "Keynote" to show next', prev: 'tell application "Keynote" to show previous',
-    goto: 'on run a\ntell application "Keynote" to show slide ((item 1 of a) as integer) of front document\nend run',
-    stat: 'tell application "Keynote"\nif (count of documents) is 0 then return "0 0"\nreturn ((slide number of current slide of front document) as text) & " " & ((count of slides of front document) as text)\nend tell',
-    close: 'tell application "Keynote"\ntry\nstop front document\nend try\nclose front document saving no\nend tell',
+    next: kn('show next'), prev: kn('show previous'),
+    goto: kn('show slide ((item 2 of a) as integer) of d'),
+    stat: kn('return ((slide number of current slide of d) as text) & " " & ((count of slides of d) as text)', '0 0'),
+    close: kn('try\nstop d\nend try\nclose d saving no'),
   },
   ppt: {
     app: 'Microsoft PowerPoint',
-    open: `on run a
+    open: `${PP}on run a
+tell application "Microsoft PowerPoint" to open (POSIX file (item 2 of a))
+repeat 40 times
+set d to my swDoc(item 1 of a)
+if d is not missing value then exit repeat
+delay 0.25
+end repeat
+if d is missing value then error "PowerPoint didn't open the file"
 tell application "Microsoft PowerPoint"
-open (POSIX file (item 1 of a))
-set d to active presentation
 set n to count of slides of d
 set s to slide show settings of d
 try
 set show type of s to slide show type window
 end try
 run slide show s
-set k to (item 2 of a) as integer
+set k to (item 3 of a) as integer
 if k > 1 and k <= n then
-repeat (k - 1) times
-go to next slide (slide show view of slide show window 1)
+${VIEW}repeat (k - 1) times
+go to next slide v
 end repeat
 end if
 return n
 end tell
 end run`,
-    next: 'tell application "Microsoft PowerPoint" to go to next slide (slide show view of slide show window 1)',
-    prev: 'tell application "Microsoft PowerPoint" to go to previous slide (slide show view of slide show window 1)',
-    goto: `on run a
-tell application "Microsoft PowerPoint"
-set v to slide show view of slide show window 1
-set k to (item 1 of a) as integer
-go to first slide v
-repeat (k - 1) times
-go to next slide v
-end repeat
-end tell
-end run`,
-    stat: 'tell application "Microsoft PowerPoint"\nif (count of slide show windows) is 0 then return "0 0"\nreturn ((slide index of slide of slide show view of slide show window 1) as text) & " " & ((count of slides of active presentation) as text)\nend tell',
-    close: 'tell application "Microsoft PowerPoint"\ntry\nexit slide show (slide show view of slide show window 1)\nend try\nclose active presentation saving no\nend tell',
+    next: pp(VIEW + 'go to next slide v'), prev: pp(VIEW + 'go to previous slide v'),
+    goto: pp(VIEW + 'go to first slide v\nrepeat (((item 2 of a) as integer) - 1) times\ngo to next slide v\nend repeat'),
+    stat: pp('try\n' + VIEW + 'return ((slide index of slide of v) as text) & " " & ((count of slides of d) as text)\non error\nreturn "0 0"\nend try', '0 0'),
+    close: pp('try\n' + VIEW + 'exit slide show v\nend try\nclose d saving no'),
   },
 };
 const osa = (script, args = [], ms = 60000) => new Promise((res) => execFile('/usr/bin/osascript', ['-e', script, ...args.map(String)], { timeout: ms }, (e, out, err) => res({ ok: !e, out: String(out || '').trim(), err: String(err || (e && e.message) || '').trim() })));
 
-module.exports = function setupDeck({ app, ipcMain, getWin, fileOf }) {
+module.exports = setupDeck; module.exports.AS = AS;
+function setupDeck({ app, ipcMain, getWin, fileOf }) {
   const { desktopCapturer, screen, BrowserWindow } = require('electron');
   const tell = (m) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('deck', m); };
   const player = require('./player.js'), raw = (m, px) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('deck-frame', m, px); };
@@ -165,13 +182,14 @@ module.exports = function setupDeck({ app, ipcMain, getWin, fileOf }) {
     if (runs.has(id)) return { ok: true, slides: runs.get(id).slides };
     if (!can()[kind]) return { error: 'not here' };
     const from = p.hash ? fileOf && fileOf(p.hash) : p.path; if (!from || !fs.existsSync(from)) return { error: 'the file isn\'t on this computer yet', later: true };
-    const dir = path.join(DIR, id.replace(/\W+/g, '_') + '-' + Date.now().toString(36)), file = path.join(dir, path.basename(String(p.name)).replace(/[<>:"|?*]/g, '_'));
+    const dir = path.join(DIR, id.replace(/\W+/g, '_') + '-' + Date.now().toString(36)), base = path.basename(String(p.name)).replace(/[<>:"|?*]/g, '_'), ext = path.extname(base),
+      file = path.join(dir, `${base.slice(0, base.length - ext.length).slice(0, 80)} (StageWall ${require('crypto').randomBytes(4).toString('hex')})${ext}`); // a name no other open file has
     fs.mkdirSync(dir, { recursive: true }); fs.cpSync(from, file, { recursive: true });
     const r = { kind, dir, name: path.basename(file), slide: 0, slides: 0 }; runs.set(id, r);
     r.before = new Set((await windows()).map((w) => w.id));
     front(true); let res;
     try {
-      if (MAC && !TEST) { const x = await osa(AS[kind].open, [file, p.at || 1], 120000); res = x.ok ? { ok: true } : { error: x.err || 'it didn\'t open' }; r.slides = parseInt(x.out) || 0; }
+      if (MAC && !TEST) { const x = await osa(AS[kind].open, [r.name, file, p.at || 1], 120000); res = x.ok ? { ok: true } : { error: x.err || 'it didn\'t open' }; r.slides = parseInt(x.out) || 0; }
       else { const s = spot(p.w || 1920, p.h || 1080);
         res = await new Promise((done) => { wait.set(id, done); put('OPEN', id, file, s.x, s.y, s.w, s.h, p.at || 1); setTimeout(() => { if (wait.get(id) === done) { wait.delete(id); done({ error: 'it took too long to open' }); } }, 120000); }); }
     } finally { setTimeout(() => front(false), 1200); }
@@ -180,14 +198,14 @@ module.exports = function setupDeck({ app, ipcMain, getWin, fileOf }) {
   }
   async function cmd(id, c) {
     const r = runs.get(String(id)); if (!r) return false;
-    if (MAC && !TEST) { const S = AS[r.kind]; await osa(c === 'next' ? S.next : c === 'prev' ? S.prev : S.goto, c === 'next' || c === 'prev' ? [] : [Math.max(1, Math.round(+c) || 1)]); }
+    if (MAC && !TEST) { const S = AS[r.kind]; await osa(c === 'next' ? S.next : c === 'prev' ? S.prev : S.goto, c === 'next' || c === 'prev' ? [r.name] : [r.name, Math.max(1, Math.round(+c) || 1)]); }
     else if (c === 'next' || c === 'prev') put(c.toUpperCase(), id); else put('GOTO', id, Math.max(1, Math.round(+c) || 1));
     stat(String(id)); return true;
   }
-  async function stat(id) { const r = runs.get(id); if (!r) return; if (MAC && !TEST) { const x = await osa(AS[r.kind].stat, [], 10000), [a, b] = x.out.split(' ').map(Number); if (x.ok) where(id, a || 0, b || 0); } else put('STAT', id); }
+  async function stat(id) { const r = runs.get(id); if (!r) return; if (MAC && !TEST) { const x = await osa(AS[r.kind].stat, [r.name], 10000), [a, b] = x.out.split(' ').map(Number); if (x.ok) where(id, a || 0, b || 0); } else put('STAT', id); }
   async function stop(id) {
     const r = runs.get(String(id)); if (!r) return; runs.delete(String(id));
-    if (MAC && !TEST) await osa(AS[r.kind].close); else put('CLOSE', id);
+    if (MAC && !TEST) await osa(AS[r.kind].close, [r.name]); else put('CLOSE', id);
     setTimeout(() => fs.rm(r.dir, { recursive: true, force: true }, () => {}), 4000);
   }
   setInterval(() => { for (const id of runs.keys()) stat(id); }, 700);
@@ -208,6 +226,6 @@ module.exports = function setupDeck({ app, ipcMain, getWin, fileOf }) {
   ipcMain.handle('deck-bytes', async (_e, p) => { const f = p.hash ? fileOf && fileOf(p.hash) : p.path; if (!f || !fs.existsSync(f)) return null; return fs.promises.readFile(f); });
   app.on('will-quit', () => player.all()); process.on('exit', () => player.all());
   ipcMain.handle('deck-source', (_e, id) => source(id));
-  app.on('before-quit', () => { if (kid) { try { kid.stdin.end(); } catch (e) {} } if (MAC && !TEST) for (const r of runs.values()) execFile('/usr/bin/osascript', ['-e', AS[r.kind].close], () => {}); });
+  app.on('before-quit', () => { if (kid) { try { kid.stdin.end(); } catch (e) {} } if (MAC && !TEST) for (const r of runs.values()) execFile('/usr/bin/osascript', ['-e', AS[r.kind].close, r.name], () => {}); });
   return { can };
 };

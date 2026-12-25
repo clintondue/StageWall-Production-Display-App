@@ -113,7 +113,7 @@ jobs:
           printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/apple.p8"
           { echo "DEV_ID_APP=$A"; echo "DEV_ID_INSTALLER=$I"; echo "NOTARY_KEY=$RUNNER_TEMP/apple.p8"; echo "NOTARY_KEY_ID=$KEY_ID"; echo "NOTARY_ISSUER=$ISSUER"; } >> "$GITHUB_ENV"
       - name: StageWall Production
-        run: ENGINE=chromium ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
+        run: ELECTRON_ARCH=${{ matrix.arch }} FILE_SUFFIX=-${{ matrix.name }} ./build.sh && mkdir -p dist && mv build/*.dmg build/*.pkg dist/
       - name: The check notices a program without a signature
         if: needs.plan.outputs.mac == 'test'
         run: |
@@ -155,7 +155,7 @@ jobs:
           path: .ffmpeg
           key: ffmpeg-win64-${{ hashFiles('build-ffmpeg.sh', 'converter/**') }}
       - name: Build tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build nsis zip unzip osslsigncode >/dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build nsis zip unzip cabextract osslsigncode >/dev/null
       - name: StageWall Production and StageWall Display # Production's installer contains Display
         env:
           WIN_SIGN: ${{ needs.plan.outputs.windows != 'no' && needs.plan.outputs.windows || '' }}
