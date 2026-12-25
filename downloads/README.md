@@ -14,6 +14,19 @@ Installers for **StageWall Production** and **StageWall Display**, for Mac and W
 - Needs macOS 13 or later, or 64-bit Windows 10 or 11.
 - Already installed? Choose **Help ▸ Check for Updates** in StageWall Production.
 
+## StageWall Previz: the web version
+
+**[Open StageWall Previz](https://clintondue.github.io/3D-LED-Visualizer-web/)** in your browser. There is nothing to install and no account.
+
+Use it to plan an LED stage in 3D, to work on a computer without StageWall Production, or to show a client the stage before the show.
+
+- Build the stage from flat, curved, ribbon, column, floor and ceiling screens, and import OBJ models.
+- Put pictures, videos, test patterns and layers on the screens, add sound, and play your scenarios.
+- **Save** a show in Previz and **Open** it in StageWall Production. The other way round, choose **File ▸ Export for StageWall Previz…** in Production.
+- Your shows and media stay on your computer: they aren't uploaded.
+
+StageWall Previz is for design and preview. To play a show on LED screens, use StageWall Production and StageWall Display. Previz plays what your browser can play, such as MP4 (H.264), WebM, PNG and JPG, but not HAP.
+
 ## Converter source
 
 StageWall Production includes a separate program, [ffmpeg](https://ffmpeg.org), to convert media. It is under the GNU LGPL 2.1 or later. StageWall's changes to it and its build script are in [`converter-source`](converter-source), under the same licence. This doesn't apply to StageWall itself.
