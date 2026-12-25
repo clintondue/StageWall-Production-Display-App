@@ -94,6 +94,9 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 - [ ] File ▸ Export for StageWall Previz: the .zip opens complete in the web version.
 - [ ] Double-click a layer's name on the timeline, change its X, Y, Width and Height: the LED outputs follow. Delete layer, then Undo: it is back with its media.
+- [ ] Set a layer's Opacity to 50% and its Blend to Screen, then Multiply: the 3D view and the LED outputs show the same.
+- [ ] Press Show Lock during playback: try to move a screen, delete a layer, rename a scenario and change a slice. Nothing changes. Go, 1–9, space, slides and volumes still work. Close and open Production: still locked.
+- [ ] Choose a sound output for Production and for a display PC with an audio interface: the sound comes from it. Unplug it: the sound moves to the default output. Plug it in: it moves back.
 - [ ] File ▸ Media Library: sizes and uses are right; Show in Folder works; a missing file can be found again.
 - [ ] File ▸ Export Pixel Maps: one picture per output and Slices.csv match Wall Patch.
 - [ ] Mac: macOS asks for camera access the first time a Live input is used.

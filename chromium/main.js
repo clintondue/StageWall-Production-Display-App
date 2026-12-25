@@ -292,6 +292,8 @@ function menu() {
           click: (mi) => { try { fs.writeFileSync(localPrefFile(), JSON.stringify({ start: mi.checked })); } catch (e) {} if (mi.checked) launchLocalDisplay(); } }]),
         { label: 'Restore a Previous Version…', click: cmd('history') },
         { label: 'Show Control (OSC, HTTP, MIDI)…', click: cmd('control') },
+        { label: 'Sound Output…', click: cmd('sound') },
+        { label: 'Show Lock', accelerator: 'CmdOrCtrl+Shift+L', click: cmd('lock') },
         { label: 'Media Library…', click: cmd('library') },
         { label: 'Clear Unused Media…', click: cmd('clearmedia') },
         { label: 'Prepare Show…', click: cmd('prepare') },
@@ -306,7 +308,9 @@ function menu() {
       { type: 'separator' }, process.platform === 'darwin' ? { role: 'close' } : { role: 'quit', label: 'Exit' } ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [
-      { role: 'reload' }, { type: 'separator' },
+      // (not while the show is locked)
+      DISPLAY ? { role: 'reload' } : { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => win && win.webContents.executeJavaScript('!!window.__showLocked', true).catch(() => false).then((l) => { if (l) win.webContents.executeJavaScript('window.stagewallMenu("history")', true).catch(() => {}); else win.webContents.reload(); }) },
+      { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
       { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' } ] },
     // StageWall Display: its Minimize keeps the screen painting (see toGhost), so it replaces the standard one

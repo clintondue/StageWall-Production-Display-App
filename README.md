@@ -132,6 +132,7 @@ Documents/StageWall/Gala Night/
 - **Layers and crawl text:** each screen can stack layers on top of its content (Inspector ▸ Layers ▸ **+ Add layer**). A layer can be media, a test pattern, colour bars, a hue sweep, rings, a text crawl or black, each with its own fit. A layer can be shown or hidden and moved up or down. Layers appear as their own timeline rows and reach the 3D view, the outputs and the display computers.
 - **Layer names:** type a name in the box at the top of a layer. The timeline shows it. An empty box goes back to Layer 2, Layer 3 and so on.
 - **Layer size and position:** every layer has its own **X**, **Y**, **Width** and **Height** in the screen's pixels, measured from the screen's top left corner. **Fill screen** covers the whole screen again, **Centre** puts the layer in the middle. What hangs over the edge of the screen is cut off. **Delete layer** removes the layer; Undo brings it back with its media.
+- **Layer opacity and blend:** every layer has an **Opacity** slider (double-click it for 100%) and a **Blend** menu: Normal, Add, Screen, Multiply, Overlay, Lighten, Darken, Soft light and Difference. The outputs follow while you drag.
 - **Properties in a pop-up window:** double-click a screen's or a layer's name on the timeline. For a layer the window shows only that layer. Drag it by its title; Esc or ✕ closes it.
 - **Live input:** a screen's content can be **Live input (camera, capture card, NDI®)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
 - **Media formats:** the show runs on HAP video, WAV audio and PNG pictures. Anything else you add is converted by itself. See [Media formats](#media-formats).
@@ -236,6 +237,14 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 - **Add** while the show plays works the same way: the new scenario opens for editing, and the playing one keeps running without a blank frame.
 - While you edit, the **play button** pauses and resumes the playing scenario, and **Go** on another scenario puts that one on the outputs; you keep editing. Clicking the playing scenario's name brings you back to it.
 
+### Show Lock
+
+Press **Show Lock** at the top (or Cmd/Ctrl+Shift+L) before a show, so nothing is edited by mistake.
+
+- **Blocked:** everything that changes the show or its setup: screens, layers, scenarios, the timeline, Wall Patch, Undo, opening or starting a project, and removing, restarting or shutting down a display computer.
+- **Still works:** Go, play and pause, keys 1–9 and space, slides, volumes and mute, show control and timecode, Remote control, and Save.
+- You can still click a scenario's name to look at it. Press **Locked** to unlock; it asks first. The lock stays on when Production is closed and opened again.
+
 ### Wall Patch
 
 Click **Wall Patch** in the top bar to open it in its own window. The **3D stage shows the Composition**: each LED screen shows its own real-size area of it. The **outputs** are what goes to your devices.
@@ -259,7 +268,7 @@ Click **Wall Patch** in the top bar to open it in its own window. The **3D stage
 
 - **From Production to StageWall Previz:** **File ▸ Export for StageWall Previz…** (Cmd/Ctrl+Shift+E) saves one **.zip** with the show and all its media. Open it in Previz with **Open** and everything is there, media included. A project's own .json also opens in Previz, but without its media: a .json never contains media files.
 - **From StageWall Previz to Production:** save in Previz (a show with media saves as a .zip) and **Open** it in Production. Production makes a project folder for it and copies the media in.
-- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Wall Patch, but it keeps the mapping in the file.
+- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Wall Patch, but it keeps the mapping in the file. It shows layers at full opacity without blending.
 
 ---
 
@@ -292,6 +301,7 @@ What a computer can report about its graphics card:
 From its card you can:
 - **Identify** it: show the computer's name on its outputs.
 - Switch **Audio on / Audio off** and set its **Volume**. Each display computer plays the show's audio, and the sound of the videos it shows, from its own sound output, in sync. The timeline's volume only changes the sound on the Production computer. **When StageWall Display runs on the same computer as Production, the sound comes from StageWall Display**, so it goes on when Production is closed; Production is silent meanwhile, and plays the sound itself again if that display stops or its audio is off. There, the timeline's volume and mute control the display's sound too.
+- **Sound output:** choose which sound output of that computer the show plays on, such as an audio interface or an HDMI display. **Sound output of this computer** at the top is for Production itself, and **File ▸ Sound Output…** shows all computers together. If the chosen output is unplugged, the sound goes to the computer's default output, and back when it returns.
 - Use **Remote control**: see its screens as live video (up to 30 pictures a second) and use its mouse and keyboard. On a Windows display computer, ⌘ is sent as Ctrl.
 - **Relaunch app**, **Restart computer** or **Shut down** it.
 - **Clear unused media**: delete media files the current show doesn't use.

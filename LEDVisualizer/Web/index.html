@@ -54,7 +54,7 @@ header h1 b{color:var(--acc)}
   <button id="b-net" hidden title="Screen Deck: the display computers on the network, other Macs and PCs that show outputs for this Director">Screen Deck</button>
   <span class="sp"></span>
   <div class="seg" id="panes" title="Show or hide panels"><button id="pv-l" class="on" aria-pressed="true" aria-label="Left panel" title="Left panel ( [ )"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="1" width="6" height="14" rx="1" fill="currentColor"/></svg></button><button id="pv-b" class="on" aria-pressed="true" aria-label="Bottom panel" title="Bottom panel ( \ )"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="10" width="18" height="5" rx="1" fill="currentColor"/></svg></button><button id="pv-r" class="on" aria-pressed="true" aria-label="Right panel" title="Right panel ( ] )"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="1" width="6" height="14" rx="1" fill="currentColor"/></svg></button></div>
-  <button id="b-undo" title="Undo (Ctrl+Z)">Undo</button><button id="b-redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+  <button id="b-lock" aria-pressed="false">Show Lock</button><button id="b-undo" title="Undo (Ctrl+Z)">Undo</button><button id="b-redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
   <button id="b-save" title="Save the show as a file (Ctrl+S)">Save</button><span class="file"><button tabindex="-1">Open</button><input id="b-open" type="file" accept=".json,.zip,application/json,application/zip" aria-label="Open a show file"></span><button id="b-new" title="Start a new, empty project">New</button>
 </header>
 
@@ -353,9 +353,9 @@ let actx=null,lastAuSeek=0;
 // browsers may block sound until the page is clicked; say so instead of staying silent
 function soundBlocked(e){if(e&&e.name==='NotAllowedError')$('snd').hidden=false}
 function soundOK(){if(!$('snd').hidden&&(!actx||actx.state==='running'))$('snd').hidden=true}
-function getActx(){if(actx)return actx;try{const AC=window.AudioContext||window.webkitAudioContext;if(AC)actx=new AC()}catch(e){}return actx}
+function getActx(){if(actx)return actx;try{const AC=window.AudioContext||window.webkitAudioContext;if(AC)actx=new AC();if(actx&&typeof sndApply==='function')setTimeout(sndApply,0)}catch(e){}return actx}
 function routeAudio(au){const c=getActx();if(!c||au.gain)return;try{const src=c.createMediaElementSource(au.el),g=c.createGain();src.connect(g);g.connect(c.destination);au.gain=g}catch(e){}}
-function setVol(au,v){if(!au)return;au.vol=v;v=netSoundThere(au)?0:Math.max(0,Math.min(1,v*(NETP&&NET.vol!=null?NET.vol:1)));if(au.gain){au.gain.gain.value=v;au.el.muted=false}else{au.el.volume=v;au.el.muted=v===0}}
+function setVol(au,v){if(!au)return;if(!au.gain&&SO&&SO.want)sndSink(au.el);au.vol=v;v=netSoundThere(au)?0:Math.max(0,Math.min(1,v*(NETP&&NET.vol!=null?NET.vol:1)));if(au.gain){au.gain.gain.value=v;au.el.muted=false}else{au.el.volume=v;au.el.muted=v===0}}
 function unlockAudio(){
   const c=getActx();if(c&&c.state!=='running')c.resume().then(()=>{if(!$('snd').hidden)syncVideos()}).catch(()=>{});
   for(const m of screenMedia.values())if(m.au&&!m.au.unlocked){m.au.unlocked=true;const el=m.au.el;if(el.paused){el.muted=true;el.play().then(()=>{el.pause();el.muted=false;syncVideos()}).catch(()=>{el.muted=false;m.au.unlocked=false})}}
@@ -700,13 +700,13 @@ function drawInto(){
     if(!s.layers||!s.layers.length||adv())return;const {x,y,w,h}=atlas.get(s.id),A0={x,y,w,h};
     for(const l of s.layers){
       if(l.hide)continue;const {x,y,w,h}=lyRect(s,l,A0);
-      cx.save();cx.beginPath();cx.rect(A0.x,A0.y,A0.w,A0.h);cx.clip();lyClip(l,{x,y,w,h});
+      cx.save();cx.beginPath();cx.rect(A0.x,A0.y,A0.w,A0.h);cx.clip();lyClip(l,{x,y,w,h});lyPaint(s,l,{x,y,w,h},()=>{
       if(l.src==='deck'){const v=dkVideo(s,l);if(v)FX.media(x,y,w,h,T,v,l.fit||'contain')}
       else if(l.src==='media')slDraw(x,y,w,h,s,l);
       else if(l.src==='test'){if(l.box){cx.translate(x,y);cx.scale(w/A0.w,h/A0.h);cx.translate(-A0.x,-A0.y)}testCard(s,i)}
       else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(x,y,w,h)}
       else (FX[l.src]||FX.black)(x,y,w,h,T,l.text);
-      cx.restore();
+      });cx.restore();
     }
   });
 }
@@ -930,13 +930,13 @@ function drawComp(){
       if(s.src==='test')compCard(s,b);else if(s.src==='live')FX.media(b.x,b.y,b.w,b.h,T,liveEl(s.dev),s.fit);else if(s.src==='media')FX.media(b.x,b.y,b.w,b.h,T,screenMedia.get(mk2(s.id))?.el,s.fit);else (FX[s.src]||FX.black)(b.x,b.y,b.w,b.h,T,s.text);cx.restore()});
     // layers, drawn on top of each screen's content (from the web version: s.layers)
     L.forEach(s=>{if(!s.layers||!s.layers.length)return;const B0=fb.get(s.id);
-      for(const l of s.layers){if(l.hide)continue;const b=lyRect(s,l,B0);cx.save();cx.beginPath();cx.rect(B0.x,B0.y,B0.w,B0.h);cx.clip();lyClip(l,b);
+      for(const l of s.layers){if(l.hide)continue;const b=lyRect(s,l,B0);cx.save();cx.beginPath();cx.rect(B0.x,B0.y,B0.w,B0.h);cx.clip();lyClip(l,b);lyPaint(s,l,b,()=>{
         if(l.src==='deck'){const v=dkVideo(s,l);if(v)FX.media(b.x,b.y,b.w,b.h,T,v,l.fit||'contain')}
         else if(l.src==='media')slDraw(b.x,b.y,b.w,b.h,s,l);
         else if(l.src==='test')compCard(s,b);
         else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(b.x,b.y,b.w,b.h)}
         else (FX[l.src]||FX.black)(b.x,b.y,b.w,b.h,T,l.text);
-        cx.restore()}});
+        });cx.restore()}});
   }finally{cx.restore();cx=kc}
 }
 // a screen's test card in the composition: its colour, panel grid and name
@@ -1057,7 +1057,7 @@ function renderProps(){
     ${l.src==='media'?`<span class="file" style="display:flex;margin-top:6px"><button tabindex="-1" style="width:100%">${m?'Replace media':'Load media'}</button><input type="file" accept="${MCV}${SLX}" data-lfile aria-label="Load media for layer ${i+2}"></span>
     <label style="margin-top:6px">Fit<select data-lf="fit"><option value="contain" ${l.fit!=='cover'&&l.fit!=='stretch'?'selected':''}>Fit (letterbox)</option><option value="cover" ${l.fit==='cover'?'selected':''}>Fill (crop)</option><option value="stretch" ${l.fit==='stretch'?'selected':''}>Stretch</option></select></label>
     ${l.pages?slRow(l):''}<p class="note" style="margin-top:4px">${m?'Loaded: '+esc(l.pages?l.deck||m.name:m.name):'No media loaded. Transparent PNGs and letterboxed media let the layers below show through.'}</p>`:''}
-    ${lyBoxHtml(s,l,i)}<button data-lx class="danger" style="width:100%;margin-top:8px" title="Remove this layer from the screen (Undo brings it back)">Delete layer</button>
+    ${lyLookHtml(l,i)}${lyBoxHtml(s,l,i)}<button data-lx class="danger" style="width:100%;margin-top:8px" title="Remove this layer from the screen (Undo brings it back)">Delete layer</button>
   </div>`}).join('')}</div>
   <button id="ly-add" style="width:100%">+ Add layer</button>
   <h3>Download</h3>
@@ -1155,14 +1155,14 @@ function wireLayers(s){
   $('ly-add').onclick=()=>addLayer(s);
   const box=$('lyrs');if(!box)return;
   const L=e=>{const d=e.target.closest('[data-li]');return d?s.layers[+d.dataset.li]:null};
-  box.onchange=e=>{const l=L(e);if(!l)return;const t=e.target;if(t.dataset.lb){lyBoxIn(s,l,t);commit();return}if(t.dataset.lf==='name'){t.value=t.value.trim();lyRename(s,l,t.value);commit();renderTracks();return}if((l.pages||l.src==='deck')&&slEdit(l,t,s))return;
+  box.onchange=e=>{const l=L(e);if(!l)return;const t=e.target;if(t.dataset.lk){lyLookIn(l,t);commit();return}if(t.dataset.lb){lyBoxIn(s,l,t);commit();return}if(t.dataset.lf==='name'){t.value=t.value.trim();lyRename(s,l,t.value);commit();renderTracks();return}if((l.pages||l.src==='deck')&&slEdit(l,t,s))return;
     if(t.matches('[data-lfile]')){loadLayerMedia(s,l,t.files[0]);t.value='';return}
     const f=t.dataset.lf;if(!f)return;
     if(f==='text'){l.text=t.value;dirty=true;commit();renderTracks();return}
     if(f==='show')l.hide=!t.checked;else l[f]=t.value;
     if(f==='src'&&(t.value!=='media'||l.kind))dropLayerMedia(s,l);
     syncVideos();dirty=true;renderProps();renderTracks();commit()};
-  box.oninput=e=>{const t=e.target;if(t.dataset.lb){lyBoxIn(s,L(e),t);return}if(t.dataset.lf==='name'){lyRename(s,L(e),t.value);return}if(t.dataset.lf!=='text')return;const l=L(e);if(l){l.text=t.value;dirty=true}};
+  box.oninput=e=>{const t=e.target;if(t.dataset.lk){lyLookIn(L(e),t);return}if(t.dataset.lb){lyBoxIn(s,L(e),t);return}if(t.dataset.lf==='name'){lyRename(s,L(e),t.value);return}if(t.dataset.lf!=='text')return;const l=L(e);if(l){l.text=t.value;dirty=true}};
   box.onclick=e=>{const ba=e.target.closest('button[data-lba]');if(ba){lyBoxAct(s,L(e),ba.dataset.lba);return}const sb=e.target.closest('button[data-slb]');if(sb){slEdit(L(e),sb,s);return}const b=e.target.closest('button[data-lm],button[data-lx]');if(!b)return;const i=+b.closest('[data-li]').dataset.li,l=s.layers[i];
     if(b.dataset.lx!==undefined)lyDelete(s,l);
     else{const j=i+ +b.dataset.lm;if(j<0||j>=s.layers.length)return;[s.layers[i],s.layers[j]]=[s.layers[j],s.layers[i]]}
@@ -1786,8 +1786,8 @@ function load(st){queueMicrotask(lvAfterLoad);POSB=null;queueMicrotask(scrBase);
   uid=max+1;
   state=st;ensureScn();fixUid();aoPrune();media=showMedia.get(state.active)||null;syncVideos();atlasKey='';renderAll();
 }
-function undo(){if(hi>0){hi--;load(JSON.parse(hist[hi]));save()}}
-function redo(){if(hi<hist.length-1){hi++;load(JSON.parse(hist[hi]));save()}}
+function undo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi>0){hi--;load(JSON.parse(hist[hi]));save()}}
+function redo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi<hist.length-1){hi++;load(JSON.parse(hist[hi]));save()}}
 $('b-undo').onclick=undo;$('b-redo').onclick=redo;
 
 addEventListener('keydown',e=>{
@@ -4112,9 +4112,10 @@ async function pixelMapExport(){
 /* ---------- The app's own menus ----------
    The menu lives outside the page and can't see the page's functions, so it calls these by name. */
 window.stagewallMenu=name=>{
-  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,password:netPassDialog}[name];
+  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,password:netPassDialog,lock:slkToggle,sound:sndOpen}[name];
   const bad=e=>{console.error('menu '+name,e);toast("That didn't work: "+(e&&e.message||e))};
   if(!F){bad(new Error('unknown command '+name));return false}
+  if(SLK.on&&!['previz','pixelmaps','password','lock'].includes(name)){slkSay();return true}
   try{Promise.resolve(F()).catch(bad)}catch(e){bad(e)}return true};
 
 /* ---------- Prepare Show (StageWall Production) ----------
@@ -4353,6 +4354,7 @@ function aoMakeWin(){
   const base=d.createElement('base');base.href=location.href;d.head.appendChild(base);
   document.querySelectorAll('link[rel=stylesheet],style').forEach(n=>d.head.appendChild(d.importNode(n,true)));
   try{calcInstall(w)}catch(e){}
+  slkGuard(w);d.body.classList.toggle('locked',SLK.on);
   d.body.appendChild(d.adoptNode(aoEl));
   d.addEventListener('keydown',e=>{
     if(e.target.closest&&e.target.closest('input,textarea,select'))return;const k=e.key.toLowerCase();
@@ -5096,7 +5098,7 @@ async function netRejoin(){
     try{netFollowDisplays(false)}catch(e){}}
   NET.free=false;NET.api.send({t:'follow'});netClockNow();
 }
-function netOnlineNow(){if(!NET.rev||netMediaKey()!==NET.mediaKey)netPublishShow();else{netState();netClockNow()}netAssignAll();netPlayersOnline().forEach(p=>{netSendNum(p.id);netSendAudio(p.id);netSendVol(p.id);netSendMaster(p.id,0)})}
+function netOnlineNow(){if(!NET.rev||netMediaKey()!==NET.mediaKey)netPublishShow();else{netState();netClockNow()}netAssignAll();netPlayersOnline().forEach(p=>{netSendNum(p.id);netSendAudio(p.id);netSendVol(p.id);sndSend(p.id);netSendMaster(p.id,0)})}
 // Production just started (and nobody has touched it yet): display computers that kept playing while
 // it was off are followed, not reset: same scenario, same point in time, playing or paused
 NET.bootAt=Date.now();
@@ -5178,6 +5180,7 @@ function netSendNum(id){const n=netNum(id,true);NET.numAt=NET.numAt||{};NET.numA
 // a display whose status shows a missing or wrong number gets it again (the first message can be lost in a reconnect)
 function netCheckNums(){NET.numAt=NET.numAt||{};NET.audAt=NET.audAt||{};for(const p of netPlayersOnline()){const s=p.status||{};if(s.id&&+s.num!==netNum(p.id,true)&&Date.now()-(NET.numAt[p.id]||0)>2500)netSendNum(p.id);
   if(s.id&&s.audio!==undefined&&!!s.audio!==netAudioOn(p.id)&&Date.now()-(NET.audAt[p.id]||0)>2500)netSendAudio(p.id);
+  if(s.id)sndCheck(p);
   NET.volAt=NET.volAt||{};if(s.id&&s.vol!==undefined&&Math.abs(s.vol*100-netVol(p.id))>.5&&Date.now()-(NET.volAt[p.id]||0)>2500)netSendVol(p.id);
   // a display computer that restarted or missed it gets the blackout / master level again
   NET.mstAt=NET.mstAt||{};if(s.id&&s.master&&(Math.abs(s.master.lvl-MASTER.lvl.to)>.001||!!s.master.bo!==!!MASTER.bo.to)&&Date.now()-(NET.mstAt[p.id]||0)>2500){NET.mstAt[p.id]=Date.now();netSendMaster(p.id,0)}}}
@@ -5276,7 +5279,7 @@ function netBuildPanel(){
   d.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.a==='vol'){netSetVol(t.dataset.id,t.value);const o=t.parentNode.querySelector('output');if(o)o.textContent=t.value+'%'}});
   d.addEventListener('pointerdown',e=>{if(e.target.dataset&&e.target.dataset.a==='vol')NET.volDrag=true});
   addEventListener('pointerup',()=>{if(NET.volDrag){NET.volDrag=false;netRender()}});
-  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-bk')netBackupSet(e.target.value);if(e.target.id==='netp-sr')srSet(e.target.value)});
+  d.addEventListener('change',e=>{if(e.target.id==='netp-lim')netSetLimit(e.target.value);if(e.target.id==='netp-bk')netBackupSet(e.target.value);if(e.target.id==='netp-sr')srSet(e.target.value);sndPick(e.target)});
 }
 function netPanel(on){netBuildPanel();const d=$('netp'),o=on??d.hidden;d.hidden=!o;$('b-net').classList.toggle('on',o);if(o)netRender(true)}
 function netBtn(){const b=$('b-net');if(!b)return;const n=netPlayersOnline().length;b.title=n?n+' display computer'+(n>1?'s':'')+' connected':'Screen Deck: the display computers on the network';const bad=Object.values(NET.health||{}).filter(h=>h.msg).length;b.innerHTML='Screen Deck'+(n?`<span class="cnt">${n}</span>`:'')+(bad?`<span class="cnt bad" title="${bad} display computer${bad>1?'s need':' needs'} attention">⚠ ${bad}</span>`:'')}
@@ -5290,13 +5293,14 @@ function netRender(force){
     d.addEventListener('change',e=>{if(e.target.tagName==='SELECT'){NET.selOpen=false;if(NET.renderLater){NET.renderLater=false;setTimeout(()=>netRender(),50)}}},true);
     d.addEventListener('focusout',()=>{NET.selOpen=false;if(NET.renderLater){NET.renderLater=false;setTimeout(()=>netRender(),0)}},true)}
   {const f=document.activeElement;if(f&&d.contains(f)&&((f.tagName==='SELECT'&&NET.selOpen)||(f.tagName==='INPUT'&&!/^(range|checkbox|radio|button)$/.test(f.type))||f.tagName==='TEXTAREA')){NET.renderLater=true;return}}
-  const rk=JSON.stringify([NET.bk,NET.bkState,(NET.others||[]).map(o=>o.id+o.name),NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),NET.err,NET.rev,OUT.devs,I.ips,NET.gpu&&[NET.gpu.temp,NET.gpu.load,NET.gpu.name]]);if(!force&&rk===NET.rk)return;NET.rk=rk;
+  const rk=JSON.stringify([NET.bk,NET.bkState,(NET.others||[]).map(o=>o.id+o.name),NET.players,NET.found.map(f=>[f.id,f.name,f.dir,f.host]),netAdopted(),SO.list,SO.want,NET.err,NET.rev,OUT.devs,I.ips,NET.gpu&&[NET.gpu.temp,NET.gpu.load,NET.gpu.name]]);if(!force&&rk===NET.rk)return;NET.rk=rk;
   const outName=sid=>{const sc=aoScr(sid);return sc?`${sc.name} · ${sc.w}×${sc.h}`:'?'};
   d.innerHTML=`<div class="wh"><b>Screen Deck</b><button id="netp-x" aria-label="Close">✕</button></div>
   <div class="note">This computer is the <b>Director</b> (${esc(I.name||'')}${I.ips&&I.ips.length?' · '+esc(I.ips.join(', ')):''}). Every StageWall Display on the network is listed here: <b>Add</b> the ones you want, then send output screens to their displays in <b>Wall Patch</b> → screen → <b>Device</b>.</div>
   
 
   ${srControls()}
+  ${sndHereRow()}
   ${netGpu(NET.gpu,1)}
   ${netBackupRow()}
   ${NET.err?`<div class="err">${esc(NET.err)}</div>`:''}
@@ -5312,6 +5316,7 @@ function netRender(force){
       ${dl?`<div class="pbar"><i style="width:${netPct(dl)}%"></i></div>`:''}
       ${p.online?`<div class="pw"><button data-id="${esc(p.id)}" data-a="audio" class="${netAudioOn(p.id)?'on':''}" title="Play the show's audio on this computer">${netAudioOn(p.id)?'Audio on':'Audio off'}</button><button data-id="${esc(p.id)}" data-a="remote" title="See this computer's screens and use its mouse and keyboard">Remote control</button>${(()=>{const c=p.status&&p.status.cache;return `<button data-id="${esc(p.id)}" data-a="clean"${c&&!c.n?' disabled':''} title="Delete the media files on that computer that the current show doesn't use${c?` (media kept there: ${netBytes(c.total)})`:''}">Clear unused media${c&&c.n?' · '+netBytes(c.unused):''}</button>`})()}<button data-id="${esc(p.id)}" data-a="relaunch" title="Quit and reopen StageWall Display on that computer">Relaunch app</button><button data-id="${esc(p.id)}" data-a="restart" title="Restart that computer">Restart computer</button><button data-id="${esc(p.id)}" data-a="shutdown" title="Shut down that computer">Shut down</button></div>
       ${netHere(p.id)&&netAudioOn(p.id)?'<small>Plays the sound on this computer, also when Production is closed. Production is silent meanwhile.</small>':''}<label class="vol${netAudioOn(p.id)?'':' off'}" title="Volume of the show's audio on this computer">Volume<input type="range" min="0" max="100" step="1" value="${netVol(p.id)}" data-id="${esc(p.id)}" data-a="vol" aria-label="Volume of ${esc(p.info&&p.info.name||'this display computer')}"><output>${netVol(p.id)}%</output></label>`:''}
+      ${p.online?sndRow(p):''}
       ${p.online?netGpu(s.gpu):''}
       ${p.online?netStorage(p):''}
       ${p.online?netBuildRow(p):''}
@@ -5509,6 +5514,7 @@ async function netMsg(m){
   if(m.t==='rtc'){dkRtc(m.from,m.d);return}
   if(m.t==='tvol'){netSetTrackVol(m.v);return}
   if(m.t==='vol'){netSetDispVol(m.v);return}
+  if(m.t==='sndout'){sndSet(m.v);return}
   if(m.t==='master'){masterApply({lvl:m.lvl,bo:m.bo},m.fade);return}
   if(m.t==='hz'){netHzSet(m);return}
   if(m.t==='status-now'){netStatusPost();return}
@@ -5818,7 +5824,7 @@ function netRead(r){r.arrayBuffer().catch(()=>{})}
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
-  const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
+  const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,sndout:sndState(),master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),wait:NET.goWait||null,fetch:!!NET.fetching,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}))}catch(e){}
@@ -5915,6 +5921,95 @@ function txBar(){
   say(`Sending ${X.name} to ${to(on)}`,0,0);
 }
 setInterval(()=>{try{txBar()}catch(e){}},400);
+
+/* ---------- Show Lock ----------
+   For during a show: nothing can be edited by mistake. Everything that plays goes on working: Go, play and pause, 1–9, space,
+   slides, volumes and mute, show control and timecode, remote control of a display. It stays on when Production is opened again. */
+var SLK={on:false,at:0};
+// what may be clicked, moved or changed while locked
+const SLK_OK='#b-lock,#b-play,[data-go],#scn [data-c],#sl-bar *,#snd,#cam,#panes *,#tl-tog,#master-badge,#b-net,#b-ao,#b-save,#netp-x,#au-m,#au-v,#ao-x,[data-tab],#list [data-id],#mlist [data-id],#pw-x,#pw-back,#vp *,#mcbar *,#txbar *,'
+  +['ident','remote','audio','vol'].map(a=>`#netp [data-a="${a}"]`).join(',');
+const SLK_EDIT='button,input,select,textarea,a,label,.lane,.tlh,#tl-bar,.trk,.file,#ao-stage canvas,#ao-tree *,#ao-side *';
+function slkSay(){const n=Date.now();if(n-SLK.at<1200)return;SLK.at=n;toast('The show is locked. Press Locked at the top to unlock it.');
+  const b=$('b-lock');b.classList.remove('hit');void b.offsetWidth;b.classList.add('hit')}
+// true (with a message) when an edit must not happen
+function slkNo(){if(!SLK.on)return false;slkSay();return true}
+function slkGuard(w){
+  const no=(e,say=true)=>{e.preventDefault();e.stopImmediatePropagation();if(say)slkSay()};
+  const free=t=>!t||!t.closest||t.closest('dialog')||t.closest(SLK_OK);
+  for(const k of ['pointerdown','mousedown','click','dblclick','contextmenu'])w.addEventListener(k,e=>{
+    if(!SLK.on||!e.isTrusted)return;const t=e.target;if(!t.closest||t.closest('dialog'))return;
+    if(k==='dblclick'){if(t.closest('#scn,#vp,#tl,#list,#mlist'))no(e);return}
+    if(k==='pointerdown'&&t.closest('#scn [data-c]')){e.stopImmediatePropagation();return} // (it can be looked at, not dragged)
+    if(free(t))return;if(t.closest(SLK_EDIT))no(e,k!=='contextmenu')},true);
+  for(const k of ['input','change','beforeinput'])w.addEventListener(k,e=>{if(!SLK.on||!e.isTrusted||free(e.target))return;no(e);if(k==='change'){if(e.target.type==='file')e.target.value='';else renderProps()}},true);
+  for(const k of ['drop','dragstart'])w.addEventListener(k,e=>{if(!SLK.on||!e.isTrusted||k==='dragstart'&&free(e.target))return;$('drop').style.display='none';no(e)},true);
+  w.addEventListener('keydown',e=>{
+    if(!SLK.on||!e.isTrusted||e.defaultPrevented)return;const t=e.target,k=e.key,c=e.ctrlKey||e.metaKey;if(t.closest&&t.closest('dialog'))return;
+    const typing=t.closest&&t.closest('input,select,textarea');
+    if(/^(Tab|Escape|Shift|Control|Alt|Meta|CapsLock|F\d+)$/.test(k))return;
+    if(typing){if(!t.closest(SLK_OK))no(e);return}
+    if(c){if(/^[zy]$/i.test(k))no(e);return}
+    if(e.altKey&&/^Arrow/.test(k)&&t.closest&&t.closest('#scn')||/^(Delete|Backspace|[weio])$/i.test(k)||t.closest&&t.closest('#tl-bar,#ao-stage')&&/^(Arrow|Home|End|Page)/.test(k))no(e)},true);
+}
+function slkSet(on){
+  SLK.on=!!on;try{localStorage.setItem('ledviz-lock',SLK.on?'1':'0')}catch(e){}
+  if(SLK.on){try{document.activeElement&&document.activeElement.matches('input,textarea,select')&&document.activeElement.blur()}catch(e){}v3Close()}
+  window.__showLocked=SLK.on;document.body.classList.toggle('locked',SLK.on);if(AO.win&&!AO.win.closed)AO.win.document.body.classList.toggle('locked',SLK.on);
+  tc.enabled=!SLK.on;tc.visible=!SLK.on&&!!tc.object;
+  const b=$('b-lock');b.classList.toggle('on',SLK.on);b.setAttribute('aria-pressed',SLK.on);b.textContent=SLK.on?'🔒 Locked':'Show Lock';
+  b.title=SLK.on?'The show is locked: nothing can be edited, playing goes on working. Click to unlock.':'Lock the show, so nothing is edited by mistake while it runs. Go, play, slides and volumes go on working. (Ctrl+Shift+L)'}
+async function slkToggle(){
+  if(!SLK.on){slkSet(true);toast('Show locked. Go, play, slides and volumes still work.');return}
+  if(SLK.ask)return;SLK.ask=true;const r=await swAsk({title:'Unlock the show?',text:'After this the show can be edited again.',ok:'Unlock',cancel:'Stay locked'});SLK.ask=false;if(r)slkSet(false)}
+if(!NETP){
+  const st=document.createElement('style');st.textContent=`#b-lock.on{background:#f5a524;border-color:#f5a524;color:#1b1300;font-weight:600}#b-lock.hit{animation:slk .5s}@keyframes slk{30%{transform:scale(1.12)}}
+body.locked :is(#props,#sc-end,#sc-add,#sc-del,#sc-fade,#tl-si,#tl-so,#tl-cl,.ly-plus,.va-m,#au-x,#au-add,.add,#b-undo,#b-redo,#b-new,.file,#m-move,#m-rot,#ao-side,#ao-tools,#b-tcr,label:has(>#v-led),label:has(>#v-ppl),label:has(>#v-aud),#seatopts,#netp .sr,#netp label:has(>[data-a=sndout]),#netp :is([data-a=remove],[data-a=add],[data-a=clean],[data-a=update],[data-a=relaunch],[data-a=restart],[data-a=shutdown])){opacity:.45}
+body.locked :is(.lane,.tlh,#tl-bar,#props *){cursor:not-allowed}`;document.head.appendChild(st);
+  const at=tc.attach.bind(tc);tc.attach=o=>{at(o);if(SLK.on)tc.visible=false;return tc};
+  $('b-lock').onclick=slkToggle;slkGuard(window);
+  let was=false;try{was=localStorage.getItem('ledviz-lock')==='1'}catch(e){}setTimeout(()=>slkSet(was),0);
+}else setTimeout(()=>{const b=$('b-lock');if(b)b.hidden=true},0);
+
+/* ---------- Choice of sound output ----------
+   Which sound output of a computer the show plays on: chosen here for this computer and for every display computer, kept by
+   name (ids change). When that output isn't there the sound goes to the computer's default output, and back when it returns. */
+var SO={list:[],ok:true,want:''};
+try{SO.want=localStorage.getItem('ledviz-sndout')||''}catch(e){}
+async function sndList(){
+  let L=[];try{L=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId!=='default'&&d.deviceId!=='communications'&&d.label)}catch(e){}
+  const n={};SO.list=L.map(d=>{const k=n[d.label]=(n[d.label]||0)+1;return {id:d.deviceId,name:d.label+(k>1?' ('+k+')':'')}});return SO.list}
+const sndId=()=>{const d=SO.want&&SO.list.find(x=>x.name===SO.want);return d?d.id:''};
+const sndSink=async o=>{if(!o||!o.setSinkId)return true;const id=sndId();if((typeof o.sinkId==='string'?o.sinkId:'')===id)return true;try{await o.setSinkId(id);return true}catch(e){if(id)try{await o.setSinkId('')}catch(x){}return false}};
+function sndEls(){const S=new Set();for(const au of audioMap.values())S.add(au);for(const m of screenMedia.values())if(m.au)S.add(m.au);if(typeof DK!=='undefined')for(const r of DK.on.values())if(r&&r.a)S.add({el:r.a});return [...S].filter(a=>a&&a.el&&!a.gain).map(a=>a.el)}
+async function sndApply(){
+  await sndList();const was=SO.ok,r=await Promise.all([actx,...sndEls()].map(sndSink));
+  SO.ok=!SO.want||!!sndId()&&r.every(Boolean);
+  if(SO.want&&was!==SO.ok&&!NETP)toast(SO.ok?'Sound plays on '+SO.want+' again':SO.want+' isn\'t available. Sound plays on the default output.');
+  if(NETP)netStatusPost();else if(typeof netRender==='function')netRender()}
+function sndSet(name){SO.want=String(name||'');SO.ok=true;try{localStorage.setItem('ledviz-sndout',SO.want)}catch(e){}return sndApply()}
+// what a display computer tells Production
+const sndState=()=>({want:SO.want,ok:SO.ok,list:SO.list.map(d=>d.name)});
+// Production: the choice for each display computer
+const sndMap=()=>{try{return JSON.parse(localStorage.getItem('ledviz-netsndout')||'{}')||{}}catch(e){return {}}};
+function sndSend(id){const m=sndMap();if(m[id]==null)return;SO.at=SO.at||{};SO.at[id]=Date.now();NET.api.send({t:'sndout',v:m[id],to:id})}
+function sndSetFor(id,name){const m=sndMap();m[id]=String(name||'');try{localStorage.setItem('ledviz-netsndout',JSON.stringify(m))}catch(e){}sndSend(id)}
+// a display that has something else (it was off, or was set by another Production): the choice made here again
+function sndCheck(p){const s=p.status||{},m=sndMap()[p.id];if(s.sndout&&m!=null&&s.sndout.want!==m&&Date.now()-((SO.at||{})[p.id]||0)>2500)sndSend(p.id)}
+const sndOpts=(L,want)=>`<option value="">Default output of the computer</option>`+(want&&!L.includes(want)?[want,...L]:L).map(n=>`<option value="${esc(n)}"${n===want?' selected':''}>${esc(n)}${L.includes(n)?'':' (not connected)'}</option>`).join('');
+function sndRow(p){const o=(p.status||{}).sndout;if(!o||!Array.isArray(o.list))return '';const m=sndMap()[p.id],want=m!=null?m:o.want||'';
+  return `<label class="lim" style="margin-top:6px" title="The sound output of this display computer that the show plays on">Sound output<select data-id="${esc(p.id)}" data-a="sndout" aria-label="Sound output of ${esc(p.info&&p.info.name||'this display computer')}">${sndOpts(o.list,want)}</select></label>${want&&!o.list.includes(want)?`<div class="note warn">${esc(want)} isn't connected to it. Its sound plays on the default output.</div>`:want&&!o.ok&&o.want===want?`<div class="note warn">${esc(want)} can't be used right now. Its sound plays on the default output.</div>`:''}`}
+const sndHereRow=()=>`<div class="sr"><label class="lim" title="The sound output of this computer that Production plays on">Sound output of this computer<select data-a="sndhere">${sndOpts(SO.list.map(d=>d.name),SO.want)}</select></label></div>`;
+// File ▸ Sound Output: this computer and all display computers together
+async function sndOpen(){
+  await sndList();const d=toolDlg('snd-dlg',560);
+  const draw=()=>{const P=netOn()?netPlayersOnline():[];
+    d.innerHTML=`<h3 style="margin:0 0 4px">Sound output</h3><p style="margin:0 0 12px;opacity:.75">Which output of each computer the show's sound plays on.</p>${sndHereRow()}
+    ${P.map(p=>`<div style="margin-top:12px"><b>${netNum(p.id)?'Display '+netNum(p.id)+' · ':''}${esc(p.info&&p.info.name||'Display computer')}</b>${sndRow(p)||'<p class="note" style="margin:4px 0 0">Update StageWall Display on this computer to choose its sound output.</p>'}</div>`).join('')}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button data-x>Close</button></div>`};
+  draw();d.addEventListener('click',e=>{if(e.target.closest('[data-x]'))d.close()});d.addEventListener('change',e=>sndPick(e.target));d.showModal()}
+function sndPick(t){if(!t.dataset)return;if(t.dataset.a==='sndhere')sndSet(t.value);else if(t.dataset.a==='sndout')sndSetFor(t.dataset.id,t.value)}
+if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',()=>{clearTimeout(SO.t);SO.t=setTimeout(sndApply,300)});setTimeout(sndApply,800)}
 
 /* resize & loop */
 const vpBox=$('vp'),ro=new ResizeObserver(()=>{const w=vpBox.clientWidth,h=vpBox.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(needFit&&state){needFit=false;fitView(new THREE.Vector3(...CAMS.foh));tw.s=-1e4}});
@@ -6120,6 +6215,32 @@ $('tl-tracks').addEventListener('click',e=>{
 function lyRect(s,l,b){const o=l.box;if(!o)return b;const kx=b.w/resW(s),ky=b.h/resH(s);return {x:b.x+o.x*kx,y:b.y+o.y*ky,w:Math.max(1,o.w*kx),h:Math.max(1,o.h*ky)}}
 function lyClip(l,b){if(l.box){cx.beginPath();cx.rect(b.x,b.y,b.w,b.h);cx.clip()}}
 const lyBoxHtml=(s,l,i)=>`<div class="lbx" style="margin-top:8px"><div class="g2">${[['x','X'],['y','Y'],['w','Width'],['h','Height']].map(([k,t])=>`<label>${t}, px<input type="number" step="1" data-lb="${k}"${k==='w'||k==='h'?' min="1"':''} aria-label="Layer ${i+2} ${t.toLowerCase()} in pixels"></label>`).join('')}</div><div class="scrow"><button data-lba="fill" title="Cover the whole screen">Fill screen</button><button data-lba="centre" title="Put it in the middle of the screen">Centre</button></div></div>`;
+/* ---------- A layer's opacity and blend mode ----------
+   l.op = 0–99 (without it 100 %), l.blend = one of LYB (without it Normal). A plain picture is drawn straight with them;
+   patterns, test cards and slides that are fading set their own transparency, so they are drawn on their own first. */
+const LYB=[['','Normal','source-over'],['add','Add','lighter'],['screen','Screen','screen'],['multiply','Multiply','multiply'],['overlay','Overlay','overlay'],['lighten','Lighten','lighten'],['darken','Darken','darken'],['softlight','Soft light','soft-light'],['difference','Difference','difference']];
+const lyOp=l=>{const v=l.op==null?100:+l.op;return isFinite(v)?Math.max(0,Math.min(100,v))/100:1};
+const lyMode=l=>(l.blend&&LYB.find(b=>b[0]===l.blend)||LYB[0])[2];
+let lyC=null,lyX=null;
+function lyPaint(s,l,b,fn){
+  const a=lyOp(l),m=lyMode(l);if(a>=1&&m==='source-over'){fn();return}if(a<=0)return;
+  const f=l.src==='media'&&l.pages?slFades.get(lkey(s,l).split('@')[0]):null,plain=l.src==='black'||l.src==='deck'||l.src==='media'&&!(f&&(performance.now()-f.t)/f.d<1);
+  const M=cx.getTransform();
+  if(plain||M.b||M.c){cx.save();cx.globalAlpha=a;cx.globalCompositeOperation=m;fn();cx.restore();return}
+  const x0=Math.max(0,Math.floor(b.x*M.a+M.e)),y0=Math.max(0,Math.floor(b.y*M.d+M.f)),x1=Math.min(cx.canvas.width,Math.ceil((b.x+b.w)*M.a+M.e)),y1=Math.min(cx.canvas.height,Math.ceil((b.y+b.h)*M.d+M.f)),w=x1-x0,h=y1-y0;
+  if(w<1||h<1)return;
+  if(!lyC){lyC=document.createElement('canvas');lyX=lyC.getContext('2d')}
+  if(lyC.width<w||lyC.height<h){lyC.width=Math.max(lyC.width,w);lyC.height=Math.max(lyC.height,h)}
+  const kc=cx;lyX.setTransform(1,0,0,1,0,0);lyX.clearRect(0,0,w,h);cx=lyX;cx.save();cx.setTransform(M.a,0,0,M.d,M.e-x0,M.f-y0);
+  try{fn()}finally{cx.restore();cx=kc}
+  cx.save();cx.setTransform(1,0,0,1,0,0);cx.globalAlpha=a;cx.globalCompositeOperation=m;cx.drawImage(lyC,0,0,w,h,x0,y0,w,h);cx.restore()}
+const lyLookHtml=(l,i)=>`<div class="g2" style="margin-top:8px;align-items:end"><label class="rng"><span>Opacity <b data-lkv style="color:var(--ink);font-weight:600">${Math.round(lyOp(l)*100)}%</b></span><input type="range" min="0" max="100" step="1" value="${Math.round(lyOp(l)*100)}" data-lk="op" aria-label="Layer ${i+2} opacity" title="Double-click for 100%"></label><label>Blend<select data-lk="blend" aria-label="Layer ${i+2} blend mode" title="How this layer mixes with what is below it">${LYB.map(b=>`<option value="${b[0]}"${(l.blend||'')===b[0]?' selected':''}>${b[1]}</option>`).join('')}</select></label></div>`;
+function lyLookIn(l,t){if(!l)return;
+  if(t.dataset.lk==='op'){const v=Math.max(0,Math.min(100,Math.round(+t.value)));if(v>=100)delete l.op;else l.op=v;const o=t.closest('label').querySelector('[data-lkv]');if(o)o.textContent=v+'%'}
+  else if(t.value)l.blend=t.value;else delete l.blend;
+  dirty=true;if(LV){LV.st=null;LV.dirty=true}
+  if(!lyLookIn.t)lyLookIn.t=setTimeout(()=>{lyLookIn.t=0;netState()},160)} // (the outputs follow while the slider moves)
+addEventListener('dblclick',e=>{const t=e.target;if(!t.matches||!t.matches('input[data-lk="op"]'))return;t.value=100;t.dispatchEvent(new Event('change',{bubbles:true}))});
 const lyBox=(s,l)=>l.box||{x:0,y:0,w:resW(s),h:resH(s)};
 function lyBoxPut(s,l,o){if(o.x===0&&o.y===0&&o.w===resW(s)&&o.h===resH(s))delete l.box;else l.box=o;dirty=true;if(LV){LV.st=null;LV.dirty=true}}
 function lyBoxIn(s,l,el){const v=Math.round(parseFloat(el.value)),k=el.dataset.lb;if(!l||!isFinite(v)||(k==='w'||k==='h')&&v<1)return;lyBoxPut(s,l,Object.assign({},lyBox(s,l),{[k]:v}))}
