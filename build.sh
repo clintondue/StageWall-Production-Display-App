@@ -106,6 +106,8 @@ build_app(){
   cp "$SRC/AppIcon.icns" "$RES/electron.icns"
   /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" -c "Set :CFBundleIdentifier $BUNDLE_ID" \
     -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$PL"
+  /usr/libexec/PlistBuddy -c "Delete :NSHumanReadableCopyright" "$PL" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :NSHumanReadableCopyright string $(/usr/libexec/PlistBuddy -c 'Print NSHumanReadableCopyright' "$SRC/Info.plist")" "$PL"
   /usr/libexec/PlistBuddy -c "Delete :CFBundleDisplayName" "$PL" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $NAME" "$PL"
   # Director / display computers talk over the local network; macOS asks once, with this text

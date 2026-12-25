@@ -29,14 +29,15 @@ ipcMain.on('build-info', (e) => { e.returnValue = BUILD; });
 // updates: check, install when it suits you, never during a show, and go back to an earlier version (update.js)
 const UPD = require('./update.js')({ app, name: NAME, version: PKG.version, build: BUILD, getWin: () => win });
 // NDI's licence asks for this line in the About box
+const COPYRIGHT = 'Copyright 2026 Clinton Due';
 const NDI_LINE = 'NDI® is a registered trademark of Vizrt NDI AB. ndi.video';
 const licences = require('./licences.js')({ app, getWin: () => win });
 function showAbout() {
   const { dialog } = require('electron');
   dialog.showMessageBox(win || undefined, { type: 'info', noLink: true, title: 'About ' + NAME, message: NAME,
-    detail: `Version ${String(PKG.version).replace(/\.0$/, '')}\nBuild ${BUILD.build}${BUILD.updated ? ' (updated from StageWall Production)' : ''}\nBuilt ${BUILD.date}\n\n${NDI_LINE}\nOther names belong to their owners: see Licences.`, buttons: ['OK', 'Licences', 'About NDI®'], defaultId: 0, cancelId: 0 }).then((r) => { if (r.response === 1) licences(); if (r.response === 2) shell.openExternal('https://ndi.video/'); });
+    detail: `Version ${String(PKG.version).replace(/\.0$/, '')}\nBuild ${BUILD.build}${BUILD.updated ? ' (updated from StageWall Production)' : ''}\nBuilt ${BUILD.date}\n\n${COPYRIGHT}\n${NDI_LINE}\nOther names belong to their owners: see Licences.`, buttons: ['OK', 'Licences', 'About NDI®'], defaultId: 0, cancelId: 0 }).then((r) => { if (r.response === 1) licences(); if (r.response === 2) shell.openExternal('https://ndi.video/'); });
 }
-if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: NAME, applicationVersion: String(PKG.version).replace(/\.0$/, ''), version: 'Build ' + BUILD.build + ' · ' + BUILD.date, credits: NDI_LINE });
+if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: NAME, copyright: COPYRIGHT, applicationVersion: String(PKG.version).replace(/\.0$/, ''), version: 'Build ' + BUILD.build + ' · ' + BUILD.date, credits: NDI_LINE });
 const LOCKED = PKG.stagewallRole === 'display';
 const WEB_VERSION = 'https://clintondue.github.io/3D-LED-Visualizer-web/';
 app.setName(NAME);

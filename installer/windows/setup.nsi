@@ -18,7 +18,8 @@ VIAddVersionKey "ProductName" "${NAME}"
 VIAddVersionKey "FileDescription" "${NAME} Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "clintondue"
+VIAddVersionKey "CompanyName" "Clinton Due"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 Clinton Due"
 
 ; signed builds (build-windows.sh with WIN_SIGN): the uninstaller is signed before it goes in. A failed signature stops the build
 !ifdef SIGNER
@@ -74,7 +75,7 @@ Section "${NAME} (required)" SecApp
   !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
   WriteRegStr HKLM "${UNINST}" "DisplayName" "${NAME}"
   WriteRegStr HKLM "${UNINST}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM "${UNINST}" "Publisher" "clintondue"
+  WriteRegStr HKLM "${UNINST}" "Publisher" "Clinton Due"
   ; refresh Windows' stored icons, so an update doesn't keep showing the old one
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   WriteRegStr HKLM "${UNINST}" "DisplayIcon" "$INSTDIR\StageWall.ico"
