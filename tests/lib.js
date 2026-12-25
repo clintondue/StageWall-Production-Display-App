@@ -29,9 +29,9 @@ function showCaptain() {
   let dir = process.env.SHOWCAPTAIN;
   if (!dir) {
     dir = path.join(__dirname, '.showcaptain');
-    if (!fs.existsSync(path.join(dir, 'tc.js'))) {
+    if (!fs.existsSync(path.join(dir, 'tc.js'))) { // always the same version, so a change there can't stop a release here
       console.log('  (fetching Show Captain from GitHub for the compatibility tests)');
-      execFileSync('git', ['clone', '--quiet', '--depth', '1', 'https://github.com/vx-edgar/ShowCaptain.git', dir], { stdio: 'inherit' });
+      for (const a of [['init', '--quiet', dir], ['-C', dir, 'fetch', '--quiet', '--depth', '1', 'https://github.com/vx-edgar/ShowCaptain.git', '7a5426579eb5649196573c97d715716954a75399'], ['-C', dir, 'checkout', '--quiet', 'FETCH_HEAD']]) execFileSync('git', a, { stdio: 'inherit' });
     }
   }
   // commands.js loads an Ember+ library (Lawo consoles only): a stand-in, so Show Captain needs no npm install here
@@ -42,9 +42,9 @@ function showCaptain() {
 
 // show control (chromium/control.js) started with a fake window that records what it passes to the page
 function startControl() {
-  const got = [], handlers = {};
-  require(CONTROL)({ ipcMain: { on() {}, handle: (k, f) => (handlers[k] = f) }, getWin: () => ({ isDestroyed: () => false, webContents: { send: (_c, m) => got.push(m) } }) });
-  return { got, handlers };
+  const got = [], handlers = {}, tell = {};
+  require(CONTROL)({ ipcMain: { on: (k, f) => (tell[k] = f), handle: (k, f) => (handlers[k] = f) }, getWin: () => ({ isDestroyed: () => false, webContents: { send: (_c, m) => got.push(m) } }) });
+  tell['control-remote'](null, true); return { got, handlers, tell };
 }
 
 module.exports = { ROOT, PAGE, CONTROL, ok, done, wait, html, cut, sandbox, showCaptain, startControl };

@@ -87,13 +87,15 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] A PowerPoint file plays on a Windows PC without the Visual C++ Redistributable installed.
 - [ ] Update a 1.4.0 display computer from Screen Deck: it comes back by itself.
 - [ ] Close Production right after a change and open it again: the change is there.
-- [ ] Backup Production on a second computer: it copies the show by itself; pull the main one's network cable while a scenario plays. The outputs don't stop, and Go on the backup works.
+- [ ] Backup Production on a second computer: the main one asks **Allow** once, then it copies the show by itself; pull the main one's network cable while a scenario plays. The outputs don't stop, and Go on the backup works.
 - [ ] The same with the spare display computer.
 - [ ] Help ▸ Hardware Test for 8 hours on each computer; add the report as a row in `downloads/HARDWARE.md` (the list goes public with its first result). Do it with 1, 2, 4 and 8 outputs to find what each graphics card can handle.
 - [ ] Graphics card on each display card: Windows with NVIDIA shows name, temperature and load (compare with Task Manager); Windows with AMD/Intel and Mac show the load.
 - [ ] Mac: the load matches Activity Monitor ▸ Window ▸ GPU History.
 
 ## 6. Show control
+
+- [ ] A new installation, and one updated from 1.4.1: OSC and HTTP do nothing until **Allow control over the network** is ticked in Show Control; Production says once that a command came in. The phone remote and MIDI work without it.
 
 - [ ] HTTP: `http://<production-ip>:47815/go/2` from another computer starts scenario 2; `/status` answers.
 - [ ] OSC from Companion / QLab: `/stagewall/go 3`, `/stagewall/play`, `/stagewall/volume 0.5`.
@@ -120,7 +122,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Also switch that display PC off with its power button: the spare takes over.
 - [ ] Phone Remote: scan the code with an iPhone and an Android phone. Go, blackout, volume and slides work.
 - [ ] User Role: set a PIN, change to Operator, close and open Production: locked. A wrong PIN is refused, the right one unlocks.
-- [ ] Setting a PIN shows a recovery code once. **Forgot PIN?** with that code removes the PIN; a wrong code is refused. The master PIN unlocks too.
+- [ ] Setting a PIN shows a recovery code once. **Forgot PIN?** with that code removes the PIN; a wrong code is refused.
 - [ ] With an audio interface of 4 or more channels: a track on 3–4 comes out of 3–4 only, on Production and on a display PC.
 - [ ] Audio delay of 100 ms on a display PC: a clap in a video comes that much later there.
 - [ ] NDI Output of the composition and of one screen: NDI Studio Monitor on another computer shows them in the right colours.

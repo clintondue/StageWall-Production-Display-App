@@ -42,7 +42,7 @@ module.exports = ({ app, ipcMain, send }) => {
     p.stdin.write(name + '\n'); setTimeout(() => tell({ error: 'no answer' }), 15000);
   }));
   ipcMain.on('ndi-close', (_e, id) => { const p = on.get(id); if (p) { on.delete(id); stop(p); } });
-  // send pictures of the page under a name of their own (scripts/ndiout.js): one at a time, answered when it has gone out
+  // send pictures of the page under a name of their own: one at a time, answered when it has gone out
   const out = new Map();
   ipcMain.handle('ndi-frame', (_e, id, pic) => new Promise((res) => {
     const o = out.get(id); if (!o || o.wait || !(pic instanceof Uint8Array)) return res(false); o.wait = res;

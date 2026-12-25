@@ -15,7 +15,8 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `master.test.js` | Blackout and master brightness fades, what goes to the display computers, the outputs' drawing |
 | `page.test.js` | The page loads; display audio commands do what the buttons do; `/status` |
 | `crashlog.test.js` | The crash log and its .zip, that both build scripts pack every part of the app, and use the same Electron |
-| `net.test.js` | Who may command a display computer (copied ids, repeated and passed-on requests, passwords), downloads that are cut, what a display computer reports |
+| `hap.test.js` | The HAP decoder: the compiled one (`LEDVisualizer/snappy.c`) gives the same as the script version, and refuses damaged data |
+| `net.test.js` | Who gets the show, copied computers, who may command a display computer (copied ids, repeated and passed-on requests, passwords), downloads that are cut, what a display computer reports |
 | `project.test.js` | Saving: media with the same name and size, copies that fail, the .zip export |
 | `licences.test.js` | Every library in the app is on the list with its licence text; Microsoft's files come from Microsoft |
 | `update.test.js` | Which installer belongs to which computer, which versions are newer, going back on a Mac |

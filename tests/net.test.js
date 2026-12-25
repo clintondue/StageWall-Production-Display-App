@@ -1,6 +1,6 @@
 // The network between Production and StageWall Display (chromium/net.js), both for real on this computer without their windows: who may command
 // a display computer, downloads that are cut, and what a display computer reports.
-const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), net = require('net'), crypto = require('crypto'), Module = require('module');
+const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), net = require('net'), crypto = require('crypto'), Module = require('module'), { execFileSync } = require('child_process');
 const { ROOT, ok, done, wait } = require('./lib'), PAIR = require(path.join(ROOT, 'chromium', 'pair.js')), GET = require(path.join(ROOT, 'chromium', 'transfer.js'));
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-net-')); process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
 const load = Module._load; Module._load = function (r) { return r === 'electron' ? { screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ id: 1 }) }, desktopCapturer: {} } : load.apply(this, arguments); };
@@ -46,6 +46,23 @@ const until = async (f, ms = 6000) => { for (const t = Date.now(); Date.now() - 
   { mode = 'quiet'; const t = Date.now(), e = await GET.get(base + '/x', path.join(TMP, 'q'), { quiet: 700, tries: 1 }).then(() => null, (x) => x); ok('a connection that goes quiet ends too', e && Date.now() - t < 3000, e && e.message); }
   { mode = 'ok'; const e = await GET.get(base + '/x', fs.existsSync('/dev/full') ? path.join(TMP, 'none', 'x') : path.join(TMP, 'none', 'x'), { tries: 1 }).then(() => null, (x) => x); ok('a drive that can\'t be written ends with an error', e && e.code === 'ENOENT', e); }
   bad.close();
+  console.log('Who gets the show:');
+  const P = 47810, get = (host, p, headers = {}) => new Promise((res) => http.get({ host, port: P, path: p, headers }, (x) => { let b = ''; x.on('data', (d) => { b += d; }); x.on('end', () => { let j = {}; try { j = JSON.parse(b); } catch (e) {} res({ code: x.statusCode, j }); }); }).on('error', (e) => res({ code: 0, j: e.message })));
+  await prod.call('dir-show', { manifest: { name: 'Gala' }, files: [] }); ok('this computer does', (await get('127.0.0.1', '/manifest')).code === 200); ok('a website open on it doesn\'t', (await get('127.0.0.1', '/manifest', { Origin: 'https://example.com' })).code === 403);
+  { const real = os.networkInterfaces, mine = Object.values(real()).flat().find((i) => i.family === 'IPv4' && !i.internal); // asked at its network address, which it is made to take for another computer's
+    if (!mine) console.log('  (no network: the check with another address is skipped)');
+    else { os.networkInterfaces = () => ({ n: [{ family: 'IPv4', internal: false, address: mine.address.replace(/\d+$/, (x) => (+x > 100 ? +x - 1 : +x + 1)), netmask: '255.255.255.0' }] });
+      const kept = prod.cfg.known; prod.cfg.known = {}; // (the display computer of this test has that address)
+      const all = async () => (await Promise.all(['/manifest', '/blob/' + h, '/events?id=laptop12', '/who'].map((p) => get(mine.address, p)))).map((x) => x.code).join(); ok('another computer on the network doesn\'t', await all() === '403,403,403,403', await all());
+      ok('it can still get an update', (await get(mine.address, '/update/manifest')).code === 200);
+      prod.cfg.known = { x: mine.address }; ok('a display computer that was added does', (await get(mine.address, '/manifest')).code === 200); prod.cfg.known = kept; os.networkInterfaces = real; } }
+  { const signed = async (k) => { const n = (await get('127.0.0.1', '/nonce')).j.n; return get('127.0.0.1', '/project', { 'X-StageWall-Key': k.pub, 'X-StageWall-Nonce': n, 'X-StageWall-Sign': PAIR.sign(k, 'project', '127.0.0.1', n, '') }); }, k = PAIR.keys(path.join(TMP, 'b.json'));
+    const a = await get('127.0.0.1', '/project'), b = await signed(k), q = prod.got('dir-backup-ask'); ok('the project: not without a signature, and a backup has to be allowed first', a.code === 403 && b.code === 403 && q.length === 1 && q[0].pub === k.pub, [a, b, q]);
+    prod.send('dir-backup-answer', k.pub, true); const c = await signed(k); ok('then it gets it', c.code === 200 && c.j.none === true, c); const f = await get('127.0.0.1', '/project/file?h=' + h); ok('its files need the pass that comes with it', f.code === 404, f);
+    prod.send('dir-backup-answer', 'x', false); await signed(stranger); ok('after a No nobody asks again', prod.got('dir-backup-ask').length === 1); }
+  console.log('A computer copied from another one:');
+  { const dir = path.join(TMP, 'disp'), hw = (n) => `4C4C4544-0000-1000-8000-00000000000${n}`, run = (n) => JSON.parse(execFileSync(process.execPath, ['-e', `const M=require('module'),l=M._load;M._load=function(r){return r==='electron'?{screen:{},desktopCapturer:{}}:l.apply(this,arguments)};let again=false;const c=require(${JSON.stringify(path.join(ROOT, 'chromium', 'net.js'))})({app:{getPath:()=>${JSON.stringify(dir)},getVersion:()=>'1',getName:()=>'d',on(){},relaunch(){again=true},exit(){}},ipcMain:{handle(){},on(){}},getWin:()=>null,locked:true});console.log(JSON.stringify({id:c.id,again,pass:!!c.passHash}));process.exit()`], { env: Object.assign({}, process.env, { STAGEWALL_TEST_HARDWARE: hw(n) }) }).toString());
+    const a = run(1), b = run(1), c = run(2), d = run(2); ok('the same computer keeps its id', a.id === b.id && !a.again && !b.again, [a, b]); ok('another one starts again with an id of its own, and keeps its password', c.again && d.id !== a.id && !d.again && d.pass, [c, d]); }
   console.log('What another computer reports:');
   { const s = plain({ displays: [{ id: '1', label: 'Bob\'s <img src=x onerror=alert(1)>', hz: '60<script>', rates: ['50', '<b>'], width: '1920' }], fps: '<img>', name: 'a"b' }); ok('numbers are numbers, and text has no markup', s.displays[0].hz === 60 && s.displays[0].rates[0] === 50 && s.displays[0].rates[1] === null && s.displays[0].width === 1920 && s.fps === null && !/[<>"]/.test(s.displays[0].label + s.name) && s.displays[0].label.startsWith('Bob\'s'), s); }
   done('network');

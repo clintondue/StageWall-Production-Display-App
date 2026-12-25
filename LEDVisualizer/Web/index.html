@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-7/gZqzFAbm7kWmeerHAF5qtZKGPwGrquv3j8pbAz1m8='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-1y206yVhu/wuaxcSc4hAqQotrOyx27fDeSqBX7A5ExQ='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -2113,15 +2113,30 @@ async function prjOpenRead(r){
   return {n,miss};
 }
 // Open: a project's own show file opens in place; any other show gets its own project folder
-// before switching to another show: save the current project, then let go of it
-async function prjLeave(){clearTimeout(prjAutosave.t);if(PRJ){await prjSave(false);await PRJBUSY}PRJ=null;prjTitle()}
+// before switching to another show: save the current project, then let go of it. false: that didn't work, and you stay
+// (quiet: nobody is asked, as on a backup that stands by)
+async function prjLeave(quiet){clearTimeout(prjAutosave.t);
+  if(PRJ&&!await prjSave(false)){
+    if(quiet||!await swAsk({title:PRJ.name+' couldn\'t be saved completely',text:'If you switch now, what the red bar at the top names is lost.',ok:'Switch Without Saving',cancel:'Go Back'}))return false;
+    prjBad(null)}
+  PRJ=null;prjTitle();return true}
+// a show file that can't be opened: say so, and offer its last good version
+async function prjRescue(file,r){
+  const name=file.split(/[\\/]/).pop().replace(/\.json$/i,'');
+  if(r.error!=='damaged'||!r.good){await swAsk({title:name+' can\'t be opened',text:(r.error==='damaged'?'Its show file is damaged, and there is no earlier version of it.':'Its show file can\'t be read. Another program may have it open, or StageWall isn\'t allowed to read it.')+' Nothing was changed.',cancel:null});return}
+  const at=new Date(r.good).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  if(!await swAsk({title:name+' is damaged',text:`Its show file can't be read, for example after a power cut. The last good version is from ${at}. The damaged file is kept beside it.`,ok:'Open That Version',cancel:'Not Now'}))return;
+  if(!await prjLeave())return;
+  const q=await PRJAPI.recover(file),rd=q&&q.ok&&await PRJAPI.read(file);if(!rd||rd.error){toast((q&&q.error)||'That version couldn\'t be opened');return}
+  await prjOpenRead(rd);toast(`Opened ${name} as it was on ${at}`)}
 async function prjOpenFile(f){
   toast('Opening '+f.name+'…');const keep=PRJ;
   try{
     const p=window.stagewall.filePath?window.stagewall.filePath(f):'';
     if(p&&/\.json$/i.test(f.name)){let st=null;try{st=JSON.parse(await f.text())}catch(e){}
-      if(st&&st.project&&Array.isArray(st.screens)){await prjLeave();const r=await PRJAPI.read(p);if(r&&!r.error){const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing from the project folder`:''));return}}}
-    await prjLeave();let n;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
+      if(!st){const r=await PRJAPI.read(p);if(r&&r.good){await prjRescue(p,r);return}}
+      if(st&&st.project&&Array.isArray(st.screens)){if(!await prjLeave())return;const r=await PRJAPI.read(p);if(r&&!r.error){const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing from the project folder`:''));return}}}
+    if(!await prjLeave())return;let n;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
     const r=await PRJAPI.importAs(cleanName(f.name));if(!r||r.error)throw 0;
     PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;
     await prjSave(false);
@@ -2140,9 +2155,10 @@ function prjNewDialog(){
     $('pjn-n').oninput=()=>prjNewHint();
     $('pjn-f').addEventListener('submit',async e=>{e.preventDefault();const name=cleanName($('pjn-n').value);
       if(!name){$('pjn-msg').textContent='Type a name for the project.';return}
+      const keep=PRJ;if(!await prjLeave())return; // (first: a new folder makes that one the project that is saved to)
       const r=await PRJAPI.create(name);
-      if(!r||r.error){$('pjn-msg').textContent=r&&r.error==='exists'?`There is already a project called ${name} in Documents/StageWall. Choose another name.`:'That name can\'t be used for a folder. Choose another name.';return}
-      d.close();await prjLeave();newProject();PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;await prjSave(false);
+      if(!r||r.error){PRJ=keep;prjTitle();$('pjn-msg').textContent=r&&r.error==='exists'?`There is already a project called ${name} in Documents/StageWall. Choose another name.`:'That name can\'t be used for a folder. Choose another name.';return}
+      d.close();newProject();PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;await prjSave(false);
       toast('New project '+r.name+' · Documents/StageWall/'+r.name)})}
   $('pjn-n').value='';prjNewHint();d.showModal();$('pjn-n').focus();
 }
@@ -2153,7 +2169,7 @@ async function prjBoot(){
   try{
     if(!PRJAPI)return;
     const last=await PRJAPI.last();if(!last){let w='1';try{w=localStorage.getItem('stagewall-welcomed')}catch(e){}if(!w&&PRJAPI.demo&&!await PRJAPI.any())setTimeout(welcomeOpen,600);return}
-    const r=await PRJAPI.read(last);if(!r||r.error)return;
+    const r=await PRJAPI.read(last);if(!r||r.error){if(r)prjRescue(last,r);return} // (not waited for: a backup or the display computers go on)
     try{const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing`:''))}catch(e){}
   }finally{PRJREADY=true}
 }
@@ -2236,7 +2252,7 @@ async function demoOpen(){
   if(!PRJAPI||!PRJAPI.demo){toast('The demo show comes with StageWall Production.');return}
   let fresh=false;if(await PRJAPI.demoHas()){const a=await swAsk({title:'Open the demo show',text:'You have opened the demo show before. Go on with your copy, or start again with a new one? Your copy stays in Documents/StageWall.',ok:'Open My Copy',extra:'Start Again',extraV:'again',cancel:'Cancel'});if(!a)return;fresh=a==='again'}
   const f=await PRJAPI.demo(fresh);if(!f||f.error){toast((f&&f.error)||'The demo show couldn\'t be opened');return}
-  await prjLeave();const rd=await PRJAPI.read(f.file);if(!rd||rd.error){toast('The demo show couldn\'t be opened');return}
+  if(!await prjLeave())return;const rd=await PRJAPI.read(f.file);if(!rd||rd.error){toast('The demo show couldn\'t be opened');return}
   await prjOpenRead(rd);playing=true;$('b-play').textContent='❚❚';syncVideos();fitView(new THREE.Vector3(...CAMS.foh));
   toast('Demo show: press 1, 2 or 3 to change the scene, Space to pause, and drag to look around')}
 function welcomeOpen(){
@@ -2652,8 +2668,8 @@ setInterval(()=>{try{ndiAhead()}catch(e){}},2000);
    (Hap Q's YCoCg colour is turned into RGB there). The player stands in for a <video> element: currentTime,
    duration, paused, play(), pause(), playbackRate, loop, readyState, seeking, videoWidth/Height and
    getVideoPlaybackQuality() behave the same, so sync, preloading and scenarios work unchanged. */
-// WASM: scripts/snappy.c, compiled (about ten times the speed of the script version, which stays as the fallback)
-const HAPSN='AGFzbQEAAAABDQJgAAF/YAR/f39/AX8DAwIAAQUDAQACBggBfwFBgIgECwcXAwZtZW1vcnkCAARoZWFwAAADZGVjAAEK2gkCCABBgIiEgAALzgkBCn9BACEEAkAgAUEBSA0AIAAsAAAiBUH/AHEhBgJAAkAgBUF/TA0AIABBAWohBQwBCyABQQFGDQEgACwAASIFQf8AcUEHdCAGciEGAkAgBUF/TA0AIABBAmohBQwBCyABQQNIDQEgACwAAiIFQf8AcUEOdCAGciEGAkAgBUF/TA0AIABBA2ohBQwBCyABQQNGDQEgACwAAyIFQf8AcUEVdCAGciEGAkAgBUF/TA0AIABBBGohBQwBCyABQQVIDQFBACEEIAAsAAQiB0EASA0BIABBBWohBSAHQRx0IAZyIQYLQQAhBCAGIANLDQAgAiAGaiEIAkACQCAFIAAgAWoiCUkNACACIQMMAQsCQCAGQQFODQAgAiEDDAELIAIhAwNAIAVBAWohCgJAAkACQAJAAkACQCAFLQAAIgRBA3EOAwABAgMLIARBAnYhAQJAIARB7QFJDQACQCAKIAFBRWoiBGoiCiAJTQ0AQQAPCwJAIAQNAEEAIQEMAQsgBEEDcSELIAFBRGohAEEAIQdBACEBAkAgAEEDSQ0AIARBfHEhDEEAIQdBGCEEQQAhAQNAIAUgB2oiAEEEai0AACAEdCAAQQNqLQAAIARBeGp0IABBAmotAAAgBEFwanQgASAAQQFqLQAAcnJyciEBIARBIGohBCAMIAdBBGoiB0cNAAsLIAtFDQAgB0EDdCEEIAUgB2pBAWohBQNAIAUtAAAgBHQgAXIhASAFQQFqIQUgBEEIaiEEIAtBf2oiCw0ACwtBACEEIAFBAWoiDCAJIAprIgFLDQcgDCAIIANrIgVLDQcCQCAFQRBIDQAgDEEQSw0AIAFBEEgNACADIAopAAA3AAAgAyAKKQAINwAIIAogDGohBQwFCyADIAogDPwKAAAgCiAMaiEFDAQLAkAgCiAJSQ0AQQAPCyAFQQJqIQ0gBEEDdEGADnEgBS0AAXIhCiAEQQJ2QQdxQQRqIQwMAgsCQCAFQQNqIg0gCU0NAEEADwsgBEECdkEBaiEMIAUvAAEhCgwBCwJAIAVBBWoiDSAJTQ0AQQAPCyAEQQJ2QQFqIQwgCigAACEKC0EAIQQgCkUNAyAKIAMgAmtLDQMgDCAIIANrIgVLDQMgAyAKayEHAkACQAJAIApBCEkNACAFIAxBCGpODQELIAxBA3EhAEEAIQUCQCAMQQRJDQAgDEH8AHEhC0EAIQUDQCADIAVqIgEgByAFaiIELQAAOgAAIAFBAWogBEEBai0AADoAACABQQJqIARBAmotAAA6AAAgAUEDaiAEQQNqLQAAOgAAIAsgBUEEaiIFRw0ACwsgAEUNAUEAIAprIQEgAyAFaiEFA0AgBSAFIAFqLQAAOgAAIAVBAWohBSAAQX9qIgANAAwCCwsgAyAHKQAANwAAIAxBCUkNACADIAcpAAg3AAggDEFvakF2Sw0AIAMgBykAEDcAECAMQWdqQXZLDQAgAyAHKQAYNwAYIAxBX2pBdksNACADIAcpACA3ACAgDEFXakF2Sw0AIAMgBykAKDcAKCAMQU9qQXZLDQAgAyAHKQAwNwAwIAxBR2pBdksNACADIAcpADg3ADgLIA0hBQsgAyAMaiEDIAUgCU8NASADIAhJDQALCyAGQQAgAyAIRhshBAsgBAs=';
+// WASM: LEDVisualizer/snappy.c, compiled (about ten times the speed of the script version, which stays as the fallback)
+const HAPSN='AGFzbQEAAAABDQJgAAF/YAR/f39/AX8DAwIAAQQFAXABAQEFAwEAAQYHAX8BQYAQCwcXAwZtZW1vcnkCAARoZWFwAAADZGVjAAEKjQoCCABBgJCAgAALgQoBC39BACEEAkACQCABQQBMDQAgACwAACIEQf8AcSEFAkACQCAEQQBODQACQCABQQFHDQBBAA8LIAAsAAEiBEH/AHFBB3QgBXIhBQJAIARBf0wNACAAQQJqIQYMAgsCQCABQQNODQBBAA8LIAAsAAIiBEH/AHFBDnQgBXIhBQJAIARBf0wNACAAQQNqIQYMAgsCQCABQQNHDQBBAA8LIAAsAAMiBEH/AHFBFXQgBXIhBQJAIARBf0wNACAAQQRqIQYMAgsCQCABQQVODQBBAA8LQQAhBCAALAAEIgdBAEgNAiAAQQVqIQYgB0EcdCAFciEFDAELIABBAWohBgsCQCADQQBODQBBAA8LQQAhBCAFIANLDQAgAiAFaiEIAkACQCAGIAAgAWoiCUkNACACIQcMAQsCQCAFQQFODQAgAiEHDAELIAIhBwNAIAggB2shCiAGQQFqIQECQAJAAkACQAJAAkAgBi0AACIAQQNxDgMAAQIDCyAAQQJ2IQsCQAJAIABB7QFPDQAgCyEADAELAkAgCSABayALQUVqIgBPDQBBAA8LAkAgAA0AQQAhAAwBCyAAQQNxIQxBACENAkACQCALQURqQQNPDQBBACEADAELIABBfHEhDkEAIQ1BGCEEQQAhAANAIAEgDWoiA0EDai0AACAEdCADQQJqLQAAIARBeGp0IANBAWotAAAgBEFwanQgACADLQAAcnJyciEAIARBIGohBCAOIA1BBGoiDUcNAAsgASANaiEBCwJAIAxFDQAgDUEDdCEEA0AgAS0AACAEdCAAciEAIARBCGohBCABQQFqIQEgDEF/aiIMDQALCyAAQX9GDQkgBkFGaiALaiEBC0EAIQQgACAJIAFrIgNPDQcgACAKTw0HIABBAWohDgJAIABBD0sNACAKQRBJDQAgA0EQSA0AIAcgASkAADcAACAHIAEpAAg3AAggASAOaiEGDAULIAcgASAO/AoAACABIA5qIQYMBAsCQCAJIAFrQQFODQBBAA8LIABBA3RBgA5xIAEtAAByIQtBAiEBIABBAnZBB3FBBGohDgwCCwJAIAkgAWtBAk4NAEEADwsgAEECdkEBaiEOIAZBAWovAAAhC0EDIQEMAQsCQCAJIAFrQQRODQBBAA8LIABBAnZBAWohDiABKAAAIQtBBSEBC0EAIQQgC0F/aiAHIAJrTw0DIA4gCksNAyAGIAFqIQYgByALayENAkACQCALQQhJDQAgCiAOQQhqTw0BCyAOQQNxIQNBACEBAkAgDkEESQ0AIA5B/ABxIQxBACEBA0AgByABaiIAIA0gAWoiBC0AADoAACAAQQFqIARBAWotAAA6AAAgAEECaiAEQQJqLQAAOgAAIABBA2ogBEEDai0AADoAACAMIAFBBGoiAUcNAAsLIANFDQFBACALayEAIAcgAWohAQNAIAEgASAAai0AADoAACABQQFqIQEgA0F/aiIDDQAMAgsLIAcgDSkAADcAACAOQQlJDQAgByANKQAINwAIIA5BEUkNACAHIA0pABA3ABAgDkEZSQ0AIAcgDSkAGDcAGCAOQSFJDQAgByANKQAgNwAgIA5BKUkNACAHIA0pACg3ACggDkExSQ0AIAcgDSkAMDcAMCAOQTlJDQAgByANKQA4NwA4CyAHIA5qIQcgBiAJTw0BIAcgCEkNAAsLIAVBACAHIAhGGyEECyAEDwtBAAs=';
 const HAPW=`
 let WX=null;try{const bin=atob('${HAPSN}'),a=new Uint8Array(bin.length);for(let i=0;i<a.length;i++)a[i]=bin.charCodeAt(i);WX=new WebAssembly.Instance(new WebAssembly.Module(a),{}).exports}catch(e){WX=null}
 function room(n){const h=WX.heap(),need=h+n+64-WX.memory.buffer.byteLength;if(need>0)WX.memory.grow(Math.ceil(need/65536));return h}
@@ -3095,7 +3111,7 @@ addEventListener('pointerdown',e=>{if(v3m&&!v3m.contains(e.target))v3Close()},tr
    OSC and HTTP commands (chromium/control.js) do what the buttons do; MIDI Program Change starts a
    scenario, MIDI CC 7 sets the volume, and Production can follow MIDI timecode (MTC). The scenario that
    follows the playing one is marked NEXT in the list. */
-var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],code:null,meas:null,set:{pc:true,cc7:true,mtc:false,offTc:'00:00:00:00',mrate:'exact',early:30,tcsrc:'mtc',fade:0,ltcDev:'',ltcName:'',ltcCh:0}};
+var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],code:null,meas:null,set:{pc:true,cc7:true,mtc:false,offTc:'00:00:00:00',mrate:'exact',early:30,tcsrc:'mtc',fade:0,remote:false,ltcDev:'',ltcName:'',ltcCh:0}};
 try{Object.assign(CTL.set,JSON.parse(localStorage.getItem('stagewall-ctl')||'{}'))}catch(e){}
 // settings saved before 1.3.1 kept the start time in seconds: keep it as timecode text
 if(typeof CTL.set.off==='number'){const t=CTL.set.off,z=n=>String(n).padStart(2,'0');CTL.set.offTc=`${z(Math.floor(t/3600))}:${z(Math.floor(t/60)%60)}:${z(Math.floor(t)%60)}:${z(Math.round((t%1)*25))}`;delete CTL.set.off}
@@ -3144,6 +3160,7 @@ function ctlWake(){
 function ctlRun(m){
   if(NETP||!m)return;
   if(m.cmd==='artnet-tc'){ctlArtnet(m);return}
+  if(m.cmd==='off'){toast('Another system sent a show control command, but show control is off. Switch it on in File ▸ Show Control.');return}
   if(!['volume','display-volume','display-audio','blackout','master','slides'].includes(m.cmd))ctlWake();
   const i=state.scenarios.findIndex(c=>c.id===ctlLive());
   switch(m.cmd){
@@ -3172,7 +3189,7 @@ setInterval(()=>{if(NETP||!window.stagewall||!window.stagewall.control)return;co
     timecode:CTL.tc!=null&&Date.now()-CTL.tcAt<1000?ctlTcText(CTL.tc):null,scenarios:state.scenarios.map((c,k)=>({number:k+1,name:c.name})),
     slides:slLive().slice(0,1).map(({l})=>({file:l.deck||'',page:slNow(l),pages:slN(l)}))[0]||null,blackout:!!MASTER.bo.to,master:+MASTER.lvl.to.toFixed(3),
     displays:netAdopted().filter(id=>netNum(id)).map(id=>{const p=netPlayer(id);return {number:netNum(id),name:p&&p.info&&p.info.name||null,online:!!(p&&p.online),audio:netAudioOn(id),volume:netVol(id)}}).sort((a,b)=>a.number-b.number)})},500);
-if(!NETP&&window.stagewall&&window.stagewall.control)window.stagewall.control.on(ctlRun);
+if(!NETP&&window.stagewall&&window.stagewall.control){window.stagewall.control.on(ctlRun);window.stagewall.control.remote(CTL.set.remote)}
 
 /* MIDI: Program Change n starts scenario n+1, CC 7 is the volume, and MTC (quarter frames and full-frame
    messages) gives the timecode */
@@ -3312,6 +3329,7 @@ function ctlChange(t){
   else CTL.set[k]=t.value;
   if(k==='ltcDev')CTL.set.ltcName=t.value?t.selectedOptions[0].textContent:'';
   if(k==='mtc')CTL.route=null;
+  if(k==='remote')window.stagewall.control.remote(CTL.set.remote);
   if(['tcsrc','ltcDev','ltcCh'].includes(k)){Object.assign(CTL,{meas:null,code:null,qf:[],ltcR:null,tc:null,tcPrev:null,tcAt:0,tcMoveAt:0,route:null});if(k==='tcsrc')ctlArtnetListen();ltcStart()}
   ctlSave();ctlPanel();return true}
 
@@ -3341,7 +3359,9 @@ function ctlPanel(onlyIfOpen){
   if(typeof TCR==='object'&&TCR.d)tcrDraw();
   const d=CTL.dlg;if(!d)return;const I=CTL.info||{},ip=(I.ips||[])[0]||'this-computer';
   d.innerHTML=`<h3 style="margin:0 0 4px">Show Control</h3>
-  <p style="margin:0 0 12px;opacity:.75">Start scenarios, play, pause, set volumes and switch display computers' audio from Stream Deck / Companion, QLab, a lighting desk or any system that sends OSC, HTTP or MIDI. Only computers on the local network are answered.</p>
+  <p style="margin:0 0 12px;opacity:.75">Start scenarios, play, pause, set volumes and switch display computers' audio from Stream Deck / Companion, QLab, a lighting desk or any system that sends OSC, HTTP or MIDI.</p>
+  <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="remote"${CTL.set.remote?' checked':''}> Allow control over the network (HTTP and OSC)</label>
+  <small style="display:block;opacity:.75">There is no password: when this is on, every computer on this network can control the show. The phone remote and MIDI work without it.</small>
   <h4 style="margin:10px 0 4px">HTTP · port ${I.http||47815}${I.running&&!I.running.http?' <span style="color:#e5484d">(port in use: not available)</span>':''}</h4>
   <code style="display:block;white-space:pre-wrap;opacity:.9;line-height:1.6">http://${esc(ip)}:${I.http||47815}/go/3     (or /go/Intro: by name)
 /next   /prev   /play   /pause   /toggle
@@ -4116,7 +4136,7 @@ async function dkRun(key,s,l,warm){
     r.video=dkVid(r.stream);r.ok=true;r.say='';dkRan(key);r.stream.getVideoTracks()[0].onended=()=>{if(!r.dead)dkOff(key)};
     for(const [k,w] of DK.want)if(w.key===key){DK.want.delete(k);dkOffer(w.from,key)}
   }catch(e){fail(String(e&&e.message||e))}}
-/* StageWall's own player (chromium/player.js): the file is prepared here (pptx.js), its pictures arrive one by one, and videos and sounds are added on top */
+/* StageWall's own player (chromium/player.js): the file is prepared here, its pictures arrive one by one, and videos and sounds are added on top */
 const dkPrep=new Map();
 async function dkPlay(r,key,s,l,f,fail){
   const name=l.deck||f.name,key_=/\.key$/i.test(name),x=key_||/\.(pptx|ppsx)$/i.test(name),b=await dkApi().bytes(f.h?{hash:f.h}:{path:f.__path||window.stagewall.filePath(f)});if(r.dead)return;if(!b)return fail('Waiting for the file…',true);
@@ -5344,7 +5364,7 @@ function netNotReady(id){if(!netOn()||NETP)return null;
 function netClockNow(){if(!netOn()||NETP||netHolding()||NET.free)return;const sk=NET.seekN||0,m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now(),sk}:{t:'clock',T,playing,active:state.active,at:Date.now(),sk};m.w=!!netNotReady(m.active);m.rev=NET.rev;NET.api.send(m)} // sk counts your seeks, which displays follow at once
 function netClockSoon(){if(!netOn()||NETP)return;clearTimeout(NET.clT);NET.clT=setTimeout(netClockNow,30)}
 function netGo(id,hold){if(!netOn()||NETP)return;if(NET.goSent!==id)NET.api.send({t:'go',id,hold:!!hold,at:Date.now(),w:!!netNotReady(id),rev:NET.rev});netClockNow();if(NET.pubKick)NET.pubKick();
-  const f=netPlayersOnline().length&&netNotReady(id);if(f)setTimeout(()=>toast(`${(f.name||'Its media')} is still being ${mcHeld(f)?'converted':'prepared'}. The displays keep their picture until it is there.`),60)} // (goSent: they know already, tcroute.js)
+  const f=netPlayersOnline().length&&netNotReady(id);if(f)setTimeout(()=>toast(`${(f.name||'Its media')} is still being ${mcHeld(f)?'converted':'prepared'}. The displays keep their picture until it is there.`),60)} // (goSent: they know already)
 // Wall Patch: output screens shown on display computers
 function netAssignAll(){if(!netOn()||NETP||netHolding())return; // not before Production has taken over the displays' outputs
   const all={};
@@ -5778,34 +5798,15 @@ body.netp{background:#000}
 #plscr .num.none{color:#6b7283;font-size:min(2.6vh,4vw);letter-spacing:.08em;text-transform:none}
 #plscr .bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:14px 22px;color:#7d8597;font-size:13px}
 #plscr .bar .s{flex:1;display:flex;align-items:center;gap:10px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#plscr .bar button{background:transparent;border:1px solid #2a2f3b;color:#9aa2b3;min-height:28px;font-size:12px}
 #plscr .pwr{position:absolute;left:50%;top:12vh;transform:translateX(-50%);background:#1d1607;border:1px solid #ffb23f;color:#ffd38a;border-radius:10px;padding:12px 20px;font:600 16px Inter,sans-serif}
-#plscr .det{position:absolute;inset:0;overflow:auto;display:flex;justify-content:center;padding:6vh 24px;background:rgba(0,0,0,.92)}
-#plscr .det[hidden]{display:none}
-#plscr .card{width:min(760px,100%)}
-#plscr h1{font:700 34px 'Space Grotesk',Inter,sans-serif;margin:0 0 4px}#plscr h1 i{font-style:normal;color:var(--acc)}
-#plscr .sub{color:var(--mu);margin:0 0 26px}
-#plscr .box{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:16px 18px;margin:12px 0}
-#plscr h4{margin:0 0 10px;font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
-#plscr .big{font:600 20px 'Space Grotesk',Inter,sans-serif;display:flex;align-items:center;gap:10px}
-#plscr .ndot{width:12px;height:12px;border-radius:50%;background:#59606f;display:inline-block;flex:none}#plscr .ndot.on{background:#21c7a8}#plscr .ndot.warn{background:#ffb23f}
-#plscr .row{display:flex;gap:8px;align-items:center;margin-top:10px}#plscr .row input{flex:1}
-#plscr ul{list-style:none;margin:6px 0 0;padding:0}#plscr li{padding:4px 0;display:flex;gap:8px}#plscr li span{color:var(--mu)}
-#plscr .m{color:var(--mu);font-size:13px}`;
+#plscr .ndot{width:12px;height:12px;border-radius:50%;background:#59606f;display:inline-block;flex:none}#plscr .ndot.on{background:#21c7a8}#plscr .ndot.warn{background:#ffb23f}`;
   document.head.appendChild(st);
   const d=document.createElement('div');d.id='plscr';document.body.appendChild(d);
   let it=0;const wake=()=>{d.classList.remove('idle');clearTimeout(it);it=setTimeout(()=>d.classList.add('idle'),3000)};d.addEventListener('mousemove',wake);wake();
-  d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.id==='pl-det'){NET.det=!NET.det;netScreen();return}
-    if(b.dataset.dir){const x=NET.dirs.find(x=>x.id===b.dataset.dir);if(x){try{localStorage.setItem('ledviz-netdir',x.id)}catch(e){}netFind('http://'+x.host+':'+x.port,x.name,true)}}
-    if(b.id==='pl-man'){const v=$('pl-addr').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(v){NET.api.set({director:v});if(NET.es){NET.es.close();NET.es=null}netFind('http://'+(v.includes(':')?v:v+':47810'),v,true)}}
-    if(b.id==='pl-name'){const v=$('pl-nm').value.trim();if(v)NET.api.set({name:v}).then(i=>{NET.info=i;netStatusPost();netScreen()})}
-    if(b.id==='pl-dir'){NET.api.mode('director')}});
   d.addEventListener('keydown',e=>e.stopPropagation());
 }
 function netScreen(){
-  const d=$('plscr');if(!d)return;const I=NET.info||{},nScr=state&&state.ao?state.ao.screens.length:0;
-  const outs=Object.entries(OUT.devs).filter(([,v])=>v&&v.kind==='display').map(([sid,v])=>{const sc=aoScr(sid),ds=dispOf(v);return `<li>${esc(sc?sc.name:'?')} <span>${sc?sc.w+'×'+sc.h:''}</span> → ${esc(ds?ds.label:'display not connected')}</li>`});
+  const d=$('plscr');if(!d)return;const I=NET.info||{};
   const stTxt={on:'Connected to '+NET.dirName,wait:'Connecting to '+NET.dirName+'…',lost:'Lost the Director, reconnecting…',off:'Waiting to be added by StageWall Production'}[NET.conn];
   const num=NET.num||(()=>{try{return +localStorage.getItem('ledviz-netnum')||0}catch(e){return 0}})();
   const sync=NET.serr!=null&&NET.conn==='on'?(Math.abs(NET.serr)<1?'in sync':'catching up'):'';
@@ -5818,10 +5819,10 @@ function netScreen(){
   ${NET.power?`<div class="pwr">${esc(NET.power)}</div>`:''}
   <div class="bar"><span class="s"><span class="ndot ${NET.conn==='on'?'on':NET.conn==='off'?'':'warn'}"></span>${esc(line)}</span></div>`;
 }
-// before every connection the display computer asks whether that is really its Production (pair.js), until it is; choose: picked on this screen
-async function netFind(base,name,choose){
+// before every connection the display computer asks whether that is really its Production (pair.js), until it is
+async function netFind(base,name){
   const me=NET.finding={};NET.base=base;NET.dirName=name||base;if(NET.conn!=='lost')NET.conn='wait';netScreen();
-  for(;;){const ok=choose?await NET.api.choose(base):await NET.api.check(base);if(NET.finding!==me)return;if(ok)break;await new Promise(r=>setTimeout(r,1000));if(NET.finding!==me)return}
+  for(;;){const ok=await NET.api.check(base);if(NET.finding!==me)return;if(ok)break;await new Promise(r=>setTimeout(r,1000));if(NET.finding!==me)return}
   NET.finding=null;netConnect(base,name)}
 function netConnect(base,name){NET.finding=null;
   if(NET.es){NET.es.close();NET.es=null}NET.base=base;NET.dirName=name||base;NET.conn='wait';NET.err='';netScreen();netHereCheck();
@@ -6012,12 +6013,12 @@ async function mirTick(o){
     if(!r||r.error){const e=(r&&r.error)||'The show couldn\'t be copied';if(M.err!==e){M.err=e;M.busy=false;netRender(true)}return}
     if(!r.same)await mirLoad(M,r);
     const was=M.err||M.busy||M.at!==new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});M.err='';M.busy=false;M.name=r.name||M.name;M.at=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(was)netRender(true);
-  }catch(e){console.error('backup copy',e)}finally{NET.mirRun=false}
+  }catch(e){console.error('backup copy',e);M.err='The show couldn\'t be opened here: '+(e.message||e);M.busy=false;netRender(true)}finally{NET.mirRun=false}
 }
 async function mirLoad(M,r){
   const st=JSON.parse(r.json),pj=JSON.stringify(st.project||null);
   if(PRJ&&PRJ.file===r.file&&M.pj===pj&&M.rev){showUnstamp(st);delete st.project;delete st.packed;load(st);commit();clearTimeout(prjAutosave.t)} // only the show changed: the media stay loaded
-  else{if(!PRJ||PRJ.file!==r.file)await prjLeave();const rd=await PRJAPI.read(r.file);if(!rd||rd.error)throw new Error('unreadable');await prjOpenRead(rd);clearTimeout(prjAutosave.t)}
+  else{if((!PRJ||PRJ.file!==r.file)&&!await prjLeave(true))throw new Error('the project that is open here can\'t be saved');const rd=await PRJAPI.read(r.file);if(!rd||rd.error)throw new Error('unreadable');await prjOpenRead(rd);clearTimeout(prjAutosave.t)}
   M.pj=pj;M.rev=r.rev}
 async function netBackupTakeover(){
   NET.bkInCharge=true;NET.bkState='charge';NET.bkAt=new Date().toLocaleTimeString();bkSave();
@@ -6028,6 +6029,11 @@ async function netBackupTakeover(){
   netRender(true);
 }
 setTimeout(()=>{if(!NETP&&NET.api&&NET.api.onMirror)NET.api.onMirror(m=>{const M=NET.mir=NET.mir||{};M.busy=true;M.err='';M.name=m.name;M.p=m.p;netRender()})},0);
+// another Production wants this one's show, as its backup: somebody has to allow it here, once. A bar, so the show goes on behind it
+setTimeout(()=>{if(NETP||!NET.api||!NET.api.onBackupAsk)return;NET.api.onBackupAsk(m=>{if($('bk-ask'))return;
+  const b=document.createElement('div');b.id='bk-ask';b.setAttribute('role','alert');b.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:9998;max-width:min(680px,92vw);display:flex;gap:10px;align-items:center;background:#1b2130;border:1px solid #4f7bff;padding:10px 12px 10px 16px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
+  b.innerHTML=`<span><b>${esc(m.name)}</b> (${esc(m.ip)}) wants a copy of your show and its media, as a backup.</span><button data-n style="flex:none">Don't Allow</button><button data-y class="pri" style="flex:none">Allow</button>`;
+  b.onclick=e=>{const y=e.target.closest('[data-y]');if(!y&&!e.target.closest('[data-n]'))return;NET.api.backupAnswer(m.pub,!!y);b.remove()};document.body.appendChild(b)})},0);
 setInterval(netBackupTick,1000);
 // a display computer led by Production: connected, not running free, and hearing its clock (sent 4 times a
 // second); when Production goes quiet it loops and moves on by itself instead of waiting at a scenario's end
@@ -6517,8 +6523,6 @@ if(!NETP)setInterval(foTick,500);
 var ROLE={op:false,h:'',salt:'',rh:'',bad:0,until:0};
 try{Object.assign(ROLE,JSON.parse(localStorage.getItem('ledviz-role')||'{}'),{bad:0,until:0})}catch(e){}
 if(/[?&]resetpin=1/.test(location.search)){ROLE.op=false;ROLE.h=ROLE.salt=ROLE.rh='';try{localStorage.removeItem('ledviz-role');localStorage.setItem('ledviz-lock','0')}catch(e){}}
-// the master PIN works wherever the PIN is asked; as Admin you can then set a new PIN
-const ROLE_MASTER='0000';
 const roleSave=()=>{try{localStorage.setItem('ledviz-role',JSON.stringify({op:ROLE.op,h:ROLE.h,salt:ROLE.salt,rh:ROLE.rh}))}catch(e){}};
 async function rolePinHash(pin,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']),b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:120000},k,256);return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 async function rolePinSet(pin){ROLE.salt=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');ROLE.h=await rolePinHash(pin,ROLE.salt);return roleCodeNew()}
@@ -6538,7 +6542,7 @@ async function roleForgot(){
 // asks for the PIN; true when it was right
 async function rolePin(title,ok){let note='';
   for(;;){if(roleWait())return false;
-    const v=await swAsk({title,text:note+'Type the PIN.',input:'password',ok,extra:'Forgot PIN?',extraV:-1});if(v==null)return false;if(v===-1){if(await roleForgot())return true;note='';continue}if((String(v).trim()===ROLE_MASTER||await rolePinHash(String(v).trim(),ROLE.salt)===ROLE.h)){ROLE.bad=0;return true}
+    const v=await swAsk({title,text:note+'Type the PIN.',input:'password',ok,extra:'Forgot PIN?',extraV:-1});if(v==null)return false;if(v===-1){if(await roleForgot())return true;note='';continue}if(await rolePinHash(String(v).trim(),ROLE.salt)===ROLE.h){ROLE.bad=0;return true}
     roleWrong();note='That PIN isn\'t right. '}}
 function roleApply(){slkSet(SLK.on)}
 async function roleSet(op){if(op===ROLE.op)return true;
@@ -6784,7 +6788,7 @@ function makeAudio(f,direct){
   }).catch(()=>{});
   if(!direct)routeAudio(au);return au;
 }
-// an audio track: used at once, and converted to WAV in the background when it is something else (scripts/media.js)
+// an audio track: used at once, and converted to WAV in the background when it is something else
 function loadAudio(f){
   if(!f)return;
   const old=curAudio();if(old&&![...audioMap.entries()].some(([k,v])=>k!==state.active&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}

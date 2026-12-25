@@ -13,12 +13,15 @@
 //                      /stagewall/master 0.6 [fade s]   (every output's brightness, 0–1 or 0–100)
 //   HTTP also          /blackout/on  /blackout/off  /blackout/toggle  /blackout/on/2.5 (fade s)  /master/60  /master/60/2
 //   Art-Net timecode (ArtTimeCode, UDP port 6454), only while Show Control's timecode source is Art-Net
-// Only computers on the local network are answered. The page does the work (the same as its buttons).
+// Off until it is switched on in Production (File ▸ Show Control). Only computers on the local network are answered. The page does the work (the same as its buttons).
 const http = require('http'), dgram = require('dgram'), os = require('os');
 const HTTP_PORT = 47815, OSC_PORT = 47816, ARTNET_PORT = 6454;
 
 module.exports = function setupControl({ ipcMain, getWin, phone }) {
   let status = { scenario: null, playing: false };
+  // switched on in the page (CTL.set.remote); the phone remote has its own key, and Art-Net timecode its own switch
+  let on = false, told = false; ipcMain.on('control-remote', (_e, v) => { on = !!v; });
+  const refuse = () => { if (!told) told = run('off'); };
   ipcMain.on('control-status', (_e, s) => { status = s || status; });
   ipcMain.handle('control-info', () => ({ http: HTTP_PORT, osc: OSC_PORT, artnet: ARTNET_PORT, ips: myIps(), running: { http: !!httpOk, osc: !!oscOk, artnet: !!art }, artnetError: artErr }));
 
@@ -87,6 +90,7 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
     let u, parts; try { u = new URL(req.url, 'http://x'); parts = u.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x)); } catch (e) { res.writeHead(400, cors); res.end('{"error":"This address isn\'t written correctly. Write % as %25"}'); return; }
     // the phone remote (phone.js): its volume is always in percent
     if (phone && phone.handle(req, res, parts, () => status, (p) => fromPath(p, (v) => Math.max(0, Math.min(1, (parseFloat(v) || 0) / 100))))) return;
+    if (!on) { refuse(); res.writeHead(403, cors); res.end('{"error":"Show control is off. Switch it on in StageWall Production: File, Show Control"}'); return; }
     if (!parts.length || parts[0] === 'status') { res.writeHead(200, cors); res.end(JSON.stringify(status)); return; }
     // volume and brightness are always in percent here: 1 is 1 %. (OSC: 0–1)
     const r = fromPath(parts, (v) => parseFloat(v) / 100);
@@ -101,7 +105,7 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
   const udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
   const str = (b, o) => { let e = o; while (e < b.length && b[e] !== 0) e++; return [b.toString('utf8', o, e), (e + 4) & ~3]; };
   function osc(b) {
-    if (b.toString('utf8', 0, 8) === '#bundle\0') { let o = 16; while (o + 4 <= b.length) { const n = b.readInt32BE(o); osc(b.subarray(o + 4, o + 4 + n)); o += 4 + n; } return; }
+    if (b.toString('utf8', 0, 8) === '#bundle\0') { let o = 16; while (o + 4 <= b.length) { const n = b.readInt32BE(o); if (n < 1 || n > b.length - o - 4) return; osc(b.subarray(o + 4, o + 4 + n)); o += 4 + n; } return; }
     let [addr, o] = str(b, 0); let tags = ''; if (b[o] === 0x2c) { [tags, o] = str(b, o); tags = tags.slice(1); }
     const args = [];
     for (const t of tags) {
@@ -130,7 +134,7 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
     }
     fromPath(parts, (v) => { v = parseFloat(v); return v > 1 ? v / 100 : v; });
   }
-  udp.on('message', (b, rinfo) => { if (!local(rinfo.address)) return; try { osc(b); } catch (e) {} });
+  udp.on('message', (b, rinfo) => { if (!local(rinfo.address)) return; if (!on) return refuse(); try { osc(b); } catch (e) {} });
   udp.on('error', () => { oscOk = false; });
   udp.bind(OSC_PORT, () => { oscOk = true; });
 

@@ -1,5 +1,5 @@
 // Remote desktop for display computers: the Director that added a display computer can see its screens
-// and use its mouse and keyboard. The picture is live video, sent by the page (WebRTC, net_page.js rc…): here it only gets
+// and use its mouse and keyboard. The picture is live video, sent by the page (WebRTC): here it only gets
 // the screen's capture id. Where that can't work, pictures one by one (MJPEG over HTTP) from Electron's desktopCapturer;
 // input goes through the system: Windows (user32 via a PowerShell helper), macOS (CoreGraphics events via
 // a JavaScript-for-Automation helper; needs Accessibility and Screen Recording permission) and Linux (xdotool).

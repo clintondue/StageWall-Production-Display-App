@@ -1,6 +1,6 @@
 // Live presentations: PowerPoint and Keynote files played by the real program, with their transitions, animations, video
 // and sound. This file starts the show, sends it Next / Previous / a slide number, says where it is, and finds its window;
-// the page captures that window and shows it as a layer (scripts/decks.js), or sends it on to computers that can't run it.
+// the page captures that window and shows it as a layer, or sends it on to computers that can't run it.
 //   Windows: PowerPoint, through its automation interface (one PowerShell helper that takes a command per line)
 //   Mac:     PowerPoint and Keynote, through AppleScript
 //   Tests:   LibreOffice, through tests' own helper (STAGEWALL_TEST_DECK = a program that speaks the same lines)
