@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-FigwUWE+An13nD+UveQaxNcI+CYk0DrIuWETGvlbQlo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-owB3jxh+J2kInlQZkOgaOxDNFrrPaq5Iqxub42N2NMA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -326,8 +326,6 @@ let outFade=1,lastLoopT=0; // crossfade level for the video outputs; time of the
 const screenMedia=new Map(),showMedia=new Map(),audioMap=new Map();
 const curAudio=()=>audioMap.get(state.active)||null;
 const mk2=id=>state.active+':'+id;
-function stopVA(m){if(m?.au&&![...screenMedia.values()].some(x=>x!==m&&x.au===m.au)){m.au.el.pause();try{URL.revokeObjectURL(m.au.el.src)}catch(e){}}}
-function inUse(el){return [...screenMedia.values()].some(m=>m.el===el)||[...showMedia.values()].some(m=>m===el)}
 function syncVideos(){if(LV){lvSyncVideos();return}
   lyMark(state.screens);
   const live=new Set([state.content==='media'?media:null,...state.screens.map(s=>s.src==='media'?screenMedia.get(mk2(s.id))?.el:null),...state.screens.flatMap(s=>layerEls(s))]);
@@ -1219,7 +1217,7 @@ function renderModelProps(md,R){
   <div class="row"><button id="b-mfloor">Sit on floor</button><button id="b-mdel" class="danger">Remove</button></div>`;
   for(const el of R.querySelectorAll('[data-mk]')){const k=el.dataset.mk;if(el.type==='checkbox')el.checked=md[k];else el.value=md[k]}
   $('b-mfloor').onclick=()=>{md.pivot.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(md.pivot);md.y=+(md.y-bb.min.y).toFixed(3);applyModel(md);renderProps()};
-  $('b-mdel').onclick=()=>removeModel(md);
+  $('b-mdel').onclick=()=>askRemoveModel(md);
   renderMCalc(md);
 }
 function renderMCalc(md){
@@ -1244,6 +1242,7 @@ function addModel(name,text){
   pivot.userData.model=m.id;modelGroup.add(pivot);models.push(m);applyModel(m);select(m.id);
   return m;
 }
+async function askRemoveModel(m){if(await swAsk({title:`Delete ${m.name}?`,text:'Undo can\'t bring a 3D model back.',ok:'Delete',cancel:'Keep'}))removeModel(m)}
 function removeModel(m){
   modelGroup.remove(m.pivot);m.pivot.traverse(o=>{if(o.geometry)o.geometry.dispose()});
   models.splice(models.indexOf(m),1);if(state.sel===m.id)state.sel=null;select(state.sel);
@@ -1443,7 +1442,7 @@ function startRename(id){
 $('sc-add').onclick=()=>{
   const a=act();a.snap=snap();
   let n=state.scenarios.length+1;while(state.scenarios.some(c=>c.name==='Scenario '+n))n++;
-  let k=1;while(state.scenarios.some(c=>c.id==='c'+k)||lyBin.has('c'+k))k++;
+  let k=1;while(state.scenarios.some(c=>c.id==='c'+k))k++;
   const c={id:'c'+k,name:'Scenario '+n,snap:snap(),end:'loop'};Object.assign(c.snap,{content:'black',tin:0,tout:null,avol:1,amute:false,ach:'',xa:[]});c.snap.screens.forEach(s=>{s.src='';s.layers=[]});
   state.scenarios.splice(state.scenarios.indexOf(a)+1,0,c);if(LV||playing)cueScn(c.id);else{T=0;applySnap(c)}renderAll();commit();
   startRename(c.id);
@@ -1453,7 +1452,7 @@ $('sc-del').onclick=()=>{
   const b=$('sc-del');if(state.scenarios.length<2)return;
   if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Confirm delete';clearTimeout(delTimer);delTimer=setTimeout(()=>{b.classList.remove('arm');b.textContent='Delete'},3000);return}
   clearTimeout(delTimer);b.classList.remove('arm');b.textContent='Delete';
-  const i=state.scenarios.indexOf(act());{const id=state.active;binPut(id,k=>scnOfKey(k)===id)}state.scenarios.splice(i,1);
+  const i=state.scenarios.indexOf(act());{const id=state.active;mediaDrop(k=>scnOfKey(k)===id)}state.scenarios.splice(i,1);
   applySnap(state.scenarios[Math.min(i,state.scenarios.length-1)]);
 };
 function renderAll(){queueMicrotask(()=>{tickL=0;renderTracks()});renderScn();syncScreens();renderList();renderModels();renderProps();renderGlobals();renderStats();dirty=true;if(AO.open)aoRefresh()}
@@ -1502,7 +1501,7 @@ function addToAll(s){
   }
 }
 function removeFromAll(id){
-  binPut(':'+id,k=>{const q=k.slice(k.indexOf(':')+1);return k.includes(':')&&(q===id||q.startsWith(id+'#'))});
+  mediaDrop(k=>{const q=k.slice(k.indexOf(':')+1);return k.includes(':')&&(q===id||q.startsWith(id+'#'))});
   for(const c of state.scenarios){if(c.id===state.active||!c.snap)continue;
     c.snap.screens=c.snap.screens.filter(x=>x.id!==id);if(c.snap.sel===id)c.snap.sel=c.snap.screens[0]?.id||null;
   }
@@ -1534,13 +1533,6 @@ function mediaEl(file){
   if(mcType(file).startsWith('video')){const v=document.createElement('video');if(file.__url)v.crossOrigin='anonymous';v.src=url;v.muted=true;v.loop=true;v.playsInline=true;if(playing)v.play().catch(()=>{});v.onloadeddata=()=>dirty=true;v._file=file;hapMaybe(v,file,file.name,file.type);return v}
   const i=new Image();if(file.__url)i.crossOrigin='anonymous';i.onload=()=>dirty=true;i.src=url;i._file=file;return i;
 }
-function loadMedia(file){
-  if(!file)return;
-  const old=media;showMedia.delete(state.active);
-  if(old&&!inUse(old)){old.pause?.();URL.revokeObjectURL(old.src)}
-  media=mediaEl(file);showMedia.set(state.active,media);
-  state.content='media';renderGlobals();renderProps();dirty=true;
-}
 /* layers: a screen's base content is layer 1; s.layers holds the layers stacked above it.
    Each layer has its own content; a layer's media is stored per scenario under "scenario:screen#layer". */
 const lkey=(s,l)=>mk2(s.id)+'#'+l.id+slSuffix(l);
@@ -1548,7 +1540,7 @@ const LSRC=[['media','Media'],['test','Test pattern'],['bars','Colour bars'],['s
 function layerEls(s,pre){const k=(pre||state.active)+':'+s.id+'#';return (s.layers||[]).filter(l=>l.src==='media').map(l=>screenMedia.get(k+l.id+slSuffix(l))?.el).filter(Boolean)}
 function addLayer(s){
   s.layers=Array.isArray(s.layers)?s.layers:[];
-  let n=1;while(s.layers.some(l=>l.id==='L'+n)||lyBin.has(mk2(s.id)+'#L'+n))n++;
+  let n=1;while(s.layers.some(l=>l.id==='L'+n))n++;
   s.layers.push({id:'L'+n,src:'media',fit:'contain'});
   dirty=true;renderProps();renderTracks();commit();
 }
@@ -1752,8 +1744,7 @@ function videoAudios(scn,pre){
 }
 function loadScreenMedia(s,file){
   if(!file||!s)return;if(slIs(file)){slLoad(s,null,file);return} // slides go on a layer of their own
-  const key=mk2(s.id),old=screenMedia.get(key);screenMedia.delete(key);stopVA(old);
-  if(old&&!inUse(old.el)){old.el.pause?.();URL.revokeObjectURL(old.el.src)}
+  const key=mk2(s.id);mediaDrop(k=>k===key);
   screenMedia.set(key,{el:mediaEl(file),name:file.name});
   s.src='media';dirty=true;renderProps();renderList();commit();
   audioFromVideo(file,screenMedia.get(key));
@@ -1900,9 +1891,24 @@ function dlFrame(){
 }
 
 /* history & persistence */
+// Undo steps: the show as text (j) and the media that was in it (m), so Undo and Redo also bring back what was deleted or replaced
 let hist=[],hi=-1;
+const MEDIA=[showMedia,audioMap,screenMedia],scnOfKey=k=>k.split(/[:~]/)[0];
+const mediaNow=()=>MEDIA.map(M=>new Map(NETP?[]:M)); // (a display computer has no Undo)
+const mediaEls=([S,A,E])=>new Set([...S.values(),...[...A.values()].map(a=>a.el),...[...E.values()].flatMap(m=>[m.el,m.au&&m.au.el])].filter(Boolean));
+const mediaSame=(a,b)=>a.every((M,i)=>M.size===b[i].size&&[...M].every(([k,v])=>b[i].get(k)===v));
+// no longer in the show: it stops, and is forgotten unless an Undo step still has it
+function letGo(el){if(!el)return;el.pause?.();if(hist.some(h=>mediaEls(h.m).has(el)))return;hapRelease(el);if(el.src?.startsWith('blob:'))URL.revokeObjectURL(el.src)}
+function mediaDrop(of){ // of: which places in the media maps
+  const G=[];for(const M of MEDIA)for(const [k,v] of [...M])if(of(k)){M.delete(k);G.push(v.el||v,v.au&&v.au.el)}
+  const U=mediaEls(MEDIA);for(const el of G)if(!U.has(el))letGo(el)}
+function histForget(L){const U=mediaEls(MEDIA);for(const el of new Set(L.flatMap(h=>[...mediaEls(h.m)])))if(!U.has(el))letGo(el)}
+function histTo(i){
+  hist[hi].m=mediaNow();hi=i;const h=hist[i],was=mediaEls(MEDIA);MEDIA.forEach((M,k)=>{M.clear();for(const [a,v] of h.m[k])M.set(a,v)});
+  const U=mediaEls(MEDIA);for(const el of was)if(!U.has(el))el.pause?.();
+  load(JSON.parse(h.j));save();netState()}
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
-function commit(){scrPosSync();if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save();netState()}
+function commit(){scrPosSync();if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];if(h&&h.j===j&&mediaSame(h.m,m))return;const gone=hist.splice(hi+1);hist.push({j,m});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save();netState()}
 // a show comes from a file or the network: numbers have to be numbers, and only names and texts (which are always written with esc())
 // may hold characters that mean something in a page
 const SHOW_NUM=new Set('pw ph panW panH pitch curve x y z rx ry rz fx fy bright w h p a ix iy iw ih rot op br ct r g b t gam soft tin tout avol fade speed pages pg n scale unit0 in out dur t0 l0 mi mf cl cr ctp cb vol'.split(' ')),SHOW_TEXT=new Set(['name','text','deck','dev','label','title','note']);
@@ -1910,19 +1916,19 @@ function showClean(v,k){
   if(typeof v==='string'){if(SHOW_NUM.has(k)&&v.trim()!==''&&isFinite(+v))return +v;return SHOW_TEXT.has(k)?v:/[<>"`]/.test(v)?v.replace(/[<>"`]/g,''):v}
   if(Array.isArray(v)){for(let i=0;i<v.length;i++)v[i]=showClean(v[i],k);return v}
   if(v&&typeof v==='object'){for(const q of Object.keys(v)){if(q==='__proto__'||/[<>"`]/.test(q)){delete v[q];continue}v[q]=showClean(v[q],q)}}return v}
-function load(st){if(st)showClean(st,'');queueMicrotask(lvAfterLoad);POSB=null;queueMicrotask(scrBase);queueMicrotask(lyBack);
+function load(st){if(st)showClean(st,'');queueMicrotask(lvAfterLoad);POSB=null;queueMicrotask(scrBase);
   const base=sample();
   st=Object.assign(base,st||{});
   st.out={w:+st.out?.w||3840,h:+st.out?.h||2160};
   st.comp={w:+st.comp?.w||1920,h:+st.comp?.h||1080};
   let max=0;st.screens=(Array.isArray(st.screens)?st.screens:[]).map(o=>{const s=Object.assign(mk({}),o);s.id=String(s.id);const n=parseInt(s.id.slice(1));if(n>max)max=n;return s});
-  for(const k of [...screenMedia.keys(),...(lyBin||new Map()).keys()]){const m=/:s(\d+)/.exec(k);if(m)max=Math.max(max,+m[1])} // (a new screen never gets the id of a deleted one)
+  for(const k of screenMedia.keys()){const m=/:s(\d+)/.exec(k);if(m)max=Math.max(max,+m[1])} // (a new screen never gets the id of a deleted one)
   uid=max+1;
   for(const c of st.scenarios||[])if(c&&c.snap){c.snap.ach=c.snap.ach||'';c.snap.xa=c.snap.xa||[]}
   state=st;ensureScn();fixUid();aoPrune();media=showMedia.get(state.active)||null;syncVideos();atlasKey='';renderAll();
 }
-function undo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi>0){hi--;load(JSON.parse(hist[hi]));save()}}
-function redo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi<hist.length-1){hi++;load(JSON.parse(hist[hi]));save()}}
+function undo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi>0)histTo(hi-1)}
+function redo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi<hist.length-1)histTo(hi+1)}
 $('b-undo').onclick=undo;$('b-redo').onclick=redo;
 
 addEventListener('keydown',e=>{
@@ -1932,7 +1938,7 @@ addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}
   if(/^[1-9]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const c=state.scenarios[+e.key-1];if(c)goScn(c.id);return}
   if(k==='w')setMode('translate');else if(k==='e')setMode('rotate');
-  else if(k==='delete'||k==='backspace'){const md=modelById(state.sel);if(md){e.preventDefault();removeModel(md)}else if(cur()){e.preventDefault();del()}}
+  else if(k==='delete'||k==='backspace'){const md=modelById(state.sel);if(md){e.preventDefault();askRemoveModel(md)}else if(cur()){e.preventDefault();del()}}
   else if(k===' '){e.preventDefault();$('b-play').click()}
 });
 
@@ -1999,7 +2005,7 @@ async function saveShow(name){
 $('b-save').onclick=askSave;
 // for another show: Undo doesn't go back into the one before
 function clearAllMedia(){
-  hist=[];hi=-1;for(const k of [...lyBin.keys()])binDrop(k);
+  const old=hist;hist=[];hi=-1;histForget(old);
   const els=new Set([...showMedia.values(),...[...screenMedia.values()].map(m=>m.el),...[...screenMedia.values()].map(m=>m.au?.el),...[...audioMap.values()].map(a=>a.el)]);
   els.forEach(el=>{if(!el)return;hapRelease(el);el.pause?.();try{URL.revokeObjectURL(el.src)}catch(e){}});
   showMedia.clear();screenMedia.clear();audioMap.clear();media=null;
@@ -2658,6 +2664,8 @@ function liveEl(label){
     const L=await liveDevices(),d=label?L.find(x=>x.label===label):L[0];
     if(!d){setTimeout(()=>LIVE.els.delete(label),5000);return} // not on this computer: look again in 5 s
     const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:d.id},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:60}}});
+    // unplugged, or it reset itself: look for it again
+    st.getVideoTracks()[0].onended=()=>{if(LIVE.els.get(label)===e)LIVE.els.delete(label);dirty=true;if(LV)LV.dirty=true};
     e.el.srcObject=st;await e.el.play();
   }catch(x){setTimeout(()=>LIVE.els.delete(label),5000)}})();
   return null;
@@ -2983,7 +2991,7 @@ async function mcNext(){
     // a video without sound, chosen as the audio track
     if(st.kind==='audio'&&mcKind(f)==='video'){for(const [k,a] of audioMap)if(a.file===f){a.el.pause();audioMap.delete(k)}renderTracks();syncVideos()}
     toast(J.user?`${f.name} wasn't converted. File ▸ Media Library can convert it later.`:`${f.name} couldn't be converted to ${mcFmt(st.kind)}: ${st.err}.`)}
-  else MC.total--;
+  else{MC.total--;MC.st.delete(f)} // (if Undo brings it back, it is converted then)
   MC.run=null;mcBar();if(PRJ)prjAutosave();if(MC.q.length)mcNext();else if(MC.done>0){toast(MC.done===1?`${f.name} is ready`:MC.done+' files converted and ready');MC.done=MC.total=0}
 }
 async function mcConvert(f,st,id){
@@ -3023,6 +3031,7 @@ async function mcSwap(f,n){
     for(const [k,m] of screenMedia)if(m.el&&m.el._file===f){old.add(m.el);m.el=el;m.name=n.name;if(m.au)m.au.video=el}
     media=showMedia.get(state.active)||null}
   if(au)for(const [k,a] of audioMap)if(a.file===f){old.add(a.el);audioMap.set(k,au)}
+  for(const {m:[S,A,E]} of hist){if(el){for(const [k,e] of S)if(e&&e._file===f)S.set(k,el);for(const m of E.values())if(m.el&&m.el._file===f){m.el=el;m.name=n.name;if(m.au)m.au.video=el}}if(au)for(const [k,a] of A)if(a.file===f)A.set(k,au)}
   if(au){try{au.el.currentTime=vt(au.el,T)}catch(e){}setVol(au,state.amute?0:state.avol)}
   else if(el&&el.tagName==='VIDEO')try{const t=vt(el,T);if(Math.abs(el.currentTime-t)>.06)el.currentTime=t}catch(e){}
   syncVideos();dirty=true;if(typeof LV!=='undefined'&&LV)LV.dirty=true;
@@ -3650,14 +3659,14 @@ async function slRun(cid,sid,lid,file){
   // the scenario it was added to may not be the open one any more
   const c=state.scenarios.find(x=>x.id===cid),open=cid===state.active,S=c&&(open?state.screens:c.snap&&c.snap.screens||[]).find(x=>x.id===sid);if(!S)return;
   S.layers=Array.isArray(S.layers)?S.layers:[];let L=lid&&S.layers.find(x=>x.id===lid);if(lid&&!L)return;
-  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k)||lyBin.has(cid+':'+sid+'#L'+k))k++;L={id:'L'+k,src:'media',fit:'contain'};S.layers.push(L)}
+  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k))k++;L={id:'L'+k,src:'media',fit:'contain'};S.layers.push(L)}
   const key=cid+':'+sid+'#'+L.id;slDrop(key);delete L.kind;delete L.n;
   Object.assign(L,{src:'media',pages:files.length,pg:1,auto:+L.auto||0,deck:file.name});
   files.forEach((f,i)=>screenMedia.set(key+'@'+(i+1),{el:mediaEl(f),name:file.name+' · '+(i+1)+' / '+files.length}));
   if(LV&&LV.id===cid){LV.st=null;LV.dirty=true}
   syncVideos();dirty=true;renderProps();renderList();renderTracks();commit();toast(`${file.name} → ${S.name}, ${files.length} page${files.length>1?'s':''}`+(rough?'. Converted without Keynote: check every slide, they can look different':''));if(rough)toast.t=(clearTimeout(toast.t),setTimeout(()=>$('hud').textContent='',15000))}
 // forget a layer's media: its one file, or all its pages
-function slDrop(key){for(const k of [...screenMedia.keys()])if(k===key||k.startsWith(key+'@')){const old=screenMedia.get(k);screenMedia.delete(k);stopVA(old);if(old&&!inUse(old.el)){old.el.pause?.();if(old.el.src.startsWith('blob:'))URL.revokeObjectURL(old.el.src)}}}
+function slDrop(key){mediaDrop(k=>k===key||k.startsWith(key+'@'))}
 
 /* ---------- Changing pages: the Slides buttons, ← → and Page Up / Page Down (also a presenter's clicker), and show control ---------- */
 // the slides on the outputs now: every Slides layer that is on, in the scenario that plays
@@ -4279,7 +4288,7 @@ async function dkAdd(cid,sid,lid,file){
   const f=mcFile(Object.assign({type:'application/octet-stream'},K),null,{kind:'deck'});f.__sub=kind;
   const c=state.scenarios.find(x=>x.id===cid),S=c&&(cid===state.active?state.screens:c.snap&&c.snap.screens||[]).find(x=>x.id===sid);if(!S)return;
   S.layers=Array.isArray(S.layers)?S.layers:[];let L=lid&&S.layers.find(x=>x.id===lid);if(lid&&!L)return;
-  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k)||lyBin.has(cid+':'+sid+'#L'+k))k++;L={id:'L'+k,fit:'contain'};S.layers.push(L)}
+  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k))k++;L={id:'L'+k,fit:'contain'};S.layers.push(L)}
   const lk=cid+':'+sid+'#'+L.id;dkOff(lk);slDrop(lk);for(const x of ['pages','auto'])delete L[x];Object.assign(L,{src:'deck',kind,deck:K.name,pg:1,n:0});
   screenMedia.set(lk,{el:dkHold(f),name:K.name});if(LV&&LV.id===cid){LV.st=null;LV.dirty=true}
   dirty=true;renderProps();renderList();renderTracks();commit();const E=dkE(L),h=dkHost(E);
@@ -4565,8 +4574,9 @@ async function clearMediaOpen(){
     // looked at once more: something may have been added since the list was made
     await prjSave(false);const c=cmUsed(),q=await (PRJBUSY=PRJBUSY.then(()=>PRJAPI.clearUnused(r.files.map(f=>f.rel),cmRels(c.used))).catch(()=>null));d.close();
     if(!q||q.error){toast('The files couldn\'t be cleared');return}
-    const gone=new Set(q.gone),out=el=>{const f=el&&el._file;return f&&c.rest.includes(f)&&gone.has(f.__rel)};
-    for(const M of [showMedia,screenMedia,audioMap])for(const [k,v] of [...M]){const el=M===screenMedia?v.el:v,f=M===audioMap?v.file:null;if(out(el)||f&&c.rest.includes(f)&&gone.has(f.__rel)){try{if(M!==audioMap)hapRelease(el);el.pause&&el.pause()}catch(x){}M.delete(k)}}
+    const gone=new Set(q.gone),out=f=>f&&f.__prj===PRJ.dir&&gone.has(f.__rel)&&!c.used.includes(f),L=new Set();
+    for(const M of [...MEDIA,...hist.flatMap(h=>h.m)])for(const [k,v] of [...M])if(out(v.file||(v.el||v)._file)){M.delete(k);L.add(v.el||v)}
+    L.forEach(letGo);
     prjAutosave();toast(q.gone.length?`Cleared ${q.gone.length} unused file${q.gone.length>1?'s':''} (${toolSize(q.bytes)})`+(q.failed?`. ${q.failed} couldn't be moved`:''):'The files couldn\'t be moved to the '+bin)});
   d.showModal();
 }
@@ -6356,6 +6366,7 @@ function slkGuard(w){
 function slkSet(on){
   SLK.on=!!on;try{localStorage.setItem('ledviz-lock',SLK.on?'1':'0')}catch(e){}
   if(SLK.on){try{document.activeElement&&document.activeElement.matches('input,textarea,select')&&document.activeElement.blur()}catch(e){}v3Close()}
+  if(SLK.on){tcrClose();$('ps-dlg')?.close()} // (they stay open beside the show, and could change it)
   window.__showLocked=SLK.on;document.body.classList.toggle('locked',SLK.on);if(AO.win&&!AO.win.closed)AO.win.document.body.classList.toggle('locked',SLK.on);
   tc.enabled=!SLK.on;tc.visible=!SLK.on&&!!tc.object;
   const b=$('b-lock');b.classList.toggle('on',SLK.on);b.setAttribute('aria-pressed',SLK.on);b.textContent=SLK.on?(ROLE&&ROLE.op?'🔒 Locked · Operator':'🔒 Locked'):ROLE&&ROLE.op?'Show Lock · Operator':'Show Lock';
@@ -6774,7 +6785,7 @@ function renderTracks(){
   if(au)drawWave(au);
   drawVaWaves();
   $('au-add')&&($('au-add').onclick=()=>$('au-file').click());
-  $('au-x')&&($('au-x').onclick=()=>{const a=curAudio();if(a){audioMap.delete(state.active);if(![...audioMap.values()].includes(a)){a.el.pause();URL.revokeObjectURL(a.el.src)}}tickL=0;renderTracks();drawTl();netState()});
+  $('au-x')&&($('au-x').onclick=()=>{const a=curAudio();if(a){audioMap.delete(state.active);if(![...audioMap.values()].includes(a))letGo(a.el);commit()}tickL=0;renderTracks();drawTl()});
   $('au-m')&&($('au-m').onclick=()=>{state.amute=!state.amute;syncVideos();renderTracks();commit()});
   $('au-v')&&($('au-v').oninput=e=>{state.avol=+e.target.value;state.amute=false;setVol(curAudio(),state.avol)});
   $('au-v')&&($('au-v').onchange=()=>commit());
@@ -6802,9 +6813,9 @@ function makeAudio(f,direct){
 // an audio track: used at once, and converted to WAV in the background when it is something else
 function loadAudio(f){
   if(!f)return;
-  const old=curAudio();if(old&&![...audioMap.entries()].some(([k,v])=>k!==state.active&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
+  const old=curAudio();if(old&&![...audioMap.entries()].some(([k,v])=>k!==state.active&&v===old))letGo(old.el);
   const au=makeAudio(f);audioMap.set(state.active,au);
-  setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps();netState();
+  setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps();commit();
 }
 $('au-file').addEventListener('change',e=>{
   const f0=e.target.files[0];e.target.value='';if(!f0)return;if(mcOn()){loadAudio(f0);return}
@@ -6812,8 +6823,8 @@ $('au-file').addEventListener('change',e=>{
   anyToWav(f0,p=>{if(p>0)$('hud').textContent=`Converting ${f0.name} to WAV… ${Math.round(p*100)}%`}).then(res=>{
     if(res.none){toast(res.unsure?'No audio this browser can read in '+f0.name:f0.name+' has no audio');return}
     const f=/\.wav$/i.test(f0.name)?f0:new File([res.wav],f0.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'});
-    const old=audioMap.get(sc);if(old&&![...audioMap.entries()].some(([k,v])=>k!==sc&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
-    const au=makeAudio(f);audioMap.set(sc,au);
+    const old=audioMap.get(sc);if(old&&![...audioMap.entries()].some(([k,v])=>k!==sc&&v===old))letGo(old.el);
+    const au=makeAudio(f);audioMap.set(sc,au);commit();
     if(sc===state.active){setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps()}
     toast('Audio track: '+f.name);
   }).catch(err=>toast(err.dolby?f0.name+': Dolby / DTS audio can\'t be read in a browser. Export it again as AAC, MP3 or WAV.':'Couldn\'t read the audio in '+f0.name+' — '+err.message));
@@ -7057,27 +7068,9 @@ function lyBoxAct(s,l,a){
   lyBoxFill();commit()}
 // the numbers, also after the screen itself got another size
 function lyBoxFill(){const s=cur();if(!s||!s.layers)return;document.querySelectorAll('#lyrs [data-lb]').forEach(e=>{const l=s.layers[+e.closest('[data-li]').dataset.li];if(l&&e!==document.activeElement)e.value=lyBox(s,l)[e.dataset.lb]})}
-/* What is deleted keeps its media a while (the last 12 things), so Undo brings it back with its media: a layer ("c1:s1#L2"),
-   a screen, in every scenario (":s1"), or a scenario ("c1") */
-var lyBin=new Map();
-const scnOfKey=k=>k.split(/[:~]/)[0];
-const binEls=(M,v)=>M===showMedia?[v]:M===audioMap?[v.el]:[v.el,v.au&&v.au.el];
-const binUsed=()=>new Set([showMedia,audioMap,screenMedia].flatMap(M=>[...M.values()].flatMap(v=>binEls(M,v))));
-function binPut(key,of){ // of: which places in the media maps belong to it
-  const E=[];for(const M of [showMedia,audioMap,screenMedia])for(const [k,v] of [...M])if(of(k)){M.delete(k);E.push([M,k,v])}
-  if(!E.length)return;const U=binUsed();for(const [M,,v] of E)for(const el of binEls(M,v))if(el&&!U.has(el))el.pause?.();
-  lyBin.set(key,E);if(lyBin.size>12)binDrop(lyBin.keys().next().value)}
-function binDrop(key){
-  const E=lyBin.get(key)||[];lyBin.delete(key);const U=binUsed();for(const L of lyBin.values())for(const [M,,v] of L)for(const el of binEls(M,v))U.add(el);
-  for(const [M,,v] of E)for(const el of binEls(M,v))if(el&&!U.has(el)){el.pause?.();if(el.src?.startsWith('blob:'))URL.revokeObjectURL(el.src)}}
 function lyDelete(s,l){
   const key=mk2(s.id)+'#'+l.id;if(l.src==='deck'&&typeof dkOff==='function')dkOff(key);
-  binPut(key,k=>k===key||k.startsWith(key+'@'));s.layers.splice(s.layers.indexOf(l),1)}
-function lyBack(){
-  const on=new Set(state.scenarios.map(c=>c.id));for(const s of state.screens)on.add(':'+s.id);
-  for(const c of state.scenarios)for(const s of (c.id===state.active?state.screens:c.snap&&c.snap.screens)||[])for(const l of s.layers||[])on.add(c.id+':'+s.id+'#'+l.id);
-  let n=0;for(const [key,E] of [...lyBin])if(on.has(key)){lyBin.delete(key);for(const [M,k,v] of E)if(!M.has(k)&&on.has(scnOfKey(k))){M.set(k,v);n++}}
-  if(n){media=showMedia.get(state.active)||null;syncVideos();dirty=true;if(LV){LV.st=null;LV.dirty=true}renderProps();renderTracks();netState()}}
+  slDrop(key);s.layers.splice(s.layers.indexOf(l),1)}
 /* A layer's name: what was typed, or "Layer 2" and so on by its place */
 const lyName=(l,j)=>(l.name||'').trim()||'Layer '+(j+2);
 function lyRename(s,l,v){if(!l)return;if(v.trim())l.name=v;else delete l.name;

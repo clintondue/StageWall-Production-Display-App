@@ -55,6 +55,10 @@ FunctionEnd
 
 Section "${NAME} (required)" SecApp
   SectionIn RO
+  ; always in a folder of its own, also when another one was typed: the uninstaller removes the whole folder
+  ${GetFileName} "$INSTDIR" $R0
+  StrCmp $R0 "${NAME}" +2
+    StrCpy $INSTDIR "$INSTDIR\${NAME}"
   ; close a running copy so its files can be replaced
   nsExec::Exec 'taskkill /F /IM "${NAME}.exe"'
   Sleep 500

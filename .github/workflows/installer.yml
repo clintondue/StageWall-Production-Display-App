@@ -1,0 +1,25 @@
+# The Windows installer, with a stand-in for the app: it and its uninstaller only touch a folder of their own
+name: Windows installer
+on:
+  push:
+    paths: [installer/windows/**, .github/workflows/installer.yml]
+  workflow_dispatch:
+jobs:
+  own-folder:
+    name: Uninstalling leaves other files alone
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"; if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress | Out-Null }
+          $n = 'StageWall Display'; New-Item -ItemType Directory app, C:\Tools | Out-Null; Set-Content "app\$n.exe" x; Set-Content C:\Tools\mine.txt mine
+          & $nsis -V2 -DDISPLAY "-DNAME=$n" "-DSRC=$pwd\app" "-DOUTFILE=$pwd\setup.exe" -DVERSION=1.0.0 installer\windows\setup.nsi; if ($LASTEXITCODE) { throw 'makensis failed' }
+          function Setup($a) { $p = Start-Process "$pwd\setup.exe" -ArgumentList $a -Wait -PassThru; if ($p.ExitCode) { throw "Setup ended with $($p.ExitCode)" } }
+          Setup '/S /D=C:\Tools'; if (-not (Test-Path "C:\Tools\$n\$n.exe")) { throw 'not in a folder of its own' }
+          Setup '/S'; if (Test-Path "C:\Tools\$n\$n") { throw 'an update went into a second folder' }
+          Start-Process "C:\Tools\$n\Uninstall $n.exe" -ArgumentList '/S' -Wait; Start-Sleep 10
+          if (Test-Path "C:\Tools\$n") { throw 'the app is still there' }
+          if ((Get-Content C:\Tools\mine.txt) -ne 'mine') { throw 'a file of someone else is gone' }
+          Write-Output 'ok: the app is gone, the other file is still there'

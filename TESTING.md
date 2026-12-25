@@ -167,4 +167,4 @@ With a test signature, skip the lines marked "real".
 - [ ] Mac: **Play with ▸ Keynote** opens Keynote, and Restart from Screen Deck restarts a display Mac.
 - [ ] Mac and Windows: a video is converted to HAP, and System refresh rate can be changed.
 - [ ] Mac and Windows: Start at Login, and **Update StageWall Display** from Production.
-- [ ] Windows: uninstalling removes both apps.
+- [ ] Windows: uninstalling removes both apps. Installed into a folder with other files in it, those files are still there.
