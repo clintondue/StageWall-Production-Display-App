@@ -1,7 +1,7 @@
 // The build code: a short fingerprint of the app's own code (not its package file, which differs between
 // StageWall Production and StageWall Display), so both apps built from the same code show the same build.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const CODE = ['main.js', 'preload.js', 'net.js', 'remote.js', 'project.js', 'hz.js', 'build.js', 'control.js', 'gpu.js', 'convert.js', 'slides.js', 'deck.js', 'player.js', 'ndi.js', 'crashlog.js', 'web/index.html'];
+const CODE = ['main.js', 'preload.js', 'net.js', 'remote.js', 'project.js', 'hz.js', 'build.js', 'control.js', 'gpu.js', 'convert.js', 'slides.js', 'deck.js', 'player.js', 'ndi.js', 'phone.js', 'crashlog.js', 'web/index.html'];
 exports.CODE = CODE;
 exports.of = (dir) => {
   const h = crypto.createHash('sha256'); let t = 0;

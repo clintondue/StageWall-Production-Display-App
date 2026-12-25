@@ -76,7 +76,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     try { fs.rmSync(path.join(app.getPath('userData'), 'optimized'), { recursive: true, force: true }); } catch (e) {}
     let publishing = Promise.resolve(); // one publish at a time, in order
     const clients = new Map();          // player id → {res, info, status, ip, seen}
-    let show = { rev: 0, manifest: null, files: [] }, lastState = null, lastClock = null, assigns = {}, assignsKnown = false;
+    let show = { rev: 0, manifest: null, files: [] }, lastState = null, lastClock = null, assigns = {}, spares = {}, assignsKnown = false;
     const tmpDir = path.join(app.getPath('temp'), 'stagewall-director');
     try { fs.mkdirSync(tmpDir, { recursive: true }); } catch (e) {}
     const playersOut = () => send('dir-players', [...clients.values()].map((c) => ({ id: c.id, ip: c.ip, online: !!c.res, info: c.info, status: c.status, seen: c.seen })));
@@ -111,7 +111,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         if (show.rev) sse(c, { t: 'show', rev: show.rev, mh: (show.manifest && show.manifest.mh) || '' });
         if (lastState) sse(c, lastState);
         // a display keeps its outputs until this Production has said what goes where
-        if (assignsKnown) sse(c, { t: 'assign', map: assigns[id] || {} });
+        if (assignsKnown) sse(c, { t: 'assign', map: assigns[id] || {}, spare: spares[id] || [] });
         if (lastClock) sse(c, lastClock);
         const ka = setInterval(() => { try { res.write(': k\n\n'); } catch (e) {} }, 15000);
         req.on('close', () => { clearInterval(ka); if (c.res === res) { c.res = null; c.seen = Date.now(); playersOut(); } });
@@ -270,7 +270,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'state') lastState = msg;
       if (msg.t === 'clock') lastClock = msg;
-      if (msg.t === 'assign') { assigns = msg.all || {}; assignsKnown = true; for (const c of clients.values()) sse(c, { t: 'assign', map: assigns[c.id] || {} }); return; }
+      if (msg.t === 'assign') { assigns = msg.all || {}; spares = msg.spares || {}; assignsKnown = true; for (const c of clients.values()) sse(c, { t: 'assign', map: assigns[c.id] || {}, spare: spares[c.id] || [] }); return; }
       if (msg.to) { const c = clients.get(msg.to); if (c) sse(c, msg); return; }
       all(msg);
     });

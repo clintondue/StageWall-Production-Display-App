@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.3.6 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.3.7 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz** ([clintondue/3D-LED-Visualizer
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.3.6-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.3.6-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.3.7-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.3.7-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Releases** (right side of this page): installers published for a version.
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. Every push to this repository builds all the installers again. You need to be signed in to GitHub to download artifacts.
@@ -133,6 +133,10 @@ Documents/StageWall/Gala Night/
 - **Layer names:** type a name in the box at the top of a layer. The timeline shows it. An empty box goes back to Layer 2, Layer 3 and so on.
 - **Layer size and position:** every layer has its own **X**, **Y**, **Width** and **Height** in the screen's pixels, measured from the screen's top left corner. **Fill screen** covers the whole screen again, **Centre** puts the layer in the middle. What hangs over the edge of the screen is cut off. **Delete layer** removes the layer; Undo brings it back with its media.
 - **Layer opacity and blend:** every layer has an **Opacity** slider (double-click it for 100%) and a **Blend** menu: Normal, Add, Screen, Multiply, Overlay, Lighten, Darken, Soft light and Difference. The outputs follow while you drag.
+- **When a layer shows:** drag the ends of a layer on the timeline to set its start and end, or drag it by its middle to move it. The exact times are under **Start, end and fades** in the inspector. A video in a layer starts when its layer starts.
+- **Layer fades:** set **Fade in** and **Fade out** in seconds for each layer. The timeline shows them as slopes.
+- **Keyframes:** move a layer, or change its size, opacity or rotation over time. Put the playhead at a moment, press **Add at playhead** under **Keyframes**, move the playhead and change the values: that adds the next keyframe. The diamonds on the timeline are the keyframes; drag them to change their time. The movement to the next keyframe can be **Smooth**, at a **Steady speed**, or a **Jump**.
+- **Rotation, crop and mask:** turn a layer round its middle, cut its edges off in percent, or give it a shape: rectangle, rounded corners, ellipse, diamond or triangle, with a soft edge and inverted if you like. With **Another layer** as mask, a layer shows only where that other layer has a picture, such as a PNG with see-through parts.
 - **Properties in a pop-up window:** double-click a screen's or a layer's name on the timeline. For a layer the window shows only that layer. Drag it by its title; Esc or ✕ closes it.
 - **Live input:** a screen's content can be **Live input (camera, capture card, NDI®)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
 - **Media formats:** the show runs on HAP video, WAV audio and PNG pictures. Anything else you add is converted by itself. See [Media formats](#media-formats).
@@ -243,7 +247,21 @@ Press **Show Lock** at the top (or Cmd/Ctrl+Shift+L) before a show, so nothing i
 
 - **Blocked:** everything that changes the show or its setup: screens, layers, scenarios, the timeline, Wall Patch, Undo, opening or starting a project, and removing, restarting or shutting down a display computer.
 - **Still works:** Go, play and pause, keys 1–9 and space, slides, volumes and mute, show control and timecode, Remote control, and Save.
-- You can still click a scenario's name to look at it. Press **Locked** to unlock; it asks first. The lock stays on when Production is closed and opened again.
+- You can still click a scenario's name to look at it. Press **Locked** to unlock; it asks first, or for the PIN when the role is Operator. The lock stays on when Production is closed and opened again.
+
+### User role: Admin and Operator
+
+Production starts as **Admin**, who can do everything. For a show run by somebody else, choose **File ▸ User Role…**, set a PIN of 4 to 8 digits and change to **Operator**. The show is then locked, also after a restart, and only the PIN unlocks it or changes the role back to Admin. After 5 wrong tries it waits 30 seconds.
+
+The PIN protects against mistakes, not against somebody with full access to the computer. If it is lost, start Production once with `--reset-pin`.
+
+### Phone remote
+
+**File ▸ Phone Remote…** shows a QR code. Scan it with a phone or tablet on the same network and you get Go for every scenario, play and pause, previous and next, blackout, volume, and slides. Only devices with that address can use it. **New address** shuts out the ones that have the old one.
+
+### NDI output
+
+**File ▸ NDI Output…** sends the composition, or one LED screen, to other programs on the network as an NDI source: up to 4 of them, up to 3840 pixels wide and 60 pictures a second. It is sent by the Production computer, which needs the free NDI Tools or NDI Runtime from [ndi.video](https://ndi.video), and Production has to stay open. The picture only, without sound.
 
 ### Wall Patch
 
@@ -268,7 +286,7 @@ Click **Wall Patch** in the top bar to open it in its own window. The **3D stage
 
 - **From Production to StageWall Previz:** **File ▸ Export for StageWall Previz…** (Cmd/Ctrl+Shift+E) saves one **.zip** with the show and all its media. Open it in Previz with **Open** and everything is there, media included. A project's own .json also opens in Previz, but without its media: a .json never contains media files.
 - **From StageWall Previz to Production:** save in Previz (a show with media saves as a .zip) and **Open** it in Production. Production makes a project folder for it and copies the media in.
-- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Wall Patch, but it keeps the mapping in the file. It shows layers at full opacity without blending.
+- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Wall Patch, but it keeps the mapping in the file. Previz shows layers as Production does, with their opacity, blending, size, position, rotation, crop, mask, times, fades and keyframes. Extra audio tracks and audio channels are kept in the file, but Previz doesn't play them.
 
 ---
 
@@ -301,7 +319,10 @@ What a computer can report about its graphics card:
 From its card you can:
 - **Identify** it: show the computer's name on its outputs.
 - Switch **Audio on / Audio off** and set its **Volume**. Each display computer plays the show's audio, and the sound of the videos it shows, from its own sound output, in sync. The timeline's volume only changes the sound on the Production computer. **When StageWall Display runs on the same computer as Production, the sound comes from StageWall Display**, so it goes on when Production is closed; Production is silent meanwhile, and plays the sound itself again if that display stops or its audio is off. There, the timeline's volume and mute control the display's sound too.
-- **Sound output:** choose which sound output of that computer the show plays on, such as an audio interface or an HDMI display. **Sound output of this computer** at the top is for Production itself, and **File ▸ Sound Output…** shows all computers together. If the chosen output is unplugged, the sound goes to the computer's default output, and back when it returns.
+- **Sound output:** choose which sound output of that computer the show plays on, such as an audio interface or an HDMI display. **None** keeps that computer silent. **Sound output of this computer** at the top is for Production itself, and **File ▸ Sound Output…** shows all computers together. If the chosen output is unplugged, the sound goes to the computer's default output, and back when it returns.
+- **Audio channels:** with an audio interface of more than 2 channels, press **Audio channels** above the timeline to send each track to its own outputs: a pair such as 3–4, one channel (mono), or the file's own channels one to one. There you can also **add more audio tracks** to a scenario, for example music on 1–2 and a click on 3. A computer with fewer channels plays the track on 1–2.
+- **Audio delay:** a time in milliseconds for each computer, to match the picture when LED processors show it later. One frame at 50 Hz is 20 ms.
+- **Spare display computer:** press **Use as spare** on a display computer without outputs. It downloads all media of the show and waits. When a display computer that shows something disappears from the network, the spare opens its outputs after about 3 to 7 seconds, at the show's own time. Connect the spare's outputs to the backup inputs of your LED processors, and use a computer with at least as many outputs. Production has to be running. When the other computer is back, press **Give them back**.
 - Use **Remote control**: see its screens as live video (up to 30 pictures a second) and use its mouse and keyboard. On a Windows display computer, ⌘ is sent as Ctrl.
 - **Relaunch app**, **Restart computer** or **Shut down** it.
 - **Clear unused media**: delete media files the current show doesn't use.
@@ -452,7 +473,7 @@ To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.6`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers every time you push to `main`. It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a GitHub Release named after it (such as `v1.3.7`) with all the installers, which is what **Check for Updates** looks at. Pushes with the same version number don't change the release.
 
 ### On a Mac
 
@@ -464,15 +485,6 @@ The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers ever
 | `Make Installer.command` | A lighter Mac-only edition on Apple's WebKit engine, without display computers |
 
 The first time, right-click the file ▸ **Open**. The Windows build needs NSIS and Node.js (`brew install makensis node`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display and `ENGINE=chromium` for the full Mac edition.
-
-**Removing the Mac security warning** needs a paid Apple Developer account. Set these before running `./build.sh`, and it signs and notarizes the build:
-
-```bash
-export DEV_ID_APP="Developer ID Application: Your Name (TEAMID)"
-export DEV_ID_INSTALLER="Developer ID Installer: Your Name (TEAMID)"
-export NOTARY_PROFILE="ledviz"   # set up once: xcrun notarytool store-credentials ledviz
-ENGINE=chromium ./build.sh
-```
 
 ### Updating the page from the web version
 
@@ -502,6 +514,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   hz.js, native/               Reading and setting display refresh rates
   build.js                     The build code shown in Help ▸ About
   control.js                   Show control: HTTP and OSC
+  phone.js                     the phone remote's page and its key
   gpu.js                       Graphics-card temperature and load
   convert.js                   Converting media to HAP, WAV and PNG
   slides.js                    PowerPoint and Keynote files to PDF, for still pages

@@ -19,7 +19,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [✅] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [✅] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [✅] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [✅] Help ▸ About shows version 1.3.6 and the same build code on every computer.
+- [✅] Help ▸ About shows version 1.3.7 and the same build code on every computer.
 - [✅] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [✅] Help ▸ Check for Updates answers (up to date, or a newer release).
 - [ ] About (Help menu, and the app menu on a Mac) shows "NDI® is a registered trademark of Vizrt NDI AB", in both apps.
@@ -95,6 +95,16 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] File ▸ Export for StageWall Previz: the .zip opens complete in the web version.
 - [ ] Double-click a layer's name on the timeline, change its X, Y, Width and Height: the LED outputs follow. Delete layer, then Undo: it is back with its media.
 - [ ] Set a layer's Opacity to 50% and its Blend to Screen, then Multiply: the 3D view and the LED outputs show the same.
+- [ ] Drag the start and the end of a video layer on the timeline, and give it a fade in and out: it starts, fades and stops at those times on the outputs.
+- [ ] Give a layer two keyframes with another position, size and rotation: it moves smoothly on the outputs of all display PCs, without a break at the join of two screens.
+- [ ] Mask a video with an ellipse with a soft edge, and with a PNG on another layer.
+- [ ] Make a third PC the spare, wait until it says it is ready, and pull the network cable of a display PC during a show: the spare shows its outputs within about 7 seconds. Plug it in again and press Give them back.
+- [ ] Also switch that display PC off with its power button: the spare takes over.
+- [ ] Phone Remote: scan the code with an iPhone and an Android phone. Go, blackout, volume and slides work.
+- [ ] User Role: set a PIN, change to Operator, close and open Production: locked. A wrong PIN is refused, the right one unlocks.
+- [ ] With an audio interface of 4 or more channels: a track on 3–4 comes out of 3–4 only, on Production and on a display PC.
+- [ ] Audio delay of 100 ms on a display PC: a clap in a video comes that much later there.
+- [ ] NDI Output of the composition and of one screen: NDI Studio Monitor on another computer shows them in the right colours.
 - [ ] Press Show Lock during playback: try to move a screen, delete a layer, rename a scenario and change a slice. Nothing changes. Go, 1–9, space, slides and volumes still work. Close and open Production: still locked.
 - [ ] Choose a sound output for Production and for a display PC with an audio interface: the sound comes from it. Unplug it: the sound moves to the default output. Plug it in: it moves back.
 - [ ] File ▸ Media Library: sizes and uses are right; Show in Folder works; a missing file can be found again.

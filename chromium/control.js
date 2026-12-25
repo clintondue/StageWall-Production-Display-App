@@ -17,7 +17,7 @@
 const http = require('http'), dgram = require('dgram'), os = require('os');
 const HTTP_PORT = 47815, OSC_PORT = 47816, ARTNET_PORT = 6454;
 
-module.exports = function setupControl({ ipcMain, getWin }) {
+module.exports = function setupControl({ ipcMain, getWin, phone }) {
   let status = { scenario: null, playing: false };
   ipcMain.on('control-status', (_e, s) => { status = s || status; });
   ipcMain.handle('control-info', () => ({ http: HTTP_PORT, osc: OSC_PORT, artnet: ARTNET_PORT, ips: myIps(), running: { http: !!httpOk, osc: !!oscOk, artnet: !!art }, artnetError: artErr }));
@@ -76,11 +76,14 @@ module.exports = function setupControl({ ipcMain, getWin }) {
 
   // HTTP
   let httpOk = false;
+  if (phone) phone.setInfo(() => ({ port: HTTP_PORT, ips: myIps(), running: httpOk }));
   const srv = http.createServer((req, res) => {
     const cors = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
     if (!local(req.socket.remoteAddress)) { res.writeHead(403, cors); res.end('{"error":"local network only"}'); return; }
     let u; try { u = new URL(req.url, 'http://x'); } catch (e) { res.writeHead(400, cors); res.end(); return; }
     const parts = u.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x));
+    // the phone remote (phone.js): its volume is always in percent
+    if (phone && phone.handle(req, res, parts, () => status, (p) => fromPath(p, (v) => Math.max(0, Math.min(1, (parseFloat(v) || 0) / 100))))) return;
     if (!parts.length || parts[0] === 'status') { res.writeHead(200, cors); res.end(JSON.stringify(status)); return; }
     // volume as 0–100 (or 0–1)
     const r = fromPath(parts, (v) => { v = parseFloat(v); return v > 1 ? v / 100 : v; });

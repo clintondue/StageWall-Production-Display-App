@@ -120,7 +120,7 @@ const CRASH = require('./crashlog.js')({ app, ipcMain, name: NAME, build: BUILD,
 // remote control: StageWall Display's screen gets out of the way (still painting) and comes back only if it was showing
 let awayShown = false, remoteAway = false;
 // show control (OSC / HTTP) on StageWall Production
-if (!LOCKED) { try { require('./control.js')({ ipcMain, getWin: () => win }); } catch (e) { console.error('show control', e); } }
+if (!LOCKED) { try { require('./control.js')({ ipcMain, getWin: () => win, phone: require('./phone.js')({ app, ipcMain }) }); } catch (e) { console.error('show control', e); } }
 // graphics-card temperature and load, every 5 seconds
 try { require('./gpu.js')({ ipcMain, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } }); } catch (e) { console.error('gpu readings', e); }
 try { require('./ndi.js')({ app, ipcMain, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } }); } catch (e) { console.error('ndi', e); }
@@ -201,7 +201,7 @@ function createWindow() {
   if (!LOCKED) { win.on('minimize', () => win.webContents.send('win-state', { min: true })); win.on('restore', () => win.webContents.send('win-state', { min: false })); }
   // StageWall Display fills its main screen (black, logo, display number); Esc leaves full screen
   if (LOCKED) win.webContents.on('before-input-event', (e, input) => { if (input.type === 'keyDown' && input.key === 'Escape' && win.isFullScreen()) { e.preventDefault(); win.setFullScreen(false); } });
-  win.loadFile(path.join(__dirname, 'web', 'index.html'), DISPLAY ? { query: { display: '1' } } : undefined);
+  win.loadFile(path.join(__dirname, 'web', 'index.html'), DISPLAY ? { query: { display: '1' } } : process.argv.includes('--reset-pin') ? { query: { resetpin: '1' } } : undefined);
   if (DISPLAY) powerSaveBlocker.start('prevent-display-sleep'); // a display computer must not dim or sleep
   // Production minimized or behind other windows still answers show control (OSC, HTTP) and follows MIDI timecode:
   // keep macOS App Nap from slowing it down (the screen can still sleep)
@@ -294,6 +294,10 @@ function menu() {
         { label: 'Show Control (OSC, HTTP, MIDI)…', click: cmd('control') },
         { label: 'Sound Output…', click: cmd('sound') },
         { label: 'Show Lock', accelerator: 'CmdOrCtrl+Shift+L', click: cmd('lock') },
+        { label: 'Phone Remote…', click: cmd('phone') },
+        { label: 'User Role…', click: cmd('role') },
+        { label: 'NDI Output…', click: cmd('ndiout') },
+        { label: 'Audio Channels…', click: cmd('channels') },
         { label: 'Media Library…', click: cmd('library') },
         { label: 'Clear Unused Media…', click: cmd('clearmedia') },
         { label: 'Prepare Show…', click: cmd('prepare') },

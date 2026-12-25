@@ -50,11 +50,15 @@ contextBridge.exposeInMainWorld('stagewall', {
     historyRestore: (file, name) => ipcRenderer.invoke('prj-history-restore', file, name),
     onExportProgress: (cb) => { ipcRenderer.removeAllListeners('prj-export-progress'); ipcRenderer.on('prj-export-progress', (_e, f) => cb(f)); },
   },
+  // phone remote (phone.js)
+  phone: { info: () => ipcRenderer.invoke('phone-info'), set: (o) => ipcRenderer.invoke('phone-set', o) },
   // NDI sources (ndi.js)
   ndi: {
     sources: () => ipcRenderer.invoke('ndi-sources'),
     open: (name) => ipcRenderer.invoke('ndi-open', name),
     close: (id) => ipcRenderer.send('ndi-close', id),
+    send: (name) => ipcRenderer.invoke('ndi-send', name),
+    frame: (id, pic) => ipcRenderer.invoke('ndi-frame', id, pic),
     reset: () => ipcRenderer.send('ndi-reset'),
     on: (cb) => { ipcRenderer.removeAllListeners('ndi'); ipcRenderer.on('ndi', (_e, m) => cb(m)); },
   },
