@@ -118,7 +118,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Mask a video with an ellipse with a soft edge, and with a PNG on another layer.
 - [ ] Make a third PC the spare, wait until it says it is ready, and pull the network cable of a display PC during a show: the spare shows its outputs within about 7 seconds. Plug it in again and press Give them back.
 - [ ] Also switch that display PC off with its power button: the spare takes over.
-- [ ] Phone Remote: scan the code with an iPhone and an Android phone. Go, blackout, volume and slides work.
+- [ ] Phone Remote: scan the code with an iPhone and an Android phone. Go, blackout (held, not tapped), volume and slides work.
 - [ ] User Role: set a PIN, change to Operator, close and open Production: locked. A wrong PIN is refused, the right one unlocks.
 - [ ] Setting a PIN shows a recovery code once. **Forgot PIN?** with that code removes the PIN; a wrong code is refused. The master PIN unlocks too.
 - [ ] With an audio interface of 4 or more channels: a track on 3–4 comes out of 3–4 only, on Production and on a display PC.
