@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('stagewall', {
     close: () => ipcRenderer.invoke('prj-close'),
     exportZip: (p) => ipcRenderer.invoke('prj-export', p),
     saveFiles: (p) => ipcRenderer.invoke('save-files', p),
+    savePdf: (p) => ipcRenderer.invoke('save-pdf', p),
     unused: (keep) => ipcRenderer.invoke('prj-unused', keep),
     clearUnused: (rels, keep) => ipcRenderer.invoke('prj-clear-unused', rels, keep),
     showFile: (f) => ipcRenderer.invoke('show-file', f),

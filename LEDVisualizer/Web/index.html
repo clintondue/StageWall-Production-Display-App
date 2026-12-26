@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-cc5JCb9Cia2dm8ab8O9pV6zkK/5NqZmxPf8TWTdFEAM='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-8KGm39LgXVCgF0kpt4/qmmze8oG2TBliegKlxLNUlL4='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -73,7 +73,8 @@ details.help{margin-bottom:10px}.help summary{display:flex;align-items:center;ju
 aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .slist{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .slist button{display:flex;align-items:center;gap:8px;text-align:left;background:transparent;border-color:transparent;padding:6px 8px;min-height:40px}
-.slist button.on{background:#1f2738;border-color:#2f3b56}
+.slist button.on{background:#1f2738;border-color:#2f3b56}.slist button.also{border-style:dashed;border-color:#4b5f8f}
+#left .lh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.lh h2{margin:0}#b-many{min-height:28px;padding:0 9px;font-size:12px}.msb button{padding:0 4px}
 .slist i{width:10px;height:10px;border-radius:2px;flex:none}
 .slist span{flex:1;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.25;overflow-wrap:anywhere}
 .slist small{color:var(--mu);font-size:12px}
@@ -97,7 +98,7 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
 </style>
 <main>
   <aside id="left">
-    <h2>Screens</h2>
+    <div class="lh"><h2>Screens</h2><button id="b-many" aria-pressed="false" title="Or click with Ctrl (Cmd on a Mac) held, or Shift for all in between. Ctrl+A selects all, Esc goes back to one">Select several</button></div>
     <div id="list" class="slist"></div>
     <h3>Add a screen</h3>
     <div class="add">
@@ -113,7 +114,9 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
     <label class="chk"><input id="v-ppl" type="checkbox">People for scale</label>
     <label style="margin:2px 0 6px 24px">Audience<select id="v-aud" aria-label="Audience"><option value="stand">Standing</option><option value="seat">Seated</option></select></label>
     <div id="seatopts" style="margin:0 0 6px 24px"><div class="g2"><label>Rows<input id="v-rows" type="number" min="1" max="50" step="1"></label><label>Seats per row<input id="v-cols" type="number" min="1" max="80" step="1"></label><label>Seat spacing m<input id="v-sx" type="number" min="0.5" max="2" step="0.05"></label><label>Row spacing m<input id="v-sz" type="number" min="0.7" max="3" step="0.05"></label></div><p id="v-seats" class="note" style="margin-top:4px"></p></div>
-    <p class="note">Drag screens with the gizmo, click one to select it. Drop an image or video onto the view to put it on the selected screen, or an OBJ file to import it. Give a screen its own media in the inspector. Download a screen's media or a frame from the inspector.</p>
+    <h3>Report</h3>
+    <button id="b-report" style="width:100%" title="Screens, sizes, pixels, weight and power, for a client or a rigging crew">Stage Report (PDF)</button>
+    <p class="note" style="margin-top:12px">Drag screens with the gizmo, click one to select it. Drop an image or video onto the view to put it on the selected screen, or an OBJ file to import it. Give a screen its own media in the inspector. Download a screen's media or a frame from the inspector.</p>
   </aside>
 
   <style>
@@ -395,6 +398,10 @@ function copyMedia(from,to){
   for(const [k,v] of [...screenMedia])if(k.startsWith(from+':'))screenMedia.set(to+k.slice(from.length),v);
 }
 const cur=()=>state.screens.find(s=>s.id===state.sel);
+/* Several screens at once. MS: the ids of the selected screens, only on this computer (never in the show). state.sel is one of them:
+   the main one, that carries the handles and that the others are lined up with. A choice made elsewhere makes MS out of date, so read it with selSet(). */
+let MS=new Set(),MANY=false;
+const selSet=()=>{const L=MS.size>1&&MS.has(state.sel)?state.screens.filter(s=>MS.has(s.id)):[];if(L.length>1)return L;const s=cur();return s?[s]:[]};
 const byId=id=>state.screens.find(s=>s.id===id);
 
 /* ---------- three.js scene ---------- */
@@ -624,7 +631,7 @@ const modelMat=new THREE.MeshStandardMaterial({color:0x8a909c,roughness:.7,metal
 const meshes=new Map();
 const box=new THREE.BoxHelper(undefined,0x4f7bff);box.visible=false;scene.add(box);
 const tc=new THREE.TransformControls(camera,renderer.domElement);tc.setSize(.8);scene.add(tc);
-tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(!e.value)commit()});
+tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;msGrab(e.value);if(!e.value)commit()});
 tc.addEventListener('objectChange',()=>{
   const o=tc.object;
   const md=o&&modelById(o.userData.model);
@@ -632,7 +639,7 @@ tc.addEventListener('objectChange',()=>{
   const s=o&&byId(o.userData.id);if(!s)return;
   s.x=+o.position.x.toFixed(3);s.y=+o.position.y.toFixed(3);s.z=+o.position.z.toFixed(3);
   s.rx=+deg(o.rotation.x).toFixed(1);s.ry=+deg(o.rotation.y).toFixed(1);s.rz=+deg(o.rotation.z).toFixed(1);
-  box.setFromObject(o);syncInputs();dirty=true;
+  box.setFromObject(o);msDrag();syncInputs();dirty=true;
 });
 
 function syncScreens(){
@@ -651,6 +658,7 @@ function syncScreens(){
   }
   const m=meshes.get(state.sel)||modelById(state.sel)?.pivot;
   if(m&&m.visible){if(tc.object!==m)tc.attach(m);box.setFromObject(m);box.visible=true}else{tc.detach();box.visible=false}
+  msFrames();
   dirty=true;
   people.visible=state.people;
   if(peopleKey()!==peopleMode)buildPeople(state.audience||'stand');
@@ -1173,7 +1181,8 @@ function renderStats(){
 /* ---------- UI ---------- */
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderList(){
-  $('list').innerHTML=state.screens.map((s,i)=>`<button data-id="${esc(s.id)}" title="${esc(s.name)}" class="${s.id===state.sel?'on':''} ${s.vis?'':'off'}"><i style="background:${COLORS[i%COLORS.length]}"></i><span>${esc(s.name)}</span><small>${s.src?'own · ':''}${resW(s)}×${resH(s)}</small></button>`).join('');
+  const M=new Set(selSet()),many=MANY||M.size>1;$('b-many').hidden=state.screens.length<2&&!MANY;
+  $('list').innerHTML=state.screens.map((s,i)=>`<button data-id="${esc(s.id)}" title="${esc(s.name)}" class="${s.id===state.sel?'on':M.has(s)?'on also':''} ${s.vis?'':'off'}"${many?` aria-pressed="${M.has(s)}"`:''}><i style="background:${COLORS[i%COLORS.length]}"></i><span>${esc(s.name)}</span><small>${s.src?'own · ':''}${resW(s)}×${resH(s)}</small></button>`).join('');
 }
 const F=(k,l,st=.1,ex='')=>`<label>${l}<input id="p-${k}" data-k="${k}" type="number" step="${st}" ${ex}></label>`;
 function renderProps(){
@@ -1181,6 +1190,7 @@ function renderProps(){
   if(s&&s.src==='crawl'&&s.text==null)s.text=state.text||'Live tonight';
   if(md){renderModelProps(md,R);return}
   if(inspAudio&&curAudio()){renderAudioProps(R);return}
+  if(selSet().length>1){renderMulti(selSet(),R);return}
   if(!s){R.innerHTML=state.screens.length?'<p class="hint">Select a screen on the stage or in the list to edit it.</p>':'<p class="hint">The stage is empty. Start with a flat LED screen, or pick another kind under Add a screen.</p><button class="on" style="width:100%">Add your first screen</button>';
     if(!state.screens.length)R.querySelector('button').onclick=()=>document.querySelector('[data-add=flat]').click();return}
   R.innerHTML=`<div class="ph"><input id="p-name" data-k="name" type="text" aria-label="Screen name"><label class="chk"><input id="p-vis" data-k="vis" type="checkbox">On</label></div>
@@ -1484,8 +1494,101 @@ $('sc-del').onclick=()=>{
 function renderAll(){queueMicrotask(()=>{tickL=0;renderTracks()});renderScn();syncScreens();renderList();renderModels();renderProps();renderGlobals();renderStats();dirty=true;if(AO.open)aoRefresh()}
 
 let inspAudio=false;
-function select(id){inspAudio=false;state.sel=id;syncScreens();renderList();renderModels();renderProps();renderTracks();if(AO.open&&AO.tab==='pm')aoSide()}
-$('list').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)});
+// how: 'add' takes a screen in or out, 'to' takes all from the main one to this one, in the order of the list, 'keep' leaves MS as it was set
+function select(id,how){
+  if(how&&how!=='keep'&&byId(id)){
+    const I=state.screens.map(s=>s.id),a=I.indexOf(state.sel),b=I.indexOf(id);
+    if(how==='to'&&a>=0){MS=new Set(I.slice(Math.min(a,b),Math.max(a,b)+1));id=state.sel}
+    else{MS=new Set(selSet().map(s=>s.id));if(MS.size>1&&MS.has(id)){MS.delete(id);id=id===state.sel?[...MS].pop():state.sel}else MS.add(id)}
+  }else if(how!=='keep')MS=new Set();
+  inspAudio=false;state.sel=id;syncScreens();renderList();renderModels();renderProps();renderTracks();if(AO.open&&AO.tab==='pm')aoSide()}
+$('list').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)select(b.dataset.id,selHow(e))});
+const selHow=e=>e.shiftKey?'to':e.ctrlKey||e.metaKey||MANY?'add':'';
+function manySet(on){MANY=on;const b=$('b-many');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=on?'Done':'Select several';if(!on)select(state.sel)}
+$('b-many').onclick=()=>manySet(!MANY);
+// a screen's own size on the stage, turned and curved as it is
+function msBox(s){const m=meshes.get(s.id),b=new THREE.Box3(),v=new THREE.Vector3(),p=m.geometry.attributes.position;m.updateMatrixWorld(true);for(let i=0;i<p.count;i++)b.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld));return b}
+const mm=v=>Math.round(v*1000)/1000;
+function msDone(){syncScreens();dirty=true;renderList();renderStats();commit()}
+function msMove(d){for(const s of selSet())for(const k of ['x','y','z'])s[k]=mm(s[k]+(d[k]||0));msDone()}
+// k: the axis; at: 'min', 'max' or 'mid'. The main screen stays
+function msAlign(k,at){const e=s=>{const b=msBox(s);return at==='mid'?(b.min[k]+b.max[k])/2:b[at][k]},m=cur(),to=e(m);for(const s of selSet())if(s!==m)s[k]=mm(s[k]+to-e(s));msDone()}
+// with a gap: side by side from the first one; without: the outer two stay and the others are spread between them
+function msSpace(k,gap){
+  const L=selSet().map(s=>({s,b:msBox(s)})).sort((a,b)=>a.b.min[k]+a.b.max[k]-b.b.min[k]-b.b.max[k]),n=L.length;
+  if(!isFinite(gap)){if(n<3){toast('Type a gap to space two screens, or select a third one.');return}
+    gap=(L[n-1].b.max[k]-L[0].b.min[k]-L.reduce((a,o)=>a+o.b.max[k]-o.b.min[k],0))/(n-1)}
+  let at=L[0].b.min[k];for(const {s,b} of L){s[k]=mm(s[k]+at-b.min[k]);at+=b.max[k]-b.min[k]+gap}msDone()}
+const sizeOk=(k,v)=>k==='pw'||k==='ph'?Math.max(1,Math.min(200,Math.round(v))):k==='panW'||k==='panH'?Math.max(50,Math.min(2000,v)):k==='pitch'?Math.max(.5,Math.min(40,v)):v;
+function msSize(k,v){for(const s of selSet()){let w=sizeOk(k,v);
+    if(k==='pw'&&multiCurve(s)){const C=s.curves,n=C.length,was=C.reduce((a,c)=>a+c.p,0);let left=w=Math.max(n,w);C.forEach((c,i)=>{c.p=i<n-1?Math.max(1,Math.min(left-(n-1-i),Math.round(c.p*w/was))):left;left-=c.p})} // (its sections keep their share)
+    s[k]=w;shareSize(s)}
+  syncScreens();dirty=true;renderList();renderStats()}
+function renderMulti(L,R){
+  const m=cur(),same=k=>L.every(s=>+s[k]===+m[k])?+m[k]:'',N=(k,l,st,mn)=>`<label>${l}<input type="number" data-ms="${k}" step="${st}" min="${mn}" value="${same(k)}" placeholder="Mixed"></label>`,B=(a,l,t)=>`<button data-mb="${a}" title="${t}">${l}</button>`;
+  R.innerHTML=`<p style="margin:0 0 4px;font-weight:600">${L.length} screens selected</p><p class="note" style="margin:0">Main: <b>${esc(m.name)}</b>. The others line up with it. Drag its handles to move or turn them all.</p>
+  <h3>Move by, metres</h3><div class="g3">${['x','y','z'].map(k=>`<label>${k.toUpperCase()}<input type="number" step=".1" value="0" data-md="${k}"></label>`).join('')}</div><button data-mb="move" style="width:100%;margin-top:6px">Move</button>
+  <h3>Align</h3><div class="g3 msb">${B('a x min','Left','Left edges in line')}${B('a x mid','Centre','Centres in line, left to right')}${B('a x max','Right','Right edges in line')}${B('a y max','Top','Top edges in line')}${B('a y mid','Middle','Middles in line, top to bottom')}${B('a y min','Bottom','Bottom edges in line')}${B('a z min','Back','Backs in line, away from the audience')}${B('a z mid','Depth','Same depth')}${B('a z max','Front','Fronts in line, towards the audience')}</div>
+  <h3>Space</h3><label>Gap, metres<input type="number" step=".1" data-gap placeholder="Even: spread between the outer two"></label><div class="g3 msb" style="margin-top:6px">${B('s x','Across','Space them left to right')}${B('s y','Up','Space them bottom to top')}${B('s z','Depth','Space them back to front')}</div>
+  <h3>Size of all</h3><div class="g2">${N('pw','Panels wide',1,1)}${N('ph','Panels high',1,1)}${N('panW','Panel width mm',1,50)}${N('panH','Panel height mm',1,50)}${N('pitch','Pixel pitch mm',.01,.5)}</div>
+  <button class="danger" data-mb="del" style="width:100%;margin-top:14px">Delete ${L.length} screens</button>`;
+  const num=e=>e.value.trim()===''?NaN:parseFloat(e.value);
+  R.querySelectorAll('[data-ms]').forEach(e=>{e.oninput=()=>{const v=num(e);if(isFinite(v))msSize(e.dataset.ms,v)}});
+  R.querySelectorAll('[data-mb]').forEach(b=>{b.onclick=()=>{const [a,k,at]=b.dataset.mb.split(' ');
+    if(a==='del')del();else if(a==='a')msAlign(k,at);else if(a==='s')msSpace(k,num(R.querySelector('[data-gap]')));
+    else{const d={};R.querySelectorAll('[data-md]').forEach(e=>{d[e.dataset.md]=num(e)||0});msMove(d)}}});
+}
+// the handles are on the main screen: the others make the same move or turn
+let MG=null;const msB=[];
+function msGrab(on){MG=null;const L=selSet(),m=meshes.get(state.sel);if(!on||L.length<2||!m||tc.object!==m)return;m.updateMatrixWorld(true);
+  MG={inv:m.matrixWorld.clone().invert(),turn:tc.getMode()==='rotate',o:L.filter(s=>s.id!==state.sel).map(s=>{const q=meshes.get(s.id);q.updateMatrixWorld(true);return {s,q,m:q.matrixWorld.clone()}})}}
+function msDrag(){if(!MG)return;const m=meshes.get(state.sel);m.updateMatrixWorld(true);const d=m.matrixWorld.clone().multiply(MG.inv);
+  for(const o of MG.o){const p=new THREE.Vector3(),r=new THREE.Quaternion(),z=new THREE.Vector3();d.clone().multiply(o.m).decompose(p,r,z);
+    o.q.position.copy(p);o.s.x=mm(p.x);o.s.y=mm(p.y);o.s.z=mm(p.z);if(MG.turn){o.q.quaternion.copy(r);o.s.rx=+deg(o.q.rotation.x).toFixed(1);o.s.ry=+deg(o.q.rotation.y).toFixed(1);o.s.rz=+deg(o.q.rotation.z).toFixed(1)}}
+  msFrames()}
+function msFrames(){const S=selSet(),L=S.length>1?S.filter(s=>s.id!==state.sel):[];while(msB.length<L.length){const b=new THREE.BoxHelper(undefined,0x9db4ff);scene.add(b);msB.push(b)}
+  msB.forEach((b,i)=>{const m=L[i]&&meshes.get(L[i].id);b.visible=!!(m&&m.visible);if(b.visible)b.setFromObject(m)})}
+
+/* ---------- Stage report ----------
+   What a client or a rigging crew needs, as a PDF: pictures of the stage, every screen's size, pixels, place, weight and power, and the pixel maps. */
+function stageShot(){
+  const c=renderer.domElement,P=camera.position.clone(),Q=camera.quaternion.clone(),hid=[tc,box,...msB].map(o=>[o,o.visible]);if(!c.width||!c.height)return '';
+  try{hid.forEach(([o])=>{o.visible=false});drawContent();const v=viewOf(new THREE.Vector3(...CAMS.wide));camera.position.copy(v.p);camera.lookAt(v.t);camera.updateMatrixWorld(true);renderer.render(scene,camera);return c.toDataURL('image/jpeg',.88)
+  }finally{camera.position.copy(P);camera.quaternion.copy(Q);camera.updateMatrixWorld(true);hid.forEach(([o,v])=>{o.visible=v});dirty=true}}
+// a drawing to scale, on a grid in metres. h, v: the axes across and up the page; the numbers are those in the tables
+function stageDraw(h,v,flip,title){
+  const L=state.screens,P=L.map(s=>{const m=meshes.get(s.id),g=m.geometry,p=g.attributes.position,t=new THREE.Vector3(),a=[];m.updateMatrixWorld(true);for(let i=0;i<p.count;i++){t.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);a.push([t[h],flip*t[v]])}return {a,ix:g.index?g.index.array:a.map((_,i)=>i)}});
+  let x0=1e9,x1=-1e9,y0=v==='y'?0:1e9,y1=v==='y'?0:-1e9;for(const {a} of P)for(const [x,y] of a){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  const w=x1-x0,d=y1-y0,big=Math.max(w,d),st=big>60?10:big>25?5:1,f=n=>+n.toFixed(3),fs=Math.max(w,d*1.3)/42+.12;
+  x0=Math.floor((x0-fs)/st)*st;x1=Math.ceil((x1+fs)/st)*st;y0=Math.floor((y0-fs)/st)*st;y1=Math.ceil((y1+fs)/st)*st;
+  let g='',o='',n='';const at=[];for(let x=x0;x<=x1+1e-6;x+=st)g+=`M${f(x)} ${f(y0)}V${f(y1)}`;for(let y=y0;y<=y1+1e-6;y+=st)g+=`M${f(x0)} ${f(y)}H${f(x1)}`;
+  P.forEach(({a,ix},i)=>{let q='',cx=0,cy=0;for(let k=0;k+2<ix.length;k+=3)q+='M'+[0,1,2].map(j=>a[ix[k+j]].map(f).join(' ')).join('L')+'Z';for(const [x,y] of a){cx+=x/a.length;cy+=y/a.length}
+    while(at.some(q=>Math.hypot(q[0]-cx,q[1]-cy)<fs*1.6))cx+=fs*1.6;at.push([cx,cy]); // (numbers beside each other, not on each other)
+    const c=COLORS[i%COLORS.length];o+=`<path d="${q}" fill="${c}" stroke="${c}" stroke-width="${f(fs*.2)}" stroke-linejoin="round" opacity="${L[i].vis?.75:.25}"/>`;
+    n+=`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(fs*.75)}" fill="#fff" stroke="#14171f" stroke-width="${f(fs*.07)}"/><text x="${f(cx)}" y="${f(cy+fs*.33)}" font-size="${f(fs*.95)}" text-anchor="middle" font-weight="700" fill="#14171f">${i+1}</text>`});
+  return `<figure><svg viewBox="${[x0,y0,x1-x0,y1-y0].map(f).join(' ')}"><path d="${g}" stroke="#d5d9e2" stroke-width="${f(fs*.04)}" fill="none"/>${v==='y'?`<path d="M${f(x0)} 0H${f(x1)}" stroke="#14171f" stroke-width="${f(fs*.12)}"/>`:''}${o}${n}</svg><figcaption>${title} · grid ${st} m · ${w.toFixed(2)} m wide${v==='z'?`, ${d.toFixed(2)} m deep`:''}</figcaption></figure>`}
+function reportHtml(name,by,reads='',maps=''){
+  const L=state.screens,n1=v=>(Math.round(v*100)/100).toFixed(2),A=s=>mW(s)*mH(s),sum=f=>L.reduce((a,s)=>a+f(s),0),area=sum(A),row=a=>`<tr>${a.map(v=>`<td>${v}</td>`).join('')}</tr>`,head=a=>`<thead><tr>${a.map(v=>`<th>${v}</th>`).join('')}</tr></thead>`;
+  const nm=s=>`<b>${L.indexOf(s)+1}</b>&nbsp; `+esc(s.name)+(s.vis?'':' (hidden)'),curve=s=>scrType(s)!=='curve'&&!s.curve?'Flat':multiCurve(s)?`${s.curves.length} sections, ${s.curves.reduce((a,c)=>a+(+c.a||0),0)}°`:+s.curve?+s.curve+'°':'Flat',B=new Map(L.map(s=>[s.id,msBox(s)]));
+  const pic=stageShot();
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(name)} stage report</title><style>
+@page{size:A4 landscape;margin:12mm 12mm 15mm}*{box-sizing:border-box}body{margin:0;font:10pt/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#14171f;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1{font-size:22pt;line-height:1.15;margin:0;overflow-wrap:anywhere}h2{font-size:13pt;margin:0 0 6px;break-after:avoid}.sub{color:#555c6b;margin:2px 0 10px}section{margin-top:18px}.page{break-before:page;margin-top:0}
+.tot{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin:0 0 10px}.tot div{border:1px solid #cfd4de;border-radius:6px;padding:6px 9px}.tot span{display:block;color:#555c6b;font-size:8.5pt}.tot b{font-size:12.5pt}
+.warn{border:1px solid #c8862a;background:#fff6e5;border-radius:6px;padding:8px 11px;margin:0 0 10px}
+table{border-collapse:collapse;width:100%;font-size:9pt}th{text-align:left;background:#eef0f5;font-weight:600}th,td{border:1px solid #cfd4de;padding:4px 7px;vertical-align:top;overflow-wrap:anywhere}tr{break-inside:avoid}tfoot td{font-weight:600;background:#f7f8fa}
+figure{margin:0;break-inside:avoid}figure img{display:block;margin:0 auto;max-width:100%;border-radius:6px}figure svg{display:block;width:100%;height:74mm;border:1px solid #cfd4de;border-radius:6px}figcaption{color:#555c6b;font-size:8.5pt;margin-top:3px}.big img{max-height:112mm}.two{display:grid;gap:8px}.map img{max-height:112mm}
+@media screen{body{max-width:1100px;margin:24px auto;padding:0 16px}}</style></head><body>
+<h1>${esc(name)}</h1><p class="sub">Stage report · ${esc(new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}))} · ${by}</p>
+<div class="tot">${[['Screens',L.length],['Panels',fmt(sum(s=>s.pw*s.ph))],['Pixels',fmt(sum(s=>resW(s)*resH(s)))],['Area',area.toFixed(1)+' m²'],['Weight, estimate',fmt(Math.round(area*KG_M2))+' kg'],['Power max, estimate',(area*WMAX_M2/1000).toFixed(1)+' kW'],['Power average, estimate',(area*WAVG_M2/1000).toFixed(1)+' kW']].map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+<p class="warn"><b>Weight and power are estimates</b> from typical panels: ${KG_M2} kg, ${WMAX_M2} W maximum and ${WAVG_M2} W average per m². They leave out frames, bumpers, cables, processors and rigging. Before rigging or ordering power, use the panel maker's figures and have a qualified person check them.</p>
+${pic?`<figure class="big"><img src="${pic}" alt=""></figure>`:''}
+<section class="page"><h2>Screens</h2><table>${head(['Screen','Width × height','Panels','Panel','Pitch','Pixels','Curve','Area'])}<tbody>${L.map(s=>row([nm(s),`${n1(mW(s))} × ${n1(mH(s))} m`,`${s.pw} × ${s.ph} (${fmt(s.pw*s.ph)})`,`${+s.panW} × ${+s.panH} mm`,+s.pitch+' mm',`${resW(s)} × ${resH(s)}`,curve(s),n1(A(s))+' m²'])).join('')}</tbody></table>
+<p class="sub" style="margin-top:4px">The width of a curved screen is measured along the curve.</p></section>
+<section><h2>Position, weight and power</h2><table>${head(['Screen','Across (X)','Depth (Z)','Bottom edge','Top edge','Tilt / yaw / roll','Weight, estimate','Power max / average, estimate'])}<tbody>${L.map(s=>{const b=B.get(s.id),a=A(s);return row([nm(s),n1(s.x)+' m',n1(s.z)+' m',n1(b.min.y)+' m',n1(b.max.y)+' m',`${+s.rx}° / ${+s.ry}° / ${+s.rz}°`,fmt(Math.round(a*KG_M2))+' kg',`${fmt(Math.round(a*WMAX_M2))} / ${fmt(Math.round(a*WAVG_M2))} W`])}).join('')}</tbody></table>
+<p class="sub" style="margin-top:4px">X is the middle of the screen from the centre line, plus to the right as the audience sees it. Z is plus towards the audience. Edges are heights above the stage floor in the 3D view.</p></section>${reads}
+<section class="page"><h2>Drawings</h2><div class="two">${stageDraw('x','y',-1,'From the front, the line is the stage floor')}${stageDraw('x','z',1,'From above, the audience is at the bottom')}</div></section>${maps}</body></html>`}
+
 $('mlist').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)});
 $('m-file').onchange=e=>{loadObj(e.target.files[0]);e.target.value=''};
 
@@ -1536,7 +1639,7 @@ function removeFromAll(id){
   }
 }
 function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));if(Array.isArray(s.layers)){c.layers=s.layers.map(l=>({...l}));for(const l of s.layers){const m=screenMedia.get(lkey(s,l));if(m)screenMedia.set(lkey(c,l),m)}}c.x+=1;state.screens.push(c);addToAll(c);state.sel=c.id;renderAll();commit()}
-function del(){const s=cur();if(!s)return;removeFromAll(s.id);state.screens=state.screens.filter(o=>o!==s);if(state.ao)state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
+function del(){const L=selSet();if(!L.length)return;for(const s of L){removeFromAll(s.id);if(state.ao)state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});}state.screens=state.screens.filter(o=>!L.includes(o));if(L.length>1)toast(`Deleted ${L.length} screens. Undo brings them back.`);state.sel=state.screens[0]?.id||null;renderAll();commit()}
 
 $('v-led').onchange=e=>{state.led=e.target.checked;syncScreens();commit()};
 $('v-ppl').onchange=e=>{state.people=e.target.checked;$('v-aud').disabled=!state.people;renderSeats();syncScreens();commit()};
@@ -1795,7 +1898,8 @@ $('m-move').onclick=()=>setMode('translate');$('m-rot').onclick=()=>setMode('rot
 // every view frames all visible screens; these are the directions it looks from
 const CAMS={foh:[0,.12,1],wide:[.62,.42,.66],side:[1,.1,.04],top:[0,1,.002]};
 let tw=null;
-function fitView(dir){
+// from where, and at what, the camera sees all that is on the stage
+function viewOf(dir){
   const bb=new THREE.Box3();
   state.screens.forEach(s=>{const m=meshes.get(s.id);if(m&&s.vis)bb.expandByObject(m)});
   models.forEach(m=>{if(m.vis)bb.expandByObject(m.pivot)});
@@ -1808,8 +1912,9 @@ function fitView(dir){
   for(let i=0;i<8;i++){const p=new THREE.Vector3(i&1?bb.max.x:bb.min.x,i&2?bb.max.y:bb.min.y,i&4?bb.max.z:bb.min.z).sub(c);
     const z=p.dot(d);dist=Math.max(dist,z+Math.abs(p.dot(rx))/th,z+Math.abs(p.dot(ry))/tv)}
   dist*=1.08;
-  tw={p0:camera.position.clone(),t0:orbit.target.clone(),p1:c.clone().addScaledVector(d,dist),t1:c,s:performance.now()};
+  return {p:c.clone().addScaledVector(d,dist),t:c};
 }
+function fitView(dir){const v=viewOf(dir);tw={p0:camera.position.clone(),t0:orbit.target.clone(),p1:v.p,t1:v.t,s:performance.now()}}
 $('cam').onchange=e=>{const v=e.target.value;e.target.value='';if(v==='fit')fitView();else if(CAMS[v])fitView(new THREE.Vector3(...CAMS[v]))};
 addEventListener('keydown',e=>{if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey&&!e.target.closest('input,textarea,select,dialog'))fitView()});
 
@@ -1822,8 +1927,8 @@ renderer.domElement.addEventListener('pointerup',e=>{
   const r=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
   ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([...meshes.values(),...models.map(m=>m.pivot)].filter(m=>m.visible),true)[0];
   let o=hit&&hit.object;while(o&&!o.userData.id&&!o.userData.model)o=o.parent;
-  const id=o?(o.userData.id||o.userData.model):null;
-  select(id);
+  const id=o?(o.userData.id||o.userData.model):null,how=selHow(e)&&'add';
+  if(how&&!id)return;select(id,how);
 });
 
 /* click menu: download a screen's media or its current frame */
@@ -1980,6 +2085,8 @@ addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
   if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}
   if(/^[1-9]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const c=state.scenarios[+e.key-1];if(c)goScn(c.id);return}
+  if((e.ctrlKey||e.metaKey)&&k==='a'&&state.screens.length>1){e.preventDefault();const m=cur()||state.screens[0];MS=new Set(state.screens.map(s=>s.id));select(m.id,'keep');return}
+  if(k==='escape'&&(MANY||selSet().length>1)){manySet(false);return}
   if(k==='w')setMode('translate');else if(k==='e')setMode('rotate');
   else if(k==='delete'||k==='backspace'){const md=modelById(state.sel);if(md){e.preventDefault();askRemoveModel(md)}else if(cur()){e.preventDefault();del()}}
   else if(k===' '){e.preventDefault();$('b-play').click()}
@@ -4414,6 +4521,23 @@ function mediaRelink(m,file){
   if(n){media=showMedia.get(state.active)||null;renderAll();syncVideos();commit();if(PRJ)prjSave(false);toast('Found '+file.name)}
 }
 
+// one output with its slices, at most max pixels wide or high
+const outDev=sc=>{const dev=OUT.devs[sc.id],n=!dev||dev.kind==='off'?'Disabled':dev.kind==='remote'?((NET.players.find(p=>p.id===dev.player)||{}).info||{}).name||'Display computer':'This computer';return n};
+function pixelMapDraw(sc,oi,max){
+  const c=document.createElement('canvas'),k=Math.min(1,max/Math.max(sc.w,sc.h));c.width=Math.round(sc.w*k);c.height=Math.round(sc.h*k);const g=c.getContext('2d');
+    g.scale(k,k);g.fillStyle='#000';g.fillRect(0,0,sc.w,sc.h);
+    g.strokeStyle='rgba(255,255,255,.08)';g.lineWidth=1;for(let x=0;x<=sc.w;x+=64){g.beginPath();g.moveTo(x+.5,0);g.lineTo(x+.5,sc.h);g.stroke()}for(let y=0;y<=sc.h;y+=64){g.beginPath();g.moveTo(0,y+.5);g.lineTo(sc.w,y+.5);g.stroke()}
+    sc.slices.forEach((sl,si)=>{
+      const P=quad(sl),hue=(si*67+oi*29)%360,fs=Math.max(14,Math.min(64,Math.min(sl.w,sl.h)/9));
+      g.beginPath();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();
+      g.fillStyle=`hsla(${hue},80%,55%,${sl.on?.35:.12})`;g.fill();g.lineWidth=Math.max(2,fs/10);g.strokeStyle=`hsl(${hue},85%,62%)`;g.stroke();
+      const cxp=P.reduce((a,p)=>a+p[0],0)/4,cyp=P.reduce((a,p)=>a+p[1],0)/4;
+      g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.font=`700 ${fs}px Inter,Arial,sans-serif`;g.fillText(sl.name+(sl.on?'':' (off)'),cxp,cyp-fs*.7,sl.w*.95);
+      g.font=`500 ${fs*.6}px Inter,Arial,sans-serif`;g.fillText(`${Math.round(sl.w)}×${Math.round(sl.h)} at ${Math.round(sl.x)}, ${Math.round(sl.y)}`,cxp,cyp+fs*.25,sl.w*.95);
+      g.fillText(`from composition ${Math.round(sl.ix)}, ${Math.round(sl.iy)} · ${Math.round(sl.iw)}×${Math.round(sl.ih)}`,cxp,cyp+fs*.95,sl.w*.95);
+    });
+    g.fillStyle='rgba(255,255,255,.85)';g.textAlign='left';g.textBaseline='bottom';g.font=`600 ${Math.max(14,sc.h/60)}px Inter,Arial,sans-serif`;g.fillText(`${sc.name} · ${sc.w}×${sc.h} · ${outDev(sc)}`,12,sc.h-10);
+  return c}
 // File ▸ Export Pixel Maps
 async function pixelMapExport(){
   const api=window.stagewall&&window.stagewall.prj;if(!api||!api.saveFiles){toast('Exporting isn\'t available here.');return}
@@ -4421,27 +4545,31 @@ async function pixelMapExport(){
   const files=[],csv=[['Output','Output width','Output height','Device','Slice','On','Composition X','Composition Y','Composition width','Composition height','Output X','Output Y','Output width','Output height','Rotation','Flip H','Flip V','Corner pins','Mask','Soft edge'].join(',')];
   const q=v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
   outs.forEach((sc,oi)=>{
-    const c=document.createElement('canvas'),k=Math.min(1,8192/Math.max(sc.w,sc.h));c.width=Math.round(sc.w*k);c.height=Math.round(sc.h*k);const g=c.getContext('2d');
-    g.scale(k,k);g.fillStyle='#000';g.fillRect(0,0,sc.w,sc.h);
-    g.strokeStyle='rgba(255,255,255,.08)';g.lineWidth=1;for(let x=0;x<=sc.w;x+=64){g.beginPath();g.moveTo(x+.5,0);g.lineTo(x+.5,sc.h);g.stroke()}for(let y=0;y<=sc.h;y+=64){g.beginPath();g.moveTo(0,y+.5);g.lineTo(sc.w,y+.5);g.stroke()}
-    const dev=OUT.devs[sc.id],devName=!dev||dev.kind==='off'?'Disabled':dev.kind==='remote'?((NET.players.find(p=>p.id===dev.player)||{}).info||{}).name||'Display computer':'This computer';
-    sc.slices.forEach((sl,si)=>{
-      const P=quad(sl),hue=(si*67+oi*29)%360,fs=Math.max(14,Math.min(64,Math.min(sl.w,sl.h)/9));
-      g.beginPath();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();
-      g.fillStyle=`hsla(${hue},80%,55%,${sl.on?.35:.12})`;g.fill();g.lineWidth=Math.max(2,fs/10);g.strokeStyle=`hsl(${hue},85%,62%)`;g.stroke();
-      const cxp=P.reduce((a,p)=>a+p[0],0)/4,cyp=P.reduce((a,p)=>a+p[1],0)/4;
-      g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.font=`700 ${fs}px Inter,Arial,sans-serif`;g.fillText(sl.name+(sl.on?'':' (off)'),cxp,cyp-fs*.7);
-      g.font=`500 ${fs*.6}px Inter,Arial,sans-serif`;g.fillText(`${Math.round(sl.w)}×${Math.round(sl.h)} at ${Math.round(sl.x)}, ${Math.round(sl.y)}`,cxp,cyp+fs*.25);
-      g.fillText(`from composition ${Math.round(sl.ix)}, ${Math.round(sl.iy)} · ${Math.round(sl.iw)}×${Math.round(sl.ih)}`,cxp,cyp+fs*.95);
+    const c=pixelMapDraw(sc,oi,8192),devName=outDev(sc);
+    for(const sl of sc.slices)
       csv.push([sc.name,sc.w,sc.h,devName,sl.name,sl.on?'yes':'no',Math.round(sl.ix),Math.round(sl.iy),Math.round(sl.iw),Math.round(sl.ih),Math.round(sl.x),Math.round(sl.y),Math.round(sl.w),Math.round(sl.h),+(sl.rot||0).toFixed(2),sl.fh?'yes':'no',sl.fv?'yes':'no',sl.pin.some(v=>v)?'yes':'no',sl.mask&&sl.mask.on?'yes':'no',sl.soft&&sl.soft.on?'yes':'no'].map(q).join(','));
-    });
-    g.fillStyle='rgba(255,255,255,.85)';g.textAlign='left';g.textBaseline='bottom';g.font=`600 ${Math.max(14,sc.h/60)}px Inter,Arial,sans-serif`;g.fillText(`${sc.name} · ${sc.w}×${sc.h} · ${devName}`,12,sc.h-10);
     files.push({name:`${String(oi+1).padStart(2,'0')} ${sc.name}.png`,b64:c.toDataURL('image/png').split(',')[1]});
   });
   files.push({name:'Slices.csv',text:'\ufeff'+csv.join('\r\n')+'\r\n'});
   const r=await api.saveFiles({title:'Choose where to save the pixel maps',folder:(PRJ?PRJ.name:'StageWall')+' pixel maps',files});
   if(r&&r.ok)toast(`Saved ${outs.length} pixel map${outs.length>1?'s':''} and Slices.csv`);else if(r&&r.error)toast(r.error,1);
 }
+
+// File ▸ Export Stage Report
+function reportMaps(){
+  const outs=state.ao.screens.filter(sc=>sc.w>0&&sc.h>0&&sc.slices.length),R=Math.round,tr=(a,g='td')=>`<tr>${a.map(v=>`<${g}>${v}</${g}>`).join('')}</tr>`;
+  const maps=outs.map((sc,i)=>`<section class="page"><h2>Pixel map: ${esc(sc.name)}</h2><p class="sub">${sc.w} × ${sc.h} px · ${esc(outDev(sc))}${sc.on?'':' · off'}</p>
+<figure class="map"><img src="${pixelMapDraw(sc,i,1920).toDataURL('image/jpeg',.9)}" alt=""></figure>
+<table style="margin-top:10px"><thead>${tr(['Slice','On the output (X, Y)','Size on the output','From the composition (X, Y)','Size in the composition','Rotation'],'th')}</thead><tbody>${sc.slices.map(l=>tr([esc(l.name)+(l.on?'':' (off)')+(slcPast(l,sc)?' <b>runs past the edge</b>':''),`${R(l.x)}, ${R(l.y)}`,`${R(l.w)} × ${R(l.h)}`,`${R(l.ix)}, ${R(l.iy)}`,`${R(l.iw)} × ${R(l.ih)}`,+(l.rot||0).toFixed(2)+'°'])).join('')}</tbody></table></section>`).join('');
+  return [`<section style="break-inside:avoid"><h2>Where the LED processors read each screen</h2><table><thead>${tr(['LED screen','Output','X, Y','Pixels'],'th')}</thead><tbody>${state.screens.map(s=>{const p=pmR(s),sc=aoScr(s.feed);return tr([esc(s.name),esc(sc?sc.name:''),`${R(p.x)}, ${R(p.y)}`,`${p.w} × ${p.h}`])}).join('')}</tbody></table></section>`,maps]}
+async function stageReport(){
+  const api=window.stagewall&&window.stagewall.prj;if(!api||!api.savePdf){toast('Exporting isn\'t available here.');return}
+  if(!state.screens.length){toast('Add a screen first: the report lists the screens on the stage.');return}
+  const b=$('b-report');if(b.disabled)return;b.disabled=true;
+  try{const name=PRJ?PRJ.name:'Stage',r=await api.savePdf({name:name+' stage report',html:reportHtml(name,'Made with StageWall Production',...reportMaps())});
+    if(r&&r.ok)toast('Saved '+r.name);else if(r&&r.error)toast(r.error,1)}
+  catch(e){toast('The stage report couldn\'t be made: '+(e.message||e),1)}finally{b.disabled=false}}
+$('b-report').onclick=stageReport;
 
 /* ---------- Hardware Test (StageWall Production) ----------
    Help ▸ Hardware Test: measures the show that is playing, on this computer's outputs and on every display computer, and writes
@@ -4493,10 +4621,10 @@ setInterval(()=>{const d=$('hwt');if(d&&d.open&&!HW&&!d.contains(document.active
 /* ---------- The app's own menus ----------
    The menu lives outside the page and can't see the page's functions, so it calls these by name. */
 window.stagewallMenu=name=>{
-  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,demo:demoOpen,hardware:hwOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,password:netPassDialog,lock:slkToggle,sound:sndOpen,phone:phoneOpen,role:roleOpen,ndiout:ndoOpen,channels:audOpen}[name];
+  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,demo:demoOpen,hardware:hwOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,report:stageReport,password:netPassDialog,lock:slkToggle,sound:sndOpen,phone:phoneOpen,role:roleOpen,ndiout:ndoOpen,channels:audOpen}[name];
   const bad=e=>{console.error('menu '+name,e);toast("That didn't work: "+(e&&e.message||e))};
   if(!F){bad(new Error('unknown command '+name));return false}
-  if(SLK.on&&!['hardware','previz','pixelmaps','password','lock','phone','role'].includes(name)){slkSay();return true}
+  if(SLK.on&&!['hardware','previz','pixelmaps','report','password','lock','phone','role'].includes(name)){slkSay();return true}
   try{Promise.resolve(F()).catch(bad)}catch(e){bad(e)}return true};
 
 /* ---------- Prepare Show (StageWall Production) ----------
@@ -6421,7 +6549,7 @@ setInterval(()=>{try{txBar()}catch(e){}},400);
    slides, volumes and mute, show control and timecode, remote control of a display. It stays on when Production is opened again. */
 var SLK={on:false,at:0};
 // what may be clicked, moved or changed while locked
-const SLK_OK='#b-lock,#msgs *,.help *,#b-play,[data-go],#scn [data-c],#sl-bar *,#snd,#cam,#panes *,#tl-tog,#master-badge,#b-net,#b-ao,#b-save,#netp-x,#au-m,#au-v,#ao-x,[data-tab],#list [data-id],#mlist [data-id],#pw-x,#pw-back,#vp *,#mcbar *,#txbar *,#save-bad *,#bk-ask *,#crash-note *,'
+const SLK_OK='#b-lock,#b-report,#msgs *,.help *,#b-play,[data-go],#scn [data-c],#sl-bar *,#snd,#cam,#panes *,#tl-tog,#master-badge,#b-net,#b-ao,#b-save,#netp-x,#au-m,#au-v,#ao-x,[data-tab],#list [data-id],#mlist [data-id],#pw-x,#pw-back,#vp *,#mcbar *,#txbar *,#save-bad *,#bk-ask *,#crash-note *,'
   +['ident','remote','audio','vol','foback'].map(a=>`#netp [data-a="${a}"]`).join(',');
 const SLK_EDIT='button,input,select,textarea,a,label,.lane,.tlh,#tl-bar,.trk,.file,#ao-stage canvas,#ao-tree *,#ao-side *';
 function slkSay(){const n=Date.now();if(n-SLK.at<1200)return;SLK.at=n;toast('The show is locked. Press Locked at the top to unlock it.');
@@ -6970,7 +7098,7 @@ function pwPlace(x,y){const d=$('pw'),r=d.getBoundingClientRect();PW.pos=[Math.m
 function pwClose(){
   if(!PW.on)return;const f=document.activeElement,d=$('pw');if(f&&d.contains(f))f.blur(); // (what was being typed is kept)
   PW.on=false;PW.lid=null;const p=$('props');p.classList.remove('one');$('pw-note').after(p);$('pw-note').hidden=true;d.hidden=true}
-function pwTitle(){const s=cur(),j=PW.lid&&s?(s.layers||[]).findIndex(l=>l.id===PW.lid):-1,t=j>=0?`${lyName(s.layers[j],j)} · ${s.name}`:s?s.name:modelById(state.sel)?.name||'Properties';$('pw-t').textContent=t;$('pw').setAttribute('aria-label','Properties of '+t)}
+function pwTitle(){const s=cur(),j=PW.lid&&s?(s.layers||[]).findIndex(l=>l.id===PW.lid):-1,t=j>=0?`${lyName(s.layers[j],j)} · ${s.name}`:selSet().length>1?selSet().length+' screens':s?s.name:modelById(state.sel)?.name||'Properties';$('pw-t').textContent=t;$('pw').setAttribute('aria-label','Properties of '+t)}
 // after every redraw of the Inspector: the right layer, or everything when another screen was chosen
 function pwSync(){
   const s=cur(),p=$('props');if(PW.lid&&(!s||s.id!==PW.sid||inspAudio))PW.lid=null;

@@ -42,5 +42,7 @@ jobs:
         run: node tests/app/clips.test.js
       - name: The sound of every video on a display computer
         run: node tests/app/videosound.test.js
+      - name: Several screens at once, and the stage report
+        run: node tests/app/stage.test.js
       - name: With StageWall Display 1.4.1
         run: node tests/app/old.test.js

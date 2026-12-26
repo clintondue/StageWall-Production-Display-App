@@ -151,6 +151,22 @@ module.exports = ({ app, ipcMain }) => {
       return { ok: true, dir, n: (p.files || []).length };
     } catch (x) { return { error: 'The files couldn\'t be saved: ' + (x.message || x) }; }
   });
+  // a page made by the app (the stage report) as a PDF. It is printed by a hidden window without scripts
+  ipcMain.handle('save-pdf', async (e, p) => {
+    const { dialog, BrowserWindow, shell } = require('electron'), test = process.env.STAGEWALL_TEST_SAVE;
+    const r = test ? { filePath: test } : await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Export Stage Report', buttonLabel: 'Export',
+      defaultPath: path.join(app.getPath('documents'), (clean(p && p.name) || 'Stage report') + '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    const out = r.filePath.replace(/(\.pdf)?$/i, '.pdf'), page = path.join(app.getPath('temp'), 'stagewall-report-' + process.pid + '.html'); let w = null;
+    try {
+      fs.writeFileSync(page, String(p.html || '')); w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } }); await w.loadFile(page);
+      const pdf = await w.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true, displayHeaderFooter: true, headerTemplate: '<span></span>',
+        footerTemplate: '<div style="font:7pt Arial,sans-serif;color:#555c6b;width:100%;padding:0 12mm;text-align:right"><span class="pageNumber"></span> / <span class="totalPages"></span></div>' });
+      fs.writeFileSync(out + '.part', pdf); fs.renameSync(out + '.part', out); if (!test) shell.openPath(out);
+      return { ok: true, name: path.basename(out) };
+    } catch (x) { try { fs.rmSync(out + '.part', { force: true }); } catch (_) {} return { error: 'The stage report couldn\'t be saved: ' + (x.message || x) }; }
+    finally { if (w) w.destroy(); try { fs.rmSync(page, { force: true }); } catch (_) {} }
+  });
   ipcMain.handle('show-file', (_e, f) => { try { if (f && fs.existsSync(f)) { require('electron').shell.showItemInFolder(f); return true; } } catch (e) {} return false; });
   ipcMain.handle('prj-root', () => ROOT());
   // New: a project folder with the given name (refused if one exists)

@@ -255,6 +255,7 @@ function menu() {
         { label: 'Clear Unused Media…', click: cmd('clearmedia') },
         { label: 'Prepare Show…', click: cmd('prepare') },
         { label: 'Export Pixel Maps…', click: cmd('pixelmaps') },
+        { label: 'Export Stage Report…', click: cmd('report') },
         ...(PRJ ? [{ label: 'Show Project Folder', click: () => { const d = PRJ.current() || PRJ.root(); try { require('fs').mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }] : []),
         ]),
       // StageWall Display: minimize its own screen (its output windows keep playing); it leaves full screen first
