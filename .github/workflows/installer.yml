@@ -15,7 +15,7 @@ jobs:
         run: |
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"; if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress | Out-Null }
           $n = 'StageWall Display'; New-Item -ItemType Directory app, C:\Mine | Out-Null; Set-Content "app\$n.exe" x; Set-Content C:\Mine\mine.txt mine
-          & $nsis -V2 -DDISPLAY "-DNAME=$n" "-DSRC=$pwd\app" "-DOUTFILE=$pwd\setup.exe" -DVERSION=1.0.0 installer\windows\setup.nsi; if ($LASTEXITCODE) { throw 'makensis failed' }
+          & $nsis -V2 -DDISPLAY "-DNAME=$n" "-DSRC=$pwd\app" "-DOUTFILE=$pwd\setup.exe" "-DVERSION=1.0.0" installer\windows\setup.nsi; if ($LASTEXITCODE) { throw 'makensis failed' }
           function Setup($a) { $p = Start-Process "$pwd\setup.exe" -ArgumentList $a -Wait -PassThru; if ($p.ExitCode) { throw "Setup ended with $($p.ExitCode)" } }
           Setup '/S /D=C:\Mine'; if (-not (Test-Path "C:\Mine\$n\$n.exe")) { throw 'not in a folder of its own' }
           Setup '/S'; if (Test-Path "C:\Mine\$n\$n") { throw 'an update went into a second folder' }
