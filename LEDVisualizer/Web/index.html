@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-c0UR/s4KSd4BXTAeiN3dpFHQ7aKkaeRro3Yj1ol6/mY='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-LE+psCz8biA1B+v9qlUYTveZqRANr+qJgwyJqaVBJ48='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -18,9 +18,9 @@ button,select{background:var(--pn2);border:1px solid var(--ln);border-radius:6px
 button:hover,select:hover{border-color:#3a4254}
 button.on{background:var(--btn);border-color:var(--btn);color:#fff}
 button.danger{color:var(--pink)}
-input[type=number],input[type=text]{background:#0f1218;border:1px solid var(--ln);border-radius:6px;min-height:34px;padding:0 8px;width:100%}
+input[type=number],input[type=text],input[type=password]{background:#0f1218;border:1px solid var(--ln);border-radius:6px;min-height:34px;padding:0 8px;width:100%}
 :focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-@media (pointer:coarse){button,select,input[type=number],input[type=text]{min-height:44px;font-size:16px}}
+@media (pointer:coarse){button,select,input[type=number],input[type=text],input[type=password]{min-height:44px;font-size:16px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -120,9 +120,13 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
   #vpw{position:relative;min-height:0;background:#0b0d12}
   #vp{position:absolute;inset:0}
   #vp canvas{display:block;width:100%;height:100%;touch-action:none}
-  #msgs{position:absolute;left:12px;right:12px;top:10px;z-index:62;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+  #msgs{position:absolute;left:12px;right:12px;top:10px;z-index:57;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+  /* beside Screen Deck and Prepare Show, not over them */
+  @media(min-width:901px){body:has(#netp:not([hidden]),#ps-dlg[open]) #msgs{right:206px}body.no-r:has(#netp:not([hidden]),#ps-dlg[open]) #msgs{right:506px}}
   #msgs>*{max-width:min(620px,100%)}
   #hud:not(:empty),#errs>div{background:var(--pn2);border:1px solid #3a4254;border-radius:8px;padding:8px 14px;font-size:14px;overflow-wrap:anywhere;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  #errs:not(.all)>div:nth-child(n+2){display:none}
+  #errx{display:flex;gap:8px;pointer-events:auto}#errx button{min-height:28px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
   #errs{display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto;pointer-events:auto}
   #errs>div{display:flex;align-items:center;gap:10px;background:#3a1a20;border-color:var(--bad)}#errs span{flex:1}#errs button{flex:none;min-width:28px;min-height:28px;padding:0;background:none;border:0}
   #snd{pointer-events:auto;background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600;padding:0 16px;min-height:40px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
@@ -132,7 +136,7 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
   <section id="vpw">
     <div id="loading">Loading the 3D engine…</div>
     <div id="vp"></div>
-    <div id="msgs"><button id="snd" hidden>🔊 Click to turn on sound</button><div id="errs" role="alert"></div><div id="hud" role="status"></div></div>
+    <div id="msgs"><button id="snd" hidden>🔊 Click to turn on sound</button><div id="errs" role="alert"></div><div id="errx" hidden><button id="errm"></button><button id="errc">Close all</button></div><div id="hud" role="status"></div></div>
     <div id="drop">Drop to play on the screens</div>
   </section>
 
@@ -181,6 +185,7 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 .tll.trk{cursor:pointer;color:var(--ink)}.tll.trk.on{color:#fff;font-weight:600}
 .lane{position:relative;height:26px;background:#0f1218;border-radius:4px;overflow:hidden;cursor:pointer;touch-action:none}
 .clip{position:absolute;top:2px;bottom:2px;border-radius:3px;font-size:11px;line-height:22px;padding:0 6px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:1px solid rgba(255,255,255,.35)}
+.clip span{background:rgba(10,12,18,.66);border-radius:3px;padding:1px 5px;margin-left:-2px}
 .clip.pat{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 6px,transparent 6px 12px)!important;opacity:.75}
 .lane canvas{position:absolute;inset:0;width:100%;height:100%}
 .au{display:flex;gap:4px;align-items:center}
@@ -265,6 +270,8 @@ dialog{background:var(--pn);color:var(--ink);border:1px solid var(--ln);border-r
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{font:600 20px 'Space Grotesk',sans-serif;margin:0 0 6px}
 dialog textarea{width:100%;height:260px;background:#0f1218;color:var(--ink);border:1px solid var(--ln);border-radius:8px;font:12px/1.4 ui-monospace,monospace;padding:10px}
+#ctl-dlg label>:is(input,select){flex:none}#ctl-dlg .end{position:sticky;bottom:-18px;margin:14px 0 -18px;padding:10px 0 18px;background:var(--pn);text-align:right}
+#snd-dlg .lim{display:flex;align-items:center;gap:10px}#snd-dlg div>b{display:block}
 #io-msg{color:var(--mu);font-size:13px;min-height:20px}
 </style>
 <dialog id="io">
@@ -1963,8 +1970,11 @@ const io=$('io');
 // something that went wrong stays until it is closed; anything else goes by itself
 // shortcut: told apart by its words, pass bad=1 where the text comes from elsewhere
 const BAD=/^⚠|(?:ca|could|did|is|does)n't|(?:could|did|is) not |\bno (?:audio|scenario|Display|slides)\b|too (?:large|big)|not changed|missing|disconnected|stopped|look different/;
-function toastBad(t){const E=$('errs');if([...E.children].some(d=>d.firstChild.textContent===t))return;
-  const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');s.textContent=t;b.textContent='✕';b.setAttribute('aria-label','Close message');b.onclick=()=>d.remove();d.append(s,b);E.prepend(d)}
+function toastBad(t){const E=$('errs');let d=[...E.children].find(d=>d.firstChild.textContent===t);
+  if(!d){d=document.createElement('div');const s=document.createElement('span'),b=document.createElement('button');s.textContent=t;b.textContent='✕';b.setAttribute('aria-label','Close message');b.onclick=()=>{d.remove();errDraw()};d.append(s,b)}
+  E.prepend(d);errDraw()}
+function errDraw(){const c=$('errs').classList,n=$('errs').children.length;if(n<2)c.remove('all');$('errx').hidden=n<2;$('errm').textContent=c.contains('all')?'Only the newest':`Show ${n-1} more`}
+$('errm').onclick=()=>{$('errs').classList.toggle('all');errDraw()};$('errc').onclick=()=>{$('errs').replaceChildren();errDraw()};
 function toast(t,bad=BAD.test(t)){if(!NETP&&bad){$('hud').textContent='';toastBad(t);return}const h=$('hud');h.textContent=t;clearTimeout(toast.t);toast.t=setTimeout(()=>h.textContent='',3500)}
 function showFileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `StageWall-show_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`}
 let lastName='';
@@ -3425,12 +3435,12 @@ function ctlPanel(onlyIfOpen){
 /stagewall/master 0.6 [fade s]</code>
   ${(I.ips||[]).length>1?`<p style="opacity:.7;margin:6px 0 0">This computer's addresses: ${(I.ips||[]).map(esc).join(', ')}</p>`:''}
   <h4 style="margin:14px 0 4px">MIDI · ${CTL.ins.length?CTL.ins.map(i=>esc(i.name)).join(', '):'no MIDI input connected'}</h4>
-  <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="pc"${CTL.set.pc?' checked':''}> Program Change starts a scenario (program 1 = scenario 1)</label>
-  <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="cc7"${CTL.set.cc7?' checked':''}> Control Change 7 sets the volume</label>
+  <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-s="pc"${CTL.set.pc?' checked':''}> Program Change starts a scenario (program 1 = scenario 1)</label>
+  <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-s="cc7"${CTL.set.cc7?' checked':''}> Control Change 7 sets the volume</label>
   <h4 style="margin:14px 0 4px">Timecode</h4>
   ${ctlSrcHtml()}
-  <label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-s="mtc"${CTL.set.mtc?' checked':''}> Follow timecode: the playing scenario's time follows it. If the timecode stops, the show keeps playing</label>
-  <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">Timecode at the scenario's start, for scenarios without one of their own (<b>Timecode</b> button by the play button) <input type="text" data-s="offTc" value="${esc(CTL.set.offTc||'00:00:00:00')}" style="width:110px"> · now <b id="ctl-tc">${CTL.tc!=null?ctlTcText(CTL.tc):'—'}</b></label>
+  <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-s="mtc"${CTL.set.mtc?' checked':''}> Follow timecode: the playing scenario's time follows it. If the timecode stops, the show keeps playing</label>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px"><span>Timecode at the scenario's start, for scenarios without one of their own (<b>Timecode</b> button by the play button)</span><input type="text" data-s="offTc" value="${esc(CTL.set.offTc||'00:00:00:00')}" style="width:110px"><span style="flex:none">now <b id="ctl-tc">${CTL.tc!=null?ctlTcText(CTL.tc):'—'}</b></span></label>
   <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">Timecode rate <select data-s="mrate">
     <option value="exact"${CTL.set.mrate!=='29.97'&&CTL.set.mrate!=='23.976'?' selected':''}>24 / 25 / 30 fps, exact</option>
     <option value="29.97"${CTL.set.mrate==='29.97'?' selected':''}>30 fps code is 29.97 non-drop</option>
@@ -3439,7 +3449,7 @@ function ctlPanel(onlyIfOpen){
   <label style="display:flex;gap:8px;align-items:center;margin:6px 0 0 24px">Switch scenarios earlier by <input type="number" min="0" max="400" step="1" data-s="early" value="${+CTL.set.early||0}" style="width:70px"> ms <span style="opacity:.65">(time the picture takes to reach the wall)</span></label>
   <p style="margin:4px 0 0 24px;opacity:.65">MIDI and Art-Net timecode send the same code for 30 and 29.97 non-drop, and for 24 and 23.976: choose what the sender runs at. 25 fps, 29.97 drop-frame and LTC need no choice.</p>
   ${ctlRateWarn()?`<p style="margin:6px 0 0 24px;color:#f5a524">⚠ ${esc(ctlRateWarn())}</p>`:''}
-  <div style="text-align:right;margin-top:14px"><button data-x>Close</button></div>`;
+  <div class="end"><button data-x>Close</button></div>`;
 }
 
 /* ---------- LTC: timecode as sound on an audio input ----------
@@ -6489,7 +6499,7 @@ function xaAdd(file){if(!file)return;const L=state.xa=Array.isArray(state.xa)?st
 // (its sound stays loaded until the project is closed, so Undo brings the track back with it)
 function xaDel(id){const L=state.xa||[],i=L.findIndex(x=>x.id===id);if(i<0)return;L.splice(i,1);if(!L.length)delete state.xa;tickL=0;renderTracks();netState();commit()}
 const xaUsed=k=>{const [c,id]=k.split('~');if(id==null)return true;const S=c===state.active?state:(state.scenarios.find(x=>x.id===c)||{}).snap;return !!S&&(S.xa||[]).some(x=>x.id===id)};
-const xaRows=(L,w)=>(state.xa||[]).map(x=>{const au=audioMap.get(xaKey(x)),d=au&&au.el.duration;return `<div class="tll trk aud xau" title="${esc(x.name||'Track')}"><span>♪ ${esc(x.name||'Track '+x.id)}</span><span class="au"><button data-xm="${esc(x.id)}">${x.mute?'Unmute':'Mute'}</button><button data-xx="${esc(x.id)}" title="Remove this track">✕</button></span></div><div class="lane" style="${x.mute?'opacity:.35':''}"><div class="clip" style="left:0;width:${w(isFinite(d)?Math.min(L,d):L)};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">${esc(au?au.name:'File missing')}${x.ch?' · channels '+esc(x.ch):''}</div></div>`}).join('');
+const xaRows=(L,w)=>(state.xa||[]).map(x=>{const au=audioMap.get(xaKey(x)),d=au&&au.el.duration;return `<div class="tll trk aud xau" title="${esc(x.name||'Track')}"><span>♪ ${esc(x.name||'Track '+x.id)}</span><span class="au"><button data-xm="${esc(x.id)}">${x.mute?'Unmute':'Mute'}</button><button data-xx="${esc(x.id)}" title="Remove this track">✕</button></span></div><div class="lane" style="${x.mute?'opacity:.35':''}"><div class="clip" style="left:0;width:${w(isFinite(d)?Math.min(L,d):L)};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>${esc(au?au.name:'File missing')}${x.ch?' · channels '+esc(x.ch):''}</span></div></div>`}).join('');
 /* the window with all tracks of a scenario and their channels */
 const chOpts=v=>{let h='<option value="">1–2</option>';for(let i=3;i<32;i+=2)h+=`<option value="${i}-${i+1}">${i}–${i+1}</option>`;h+='<option value="all">As in the file (1, 2, 3 …)</option>';for(let i=1;i<=32;i++)h+=`<option value="${i}">${i} (mono)</option>`;return h.replace(`value="${v||''}"`,`value="${v||''}" selected`)};
 function audOpen(){
@@ -6784,9 +6794,9 @@ function layerClip(s,l){
 }
 function laneClips(c,col,L,w,top){
   const d=c.el&&c.el.tagName==='VIDEO'&&isFinite(c.el.duration)?c.el.duration:0,bg=top?col+'cc':col;let h='';
-  if(d>0&&onceMode())h=`<div class="clip" style="left:0;width:${w(Math.min(d,L))};background:${bg}">${esc(c.label)}</div>`+(d<L-1e-3?`<div class="clip pat" style="left:${w(d)};width:${w(L-d)};background:${col}55">⏸ hold last frame</div>`:'');
-  else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${bg}${k?'':''}">${k?'↻ loop':esc(c.label)}</div>`}
-  else h=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'44':'cc'}">${esc(c.label)}</div>`;
+  if(d>0&&onceMode())h=`<div class="clip" style="left:0;width:${w(Math.min(d,L))};background:${bg}"><span>${esc(c.label)}</span></div>`+(d<L-1e-3?`<div class="clip pat" style="left:${w(d)};width:${w(L-d)};background:${col}55"><span>⏸ hold last frame</span></div>`:'');
+  else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${bg}${k?'':''}"><span>${k?'↻ loop':esc(c.label)}</span></div>`}
+  else h=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'44':'cc'}"><span>${esc(c.label)}</span></div>`;
   return h;
 }
 function renderTracks(){
@@ -6795,17 +6805,17 @@ function renderTracks(){
   const rows=state.screens.map((s,i)=>{
     const c=clipFor(s),col=COLORS[i%COLORS.length];let clips='';
     const d=c.el&&c.el.tagName==='VIDEO'&&isFinite(c.el.duration)?c.el.duration:0;
-    if(d>0&&onceMode()){clips=`<div class="clip" style="left:0;width:${w(Math.min(d,L))};background:${col}">${esc(c.label)}</div>`+(d<L-1e-3?`<div class="clip pat" style="left:${w(d)};width:${w(L-d)};background:${col}55">⏸ hold last frame</div>`:'')}
-    else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)clips+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${col}${k?'b0':''}">${k?'↻ loop':esc(c.label)}</div>`}
-    else clips=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'55':''}">${esc(c.label)}</div>`;
-    const vaRow=(e,muted,tag)=>e?.au?`<div class="tll trk val" data-sid="${esc(s.id)}"><span>♪ Audio</span><button class="va-m" data-vam="${tag}" aria-pressed="${muted}" title="${muted?'Unmute':'Mute'} this video's audio">${muted?'Unmute':'Mute'}</button></div><div class="lane va-lane" style="${muted?'opacity:.35':''}"><canvas class="va-cv" data-vak="${tag}"></canvas><div class="clip" style="left:0;width:${w(Math.min(L,isFinite(e.au.el.duration)?e.au.el.duration:L))};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">${esc(e.au.name)}</div>${(()=>{const d=e.au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">↻ loop</div>`;return h})()}</div>`:'';
+    if(d>0&&onceMode()){clips=`<div class="clip" style="left:0;width:${w(Math.min(d,L))};background:${col}"><span>${esc(c.label)}</span></div>`+(d<L-1e-3?`<div class="clip pat" style="left:${w(d)};width:${w(L-d)};background:${col}55"><span>⏸ hold last frame</span></div>`:'')}
+    else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)clips+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${col}${k?'b0':''}"><span>${k?'↻ loop':esc(c.label)}</span></div>`}
+    else clips=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'55':''}"><span>${esc(c.label)}</span></div>`;
+    const vaRow=(e,muted,tag)=>e?.au?`<div class="tll trk val" data-sid="${esc(s.id)}"><span>♪ Audio</span><button class="va-m" data-vam="${tag}" aria-pressed="${muted}" title="${muted?'Unmute':'Mute'} this video's audio">${muted?'Unmute':'Mute'}</button></div><div class="lane va-lane" style="${muted?'opacity:.35':''}"><canvas class="va-cv" data-vak="${tag}"></canvas><div class="clip" style="left:0;width:${w(Math.min(L,isFinite(e.au.el.duration)?e.au.el.duration:L))};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>${esc(e.au.name)}</span></div>${(()=>{const d=e.au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>↻ loop</span></div>`;return h})()}</div>`:'';
     const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" data-lid="${esc(l.id)}" title="${esc(s.name)} · ${esc(lyName(l,j))}. Double-click for its properties"><span>↳ ${esc(lyName(l,j))}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${lyLane(l,lc,col,L,w)}</div>`+vaRow(le,!!l.vmute,esc(s.id)+'#'+esc(l.id))}).reverse().join('');
     const be=s.src==='media'?baseEntry(s):null;
     return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}. Double-click for its properties"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`+vaRow(be,!!s.vmute,esc(s.id));
   }).join('');
   const au=curAudio();
   const ar=`<div class="tll trk aud ${inspAudio?'on':''}" title="Show audio details"><span>♪ Audio</span><span class="au">${au?`<button id="au-m" title="Mute">${state.amute?'Unmute':'Mute'}</button><input id="au-v" type="range" min="0" max="1" step="0.05" value="${state.avol}" aria-label="Audio volume"><button id="au-x" title="Remove audio">✕</button>`:`<button id="au-add">+ Add audio</button>`}</span></div>
-    <div class="lane" id="au-lane">${au?`<canvas id="au-cv"></canvas><div class="clip" style="left:0;width:${w(isFinite(au.el.duration)?au.el.duration:L)};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">${esc(au.name)}</div>${(()=>{const d=au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">↻ loop</div>`;return h})()}`:''}</div>`;
+    <div class="lane" id="au-lane">${au?`<canvas id="au-cv"></canvas><div class="clip" style="left:0;width:${w(isFinite(au.el.duration)?au.el.duration:L)};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>${esc(au.name)}</span></div>${(()=>{const d=au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>↻ loop</span></div>`;return h})()}`:''}</div>`;
   $('tl-tracks').innerHTML=rows+ar+xaRows(L,w);
   if(au)drawWave(au);
   drawVaWaves();
@@ -7058,9 +7068,9 @@ function lyRowTick(){const s=cur();if(T===lyRowT||!s||!(s.layers||[]).some(l=>ly
 /* ---------- a layer on the timeline ----------
    Drag its ends to set when it starts and stops, drag it by its middle to move it; the diamonds are its keyframes. */
 function lyLane(l,c,col,L,w){const a=Math.min(lyT0(l),L),e=Math.min(lyT1(l),L),D=Math.max(.01,e-a),d=c.el&&c.el.tagName==='VIDEO'&&isFinite(c.el.duration)?c.el.duration:0,p=t=>(t/D*100)+'%';let h='';
-  if(d>0&&onceMode())h=`<div class="clip" style="left:0;width:${p(Math.min(d,D))};background:${col}cc">${esc(c.label)}</div>`+(d<D-1e-3?`<div class="clip pat" style="left:${p(d)};width:${p(D-d)};background:${col}55">⏸ hold last frame</div>`:'');
-  else if(d>0){for(let k=0;k*d<D-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${p(k*d)};width:${p(Math.min(d,D-k*d))};background:${col}cc">${k?'↻ loop':esc(c.label)}</div>`}
-  else h=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'44':'cc'}">${esc(c.label)}</div>`;
+  if(d>0&&onceMode())h=`<div class="clip" style="left:0;width:${p(Math.min(d,D))};background:${col}cc"><span>${esc(c.label)}</span></div>`+(d<D-1e-3?`<div class="clip pat" style="left:${p(d)};width:${p(D-d)};background:${col}55"><span>⏸ hold last frame</span></div>`:'');
+  else if(d>0){for(let k=0;k*d<D-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${p(k*d)};width:${p(Math.min(d,D-k*d))};background:${col}cc"><span>${k?'↻ loop':esc(c.label)}</span></div>`}
+  else h=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'44':'cc'}"><span>${esc(c.label)}</span></div>`;
   const fi=Math.min(1,(l.fi||0)/D)*100,fo=Math.min(1,(l.fo||0)/D)*100;
   return `<div class="lcw" style="left:${w(a)};width:${w(e-a)}" title="Drag to move, drag the ends to change the start and the end">${h}${fi?`<svg class="lcf" style="left:0;width:${fi}%" viewBox="0 0 1 1" preserveAspectRatio="none"><path d="M0 0H1L0 1Z"/></svg>`:''}${fo?`<svg class="lcf" style="right:0;width:${fo}%" viewBox="0 0 1 1" preserveAspectRatio="none"><path d="M0 0H1V1Z"/></svg>`:''}<i class="lch l"></i><i class="lch r"></i></div>${(l.kf||[]).map((k,i)=>`<b class="lkf" data-k="${i}" style="left:${w(Math.min(L,k.t))}" title="Keyframe at ${k.t} s. Drag to move it."></b>`).join('')}`}
 if(!NETP){

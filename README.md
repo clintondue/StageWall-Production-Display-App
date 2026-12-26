@@ -272,7 +272,7 @@ Without the code, close Production and start it once with `--reset-pin`:
 
 ### Phone remote
 
-**File ▸ Phone Remote…** shows a QR code. Scan it with a phone or tablet on the same network and you get Go for every scenario, play and pause, previous and next, blackout, volume, and slides. Only devices with that address can use it. **New address** shuts out the ones that have the old one. (Show control over the network is separate, has no password, and is off until you switch it on.)
+**File ▸ Phone Remote…** shows a QR code. Scan it with a phone or tablet on the same network and you get Go for every scenario, play and pause, previous and next, blackout (hold the button), volume, and slides. Only devices with that address can use it. **New address** shuts out the ones that have the old one. (Show control over the network is separate, has no password, and is off until you switch it on.)
 
 ### NDI output
 
