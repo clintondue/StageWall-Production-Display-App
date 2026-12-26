@@ -114,6 +114,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 - [ ] File ▸ Export for StageWall Previz: the .zip opens complete in the web version.
 - [ ] Double-click a layer's name on the timeline, change its X, Y, Width and Height: the LED outputs follow. Delete layer, then Undo: it is back with its media.
+- [ ] While a show plays: edit a screen, Go to another scenario, Undo. The wall stays at that scenario, and the edit is taken back.
 - [ ] Set a layer's Opacity to 50% and its Blend to Screen, then Multiply: the 3D view and the LED outputs show the same.
 - [ ] Drag the start and the end of a video layer on the timeline, and give it a fade in and out: it starts, fades and stops at those times on the outputs.
 - [ ] Give a layer two keyframes with another position, size and rotation: it moves smoothly on the outputs of all display PCs, without a break at the join of two screens.

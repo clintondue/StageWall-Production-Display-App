@@ -14,6 +14,13 @@ const call = (c, ...a) => H[c]({ sender: { send() {} } }, ...a); fs.mkdirSync(pa
   r = await save([{ rel: 'audio/mix.wav', buf: Buffer.alloc(5000, 3), size: 5000 }]); ok('the same for media without a file of its own', read(r.rels[0]) === 3, r);
   r = await save([{ rel: 'video/gone.mov', src: path.join(src, 'gone.mov'), size: 5 }, { rel: 'audio/mix.wav', keep: true }]); ok('media that can\'t be copied is named, the rest is saved', r.ok && r.failed.length === 1 && r.failed[0].name === 'gone.mov' && r.rels[1] === 'audio/mix.wav', r);
   fs.rmSync(p.file); fs.mkdirSync(p.file); let err = null; try { await save([]); } catch (e) { err = e; } ok('a show file that can\'t be written is an error, not a success', !!err); fs.rmdirSync(p.file);
+  // a Go is saved, but it is no new version of the show
+  const snap = (x) => ({ screens: [{ x }], tin: 0 }), show = (active, x, name) => ({ screens: [{ x: active === 'c1' ? 1 : x }], tin: 0, name, scenarios: [{ id: 'c1', snap: snap(1) }, { id: 'c2', snap: snap(x) }], active, saved: Math.random() });
+  const put = async (s) => { await call('prj-save', { file: p.file, json: JSON.stringify(s), media: [] }); return fs.existsSync(path.join(p.dir, 'history')) ? fs.readdirSync(path.join(p.dir, 'history')).length : 0; };
+  const earlier = () => { const d = path.join(p.dir, 'history'); for (const n of fs.readdirSync(d)) { const f = path.join(d, n), t = fs.statSync(f).mtimeMs / 1000 - 600; fs.utimesSync(f, t, t); fs.renameSync(f, path.join(d, `old${++k}.json`)); } }; let k = 0;
+  let n = await put(show('c1', 2, 'a')); n = await put(show('c1', 3, 'a')); ok('an edit keeps the version before', n === 1, n); earlier();
+  ok('a Go doesn\'t', await put(show('c2', 3, 'a')) === 1 && now().active === 'c2'); ok('an edit in a scenario does', await put(show('c2', 4, 'a')) === 2); earlier(); ok('and one of the whole show, with a Go', await put(show('c1', 4, 'b')) === 3);
+  fs.rmSync(path.join(p.dir, 'history'), { recursive: true });
   // a power cut in the middle of the show file
   await save([]); await call('prj-keep', p.file, 'good'); fs.writeFileSync(p.file, '{"screens":['); r = await call('prj-read', p.file); ok('a damaged show says so, and that there is a good version', r.error === 'damaged' && r.good > 0, r);
   const rec = await call('prj-recover', p.file); r = await call('prj-read', p.file); ok('that version comes back, and the damaged file is kept', rec.ok && !r.error && fs.readdirSync(p.dir).some((n) => n.startsWith('Gala.json.damaged-')), [rec, r.error]);

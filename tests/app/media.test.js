@@ -29,6 +29,12 @@ async function click(sel) {
   ok('what no Undo step has any more is let go', await inside(P, "const u=mediaEl(new File(['x'],'z.png',{type:'image/png'}));u.src;let r=false;const o=URL.revokeObjectURL;URL.revokeObjectURL=x=>{if(x===u.src)r=true;o.call(URL,x)};screenMedia.set('c1:zz',{el:u,name:'z'});commit();undo();const kept=!r;state.fade=1.5;commit();URL.revokeObjectURL=o;return kept&&r")); await inside(P, 'undo();return 1');
   await inside(P, "const m=addModel('truss.obj','v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n');state.sel=m.id;askRemoveModel(m);return 1"); const q = await page(P, "const d=[...document.querySelectorAll('dialog[open]')].pop(),t=d.innerText;d.querySelector('[data-v=no]').click();return t"); ok('a 3D model isn\'t deleted without asking', /3D model/.test(q) && await inside(P, 'return models.length===1'), q);
   await inside(P, "askRemoveModel(models[0]);[...document.querySelectorAll('dialog[open]')].pop().querySelector('[data-v=ok]').click();await new Promise(r=>setTimeout(r,200));return 1"); ok('and is deleted after a yes', await inside(P, 'return models.length===0'));
+  console.log('Undo and Go:');
+  ok('a Go is no Undo step', await inside(P, "document.getElementById('sc-add').click();document.activeElement.blur();await new Promise(r=>setTimeout(r,300));const b=state.active;goScn('c1');LV=null;state.screens[0].x+=5;commit();const n=hist.length,x=state.screens[0].x;for(let i=0;i<130;i++)goScn(i%2?'c1':b);goScn(b);window.goT=[n,x,b];return hist.length===n&&state.active===b"));
+  ok('Undo takes back the edit, and the scenario that plays stays', await inside(P, "undo();const [n,x,b]=goT;return state.active===b&&state.scenarios.find(c=>c.id==='c1').snap.screens[0].x===x-5"));
+  ok('looking on doesn\'t lose Redo', await inside(P, "const n=hist.length;goScn('c1');goScn(goT[2]);commit();return hist.length===n&&hi<n-1"));
+  ok('Redo too', await inside(P, "redo();const [n,x,b]=goT;return state.active===b&&state.scenarios.find(c=>c.id==='c1').snap.screens[0].x===x"));
+  ok('Undo of a new scenario goes back to one that is there', await inside(P, "undo();undo();return state.scenarios.length===1&&state.active==='c1'"), await inside(P, "return [state.scenarios.length,state.active]"));
   console.log('A capture card that drops out:');
   ok('it is opened again', await inside(P, `const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');let n=0,opened=0,tr;const iv=setInterval(()=>g.fillRect(n++%64,0,1,1),30),MD=navigator.mediaDevices,G=MD.getUserMedia,E=MD.enumerateDevices,s=state.screens[0],was=[s.src,s.dev];
     MD.getUserMedia=async()=>{opened++;const m=c.captureStream(30);tr=m.getVideoTracks()[0];return m};MD.enumerateDevices=async()=>[{kind:'videoinput',deviceId:'x',label:'Card'}];s.src='live';s.dev='Card';
@@ -37,7 +43,7 @@ async function click(sel) {
   await inside(P, "document.getElementById('sc-add').click();await new Promise(r=>setTimeout(r,300));cueScn('c1');await new Promise(r=>setTimeout(r,300));const b=document.getElementById('sc-del');b.click();b.click();return 1");
   ok('a scenario is deleted', await until(() => show('One').scenarios.length === 1 && at('One') === '', 8000), at('One'));
   await inside(P, "document.getElementById('sc-add').click();return 1"); ok('a new one starts empty', await inside(P, "return ![...screenMedia.keys()].some(k=>k.startsWith(state.active+':'))"));
-  await inside(P, 'for(let i=0;i<9&&!screenMedia.has("c1:s1");i++){undo();await new Promise(r=>setTimeout(r,100))}return 1'); ok('Undo brings the scenario back with its media', await until(() => at('One') === full, 8000), at('One'));
+  await inside(P, 'for(let i=0;i<9&&!screenMedia.has("c1:s1");i++){undo();await new Promise(r=>setTimeout(r,100))}return 1'); ok('Undo brings the scenario back with its media', await until(() => at('One') === full, 8000), at('One')); await inside(P, "cueScn('c1');return 1");
   await inside(P, "state.scenarios[0].name='FROM ONE';renderScn();commit();return 1"); await wait(2500); await create('Two'); await until(() => fs.existsSync(file('Two'))); await wait(2000);
   await inside(P, 'undo();commit();state.fade=2;commit();return 1'); await wait(2500); ok('in another project, Undo doesn\'t go back into the one before', show('Two').fade === 2 && show('Two').screens.length === 0 && !JSON.stringify(show('Two')).includes('FROM ONE'), show('Two').scenarios.map((c) => c.name));
   console.log('While the show is locked:');
@@ -52,5 +58,10 @@ async function click(sel) {
   await exit(); await open(); ok('and it is there again when the project opens', await inside(P, "return screenMedia.has('c1:s1')&&prjMiss().length===0"));
   await exit(); fs.renameSync(m, m + '.away'); await open(); await page(P, "stagewallMenu('library');return 1"); await wait(500); ok('the Media Library names it', /main logo\.png/.test(await page(P, "return document.querySelector('#lib-dlg .note')?.innerText||''"))); H.shot('missing');
   await page(P, "document.querySelector('#lib-dlg [data-gone]').click();return 1"); ok('Remove takes it out of the show', await until(() => at('One') === 'c1:s2=video/main logo 2.png', 8000), at('One'));
+  console.log('A replaced video that only Undo still has:');
+  await inside(P, "document.querySelectorAll('dialog[open]').forEach(d=>d.close());demoOpen();return 1"); await until(() => inside(P, "return PRJ&&PRJ.name==='StageWall Demo'&&[...screenMedia.values()].some(m=>m.el._hap&&m.el._hap.shown>=0)"), 20000);
+  await inside(P, "const [k,m]=[...screenMedia].find(([k,m])=>m.el._hap&&k.startsWith(state.active+':')&&!k.includes('#'));window.old=m.el;const s=state.screens.find(s=>k===state.active+':'+s.id);loadScreenMedia(s,new File(['x'],'x.png',{type:'image/png'}));return 1");
+  ok('gives its memory back', await inside(P, 'return !HAP.players.has(old._hap)&&!old._hap.cache.size&&!old._hap.cv.width')); await inside(P, 'undo();return 1');
+  ok('and shows its picture again after Undo', await until(() => inside(P, 'const p=old._hap;return HAP.players.has(p)&&p.shown>=0&&p.c.width===p.w&&p.g.getImageData(p.w>>1,p.h>>1,1,1).data[3]===255'), 8000));
   H.quit(); done('media');
 })().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });
