@@ -111,8 +111,8 @@ module.exports = function setupRemote({ isAllowed, onError, onViewing }) {
     return process.platform === 'win32' && screen.dipToScreenPoint ? screen.dipToScreenPoint(p) : p;
   };
   // the page shows a display as live video: `watch` keeps saying so every 2 seconds, so a page that went away counts as closed
-  const live = new Map(); let liveT = null;
-  const count = (n) => { const was = viewers; viewers = Math.max(0, viewers + n); if (!was && viewers) { try { getInj().warm(); } catch (e) {} if (onViewing) onViewing(true); } else if (was && !viewers && onViewing) onViewing(false); };
+  const live = new Map(), down = new Map(); let liveT = null; // down: what is pressed, and how to let go of it when nobody is there any more
+  const count = (n) => { const was = viewers; viewers = Math.max(0, viewers + n); if (!was && viewers) { try { getInj().warm(); } catch (e) {} if (onViewing) onViewing(true); } else if (was && !viewers) { for (const up of down.values()) up(); down.clear(); if (onViewing) onViewing(false); } };
   function watch(id, on) {
     id = String(id);
     if (on) { if (!live.has(id)) count(1); live.set(id, Date.now()); } else if (live.delete(id)) count(-1);
@@ -155,9 +155,9 @@ module.exports = function setupRemote({ isAllowed, onError, onViewing }) {
     const d = displayById(m.d), I = getInj();
     for (const e of (Array.isArray(m.ev) ? m.ev : []).slice(0, 200)) {
       if (e.t === 'm') { const p = toScreen(d, +e.x, +e.y); I.move(p.x, p.y); }
-      else if (e.t === 'd' || e.t === 'u') I.button(+e.b, e.t === 'd');
+      else if (e.t === 'd' || e.t === 'u') { I.button(+e.b, e.t === 'd'); if (e.t === 'd') down.set('b' + e.b, () => I.button(+e.b, false)); else down.delete('b' + e.b); }
       else if (e.t === 'w') I.wheel(+e.dy || 0, +e.dx || 0);
-      else if (e.t === 'k' || e.t === 'ku') I.key(String(e.c), e.t === 'k');
+      else if (e.t === 'k' || e.t === 'ku') { const c = String(e.c); I.key(c, e.t === 'k'); if (e.t === 'k') down.set(c, () => I.key(c, false)); else down.delete(c); }
     }
     return true;
   }

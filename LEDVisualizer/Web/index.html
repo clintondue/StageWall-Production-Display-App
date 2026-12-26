@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-qoKBBvFHkDxJxGNh2x8e1prMV50zP1geJrOupd00JyY='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-c0UR/s4KSd4BXTAeiN3dpFHQ7aKkaeRro3Yj1ol6/mY='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -1352,14 +1352,14 @@ function renderScn(){queueMicrotask(lvMark);renderFade();state.scenarios.forEach
   $('scn').innerHTML=state.scenarios.map((c,i)=>`<div class="srow" data-row="${esc(c.id)}"><button data-c="${esc(c.id)}" class="${c.id===state.active?'on':''}" title="Double-click to rename, drag to move"><i style="background:${c.id===state.active?'var(--acc)':'#3a4254'}"></i><span>${esc(c.name)}</span><em>${c.end==='once'?(c.next?'→ '+esc(state.scenarios.find(x=>x.id===c.next)?.name||''):'1× stop'):'↻ loop'}</em><small>${i+1}</small></button><button class="go" data-go="${esc(c.id)}" aria-label="Go to ${esc(c.name)} from the start">Go</button></div>`).join('');
   $('sc-del').disabled=state.scenarios.length<2;
 }
-function applySnap(c){
+function applySnap(c,go){
   const d=c.snap?JSON.parse(JSON.stringify(c.snap)):null;
   if(d){d.screens=d.screens.map(o=>Object.assign(mk({}),o));d.tin=d.tin||0;d.tout=d.tout??null;d.avol=d.avol??1;d.amute=!!d.amute;d.ach=d.ach||'';d.xa=d.xa||[];Object.assign(state,d)}
-  state.active=c.id;media=showMedia.get(c.id)||null;syncVideos();fixUid();renderAll();commit();
+  state.active=c.id;media=showMedia.get(c.id)||null;syncVideos();fixUid();renderAll();commit(go);
 }
 function switchScn(id){
   if(id===state.active)return;const b=state.scenarios.find(c=>c.id===id);if(!b)return;
-  const a=act();if(a)a.snap=snap();applySnap(b);
+  if(!NETP)commit();const a=act();if(a)a.snap=snap();applySnap(b,true);
 }
 $('scn').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){goScn(g.dataset.go);return}const b=e.target.closest('[data-c]');if(b)cueScn(b.dataset.c)});
 /* ---------- Scenario order ----------
@@ -1454,7 +1454,7 @@ $('sc-add').onclick=()=>{
   let n=state.scenarios.length+1;while(state.scenarios.some(c=>c.name==='Scenario '+n))n++;
   let k=1;while(state.scenarios.some(c=>c.id==='c'+k))k++;
   const c={id:'c'+k,name:'Scenario '+n,snap:snap(),end:'loop'};Object.assign(c.snap,{content:'black',tin:0,tout:null,avol:1,amute:false,ach:'',xa:[]});c.snap.screens.forEach(s=>{s.src='';s.layers=[]});
-  state.scenarios.splice(state.scenarios.indexOf(a)+1,0,c);if(LV||playing)cueScn(c.id);else{T=0;applySnap(c)}renderAll();commit();
+  state.scenarios.splice(state.scenarios.indexOf(a)+1,0,c);if(LV||playing){commit();cueScn(c.id)}else{T=0;applySnap(c)}renderAll();commit();
   startRename(c.id);
 };
 let delTimer=0;
@@ -1908,17 +1908,24 @@ const mediaNow=()=>MEDIA.map(M=>new Map(NETP?[]:M)); // (a display computer has 
 const mediaEls=([S,A,E])=>new Set([...S.values(),...[...A.values()].map(a=>a.el),...[...E.values()].flatMap(m=>[m.el,m.au&&m.au.el])].filter(Boolean));
 const mediaSame=(a,b)=>a.every((M,i)=>M.size===b[i].size&&[...M].every(([k,v])=>b[i].get(k)===v));
 // no longer in the show: it stops, and is forgotten unless an Undo step still has it
-function letGo(el){if(!el)return;el.pause?.();if(hist.some(h=>mediaEls(h.m).has(el)))return;hapRelease(el);if(el.src?.startsWith('blob:'))URL.revokeObjectURL(el.src)}
+function letGo(el){if(!el)return;el.pause?.();if(hist.some(h=>mediaEls(h.m).has(el))){el._hap?.rest();return}hapRelease(el);if(el.src?.startsWith('blob:'))URL.revokeObjectURL(el.src)}
 function mediaDrop(of){ // of: which places in the media maps
   const G=[];for(const M of MEDIA)for(const [k,v] of [...M])if(of(k)){M.delete(k);G.push(v.el||v,v.au&&v.au.el)}
   const U=mediaEls(MEDIA);for(const el of G)if(!U.has(el))letGo(el)}
 function histForget(L){const U=mediaEls(MEDIA);for(const el of new Set(L.flatMap(h=>[...mediaEls(h.m)])))if(!U.has(el))letGo(el)}
+// (the scenario you are at stays: Undo takes back edits, never a Go)
+function histStay(st){
+  const id=state.active,c=st.active!==id&&st.scenarios.find(x=>x.id===id);if(!c)return st;
+  if(c.snap)Object.assign(st,JSON.parse(JSON.stringify(c.snap)));st.active=id;return st}
 function histTo(i){
-  hist[hi].m=mediaNow();hi=i;const h=hist[i],was=mediaEls(MEDIA);MEDIA.forEach((M,k)=>{M.clear();for(const [a,v] of h.m[k])M.set(a,v)});
-  const U=mediaEls(MEDIA);for(const el of was)if(!U.has(el))el.pause?.();
-  load(JSON.parse(h.j));save();netState()}
+  const e=hist[Math.max(hi,i)].at;hist[hi].m=mediaNow();hi=i;const h=hist[i],was=mediaEls(MEDIA);MEDIA.forEach((M,k)=>{M.clear();for(const [a,v] of h.m[k])M.set(a,v)});
+  const U=mediaEls(MEDIA);for(const el of was)if(!U.has(el))letGo(el);for(const el of U)el._hap?.wake();
+  load(histStay(JSON.parse(h.j)));commit(true);
+  if(e!==state.active){const c=state.scenarios.find(c=>c.id===e);if(c)toast('Changed in '+c.name)}}
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
-function commit(){scrPosSync();if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];if(h&&h.j===j&&mediaSame(h.m,m))return;const gone=hist.splice(hi+1);hist.push({j,m});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save();netState()}
+// go: only the scenario changed, which is no Undo step, and neither is another selection or a composition that sized itself
+const noSel=j=>{j=j.replace(/"sel":(?:null|"[^"]*"),/g,'');return state.compAuto===false?j:j.replace(/"comp":\{[^}]*\},?/,'')};
+function commit(go){scrPosSync();if(LV){LV.st=null;LV.dirty=true}if(!NETP){const a=act();if(a)a.snap=snap()}const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];const same=h&&mediaSame(h.m,m);if(same&&h.j===j)return;if(h&&(go===true||same&&noSel(h.j)===noSel(j))){h.j=j;h.m=m;save();netState();return}const gone=hist.splice(hi+1);hist.push({j,m,at:state.active});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save();netState()}
 // a show comes from a file or the network: numbers have to be numbers, and only names and texts (which are always written with esc())
 // may hold characters that mean something in a page
 const SHOW_NUM=new Set('pw ph panW panH pitch curve x y z rx ry rz fx fy bright w h p a ix iy iw ih rot op br ct r g b t gam soft tin tout avol fade speed pages pg n scale unit0 in out dur t0 l0 mi mf cl cr ctp cb vol'.split(' ')),SHOW_TEXT=new Set(['name','text','deck','dev','label','title','note']);
@@ -2892,6 +2899,9 @@ class HapPlayer{
   pause(){if(!this.playing)return;this.t=this.time();this.playing=false;this.v.dispatchEvent(new Event('pause'))}
   seek(t){if(!this.info){this.t=t;return}t=Math.max(0,Math.min(this.info.duration,t));this.t=t;this.w0=performance.now();this.ended=false;
     this.seekAt=performance.now();this.seekFrom=this.frameAt(t);if(this.seekFrom!==this.shown){this.seekingFlag=true;this.v.dispatchEvent(new Event('seeking'))}}
+  // only an Undo step still has it: it gives its memory back until it is in the show again
+  rest(){this.pause();HAP.players.delete(this);if(!this.group().length)for(const w of HAP.workers)w.postMessage({op:'end',p:this.gid});this.cache.clear();this.pre.clear();this.tex=null;this.stale=false;this.shown=-1;this.cv.width=this.cv.height=0;this.cutK='rest'} // (a frame still on its way isn't kept)
+  wake(){if(this.dead||HAP.players.has(this))return;this.cutK='';if(this.info){this.cv.width=this.info.w;this.cv.height=this.info.h}HAP.players.add(this)}
   group(){const L=[];for(const Q of HAP.players)if(Q!==this&&Q.gid===this.gid&&!Q.dead&&Q.info)L.push(Q);return L}
   async get(i){
     if(this.cache.has(i)||this.busy.has(i))return;const I=this.info,t0=performance.now();

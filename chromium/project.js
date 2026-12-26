@@ -103,6 +103,9 @@ module.exports = ({ app, ipcMain }) => {
       old.forEach((x) => { try { fs.unlinkSync(x.file); } catch (e) {} });
     } catch (e) {}
   }
+  // a Go is saved too, but it is no new version: the same show, at another scenario (whose content is also at the top of the file; a composition sizes itself for it)
+  const still = (s) => { s = { ...s }; const c = s.scenarios.find((x) => x.id === s.active); for (const k of ['active', 'saved', ...Object.keys(c.snap)]) delete s[k]; if (s.compAuto !== false) delete s.comp; return JSON.stringify(s); };
+  const onlyGo = (file, show) => { try { return still(JSON.parse(fs.readFileSync(file, 'utf8'))) === still(show); } catch (e) { return false; } };
   ipcMain.handle('prj-history', (_e, file) => (cur && path.dirname(file) === cur ? versions(file).map(({ name, at, size, label }) => ({ name, at, size, label })) : []));
   ipcMain.handle('prj-history-restore', (_e, file, name) => {
     if (!cur || path.dirname(file) !== cur) return { error: 'That project isn\'t open' };
@@ -190,7 +193,7 @@ module.exports = ({ app, ipcMain }) => {
     }
     const show = JSON.parse(p.json);
     if (show.project && Array.isArray(show.project.files)) show.project.files.forEach((f, i) => { if (rels[i]) f.path = rels[i]; });
-    keepVersion(p.file); // the show as it was, kept in history/ (one version every 5 minutes, the last 20)
+    if (!onlyGo(p.file, show)) keepVersion(p.file); // the show as it was, kept in history/ (one version every 5 minutes, the last 20)
     save(p.file, JSON.stringify(show, null, 1));
     remember(p.file);
     return { ok: true, rels, failed };
