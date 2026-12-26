@@ -16,6 +16,7 @@ const same = (a, b) => fs.readFileSync(a).equals(fs.readFileSync(b));
   const own = path.join(back.docs, 'StageWall Demo (backup)'); fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, 'mine.txt'), 'mine');
   const id = await until(() => page(BACK, 'return (NET.others||[]).map(o=>o.id)[0]'), 15000); ok('backup: sees the main Production', !!id);
   await page(BACK, `netBackupSet('${id}');return 1`);
+  ok('main: asks before it gives its show away', /wants a copy/.test(await until(() => page(MAIN, "return document.getElementById('bk-ask')?.innerText"), 15000) || '')); H.shot('backup-ask'); ok('and nothing was sent yet', !fs.existsSync(path.join(back.docs, 'StageWall Demo (backup 2)'))); await page(MAIN, "document.querySelector('#bk-ask [data-y]').click();return 1");
   const dir = path.join(back.docs, 'StageWall Demo (backup 2)'), f = path.join(dir, 'StageWall Demo.json'), mf = path.join(main.docs, 'StageWall Demo', 'StageWall Demo.json');
   ok('backup: the project opens there by itself', await until(() => page(BACK, `return PRJ&&PRJ.file===${JSON.stringify(f)}&&NET.mir&&!!NET.mir.at`), 40000), await page(BACK, 'return [PRJ&&PRJ.file,NET.mir]'));
   const files = read(mf).project.files.map((x) => x.path); ok(`backup: all ${files.length} media files are the same`, files.length === 11 && files.every((x) => same(path.join(dir, x), path.join(path.dirname(mf), x))));

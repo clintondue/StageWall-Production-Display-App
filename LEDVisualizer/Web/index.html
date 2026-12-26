@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-+184EtGZu/fXrRzb18hBgEu9S7ED3oqk9QOie+wfkCI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-ZGJBHuveaxY5L8oFvWy8R05IagVa3+vmV242tzlEx/E='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -343,8 +343,6 @@ let outFade=1,lastLoopT=0; // crossfade level for the video outputs; time of the
 const screenMedia=new Map(),showMedia=new Map(),audioMap=new Map();
 const curAudio=()=>audioMap.get(state.active)||null;
 const mk2=id=>state.active+':'+id;
-function stopVA(m){if(m?.au&&![...screenMedia.values()].some(x=>x!==m&&x.au===m.au)){m.au.el.pause();try{URL.revokeObjectURL(m.au.el.src)}catch(e){}}}
-function inUse(el){return [...screenMedia.values()].some(m=>m.el===el)||[...showMedia.values()].some(m=>m===el)}
 function syncVideos(){if(LV){lvSyncVideos();return}
   lyMark(state.screens);
   const live=new Set([state.content==='media'?media:null,...state.screens.map(s=>s.src==='media'?screenMedia.get(mk2(s.id))?.el:null),...state.screens.flatMap(s=>layerEls(s))]);
@@ -393,7 +391,6 @@ function copyMedia(from,to){
   for(const [k,v] of [...audioMap])if(k===from||k.startsWith(from+'~'))audioMap.set(to+k.slice(from.length),v);
   for(const [k,v] of [...screenMedia])if(k.startsWith(from+':'))screenMedia.set(to+k.slice(from.length),v);
 }
-function dropMedia(c){for(const k of [...audioMap.keys()])if(k===c||k.startsWith(c+'~'))audioMap.delete(k);showMedia.delete(c);for(const k of [...screenMedia.keys()])if(k.startsWith(c+':'))screenMedia.delete(k)}
 const cur=()=>state.screens.find(s=>s.id===state.sel);
 const byId=id=>state.screens.find(s=>s.id===id);
 
@@ -1237,7 +1234,7 @@ function renderModelProps(md,R){
   <div class="row"><button id="b-mfloor">Sit on floor</button><button id="b-mdel" class="danger">Remove</button></div>`;
   for(const el of R.querySelectorAll('[data-mk]')){const k=el.dataset.mk;if(el.type==='checkbox')el.checked=md[k];else el.value=md[k]}
   $('b-mfloor').onclick=()=>{md.pivot.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(md.pivot);md.y=+(md.y-bb.min.y).toFixed(3);applyModel(md);renderProps()};
-  $('b-mdel').onclick=()=>removeModel(md);
+  $('b-mdel').onclick=()=>askRemoveModel(md);
   renderMCalc(md);
 }
 function renderMCalc(md){
@@ -1262,6 +1259,7 @@ function addModel(name,text){
   pivot.userData.model=m.id;modelGroup.add(pivot);models.push(m);applyModel(m);select(m.id);
   return m;
 }
+async function askRemoveModel(m){if(await swAsk({title:`Delete ${m.name}?`,text:'Undo can\'t bring a 3D model back.',ok:'Delete',cancel:'Keep'}))removeModel(m)}
 function removeModel(m){
   modelGroup.remove(m.pivot);m.pivot.traverse(o=>{if(o.geometry)o.geometry.dispose()});
   models.splice(models.indexOf(m),1);if(state.sel===m.id)state.sel=null;select(state.sel);
@@ -1471,7 +1469,7 @@ $('sc-del').onclick=()=>{
   const b=$('sc-del');if(state.scenarios.length<2)return;
   if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Confirm delete';clearTimeout(delTimer);delTimer=setTimeout(()=>{b.classList.remove('arm');b.textContent='Delete'},3000);return}
   clearTimeout(delTimer);b.classList.remove('arm');b.textContent='Delete';
-  const i=state.scenarios.indexOf(act());dropMedia(state.active);state.scenarios.splice(i,1);
+  const i=state.scenarios.indexOf(act());{const id=state.active;mediaDrop(k=>scnOfKey(k)===id)}state.scenarios.splice(i,1);
   applySnap(state.scenarios[Math.min(i,state.scenarios.length-1)]);
 };
 function renderAll(){queueMicrotask(()=>{tickL=0;renderTracks()});renderScn();syncScreens();renderList();renderModels();renderProps();renderGlobals();renderStats();dirty=true;if(AO.open)aoRefresh()}
@@ -1520,13 +1518,13 @@ function addToAll(s){
   }
 }
 function removeFromAll(id){
-  for(const k of [...screenMedia.keys()])if(k.includes(':'+id+'#')){stopVA(screenMedia.get(k));screenMedia.delete(k)}
-  for(const c of state.scenarios){stopVA(screenMedia.get(c.id+':'+id));screenMedia.delete(c.id+':'+id);if(c.id===state.active||!c.snap)continue;
+  mediaDrop(k=>{const q=k.slice(k.indexOf(':')+1);return k.includes(':')&&(q===id||q.startsWith(id+'#'))});
+  for(const c of state.scenarios){if(c.id===state.active||!c.snap)continue;
     c.snap.screens=c.snap.screens.filter(x=>x.id!==id);if(c.snap.sel===id)c.snap.sel=c.snap.screens[0]?.id||null;
   }
 }
 function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));if(Array.isArray(s.layers)){c.layers=s.layers.map(l=>({...l}));for(const l of s.layers){const m=screenMedia.get(lkey(s,l));if(m)screenMedia.set(lkey(c,l),m)}}c.x+=1;state.screens.push(c);addToAll(c);state.sel=c.id;renderAll();commit()}
-function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));removeFromAll(s.id);state.screens=state.screens.filter(o=>o!==s);if(state.ao)state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
+function del(){const s=cur();if(!s)return;removeFromAll(s.id);state.screens=state.screens.filter(o=>o!==s);if(state.ao)state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});state.sel=state.screens[0]?.id||null;renderAll();commit()}
 
 $('v-led').onchange=e=>{state.led=e.target.checked;syncScreens();commit()};
 $('v-ppl').onchange=e=>{state.people=e.target.checked;$('v-aud').disabled=!state.people;renderSeats();syncScreens();commit()};
@@ -1552,13 +1550,6 @@ function mediaEl(file){
   if(mcType(file).startsWith('video')){const v=document.createElement('video');if(file.__url)v.crossOrigin='anonymous';v.src=url;v.muted=true;v.loop=true;v.playsInline=true;if(playing)v.play().catch(()=>{});v.onloadeddata=()=>dirty=true;v._file=file;hapMaybe(v,file,file.name,file.type);return v}
   const i=new Image();if(file.__url)i.crossOrigin='anonymous';i.onload=()=>dirty=true;i.src=url;i._file=file;return i;
 }
-function loadMedia(file){
-  if(!file)return;
-  const old=media;showMedia.delete(state.active);
-  if(old&&!inUse(old)){old.pause?.();URL.revokeObjectURL(old.src)}
-  media=mediaEl(file);showMedia.set(state.active,media);
-  state.content='media';renderGlobals();renderProps();dirty=true;
-}
 /* layers: a screen's base content is layer 1; s.layers holds the layers stacked above it.
    Each layer has its own content; a layer's media is stored per scenario under "scenario:screen#layer". */
 const lkey=(s,l)=>mk2(s.id)+'#'+l.id+slSuffix(l);
@@ -1566,7 +1557,7 @@ const LSRC=[['media','Media'],['test','Test pattern'],['bars','Colour bars'],['s
 function layerEls(s,pre){const k=(pre||state.active)+':'+s.id+'#';return (s.layers||[]).filter(l=>l.src==='media').map(l=>screenMedia.get(k+l.id+slSuffix(l))?.el).filter(Boolean)}
 function addLayer(s){
   s.layers=Array.isArray(s.layers)?s.layers:[];
-  let n=1;while(s.layers.some(l=>l.id==='L'+n)||lyBin.has(mk2(s.id)+'#L'+n))n++;
+  let n=1;while(s.layers.some(l=>l.id==='L'+n))n++;
   s.layers.push({id:'L'+n,src:'media',fit:'contain'});
   dirty=true;renderProps();renderTracks();commit();
 }
@@ -1770,8 +1761,7 @@ function videoAudios(scn,pre){
 }
 function loadScreenMedia(s,file){
   if(!file||!s)return;if(slIs(file)){slLoad(s,null,file);return} // slides go on a layer of their own
-  const key=mk2(s.id),old=screenMedia.get(key);screenMedia.delete(key);stopVA(old);
-  if(old&&!inUse(old.el)){old.el.pause?.();URL.revokeObjectURL(old.el.src)}
+  const key=mk2(s.id);mediaDrop(k=>k===key);
   screenMedia.set(key,{el:mediaEl(file),name:file.name});
   s.src='media';dirty=true;renderProps();renderList();commit();
   audioFromVideo(file,screenMedia.get(key));
@@ -1918,9 +1908,24 @@ function dlFrame(){
 }
 
 /* history & persistence */
+// Undo steps: the show as text (j) and the media that was in it (m), so Undo and Redo also bring back what was deleted or replaced
 let hist=[],hi=-1;
+const MEDIA=[showMedia,audioMap,screenMedia],scnOfKey=k=>k.split(/[:~]/)[0];
+const mediaNow=()=>MEDIA.map(M=>new Map(NETP?[]:M)); // (a display computer has no Undo)
+const mediaEls=([S,A,E])=>new Set([...S.values(),...[...A.values()].map(a=>a.el),...[...E.values()].flatMap(m=>[m.el,m.au&&m.au.el])].filter(Boolean));
+const mediaSame=(a,b)=>a.every((M,i)=>M.size===b[i].size&&[...M].every(([k,v])=>b[i].get(k)===v));
+// no longer in the show: it stops, and is forgotten unless an Undo step still has it
+function letGo(el){if(!el)return;el.pause?.();if(hist.some(h=>mediaEls(h.m).has(el)))return;hapRelease(el);if(el.src?.startsWith('blob:'))URL.revokeObjectURL(el.src)}
+function mediaDrop(of){ // of: which places in the media maps
+  const G=[];for(const M of MEDIA)for(const [k,v] of [...M])if(of(k)){M.delete(k);G.push(v.el||v,v.au&&v.au.el)}
+  const U=mediaEls(MEDIA);for(const el of G)if(!U.has(el))letGo(el)}
+function histForget(L){const U=mediaEls(MEDIA);for(const el of new Set(L.flatMap(h=>[...mediaEls(h.m)])))if(!U.has(el))letGo(el)}
+function histTo(i){
+  hist[hi].m=mediaNow();hi=i;const h=hist[i],was=mediaEls(MEDIA);MEDIA.forEach((M,k)=>{M.clear();for(const [a,v] of h.m[k])M.set(a,v)});
+  const U=mediaEls(MEDIA);for(const el of was)if(!U.has(el))el.pause?.();
+  load(JSON.parse(h.j));save();netState()}
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
-function commit(){scrPosSync();if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save();netState()}
+function commit(){scrPosSync();if(LV){LV.st=null;LV.dirty=true}const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];if(h&&h.j===j&&mediaSame(h.m,m))return;const gone=hist.splice(hi+1);hist.push({j,m});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save();netState()}
 // a show comes from a file or the network: numbers have to be numbers, and only names and texts (which are always written with esc())
 // may hold characters that mean something in a page
 const SHOW_NUM=new Set('pw ph panW panH pitch curve x y z rx ry rz fx fy bright w h p a ix iy iw ih rot op br ct r g b t gam soft tin tout avol fade speed pages pg n scale unit0 in out dur t0 l0 mi mf cl cr ctp cb vol'.split(' ')),SHOW_TEXT=new Set(['name','text','deck','dev','label','title','note']);
@@ -1928,18 +1933,19 @@ function showClean(v,k){
   if(typeof v==='string'){if(SHOW_NUM.has(k)&&v.trim()!==''&&isFinite(+v))return +v;return SHOW_TEXT.has(k)?v:/[<>"`]/.test(v)?v.replace(/[<>"`]/g,''):v}
   if(Array.isArray(v)){for(let i=0;i<v.length;i++)v[i]=showClean(v[i],k);return v}
   if(v&&typeof v==='object'){for(const q of Object.keys(v)){if(q==='__proto__'||/[<>"`]/.test(q)){delete v[q];continue}v[q]=showClean(v[q],q)}}return v}
-function load(st){if(st)showClean(st,'');queueMicrotask(lvAfterLoad);POSB=null;queueMicrotask(scrBase);queueMicrotask(lyBack);
+function load(st){if(st)showClean(st,'');queueMicrotask(lvAfterLoad);POSB=null;queueMicrotask(scrBase);
   const base=sample();
   st=Object.assign(base,st||{});
   st.out={w:+st.out?.w||3840,h:+st.out?.h||2160};
   st.comp={w:+st.comp?.w||1920,h:+st.comp?.h||1080};
   let max=0;st.screens=(Array.isArray(st.screens)?st.screens:[]).map(o=>{const s=Object.assign(mk({}),o);s.id=String(s.id);const n=parseInt(s.id.slice(1));if(n>max)max=n;return s});
+  for(const k of screenMedia.keys()){const m=/:s(\d+)/.exec(k);if(m)max=Math.max(max,+m[1])} // (a new screen never gets the id of a deleted one)
   uid=max+1;
   for(const c of st.scenarios||[])if(c&&c.snap){c.snap.ach=c.snap.ach||'';c.snap.xa=c.snap.xa||[]}
   state=st;ensureScn();fixUid();aoPrune();media=showMedia.get(state.active)||null;syncVideos();atlasKey='';renderAll();
 }
-function undo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi>0){hi--;load(JSON.parse(hist[hi]));save()}}
-function redo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi<hist.length-1){hi++;load(JSON.parse(hist[hi]));save()}}
+function undo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi>0)histTo(hi-1)}
+function redo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi<hist.length-1)histTo(hi+1)}
 $('b-undo').onclick=undo;$('b-redo').onclick=redo;
 
 addEventListener('keydown',e=>{
@@ -1949,7 +1955,7 @@ addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}
   if(/^[1-9]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const c=state.scenarios[+e.key-1];if(c)goScn(c.id);return}
   if(k==='w')setMode('translate');else if(k==='e')setMode('rotate');
-  else if(k==='delete'||k==='backspace'){const md=modelById(state.sel);if(md){e.preventDefault();removeModel(md)}else if(cur()){e.preventDefault();del()}}
+  else if(k==='delete'||k==='backspace'){const md=modelById(state.sel);if(md){e.preventDefault();askRemoveModel(md)}else if(cur()){e.preventDefault();del()}}
   else if(k===' '){e.preventDefault();$('b-play').click()}
 });
 
@@ -2022,7 +2028,9 @@ async function saveShow(name){
   catch(e){if(e?.code==='declined')toast('Save cancelled');else if(e?.code==='too_large')toast('The show package is too large to save here.');else if(pack)toast('The show package couldn\'t be saved here.');else openIo(e?.code==='host_unavailable'?'This app can\'t save files. Copy the text below, or open the visualizer in a browser.':'The file couldn\'t be saved here. Copy the text below to keep it.')}
 }
 $('b-save').onclick=askSave;
+// for another show: Undo doesn't go back into the one before
 function clearAllMedia(){
+  const old=hist;hist=[];hi=-1;histForget(old);
   const els=new Set([...showMedia.values(),...[...screenMedia.values()].map(m=>m.el),...[...screenMedia.values()].map(m=>m.au?.el),...[...audioMap.values()].map(a=>a.el)]);
   els.forEach(el=>{if(!el)return;hapRelease(el);el.pause?.();try{URL.revokeObjectURL(el.src)}catch(e){}});
   showMedia.clear();screenMedia.clear();audioMap.clear();media=null;
@@ -2036,8 +2044,8 @@ async function openShow(f){
   if(!Array.isArray(st.screens))throw 0;
   const man=st.packed,newer=showUnstamp(st);delete st.packed;
   let n=0;
+  if(man&&ents||PRJAPI)clearAllMedia();
   if(man&&ents){
-    clearAllMedia();
     const fo=(man.files||[]).map(x=>{const b=ents.get(x.path);return b?new File([b],x.name,{type:x.type||guessType(x.name)}):null});
     const vis=new Map(),aus=new Map();
     const el=i=>{if(!fo[i])return null;if(!vis.has(i))vis.set(i,mediaEl(fo[i]));return vis.get(i)};
@@ -2074,25 +2082,32 @@ function prjFile(x,r){const info=r.files[x.path];if(!info)return null;
   const url=r.base+x.path.split('/').map(encodeURIComponent).join('/');
   return {name:x.name||x.path.split('/').pop(),type:x.type||guessType(x.name||x.path),size:info.size,lastModified:Math.round(info.mtime||0),
     __opened:true,__orig:x.orig||'',__rel:x.path,__url:url,__path:info.path,arrayBuffer(){return fetch(url).then(q=>q.arrayBuffer())},text(){return fetch(url).then(q=>q.text())}}}
+// media that wasn't in the project folder when it was opened, and what still waits for it: it stays in the show until it is replaced or removed
+const missUses=m=>{const S=id=>state.scenarios.find(c=>c.id===id),scr=(c,sid)=>((c.id===state.active?state.screens:c.snap&&c.snap.screens)||[]).find(s=>s.id===sid);
+  return m.uses.filter(u=>{if(u.model)return true;if(u.show)return S(u.show)&&!showMedia.has(u.show);if(u.audio)return S(scnOfKey(u.audio))&&!audioMap.has(u.audio);
+    const [c,q]=u.screen.split(':'),[sid,lay]=q.split('#'),s=S(c)&&scr(S(c),sid);return s&&!screenMedia.has(u.screen)&&(!lay||(s.layers||[]).some(l=>l.id===lay.split('@')[0]))})};
+const prjMiss=()=>PRJ?PRJ_MISS.filter(m=>m.dir===PRJ.dir&&missUses(m).length):[];
 function prjShow(){
   const a=act();if(a)a.snap=snap();const {files,man}=collectMedia();
-  const used=new Set(files.filter(f=>f.__rel).map(f=>f.__rel.toLowerCase()));
+  const gone=prjMiss();gone.forEach((m,j)=>{const i=files.length+j;for(const u of missUses(m)){if(u.show)man.show[u.show]=i;else if(u.audio)man.audio[u.audio]=i;else if(u.screen)man.screens[u.screen]=i;else man.models.push(Object.assign({},u.model,{i}))}});
+  const used=new Set([...files.filter(f=>f.__rel).map(f=>f.__rel),...gone.map(m=>m.path)].map(p=>p.toLowerCase()));
   const rels=files.map(f=>{if(f.__rel)return f.__rel;const base=prjSub(f)+'/'+prjSafe(f.name);let r=base,k=2;const ext=(base.match(/\.[^./]+$/)||[''])[0];
     while(used.has(r.toLowerCase()))r=base.slice(0,base.length-ext.length)+' '+(k++)+ext;used.add(r.toLowerCase());return r});
-  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,showStamp(),{project:Object.assign({},man,{files:files.map((f,i)=>(Object.assign({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')},f.__orig?{orig:f.__orig}:null)))})});
-  return {files,rels,show};
+  const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,showStamp(),{project:Object.assign({},man,{files:files.map((f,i)=>(Object.assign({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')},f.__orig?{orig:f.__orig}:null))).concat(gone.map(m=>m.x))})});
+  return {files,rels,show,gone};
 }
 // save the project: the show file, plus copies of media that isn't in the project folder yet
 function prjSave(loud){
   if(!PRJ||!PRJAPI)return Promise.resolve(false);
   clearTimeout(prjAutosave.t);prjAutosave.on=false;
   PRJ_RUN++;return PRJBUSY=PRJBUSY.then(async()=>{
-    const {files,rels,show}=prjShow(),media=[];let nw=0;
+    const {files,rels,show,gone}=prjShow(),media=[];let nw=0;
     for(let i=0;i<files.length;i++){const f=files[i];
       if(f.__rel&&f.__prj===PRJ.dir){media.push({rel:f.__rel,keep:true});continue}
       const src=window.stagewall.filePath?window.stagewall.filePath(f):'';nw++;
       media.push(src?{rel:rels[i],src,size:f.size}:{rel:rels[i],buf:await f.arrayBuffer(),size:f.size})}
     if(nw&&loud!==false)toast(`Copying ${nw} media file${nw>1?'s':''} into the project folder…`);
+    for(const m of gone)media.push({rel:m.path,keep:true});
     // the originals of converted videos, kept in original/
     const own=files.filter(f=>f.__origFile&&!f.__orig),of=own.map(f=>f.__origFile);
     for(let i=0;i<of.length;i++){const f=of[i];if(f.__rel&&f.__prj===PRJ.dir){own[i].__orig=f.__rel;media.push({rel:f.__rel,keep:true});continue}
@@ -2102,7 +2117,7 @@ function prjSave(loud){
     const r=await PRJAPI.save({file:PRJ.file,json:JSON.stringify(show),media});
     if(!r||r.error){prjBad(r&&r.error);return false}
     files.forEach((f,i)=>{if(r.rels[i]){f.__rel=r.rels[i];f.__prj=PRJ.dir}});try{netPaths()}catch(e){}
-    let more=false;own.forEach((f,i)=>{const x=r.rels[files.length+i];if(x&&!f.__orig){f.__orig=x;more=true}});if(more)prjAutosave();
+    let more=false;own.forEach((f,i)=>{const x=r.rels[files.length+gone.length+i];if(x&&!f.__orig){f.__orig=x;more=true}});if(more)prjAutosave();
     if(r.failed&&r.failed.length){prjBad('',r.failed);return false}
     prjBad(null);if(loud)toast('Saved '+PRJ.name+' in Documents/StageWall/'+PRJ.name);return true;
   }).catch(e=>{console.error('save',e);prjBad(e&&e.message);return false}).finally(()=>{PRJ_RUN--});
@@ -2124,7 +2139,8 @@ async function prjOpenRead(r){
   if(man){
     const fo=(man.files||[]).map((x,i)=>{const f=prjFile(x,r);if(f)f.__prj=r.dir;else if(Object.values(man.vaudio||{}).includes(i)){}else{miss++;
       const uses=[...Object.entries(man.show||{}).filter(([,v])=>v===i).map(([c])=>({show:c})),...Object.entries(man.screens||{}).filter(([,v])=>v===i).map(([k])=>({screen:k})),...Object.entries(man.audio||{}).filter(([,v])=>v===i).map(([c])=>({audio:c}))];
-      PRJ_MISS.push({name:x.name||x.path,path:x.path,type:x.type||'',uses})}return f});
+      for(const md of man.models||[])if(md.i===i)uses.push({model:md});
+      PRJ_MISS.push({name:x.name||x.path,path:x.path,type:x.type||'',uses,x,dir:r.dir})}return f});
     const vis=new Map(),aus=new Map(),el=i=>{if(!fo[i])return null;if(!vis.has(i))vis.set(i,mediaEl(fo[i]));return vis.get(i)};
     for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
     for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;
@@ -2138,15 +2154,30 @@ async function prjOpenRead(r){
   return {n,miss};
 }
 // Open: a project's own show file opens in place; any other show gets its own project folder
-// before switching to another show: save the current project, then let go of it
-async function prjLeave(){clearTimeout(prjAutosave.t);if(PRJ){await prjSave(false);await PRJBUSY}PRJ=null;prjTitle()}
+// before switching to another show: save the current project, then let go of it. false: that didn't work, and you stay
+// (quiet: nobody is asked, as on a backup that stands by)
+async function prjLeave(quiet){clearTimeout(prjAutosave.t);
+  if(PRJ&&!await prjSave(false)){
+    if(quiet||!await swAsk({title:PRJ.name+' couldn\'t be saved completely',text:'If you switch now, what the red bar at the top names is lost.',ok:'Switch Without Saving',cancel:'Go Back'}))return false;
+    prjBad(null)}
+  PRJ=null;prjTitle();return true}
+// a show file that can't be opened: say so, and offer its last good version
+async function prjRescue(file,r){
+  const name=file.split(/[\\/]/).pop().replace(/\.json$/i,'');
+  if(r.error!=='damaged'||!r.good){await swAsk({title:name+' can\'t be opened',text:(r.error==='damaged'?'Its show file is damaged, and there is no earlier version of it.':'Its show file can\'t be read. Another program may have it open, or StageWall isn\'t allowed to read it.')+' Nothing was changed.',cancel:null});return}
+  const at=new Date(r.good).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  if(!await swAsk({title:name+' is damaged',text:`Its show file can't be read, for example after a power cut. The last good version is from ${at}. The damaged file is kept beside it.`,ok:'Open That Version',cancel:'Not Now'}))return;
+  if(!await prjLeave())return;
+  const q=await PRJAPI.recover(file),rd=q&&q.ok&&await PRJAPI.read(file);if(!rd||rd.error){toast((q&&q.error)||'That version couldn\'t be opened',1);return}
+  await prjOpenRead(rd);toast(`Opened ${name} as it was on ${at}`)}
 async function prjOpenFile(f){
   toast('Opening '+f.name+'…');const keep=PRJ;
   try{
     const p=window.stagewall.filePath?window.stagewall.filePath(f):'';
     if(p&&/\.json$/i.test(f.name)){let st=null;try{st=JSON.parse(await f.text())}catch(e){}
-      if(st&&st.project&&Array.isArray(st.screens)){await prjLeave();const r=await PRJAPI.read(p);if(r&&!r.error){const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing from the project folder`:''));return}}}
-    await prjLeave();let n;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
+      if(!st){const r=await PRJAPI.read(p);if(r&&r.good){await prjRescue(p,r);return}}
+      if(st&&st.project&&Array.isArray(st.screens)){if(!await prjLeave())return;const r=await PRJAPI.read(p);if(r&&!r.error){const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing from the project folder`:''));return}}}
+    if(!await prjLeave())return;let n;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
     const r=await PRJAPI.importAs(cleanName(f.name));if(!r||r.error)throw 0;
     PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;
     await prjSave(false);
@@ -2165,9 +2196,10 @@ function prjNewDialog(){
     $('pjn-n').oninput=()=>prjNewHint();
     $('pjn-f').addEventListener('submit',async e=>{e.preventDefault();const name=cleanName($('pjn-n').value);
       if(!name){$('pjn-msg').textContent='Type a name for the project.';return}
+      const keep=PRJ;if(!await prjLeave())return; // (first: a new folder makes that one the project that is saved to)
       const r=await PRJAPI.create(name);
-      if(!r||r.error){$('pjn-msg').textContent=r&&r.error==='exists'?`There is already a project called ${name} in Documents/StageWall. Choose another name.`:'That name can\'t be used for a folder. Choose another name.';return}
-      d.close();await prjLeave();newProject();PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;await prjSave(false);
+      if(!r||r.error){PRJ=keep;prjTitle();$('pjn-msg').textContent=r&&r.error==='exists'?`There is already a project called ${name} in Documents/StageWall. Choose another name.`:'That name can\'t be used for a folder. Choose another name.';return}
+      d.close();newProject();PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;await prjSave(false);
       toast('New project '+r.name+' · Documents/StageWall/'+r.name)})}
   $('pjn-n').value='';prjNewHint();d.showModal();$('pjn-n').focus();
 }
@@ -2178,7 +2210,7 @@ async function prjBoot(){
   try{
     if(!PRJAPI)return;
     const last=await PRJAPI.last();if(!last){let w='1';try{w=localStorage.getItem('stagewall-welcomed')}catch(e){}if(!w&&PRJAPI.demo&&!await PRJAPI.any())setTimeout(welcomeOpen,600);return}
-    const r=await PRJAPI.read(last);if(!r||r.error)return;
+    const r=await PRJAPI.read(last);if(!r||r.error){if(r)prjRescue(last,r);return} // (not waited for: a backup or the display computers go on)
     try{const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing`:''))}catch(e){}
   }finally{PRJREADY=true}
 }
@@ -2261,7 +2293,7 @@ async function demoOpen(){
   if(!PRJAPI||!PRJAPI.demo){toast('The demo show comes with StageWall Production.');return}
   let fresh=false;if(await PRJAPI.demoHas()){const a=await swAsk({title:'Open the demo show',text:'You have opened the demo show before. Go on with your copy, or start again with a new one? Your copy stays in Documents/StageWall.',ok:'Open My Copy',extra:'Start Again',extraV:'again',cancel:'Cancel'});if(!a)return;fresh=a==='again'}
   const f=await PRJAPI.demo(fresh);if(!f||f.error){toast((f&&f.error)||'The demo show couldn\'t be opened',1);return}
-  await prjLeave();const rd=await PRJAPI.read(f.file);if(!rd||rd.error){toast('The demo show couldn\'t be opened');return}
+  if(!await prjLeave())return;const rd=await PRJAPI.read(f.file);if(!rd||rd.error){toast('The demo show couldn\'t be opened');return}
   await prjOpenRead(rd);playing=true;$('b-play').textContent='❚❚';syncVideos();fitView(new THREE.Vector3(...CAMS.foh));
   toast('Demo show: press 1, 2 or 3 to change the scene, Space to pause, and drag to look around')}
 function welcomeOpen(){
@@ -2657,6 +2689,8 @@ function liveEl(label){
     const L=await liveDevices(),d=label?L.find(x=>x.label===label):L[0];
     if(!d){setTimeout(()=>LIVE.els.delete(label),5000);return} // not on this computer: look again in 5 s
     const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:d.id},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:60}}});
+    // unplugged, or it reset itself: look for it again
+    st.getVideoTracks()[0].onended=()=>{if(LIVE.els.get(label)===e)LIVE.els.delete(label);dirty=true;if(LV)LV.dirty=true};
     e.el.srcObject=st;await e.el.play();
   }catch(x){setTimeout(()=>LIVE.els.delete(label),5000)}})();
   return null;
@@ -2677,8 +2711,8 @@ setInterval(()=>{try{ndiAhead()}catch(e){}},2000);
    (Hap Q's YCoCg colour is turned into RGB there). The player stands in for a <video> element: currentTime,
    duration, paused, play(), pause(), playbackRate, loop, readyState, seeking, videoWidth/Height and
    getVideoPlaybackQuality() behave the same, so sync, preloading and scenarios work unchanged. */
-// WASM: scripts/snappy.c, compiled (about ten times the speed of the script version, which stays as the fallback)
-const HAPSN='AGFzbQEAAAABDQJgAAF/YAR/f39/AX8DAwIAAQUDAQACBggBfwFBgIgECwcXAwZtZW1vcnkCAARoZWFwAAADZGVjAAEK2gkCCABBgIiEgAALzgkBCn9BACEEAkAgAUEBSA0AIAAsAAAiBUH/AHEhBgJAAkAgBUF/TA0AIABBAWohBQwBCyABQQFGDQEgACwAASIFQf8AcUEHdCAGciEGAkAgBUF/TA0AIABBAmohBQwBCyABQQNIDQEgACwAAiIFQf8AcUEOdCAGciEGAkAgBUF/TA0AIABBA2ohBQwBCyABQQNGDQEgACwAAyIFQf8AcUEVdCAGciEGAkAgBUF/TA0AIABBBGohBQwBCyABQQVIDQFBACEEIAAsAAQiB0EASA0BIABBBWohBSAHQRx0IAZyIQYLQQAhBCAGIANLDQAgAiAGaiEIAkACQCAFIAAgAWoiCUkNACACIQMMAQsCQCAGQQFODQAgAiEDDAELIAIhAwNAIAVBAWohCgJAAkACQAJAAkACQCAFLQAAIgRBA3EOAwABAgMLIARBAnYhAQJAIARB7QFJDQACQCAKIAFBRWoiBGoiCiAJTQ0AQQAPCwJAIAQNAEEAIQEMAQsgBEEDcSELIAFBRGohAEEAIQdBACEBAkAgAEEDSQ0AIARBfHEhDEEAIQdBGCEEQQAhAQNAIAUgB2oiAEEEai0AACAEdCAAQQNqLQAAIARBeGp0IABBAmotAAAgBEFwanQgASAAQQFqLQAAcnJyciEBIARBIGohBCAMIAdBBGoiB0cNAAsLIAtFDQAgB0EDdCEEIAUgB2pBAWohBQNAIAUtAAAgBHQgAXIhASAFQQFqIQUgBEEIaiEEIAtBf2oiCw0ACwtBACEEIAFBAWoiDCAJIAprIgFLDQcgDCAIIANrIgVLDQcCQCAFQRBIDQAgDEEQSw0AIAFBEEgNACADIAopAAA3AAAgAyAKKQAINwAIIAogDGohBQwFCyADIAogDPwKAAAgCiAMaiEFDAQLAkAgCiAJSQ0AQQAPCyAFQQJqIQ0gBEEDdEGADnEgBS0AAXIhCiAEQQJ2QQdxQQRqIQwMAgsCQCAFQQNqIg0gCU0NAEEADwsgBEECdkEBaiEMIAUvAAEhCgwBCwJAIAVBBWoiDSAJTQ0AQQAPCyAEQQJ2QQFqIQwgCigAACEKC0EAIQQgCkUNAyAKIAMgAmtLDQMgDCAIIANrIgVLDQMgAyAKayEHAkACQAJAIApBCEkNACAFIAxBCGpODQELIAxBA3EhAEEAIQUCQCAMQQRJDQAgDEH8AHEhC0EAIQUDQCADIAVqIgEgByAFaiIELQAAOgAAIAFBAWogBEEBai0AADoAACABQQJqIARBAmotAAA6AAAgAUEDaiAEQQNqLQAAOgAAIAsgBUEEaiIFRw0ACwsgAEUNAUEAIAprIQEgAyAFaiEFA0AgBSAFIAFqLQAAOgAAIAVBAWohBSAAQX9qIgANAAwCCwsgAyAHKQAANwAAIAxBCUkNACADIAcpAAg3AAggDEFvakF2Sw0AIAMgBykAEDcAECAMQWdqQXZLDQAgAyAHKQAYNwAYIAxBX2pBdksNACADIAcpACA3ACAgDEFXakF2Sw0AIAMgBykAKDcAKCAMQU9qQXZLDQAgAyAHKQAwNwAwIAxBR2pBdksNACADIAcpADg3ADgLIA0hBQsgAyAMaiEDIAUgCU8NASADIAhJDQALCyAGQQAgAyAIRhshBAsgBAs=';
+// WASM: LEDVisualizer/snappy.c, compiled (about ten times the speed of the script version, which stays as the fallback)
+const HAPSN='AGFzbQEAAAABDQJgAAF/YAR/f39/AX8DAwIAAQQFAXABAQEFAwEAAQYHAX8BQYAQCwcXAwZtZW1vcnkCAARoZWFwAAADZGVjAAEKjQoCCABBgJCAgAALgQoBC39BACEEAkACQCABQQBMDQAgACwAACIEQf8AcSEFAkACQCAEQQBODQACQCABQQFHDQBBAA8LIAAsAAEiBEH/AHFBB3QgBXIhBQJAIARBf0wNACAAQQJqIQYMAgsCQCABQQNODQBBAA8LIAAsAAIiBEH/AHFBDnQgBXIhBQJAIARBf0wNACAAQQNqIQYMAgsCQCABQQNHDQBBAA8LIAAsAAMiBEH/AHFBFXQgBXIhBQJAIARBf0wNACAAQQRqIQYMAgsCQCABQQVODQBBAA8LQQAhBCAALAAEIgdBAEgNAiAAQQVqIQYgB0EcdCAFciEFDAELIABBAWohBgsCQCADQQBODQBBAA8LQQAhBCAFIANLDQAgAiAFaiEIAkACQCAGIAAgAWoiCUkNACACIQcMAQsCQCAFQQFODQAgAiEHDAELIAIhBwNAIAggB2shCiAGQQFqIQECQAJAAkACQAJAAkAgBi0AACIAQQNxDgMAAQIDCyAAQQJ2IQsCQAJAIABB7QFPDQAgCyEADAELAkAgCSABayALQUVqIgBPDQBBAA8LAkAgAA0AQQAhAAwBCyAAQQNxIQxBACENAkACQCALQURqQQNPDQBBACEADAELIABBfHEhDkEAIQ1BGCEEQQAhAANAIAEgDWoiA0EDai0AACAEdCADQQJqLQAAIARBeGp0IANBAWotAAAgBEFwanQgACADLQAAcnJyciEAIARBIGohBCAOIA1BBGoiDUcNAAsgASANaiEBCwJAIAxFDQAgDUEDdCEEA0AgAS0AACAEdCAAciEAIARBCGohBCABQQFqIQEgDEF/aiIMDQALCyAAQX9GDQkgBkFGaiALaiEBC0EAIQQgACAJIAFrIgNPDQcgACAKTw0HIABBAWohDgJAIABBD0sNACAKQRBJDQAgA0EQSA0AIAcgASkAADcAACAHIAEpAAg3AAggASAOaiEGDAULIAcgASAO/AoAACABIA5qIQYMBAsCQCAJIAFrQQFODQBBAA8LIABBA3RBgA5xIAEtAAByIQtBAiEBIABBAnZBB3FBBGohDgwCCwJAIAkgAWtBAk4NAEEADwsgAEECdkEBaiEOIAZBAWovAAAhC0EDIQEMAQsCQCAJIAFrQQRODQBBAA8LIABBAnZBAWohDiABKAAAIQtBBSEBC0EAIQQgC0F/aiAHIAJrTw0DIA4gCksNAyAGIAFqIQYgByALayENAkACQCALQQhJDQAgCiAOQQhqTw0BCyAOQQNxIQNBACEBAkAgDkEESQ0AIA5B/ABxIQxBACEBA0AgByABaiIAIA0gAWoiBC0AADoAACAAQQFqIARBAWotAAA6AAAgAEECaiAEQQJqLQAAOgAAIABBA2ogBEEDai0AADoAACAMIAFBBGoiAUcNAAsLIANFDQFBACALayEAIAcgAWohAQNAIAEgASAAai0AADoAACABQQFqIQEgA0F/aiIDDQAMAgsLIAcgDSkAADcAACAOQQlJDQAgByANKQAINwAIIA5BEUkNACAHIA0pABA3ABAgDkEZSQ0AIAcgDSkAGDcAGCAOQSFJDQAgByANKQAgNwAgIA5BKUkNACAHIA0pACg3ACggDkExSQ0AIAcgDSkAMDcAMCAOQTlJDQAgByANKQA4NwA4CyAHIA5qIQcgBiAJTw0BIAcgCEkNAAsLIAVBACAHIAhGGyEECyAEDwtBAAs=';
 const HAPW=`
 let WX=null;try{const bin=atob('${HAPSN}'),a=new Uint8Array(bin.length);for(let i=0;i<a.length;i++)a[i]=bin.charCodeAt(i);WX=new WebAssembly.Instance(new WebAssembly.Module(a),{}).exports}catch(e){WX=null}
 function room(n){const h=WX.heap(),need=h+n+64-WX.memory.buffer.byteLength;if(need>0)WX.memory.grow(Math.ceil(need/65536));return h}
@@ -2982,7 +3016,7 @@ async function mcNext(){
     // a video without sound, chosen as the audio track
     if(st.kind==='audio'&&mcKind(f)==='video'){for(const [k,a] of audioMap)if(a.file===f){a.el.pause();audioMap.delete(k)}renderTracks();syncVideos()}
     toast(J.user?`${f.name} wasn't converted. File ▸ Media Library can convert it later.`:`${f.name} couldn't be converted to ${mcFmt(st.kind)}: ${st.err}.`)}
-  else MC.total--;
+  else{MC.total--;MC.st.delete(f)} // (if Undo brings it back, it is converted then)
   MC.run=null;mcBar();if(PRJ)prjAutosave();if(MC.q.length)mcNext();else if(MC.done>0){toast(MC.done===1?`${f.name} is ready`:MC.done+' files converted and ready');MC.done=MC.total=0}
 }
 async function mcConvert(f,st,id){
@@ -3022,6 +3056,7 @@ async function mcSwap(f,n){
     for(const [k,m] of screenMedia)if(m.el&&m.el._file===f){old.add(m.el);m.el=el;m.name=n.name;if(m.au)m.au.video=el}
     media=showMedia.get(state.active)||null}
   if(au)for(const [k,a] of audioMap)if(a.file===f){old.add(a.el);audioMap.set(k,au)}
+  for(const {m:[S,A,E]} of hist){if(el){for(const [k,e] of S)if(e&&e._file===f)S.set(k,el);for(const m of E.values())if(m.el&&m.el._file===f){m.el=el;m.name=n.name;if(m.au)m.au.video=el}}if(au)for(const [k,a] of A)if(a.file===f)A.set(k,au)}
   if(au){try{au.el.currentTime=vt(au.el,T)}catch(e){}setVol(au,state.amute?0:state.avol)}
   else if(el&&el.tagName==='VIDEO')try{const t=vt(el,T);if(Math.abs(el.currentTime-t)>.06)el.currentTime=t}catch(e){}
   syncVideos();dirty=true;if(typeof LV!=='undefined'&&LV)LV.dirty=true;
@@ -3120,7 +3155,7 @@ addEventListener('pointerdown',e=>{if(v3m&&!v3m.contains(e.target))v3Close()},tr
    OSC and HTTP commands (chromium/control.js) do what the buttons do; MIDI Program Change starts a
    scenario, MIDI CC 7 sets the volume, and Production can follow MIDI timecode (MTC). The scenario that
    follows the playing one is marked NEXT in the list. */
-var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],code:null,meas:null,set:{pc:true,cc7:true,mtc:false,offTc:'00:00:00:00',mrate:'exact',early:30,tcsrc:'mtc',fade:0,ltcDev:'',ltcName:'',ltcCh:0}};
+var CTL={midi:null,ins:[],tc:null,tcAt:0,qf:[],code:null,meas:null,set:{pc:true,cc7:true,mtc:false,offTc:'00:00:00:00',mrate:'exact',early:30,tcsrc:'mtc',fade:0,remote:false,ltcDev:'',ltcName:'',ltcCh:0}};
 try{Object.assign(CTL.set,JSON.parse(localStorage.getItem('stagewall-ctl')||'{}'))}catch(e){}
 // settings saved before 1.3.1 kept the start time in seconds: keep it as timecode text
 if(typeof CTL.set.off==='number'){const t=CTL.set.off,z=n=>String(n).padStart(2,'0');CTL.set.offTc=`${z(Math.floor(t/3600))}:${z(Math.floor(t/60)%60)}:${z(Math.floor(t)%60)}:${z(Math.round((t%1)*25))}`;delete CTL.set.off}
@@ -3169,6 +3204,7 @@ function ctlWake(){
 function ctlRun(m){
   if(NETP||!m)return;
   if(m.cmd==='artnet-tc'){ctlArtnet(m);return}
+  if(m.cmd==='off'){toast('Another system sent a show control command, but show control is off. Switch it on in File ▸ Show Control.',1);return}
   if(!['volume','display-volume','display-audio','blackout','master','slides'].includes(m.cmd))ctlWake();
   const i=state.scenarios.findIndex(c=>c.id===ctlLive());
   switch(m.cmd){
@@ -3197,7 +3233,7 @@ setInterval(()=>{if(NETP||!window.stagewall||!window.stagewall.control)return;co
     timecode:CTL.tc!=null&&Date.now()-CTL.tcAt<1000?ctlTcText(CTL.tc):null,scenarios:state.scenarios.map((c,k)=>({number:k+1,name:c.name})),
     slides:slLive().slice(0,1).map(({l})=>({file:l.deck||'',page:slNow(l),pages:slN(l)}))[0]||null,blackout:!!MASTER.bo.to,master:+MASTER.lvl.to.toFixed(3),
     displays:netAdopted().filter(id=>netNum(id)).map(id=>{const p=netPlayer(id);return {number:netNum(id),name:p&&p.info&&p.info.name||null,online:!!(p&&p.online),audio:netAudioOn(id),volume:netVol(id)}}).sort((a,b)=>a.number-b.number)})},500);
-if(!NETP&&window.stagewall&&window.stagewall.control)window.stagewall.control.on(ctlRun);
+if(!NETP&&window.stagewall&&window.stagewall.control){window.stagewall.control.on(ctlRun);window.stagewall.control.remote(CTL.set.remote)}
 
 /* MIDI: Program Change n starts scenario n+1, CC 7 is the volume, and MTC (quarter frames and full-frame
    messages) gives the timecode */
@@ -3337,6 +3373,7 @@ function ctlChange(t){
   else CTL.set[k]=t.value;
   if(k==='ltcDev')CTL.set.ltcName=t.value?t.selectedOptions[0].textContent:'';
   if(k==='mtc')CTL.route=null;
+  if(k==='remote')window.stagewall.control.remote(CTL.set.remote);
   if(['tcsrc','ltcDev','ltcCh'].includes(k)){Object.assign(CTL,{meas:null,code:null,qf:[],ltcR:null,tc:null,tcPrev:null,tcAt:0,tcMoveAt:0,route:null});if(k==='tcsrc')ctlArtnetListen();ltcStart()}
   ctlSave();ctlPanel();return true}
 
@@ -3366,7 +3403,9 @@ function ctlPanel(onlyIfOpen){
   if(typeof TCR==='object'&&TCR.d)tcrDraw();
   const d=CTL.dlg;if(!d)return;const I=CTL.info||{},ip=(I.ips||[])[0]||'this-computer';
   d.innerHTML=`<h3 style="margin:0 0 4px">Show Control</h3>
-  <p style="margin:0 0 12px;opacity:.75">Start scenarios, play, pause, set volumes and switch display computers' audio from Stream Deck / Companion, QLab, a lighting desk or any system that sends OSC, HTTP or MIDI. Only computers on the local network are answered.</p>
+  <p style="margin:0 0 12px;opacity:.75">Start scenarios, play, pause, set volumes and switch display computers' audio from Stream Deck / Companion, QLab, a lighting desk or any system that sends OSC, HTTP or MIDI.</p>
+  <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-s="remote"${CTL.set.remote?' checked':''}> Allow control over the network (HTTP and OSC)</label>
+  <small style="display:block;opacity:.75">There is no password: when this is on, every computer on this network can control the show. The phone remote and MIDI work without it.</small>
   <h4 style="margin:10px 0 4px">HTTP · port ${I.http||47815}${I.running&&!I.running.http?' <span style="color:#e5484d">(port in use: not available)</span>':''}</h4>
   <code style="display:block;white-space:pre-wrap;opacity:.9;line-height:1.6">http://${esc(ip)}:${I.http||47815}/go/3     (or /go/Intro: by name)
 /next   /prev   /play   /pause   /toggle
@@ -3645,14 +3684,14 @@ async function slRun(cid,sid,lid,file){
   // the scenario it was added to may not be the open one any more
   const c=state.scenarios.find(x=>x.id===cid),open=cid===state.active,S=c&&(open?state.screens:c.snap&&c.snap.screens||[]).find(x=>x.id===sid);if(!S)return;
   S.layers=Array.isArray(S.layers)?S.layers:[];let L=lid&&S.layers.find(x=>x.id===lid);if(lid&&!L)return;
-  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k)||lyBin.has(cid+':'+sid+'#L'+k))k++;L={id:'L'+k,src:'media',fit:'contain'};S.layers.push(L)}
+  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k))k++;L={id:'L'+k,src:'media',fit:'contain'};S.layers.push(L)}
   const key=cid+':'+sid+'#'+L.id;slDrop(key);delete L.kind;delete L.n;
   Object.assign(L,{src:'media',pages:files.length,pg:1,auto:+L.auto||0,deck:file.name});
   files.forEach((f,i)=>screenMedia.set(key+'@'+(i+1),{el:mediaEl(f),name:file.name+' · '+(i+1)+' / '+files.length}));
   if(LV&&LV.id===cid){LV.st=null;LV.dirty=true}
   syncVideos();dirty=true;renderProps();renderList();renderTracks();commit();toast(`${file.name} → ${S.name}, ${files.length} page${files.length>1?'s':''}`+(rough?'. Converted without Keynote: check every slide, they can look different':''));if(rough)toast.t=(clearTimeout(toast.t),setTimeout(()=>$('hud').textContent='',15000))}
 // forget a layer's media: its one file, or all its pages
-function slDrop(key){for(const k of [...screenMedia.keys()])if(k===key||k.startsWith(key+'@')){const old=screenMedia.get(k);screenMedia.delete(k);stopVA(old);if(old&&!inUse(old.el)){old.el.pause?.();if(old.el.src.startsWith('blob:'))URL.revokeObjectURL(old.el.src)}}}
+function slDrop(key){mediaDrop(k=>k===key||k.startsWith(key+'@'))}
 
 /* ---------- Changing pages: the Slides buttons, ← → and Page Up / Page Down (also a presenter's clicker), and show control ---------- */
 // the slides on the outputs now: every Slides layer that is on, in the scenario that plays
@@ -4141,7 +4180,7 @@ async function dkRun(key,s,l,warm){
     r.video=dkVid(r.stream);r.ok=true;r.say='';dkRan(key);r.stream.getVideoTracks()[0].onended=()=>{if(!r.dead)dkOff(key)};
     for(const [k,w] of DK.want)if(w.key===key){DK.want.delete(k);dkOffer(w.from,key)}
   }catch(e){fail(String(e&&e.message||e))}}
-/* StageWall's own player (chromium/player.js): the file is prepared here (pptx.js), its pictures arrive one by one, and videos and sounds are added on top */
+/* StageWall's own player (chromium/player.js): the file is prepared here, its pictures arrive one by one, and videos and sounds are added on top */
 const dkPrep=new Map();
 async function dkPlay(r,key,s,l,f,fail){
   const name=l.deck||f.name,key_=/\.key$/i.test(name),x=key_||/\.(pptx|ppsx)$/i.test(name),b=await dkApi().bytes(f.h?{hash:f.h}:{path:f.__path||window.stagewall.filePath(f)});if(r.dead)return;if(!b)return fail('Waiting for the file…',true);
@@ -4274,7 +4313,7 @@ async function dkAdd(cid,sid,lid,file){
   const f=mcFile(Object.assign({type:'application/octet-stream'},K),null,{kind:'deck'});f.__sub=kind;
   const c=state.scenarios.find(x=>x.id===cid),S=c&&(cid===state.active?state.screens:c.snap&&c.snap.screens||[]).find(x=>x.id===sid);if(!S)return;
   S.layers=Array.isArray(S.layers)?S.layers:[];let L=lid&&S.layers.find(x=>x.id===lid);if(lid&&!L)return;
-  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k)||lyBin.has(cid+':'+sid+'#L'+k))k++;L={id:'L'+k,fit:'contain'};S.layers.push(L)}
+  if(!L){let k=1;while(S.layers.some(x=>x.id==='L'+k))k++;L={id:'L'+k,fit:'contain'};S.layers.push(L)}
   const lk=cid+':'+sid+'#'+L.id;dkOff(lk);slDrop(lk);for(const x of ['pages','auto'])delete L[x];Object.assign(L,{src:'deck',kind,deck:K.name,pg:1,n:0});
   screenMedia.set(lk,{el:dkHold(f),name:K.name});if(LV&&LV.id===cid){LV.st=null;LV.dirty=true}
   dirty=true;renderProps();renderList();renderTracks();commit();const E=dkE(L),h=dkHost(E);
@@ -4319,16 +4358,17 @@ function mediaLibraryOpen(){
     return `<tr><td><b>${esc(f.name||'file')}</b><br><small style="opacity:.7">${esc(kind)}${ms&&ms.s!=='ok'&&ms.s!=='check'?' · '+(ms.s==='bad'?'not converted ('+esc(ms.err)+')':'converting to '+mcFmt(ms.kind)+'…'):''}${w?' · '+w+'×'+h:''}${e&&e.duration?' · '+toolDur(e.duration):''} · ${toolSize(f.size||0)}</small>${big?'<br><small style="color:#f5a524">Larger than 4096 px: may not play smoothly on display computers</small>':''}</td>
       <td style="font-size:12px;opacity:.85">${uses[i].map(u=>esc(toolUse(u))).join('<br>')}</td>
       <td style="text-align:right">${ms&&ms.s==='bad'?`<button data-conv="${i}">Convert</button> `:''}<button data-show="${i}">Show in Folder</button></td></tr>`}).join('');
-  const miss=(typeof PRJ_MISS!=='undefined'?PRJ_MISS:[]);
+  const miss=prjMiss();
   d.innerHTML=`<h3 style="margin:0 0 4px">Media library</h3>
     <p style="margin:0 0 10px;opacity:.75">${files.length} file${files.length===1?'':'s'} · ${toolSize(total)}${PRJ?' · in the project folder of '+esc(PRJ.name):''}</p>
-    ${miss.length?`<div class="note warn" style="margin:0 0 10px"><b>${miss.length} missing file${miss.length>1?'s':''}</b> (not in the project folder any more): ${miss.map((m,k)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:1">${esc(m.name)} <small style="opacity:.7">${m.uses.map(u=>esc(toolUse(u))).join(', ')}</small></span><span class="file"><button tabindex="-1">Find…</button><input type="file" data-find="${k}" accept="image/*,video/*,audio/*"></span></div>`).join('')}</div>`:''}
+    ${miss.length?`<div class="note warn" style="margin:0 0 10px"><b>${miss.length} missing file${miss.length>1?'s':''}</b> (not in the project folder any more). They keep their place in the show, for when they are back: ${miss.map((m,k)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:1">${esc(m.name)} <small style="opacity:.7">${missUses(m).map(u=>esc(toolUse(u))).join(', ')}</small></span><span class="file"><button tabindex="-1">Find…</button><input type="file" data-find="${k}" accept="image/*,video/*,audio/*"></span><button data-gone="${k}" title="Take this file out of the show">Remove</button></div>`).join('')}</div>`:''}
     <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse">${rows||'<tr><td>No media in this show yet.</td></tr>'}</table></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">${PRJ?'<button data-clear>Clear unused media…</button>':''}<button data-x>Close</button></div>`;
   d.querySelectorAll('tr').forEach(r=>r.style.borderTop='1px solid var(--ln,#2a3140)');d.querySelectorAll('td').forEach(t=>t.style.padding='7px 6px');
   d.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
     if(b.hasAttribute('data-x')){d.close();return}
     if(b.hasAttribute('data-clear')){d.close();clearMediaOpen();return}
+    if(b.dataset.gone!=null){const m=miss[+b.dataset.gone];PRJ_MISS=PRJ_MISS.filter(x=>x!==m);d.close();prjSave(false);mediaLibraryOpen();return}
     if(b.dataset.conv!=null){mcAgain(files[+b.dataset.conv]);d.close();return}
     if(b.dataset.show!=null){const i=+b.dataset.show,f=files[i],rels=PRJ?prjShow().rels:[],sep=/\\/.test(PRJ&&PRJ.dir||'')?'\\':'/';
       const p=f.__path||(window.stagewall.filePath?window.stagewall.filePath(f):'')||(PRJ&&rels[i]?PRJ.dir+sep+rels[i].split('/').join(sep):'');
@@ -4341,7 +4381,7 @@ function mediaRelink(m,file){
   if(!m)return;const el=/^audio\//.test(file.type)?null:mediaEl(file);let n=0;
   for(const u of m.uses){if(u.show&&el){showMedia.set(u.show,el);n++}else if(u.screen&&el){screenMedia.set(u.screen,{el,name:file.name});n++}}
   if(m.uses.some(u=>u.audio))toast('Load '+file.name+' again in the audio panel of its scenario.');
-  if(n){PRJ_MISS=PRJ_MISS.filter(x=>x!==m);media=showMedia.get(state.active)||null;renderAll();syncVideos();commit();if(PRJ)prjSave(false);toast('Found '+file.name)}
+  if(n){media=showMedia.get(state.active)||null;renderAll();syncVideos();commit();if(PRJ)prjSave(false);toast('Found '+file.name)}
 }
 
 // File ▸ Export Pixel Maps
@@ -4440,7 +4480,7 @@ function psLook(){
   const R=[],files=collectMedia().files,add=(k,t,d,x)=>R.push(Object.assign({k,t,d:d||''},x));
   const some=(L,n=3)=>L.slice(0,n).join(', ')+(L.length>n?` and ${L.length-n} more`:'');
   // 1 media on this computer
-  const miss=typeof PRJ_MISS!=='undefined'?PRJ_MISS:[],bad=files.filter(f=>{const s=mcOf(f);return s&&s.s==='bad'}),todo=files.filter(f=>{const s=mcOf(f);return !s||/check|wait|conv/.test(s.s)});
+  const miss=prjMiss(),bad=files.filter(f=>{const s=mcOf(f);return s&&s.s==='bad'}),todo=files.filter(f=>{const s=mcOf(f);return !s||/check|wait|conv/.test(s.s)});
   if(miss.length)add('bad',miss.length===1?'A media file is missing':miss.length+' media files are missing',some(miss.map(m=>m.name)),{b:['library','Find…']});
   if(bad.length)add('bad',bad.length===1?'A file could not be converted':bad.length+' files could not be converted',some(bad.map(f=>`${f.name}: ${mcOf(f).err}`)),{b:['again','Try again']});
   if(todo.length){const J=MC.run,st=J&&mcOf(J.f)||{};add('work','Converting media',(todo.length===1?'1 file':todo.length+' files')+' to go'+(J?` · ${J.f.name}${st.p?' '+Math.round(st.p*100)+'%':''}`:'')+(ME.on?' · slower while the show plays':''),{p:MC.total?(MC.done+(st.p||0))/MC.total:0})}
@@ -4541,7 +4581,7 @@ function cmUsed(){ // the project's files that some scenario, on a screen or lay
   for(const c of state.scenarios){const S=c.id===state.active?state.screens:(c.snap&&c.snap.screens)||[];for(const s of S){keys.add(c.id+':'+s.id);for(const l of s.layers||[])keys.add(c.id+':'+s.id+'#'+l.id)}}
   const on=k=>keys.has(k.split('@')[0]),ix=new Set([...Object.values(man.show),...Object.values(man.audio),...man.models.map(m=>m.i),...Object.entries(man.screens).filter(([k])=>on(k)).map(x=>x[1]),...Object.entries(man.vaudio||{}).filter(([k])=>on(k)).map(x=>x[1])]);
   return {used:files.filter((f,i)=>ix.has(i)),rest:files.filter((f,i)=>!ix.has(i))}}
-const cmRels=L=>L.filter(f=>f.__rel&&f.__prj===PRJ.dir).map(f=>f.__rel);
+const cmRels=L=>[...L.filter(f=>f.__rel&&f.__prj===PRJ.dir).map(f=>f.__rel),...prjMiss().map(m=>m.path)]; // (a missing file may be back by now)
 async function clearMediaOpen(){
   if(!PRJ||!PRJAPI){toast('Save the show as a project first: File ▸ New or Save');return}
   if(MC.run||MC.q.length||SL.busy){toast('Media is still being converted. Try again when it is done.');return}
@@ -4559,8 +4599,9 @@ async function clearMediaOpen(){
     // looked at once more: something may have been added since the list was made
     await prjSave(false);const c=cmUsed(),q=await (PRJBUSY=PRJBUSY.then(()=>PRJAPI.clearUnused(r.files.map(f=>f.rel),cmRels(c.used))).catch(()=>null));d.close();
     if(!q||q.error){toast('The files couldn\'t be cleared');return}
-    const gone=new Set(q.gone),out=el=>{const f=el&&el._file;return f&&c.rest.includes(f)&&gone.has(f.__rel)};
-    for(const M of [showMedia,screenMedia,audioMap])for(const [k,v] of [...M]){const el=M===screenMedia?v.el:v,f=M===audioMap?v.file:null;if(out(el)||f&&c.rest.includes(f)&&gone.has(f.__rel)){try{if(M!==audioMap)hapRelease(el);el.pause&&el.pause()}catch(x){}M.delete(k)}}
+    const gone=new Set(q.gone),out=f=>f&&f.__prj===PRJ.dir&&gone.has(f.__rel)&&!c.used.includes(f),L=new Set();
+    for(const M of [...MEDIA,...hist.flatMap(h=>h.m)])for(const [k,v] of [...M])if(out(v.file||(v.el||v)._file)){M.delete(k);L.add(v.el||v)}
+    L.forEach(letGo);
     prjAutosave();toast(q.gone.length?`Cleared ${q.gone.length} unused file${q.gone.length>1?'s':''} (${toolSize(q.bytes)})`+(q.failed?`. ${q.failed} couldn't be moved`:''):'The files couldn\'t be moved to the '+bin)});
   d.showModal();
 }
@@ -5369,7 +5410,7 @@ function netNotReady(id){if(!netOn()||NETP)return null;
 function netClockNow(){if(!netOn()||NETP||netHolding()||NET.free)return;const sk=NET.seekN||0,m=LV?{t:'clock',T:LV.T,playing:LV.playing,active:LV.id,at:Date.now(),sk}:{t:'clock',T,playing,active:state.active,at:Date.now(),sk};m.w=!!netNotReady(m.active);m.rev=NET.rev;NET.api.send(m)} // sk counts your seeks, which displays follow at once
 function netClockSoon(){if(!netOn()||NETP)return;clearTimeout(NET.clT);NET.clT=setTimeout(netClockNow,30)}
 function netGo(id,hold){if(!netOn()||NETP)return;if(NET.goSent!==id)NET.api.send({t:'go',id,hold:!!hold,at:Date.now(),w:!!netNotReady(id),rev:NET.rev});netClockNow();if(NET.pubKick)NET.pubKick();
-  const f=netPlayersOnline().length&&netNotReady(id);if(f)setTimeout(()=>toast(`${(f.name||'Its media')} is still being ${mcHeld(f)?'converted':'prepared'}. The displays keep their picture until it is there.`),60)} // (goSent: they know already, tcroute.js)
+  const f=netPlayersOnline().length&&netNotReady(id);if(f)setTimeout(()=>toast(`${(f.name||'Its media')} is still being ${mcHeld(f)?'converted':'prepared'}. The displays keep their picture until it is there.`),60)} // (goSent: they know already)
 // Wall Patch: output screens shown on display computers
 function netAssignAll(){if(!netOn()||NETP||netHolding())return; // not before Production has taken over the displays' outputs
   const all={};
@@ -5803,34 +5844,15 @@ body.netp{background:#000}
 #plscr .num.none{color:#6b7283;font-size:min(2.6vh,4vw);letter-spacing:.08em;text-transform:none}
 #plscr .bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:14px 22px;color:#7d8597;font-size:13px}
 #plscr .bar .s{flex:1;display:flex;align-items:center;gap:10px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#plscr .bar button{background:transparent;border:1px solid #2a2f3b;color:#9aa2b3;min-height:28px;font-size:12px}
 #plscr .pwr{position:absolute;left:50%;top:12vh;transform:translateX(-50%);background:#1d1607;border:1px solid #ffb23f;color:#ffd38a;border-radius:10px;padding:12px 20px;font:600 16px Inter,sans-serif}
-#plscr .det{position:absolute;inset:0;overflow:auto;display:flex;justify-content:center;padding:6vh 24px;background:rgba(0,0,0,.92)}
-#plscr .det[hidden]{display:none}
-#plscr .card{width:min(760px,100%)}
-#plscr h1{font:700 34px 'Space Grotesk',Inter,sans-serif;margin:0 0 4px}#plscr h1 i{font-style:normal;color:var(--acc)}
-#plscr .sub{color:var(--mu);margin:0 0 26px}
-#plscr .box{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:16px 18px;margin:12px 0}
-#plscr h4{margin:0 0 10px;font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
-#plscr .big{font:600 20px 'Space Grotesk',Inter,sans-serif;display:flex;align-items:center;gap:10px}
-#plscr .ndot{width:12px;height:12px;border-radius:50%;background:#59606f;display:inline-block;flex:none}#plscr .ndot.on{background:#21c7a8}#plscr .ndot.warn{background:#ffb23f}
-#plscr .row{display:flex;gap:8px;align-items:center;margin-top:10px}#plscr .row input{flex:1}
-#plscr ul{list-style:none;margin:6px 0 0;padding:0}#plscr li{padding:4px 0;display:flex;gap:8px}#plscr li span{color:var(--mu)}
-#plscr .m{color:var(--mu);font-size:13px}`;
+#plscr .ndot{width:12px;height:12px;border-radius:50%;background:#59606f;display:inline-block;flex:none}#plscr .ndot.on{background:#21c7a8}#plscr .ndot.warn{background:#ffb23f}`;
   document.head.appendChild(st);
   const d=document.createElement('div');d.id='plscr';document.body.appendChild(d);
   let it=0;const wake=()=>{d.classList.remove('idle');clearTimeout(it);it=setTimeout(()=>d.classList.add('idle'),3000)};d.addEventListener('mousemove',wake);wake();
-  d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.id==='pl-det'){NET.det=!NET.det;netScreen();return}
-    if(b.dataset.dir){const x=NET.dirs.find(x=>x.id===b.dataset.dir);if(x){try{localStorage.setItem('ledviz-netdir',x.id)}catch(e){}netFind('http://'+x.host+':'+x.port,x.name,true)}}
-    if(b.id==='pl-man'){const v=$('pl-addr').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(v){NET.api.set({director:v});if(NET.es){NET.es.close();NET.es=null}netFind('http://'+(v.includes(':')?v:v+':47810'),v,true)}}
-    if(b.id==='pl-name'){const v=$('pl-nm').value.trim();if(v)NET.api.set({name:v}).then(i=>{NET.info=i;netStatusPost();netScreen()})}
-    if(b.id==='pl-dir'){NET.api.mode('director')}});
   d.addEventListener('keydown',e=>e.stopPropagation());
 }
 function netScreen(){
-  const d=$('plscr');if(!d)return;const I=NET.info||{},nScr=state&&state.ao?state.ao.screens.length:0;
-  const outs=Object.entries(OUT.devs).filter(([,v])=>v&&v.kind==='display').map(([sid,v])=>{const sc=aoScr(sid),ds=dispOf(v);return `<li>${esc(sc?sc.name:'?')} <span>${sc?sc.w+'×'+sc.h:''}</span> → ${esc(ds?ds.label:'display not connected')}</li>`});
+  const d=$('plscr');if(!d)return;const I=NET.info||{};
   const stTxt={on:'Connected to '+NET.dirName,wait:'Connecting to '+NET.dirName+'…',lost:'Lost the Director, reconnecting…',off:'Waiting to be added by StageWall Production'}[NET.conn];
   const num=NET.num||(()=>{try{return +localStorage.getItem('ledviz-netnum')||0}catch(e){return 0}})();
   const sync=NET.serr!=null&&NET.conn==='on'?(Math.abs(NET.serr)<1?'in sync':'catching up'):'';
@@ -5843,10 +5865,10 @@ function netScreen(){
   ${NET.power?`<div class="pwr">${esc(NET.power)}</div>`:''}
   <div class="bar"><span class="s"><span class="ndot ${NET.conn==='on'?'on':NET.conn==='off'?'':'warn'}"></span>${esc(line)}</span></div>`;
 }
-// before every connection the display computer asks whether that is really its Production (pair.js), until it is; choose: picked on this screen
-async function netFind(base,name,choose){
+// before every connection the display computer asks whether that is really its Production (pair.js), until it is
+async function netFind(base,name){
   const me=NET.finding={};NET.base=base;NET.dirName=name||base;if(NET.conn!=='lost')NET.conn='wait';netScreen();
-  for(;;){const ok=choose?await NET.api.choose(base):await NET.api.check(base);if(NET.finding!==me)return;if(ok)break;await new Promise(r=>setTimeout(r,1000));if(NET.finding!==me)return}
+  for(;;){const ok=await NET.api.check(base);if(NET.finding!==me)return;if(ok)break;await new Promise(r=>setTimeout(r,1000));if(NET.finding!==me)return}
   NET.finding=null;netConnect(base,name)}
 function netConnect(base,name){NET.finding=null;
   if(NET.es){NET.es.close();NET.es=null}NET.base=base;NET.dirName=name||base;NET.conn='wait';NET.err='';netScreen();netHereCheck();
@@ -6037,12 +6059,12 @@ async function mirTick(o){
     if(!r||r.error){const e=(r&&r.error)||'The show couldn\'t be copied';if(M.err!==e){M.err=e;M.busy=false;netRender(true)}return}
     if(!r.same)await mirLoad(M,r);
     const was=M.err||M.busy||M.at!==new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});M.err='';M.busy=false;M.name=r.name||M.name;M.at=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(was)netRender(true);
-  }catch(e){console.error('backup copy',e)}finally{NET.mirRun=false}
+  }catch(e){console.error('backup copy',e);M.err='The show couldn\'t be opened here: '+(e.message||e);M.busy=false;netRender(true)}finally{NET.mirRun=false}
 }
 async function mirLoad(M,r){
   const st=JSON.parse(r.json),pj=JSON.stringify(st.project||null);
   if(PRJ&&PRJ.file===r.file&&M.pj===pj&&M.rev){showUnstamp(st);delete st.project;delete st.packed;load(st);commit();clearTimeout(prjAutosave.t)} // only the show changed: the media stay loaded
-  else{if(!PRJ||PRJ.file!==r.file)await prjLeave();const rd=await PRJAPI.read(r.file);if(!rd||rd.error)throw new Error('unreadable');await prjOpenRead(rd);clearTimeout(prjAutosave.t)}
+  else{if((!PRJ||PRJ.file!==r.file)&&!await prjLeave(true))throw new Error('the project that is open here can\'t be saved');const rd=await PRJAPI.read(r.file);if(!rd||rd.error)throw new Error('unreadable');await prjOpenRead(rd);clearTimeout(prjAutosave.t)}
   M.pj=pj;M.rev=r.rev}
 async function netBackupTakeover(){
   NET.bkInCharge=true;NET.bkState='charge';NET.bkAt=new Date().toLocaleTimeString();bkSave();
@@ -6053,6 +6075,11 @@ async function netBackupTakeover(){
   netRender(true);
 }
 setTimeout(()=>{if(!NETP&&NET.api&&NET.api.onMirror)NET.api.onMirror(m=>{const M=NET.mir=NET.mir||{};M.busy=true;M.err='';M.name=m.name;M.p=m.p;netRender()})},0);
+// another Production wants this one's show, as its backup: somebody has to allow it here, once. A bar, so the show goes on behind it
+setTimeout(()=>{if(NETP||!NET.api||!NET.api.onBackupAsk)return;NET.api.onBackupAsk(m=>{if($('bk-ask'))return;
+  const b=document.createElement('div');b.id='bk-ask';b.setAttribute('role','alert');b.style.cssText='pointer-events:auto;max-width:min(680px,92vw);display:flex;gap:10px;align-items:center;background:#1b2130;border:1px solid #4f7bff;padding:10px 12px 10px 16px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
+  b.innerHTML=`<span><b>${esc(m.name)}</b> (${esc(m.ip)}) wants a copy of your show and its media, as a backup.</span><button data-n style="flex:none">Don't Allow</button><button data-y class="pri" style="flex:none">Allow</button>`;
+  b.onclick=e=>{const y=e.target.closest('[data-y]');if(!y&&!e.target.closest('[data-n]'))return;NET.api.backupAnswer(m.pub,!!y);b.remove()};$('msgs').prepend(b)})},0);
 setInterval(netBackupTick,1000);
 // a display computer led by Production: connected, not running free, and hearing its clock (sent 4 times a
 // second); when Production goes quiet it loops and moves on by itself instead of waiting at a scenario's end
@@ -6336,7 +6363,7 @@ setInterval(()=>{try{txBar()}catch(e){}},400);
    slides, volumes and mute, show control and timecode, remote control of a display. It stays on when Production is opened again. */
 var SLK={on:false,at:0};
 // what may be clicked, moved or changed while locked
-const SLK_OK='#b-lock,#msgs *,.help *,#b-play,[data-go],#scn [data-c],#sl-bar *,#snd,#cam,#panes *,#tl-tog,#master-badge,#b-net,#b-ao,#b-save,#netp-x,#au-m,#au-v,#ao-x,[data-tab],#list [data-id],#mlist [data-id],#pw-x,#pw-back,#vp *,#mcbar *,#txbar *,'
+const SLK_OK='#b-lock,#msgs *,.help *,#b-play,[data-go],#scn [data-c],#sl-bar *,#snd,#cam,#panes *,#tl-tog,#master-badge,#b-net,#b-ao,#b-save,#netp-x,#au-m,#au-v,#ao-x,[data-tab],#list [data-id],#mlist [data-id],#pw-x,#pw-back,#vp *,#mcbar *,#txbar *,#save-bad *,#bk-ask *,#crash-note *,'
   +['ident','remote','audio','vol','foback'].map(a=>`#netp [data-a="${a}"]`).join(',');
 const SLK_EDIT='button,input,select,textarea,a,label,.lane,.tlh,#tl-bar,.trk,.file,#ao-stage canvas,#ao-tree *,#ao-side *';
 function slkSay(){const n=Date.now();if(n-SLK.at<1200)return;SLK.at=n;toast('The show is locked. Press Locked at the top to unlock it.');
@@ -6364,6 +6391,7 @@ function slkGuard(w){
 function slkSet(on){
   SLK.on=!!on;try{localStorage.setItem('ledviz-lock',SLK.on?'1':'0')}catch(e){}
   if(SLK.on){try{document.activeElement&&document.activeElement.matches('input,textarea,select')&&document.activeElement.blur()}catch(e){}v3Close()}
+  if(SLK.on){tcrClose();$('ps-dlg')?.close()} // (they stay open beside the show, and could change it)
   window.__showLocked=SLK.on;document.body.classList.toggle('locked',SLK.on);if(AO.win&&!AO.win.closed)AO.win.document.body.classList.toggle('locked',SLK.on);
   tc.enabled=!SLK.on;tc.visible=!SLK.on&&!!tc.object;
   const b=$('b-lock');b.classList.toggle('on',SLK.on);b.setAttribute('aria-pressed',SLK.on);b.textContent=SLK.on?(ROLE&&ROLE.op?'🔒 Locked · Operator':'🔒 Locked'):ROLE&&ROLE.op?'Show Lock · Operator':'Show Lock';
@@ -6542,8 +6570,6 @@ if(!NETP)setInterval(foTick,500);
 var ROLE={op:false,h:'',salt:'',rh:'',bad:0,until:0};
 try{Object.assign(ROLE,JSON.parse(localStorage.getItem('ledviz-role')||'{}'),{bad:0,until:0})}catch(e){}
 if(/[?&]resetpin=1/.test(location.search)){ROLE.op=false;ROLE.h=ROLE.salt=ROLE.rh='';try{localStorage.removeItem('ledviz-role');localStorage.setItem('ledviz-lock','0')}catch(e){}}
-// the master PIN works wherever the PIN is asked; as Admin you can then set a new PIN
-const ROLE_MASTER='0000';
 const roleSave=()=>{try{localStorage.setItem('ledviz-role',JSON.stringify({op:ROLE.op,h:ROLE.h,salt:ROLE.salt,rh:ROLE.rh}))}catch(e){}};
 async function rolePinHash(pin,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']),b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:120000},k,256);return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 async function rolePinSet(pin){ROLE.salt=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');ROLE.h=await rolePinHash(pin,ROLE.salt);return roleCodeNew()}
@@ -6563,7 +6589,7 @@ async function roleForgot(){
 // asks for the PIN; true when it was right
 async function rolePin(title,ok){let note='';
   for(;;){if(roleWait())return false;
-    const v=await swAsk({title,text:note+'Type the PIN.',input:'password',ok,extra:'Forgot PIN?',extraV:-1});if(v==null)return false;if(v===-1){if(await roleForgot())return true;note='';continue}if((String(v).trim()===ROLE_MASTER||await rolePinHash(String(v).trim(),ROLE.salt)===ROLE.h)){ROLE.bad=0;return true}
+    const v=await swAsk({title,text:note+'Type the PIN.',input:'password',ok,extra:'Forgot PIN?',extraV:-1});if(v==null)return false;if(v===-1){if(await roleForgot())return true;note='';continue}if(await rolePinHash(String(v).trim(),ROLE.salt)===ROLE.h){ROLE.bad=0;return true}
     roleWrong();note='That PIN isn\'t right. '}}
 function roleApply(){slkSet(SLK.on)}
 async function roleSet(op){if(op===ROLE.op)return true;
@@ -6784,7 +6810,7 @@ function renderTracks(){
   if(au)drawWave(au);
   drawVaWaves();
   $('au-add')&&($('au-add').onclick=()=>$('au-file').click());
-  $('au-x')&&($('au-x').onclick=()=>{const a=curAudio();if(a){audioMap.delete(state.active);if(![...audioMap.values()].includes(a)){a.el.pause();URL.revokeObjectURL(a.el.src)}}tickL=0;renderTracks();drawTl();netState()});
+  $('au-x')&&($('au-x').onclick=()=>{const a=curAudio();if(a){audioMap.delete(state.active);if(![...audioMap.values()].includes(a))letGo(a.el);commit()}tickL=0;renderTracks();drawTl()});
   $('au-m')&&($('au-m').onclick=()=>{state.amute=!state.amute;syncVideos();renderTracks();commit()});
   $('au-v')&&($('au-v').oninput=e=>{state.avol=+e.target.value;state.amute=false;setVol(curAudio(),state.avol)});
   $('au-v')&&($('au-v').onchange=()=>commit());
@@ -6809,12 +6835,12 @@ function makeAudio(f,direct){
   }).catch(()=>{});
   if(!direct)routeAudio(au);return au;
 }
-// an audio track: used at once, and converted to WAV in the background when it is something else (scripts/media.js)
+// an audio track: used at once, and converted to WAV in the background when it is something else
 function loadAudio(f){
   if(!f)return;
-  const old=curAudio();if(old&&![...audioMap.entries()].some(([k,v])=>k!==state.active&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
+  const old=curAudio();if(old&&![...audioMap.entries()].some(([k,v])=>k!==state.active&&v===old))letGo(old.el);
   const au=makeAudio(f);audioMap.set(state.active,au);
-  setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps();netState();
+  setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps();commit();
 }
 $('au-file').addEventListener('change',e=>{
   const f0=e.target.files[0];e.target.value='';if(!f0)return;if(mcOn()){loadAudio(f0);return}
@@ -6822,8 +6848,8 @@ $('au-file').addEventListener('change',e=>{
   anyToWav(f0,p=>{if(p>0)$('hud').textContent=`Converting ${f0.name} to WAV… ${Math.round(p*100)}%`}).then(res=>{
     if(res.none){toast(res.unsure?'No audio this browser can read in '+f0.name:f0.name+' has no audio');return}
     const f=/\.wav$/i.test(f0.name)?f0:new File([res.wav],f0.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'});
-    const old=audioMap.get(sc);if(old&&![...audioMap.entries()].some(([k,v])=>k!==sc&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
-    const au=makeAudio(f);audioMap.set(sc,au);
+    const old=audioMap.get(sc);if(old&&![...audioMap.entries()].some(([k,v])=>k!==sc&&v===old))letGo(old.el);
+    const au=makeAudio(f);audioMap.set(sc,au);commit();
     if(sc===state.active){setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps()}
     toast('Audio track: '+f.name);
   }).catch(err=>toast(err.dolby?f0.name+': Dolby / DTS audio can\'t be read in a browser. Export it again as AAC, MP3 or WAV.':'Couldn\'t read the audio in '+f0.name+' — '+err.message));
@@ -7067,18 +7093,9 @@ function lyBoxAct(s,l,a){
   lyBoxFill();commit()}
 // the numbers, also after the screen itself got another size
 function lyBoxFill(){const s=cur();if(!s||!s.layers)return;document.querySelectorAll('#lyrs [data-lb]').forEach(e=>{const l=s.layers[+e.closest('[data-li]').dataset.li];if(l&&e!==document.activeElement)e.value=lyBox(s,l)[e.dataset.lb]})}
-/* A deleted layer's media is kept a while (the last 12 layers), so Undo brings back the layer with its media */
-var lyBin=new Map();
 function lyDelete(s,l){
-  const key=mk2(s.id)+'#'+l.id,E=[...screenMedia].filter(([k])=>k===key||k.startsWith(key+'@'));
-  if(l.src==='deck'&&typeof dkOff==='function')dkOff(key);
-  for(const [k,m] of E){screenMedia.delete(k);if(!inUse(m.el)){m.el.pause?.();m.au?.el.pause()}}
-  if(E.length){lyBin.set(key,E);if(lyBin.size>12){const [k0,L]=lyBin.entries().next().value;lyBin.delete(k0);for(const [,m] of L){stopVA(m);if(!inUse(m.el)&&m.el.src?.startsWith('blob:'))URL.revokeObjectURL(m.el.src)}}}
-  s.layers.splice(s.layers.indexOf(l),1)}
-function lyBack(){
-  let n=0;for(const c of state.scenarios)for(const s of (c.id===state.active?state.screens:c.snap&&c.snap.screens)||[])for(const l of s.layers||[]){
-    const key=c.id+':'+s.id+'#'+l.id,E=lyBin.get(key);if(!E)continue;lyBin.delete(key);for(const [k,m] of E)if(!screenMedia.has(k)){screenMedia.set(k,m);n++}}
-  if(n){syncVideos();dirty=true;if(LV){LV.st=null;LV.dirty=true}renderProps();renderTracks();netState()}}
+  const key=mk2(s.id)+'#'+l.id;if(l.src==='deck'&&typeof dkOff==='function')dkOff(key);
+  slDrop(key);s.layers.splice(s.layers.indexOf(l),1)}
 /* A layer's name: what was typed, or "Layer 2" and so on by its place */
 const lyName=(l,j)=>(l.name||'').trim()||'Layer '+(j+2);
 function lyRename(s,l,v){if(!l)return;if(v.trim())l.name=v;else delete l.name;

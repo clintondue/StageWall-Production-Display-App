@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('stagewall', {
   // show control: commands from OSC / HTTP, and what is playing for /status
-  control: { on: (cb) => { ipcRenderer.on('control', (_e, m) => cb(m)); }, status: (s) => ipcRenderer.send('control-status', s), info: () => ipcRenderer.invoke('control-info'), artnet: (on) => ipcRenderer.invoke('control-artnet', !!on) },
+  control: { on: (cb) => { ipcRenderer.on('control', (_e, m) => cb(m)); }, status: (s) => ipcRenderer.send('control-status', s), info: () => ipcRenderer.invoke('control-info'), artnet: (on) => ipcRenderer.invoke('control-artnet', !!on), remote: (on) => ipcRenderer.send('control-remote', !!on) },
   // this app's version and build code (see build.js)
   build: (() => { try { return ipcRenderer.sendSync('build-info'); } catch (e) { return null; } })(),
   // crash logs (crashlog.js): did the last run crash, and save the report
@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('stagewall', {
     importAs: (name) => ipcRenderer.invoke('prj-import', name),
     save: (p) => ipcRenderer.invoke('prj-save', p),
     read: (file) => ipcRenderer.invoke('prj-read', file),
+    recover: (file) => ipcRenderer.invoke('prj-recover', file),
     last: () => ipcRenderer.invoke('prj-last'),
     close: () => ipcRenderer.invoke('prj-close'),
     exportZip: (p) => ipcRenderer.invoke('prj-export', p),
@@ -86,13 +87,14 @@ contextBridge.exposeInMainWorld('stagewall', {
     session: (id) => ipcRenderer.invoke('dir-session', id),
     trust: (id, pass) => ipcRenderer.invoke('dir-trust', id, pass),
     check: (base) => ipcRenderer.invoke('disp-check', base),
-    choose: (base) => ipcRenderer.invoke('disp-choose', base),
     adopt: (id, pass) => ipcRenderer.invoke('dir-adopt', id, pass),
     others: () => ipcRenderer.invoke('dir-others'),
     // a backup Production copies the main one's project
     mirror: (p) => ipcRenderer.invoke('dir-mirror', p),
     backupGet: () => ipcRenderer.invoke('dir-backup-get'),
     backupSet: (s) => ipcRenderer.send('dir-backup-set', s),
+    onBackupAsk: (cb) => { ipcRenderer.on('dir-backup-ask', (_e, m) => cb(m)); },
+    backupAnswer: (pub, yes) => ipcRenderer.send('dir-backup-answer', pub, yes),
     onMirror: (cb) => { ipcRenderer.on('dir-mirror', (_e, m) => cb(m)); },
     setPass: (p) => ipcRenderer.invoke('disp-set-pass', p),
     hasPass: () => ipcRenderer.invoke('disp-has-pass'),

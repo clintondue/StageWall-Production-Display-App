@@ -27,11 +27,19 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
   const cfgFile = path.join(app.getPath('userData'), 'stagewall-net.json');
   let cfg = { mode: 'director', name: '', director: '', id: '' };
   try { Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile, 'utf8'))); } catch (e) {}
+  if (cfg.nextId) { cfg.id = cfg.nextId; delete cfg.nextId; }
   if (!cfg.id) cfg.id = crypto.randomBytes(6).toString('hex');
   if (!cfg.name) cfg.name = os.hostname().replace(/\.local$/i, '');
   cfg.mode = locked ? 'display' : 'director'; // set by the app itself (older versions could switch Production to display mode)
-  const save = () => { try { fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 1)); } catch (e) {} };
+  const save = () => { try { GET.save(cfgFile, JSON.stringify(cfg, null, 1)); } catch (e) {} };
   save();
+  // a computer that was copied from another one, StageWall included, needs an id of its own: two with the same id push each other off.
+  // StageWall Display starts again with it at once; Production uses it from its next start
+  const hardware = (o) => { const u = (/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.exec(String(o)) || [])[0]; if (!u || /^[0f-]+$/i.test(u)) return;
+    const h = PAIR.sha(u.toLowerCase()), was = cfg.hw; if (was === h) return; cfg.hw = h; if (was) cfg.nextId = crypto.randomBytes(6).toString('hex'); save(); if (was && locked) { app.relaunch(); app.exit(0); } };
+  if (process.env.STAGEWALL_TEST_HARDWARE) hardware(process.env.STAGEWALL_TEST_HARDWARE);
+  else if (process.platform === 'darwin') execFile('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], (e, o) => { if (!e) hardware((/"IOPlatformUUID" = "([^"]+)"/.exec(String(o)) || [])[1]); });
+  else if (process.platform === 'win32') execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_ComputerSystemProduct).UUID'], { windowsHide: true, timeout: 30000 }, (e, o) => { if (!e) hardware(o); });
   const send = (ch, data) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, data); };
   const ips = () => Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
   const bcasts = () => {
@@ -61,6 +69,9 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     return n4(ip) - (n4(ip) % m) === n4(i.address) - (n4(i.address) % m); });
   const isLocal = (ip) => { ip = String(ip || '').replace(/^::ffff:/, ''); return ip === '127.0.0.1' || ip === '::1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|fe80:|fc|fd)/i.test(ip) || sameSubnet(ip); };
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Range', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Max-Age': '7200', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' };
+  // StageWall's own pages have no web address: a page from a website gets nothing
+  const website = (req) => /^https?:/i.test(req.headers.origin || '');
+  const address = (req, res) => { try { return new URL(req.url, 'http://x'); } catch (e) { res.writeHead(400); res.end(); return null; } };
   const json = (res, code, obj) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, cors)); res.end(JSON.stringify(obj)); };
   const udp = () => { const u = dgram.createSocket({ type: 'udp4', reuseAddr: true }); u.on('error', () => {}); return u; };
   const beaconTo = (sock, obj) => { const b = Buffer.from(JSON.stringify(obj)); for (const a of bcasts()) sock.send(b, BEACON_PORT, a, () => {}); };
@@ -105,11 +116,19 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     const sse = (c, msg) => { if (c.res) try { c.res.write('data: ' + JSON.stringify(msg) + '\n\n'); } catch (e) {} };
     const all = (msg) => { for (const c of clients.values()) sse(c, msg); };
     const local = isLocal;
+    // who gets the show: display computers that this Production added (by address, kept over a restart) and this computer itself.
+    // shortcut: an address can be faked on a network without protection; give display computers keys of their own when that matters
+    const added = (ip) => !process.env.STAGEWALL_TEST_APART && isMe(ip) || Object.values(cfg.known || {}).includes(ip);
+    const OPEN = ['/time', '/hello', '/nonce', '/update/manifest', '/update/file', '/project', '/project/file'];
+    // a backup Production gets the project once somebody here allowed it, by its key; after a No nobody is asked again until the next start
+    const nonce = PAIR.nonces(), prjPass = crypto.randomBytes(24).toString('hex'); let mayAsk = true;
+    ipcMain.on('dir-backup-answer', (_e, pub, yes) => { if (!yes) mayAsk = false; else { cfg.backups = [...(cfg.backups || []).filter((x) => x !== pub), String(pub)].slice(-20); save(); } });
 
     const server = http.createServer((req, res) => {
       const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-      if (!local(ip)) { res.writeHead(403); res.end(); return; }      // local network only
-      const u = new URL(req.url, 'http://x');
+      if (!local(ip) || website(req)) { res.writeHead(403); res.end(); return; }      // local network only
+      const u = address(req, res); if (!u) return;
+      if (!OPEN.includes(u.pathname) && !added(ip)) return json(res, 403, { error: 'This display computer isn\'t added to this Production' });
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
       if (u.pathname === '/time') return json(res, 200, { now: Date.now() });
       // a display computer asks whether this is really the Production it was added to; signed only for an address of this computer
@@ -152,11 +171,15 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         req.on('end', () => { let ok = false; try { const m = JSON.parse(b), from = clients.get(String(m.from)); if (from && from.ip === ip) { ok = true; if (m.to === 'prod') send('dir-rtc', { from: from.id, d: m.d }); else { const c = clients.get(String(m.to)); if (c) sse(c, { t: 'rtc', from: from.id, d: m.d }); } } } catch (e) {} json(res, ok ? 200 : 403, { ok }); });
         return;
       }
-      // a backup Production keeps a copy of this one's project (only for a Production that is on the network now)
+      if (u.pathname === '/nonce') return json(res, 200, { n: nonce.give() });
+      // a backup Production keeps a copy of this one's project
       if (u.pathname === '/project' || u.pathname === '/project/file') {
-        if (![...others.values()].some((o) => o.host === ip && Date.now() - o.seen < 10000)) return json(res, 403, { error: 'not a StageWall Production' });
-        if (u.pathname === '/project') { projectNow(u.searchParams.get('have')).then((p) => json(res, 200, p)).catch((e) => json(res, 500, { error: String(e.message || e) })); return; }
-        const f = given.get(String(u.searchParams.get('h'))); if (!f) return json(res, 404, { error: 'gone' });
+        if (u.pathname === '/project') {
+          const pub = String(req.headers['x-stagewall-key'] || ''), n = String(req.headers['x-stagewall-nonce'] || '');
+          if (!nonce.take(n) || !PAIR.verify(pub, req.headers['x-stagewall-sign'], 'project', req.socket.localAddress, n, '')) return json(res, 403, { error: 'The request isn\'t signed' });
+          if (!(cfg.backups || []).includes(pub)) { if (mayAsk) send('dir-backup-ask', { pub, ip, name: ([...others.values()].find((o) => o.host === ip) || {}).name || 'A StageWall Production' }); return json(res, 403, { error: 'not allowed yet' }); }
+          projectNow(u.searchParams.get('have')).then((p) => json(res, 200, Object.assign(p, { t: prjPass }))).catch((e) => json(res, 500, { error: String(e.message || e) })); return; }
+        const f = u.searchParams.get('t') === prjPass && given.get(String(u.searchParams.get('h'))); if (!f) return json(res, 404, { error: 'gone' });
         fs.stat(f, (err, st) => { if (err) return json(res, 404, { error: 'gone' }); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store' }); pump(f, res); });
         return;
       }
@@ -209,19 +232,22 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       const files = []; for (const rel of rels) { const p = inDir(dir, rel); if (!p || !fs.existsSync(p)) continue; const h = await hashOf(p); given.set(h, p); files.push({ path: rel, size: fs.statSync(p).size, h }); }
       return { rev, name: path.basename(file, '.json'), show: text, files };
     }
-    const ask = (o, p) => new Promise((resolve, reject) => { const r = http.get({ host: o.host, port: o.port, path: p, timeout: 60000 }, (res) => { let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; if (b.length > 2e8) r.destroy(new Error('too much')); }); res.on('end', () => { try { const j = JSON.parse(b); res.statusCode === 200 ? resolve(j) : reject(Object.assign(new Error(j.error), { code: res.statusCode })); } catch (e) { reject(e); } }); res.on('error', reject); }); r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', reject); });
-    const bring = (o, f, to, read) => { fs.mkdirSync(path.dirname(to), { recursive: true }); return GET.get(`http://${o.host}:${o.port}/project/file?h=${f.h}`, to, { hash: f.h, read }); };
+    const ask = (o, p, headers) => new Promise((resolve, reject) => { const r = http.get({ host: o.host, port: o.port, path: p, headers, timeout: 60000 }, (res) => { let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; if (b.length > 2e8) r.destroy(new Error('too much')); }); res.on('end', () => { try { const j = JSON.parse(b); res.statusCode === 200 ? resolve(j) : reject(Object.assign(new Error(j.error), { code: res.statusCode })); } catch (e) { reject(Object.assign(e, { code: res.statusCode })); } }); res.on('error', reject); }); r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', reject); });
+    // signed (a main Production from before this version doesn't know that, and is asked the old way)
+    const askProject = async (o, have) => { const n = await ask(o, '/nonce').then((j) => String(j.n), (e) => { if (e.code === 404) return ''; throw e; });
+      return ask(o, '/project?have=' + encodeURIComponent(have), n ? { 'X-StageWall-Key': KEY.pub, 'X-StageWall-Nonce': n, 'X-StageWall-Sign': PAIR.sign(KEY, 'project', o.host, n, '') } : {}); };
+    const bring = (o, f, to, read, pass) => { fs.mkdirSync(path.dirname(to), { recursive: true }); return GET.get(`http://${o.host}:${o.port}/project/file?h=${f.h}&t=${pass}`, to, { hash: f.h, read }); };
     // which Production this one stands by for, its display computers, and whether this one is in charge: on disk at once
     const bkFile = path.join(app.getPath('userData'), 'backup.json');
     ipcMain.handle('dir-backup-get', () => { try { return JSON.parse(fs.readFileSync(bkFile, 'utf8')); } catch (e) { return null; } });
-    ipcMain.on('dir-backup-set', (_e, s) => { try { fs.writeFileSync(bkFile + '.tmp', JSON.stringify(s)); fs.renameSync(bkFile + '.tmp', bkFile); } catch (e) {} });
+    ipcMain.on('dir-backup-set', (_e, s) => { try { GET.save(bkFile, JSON.stringify(s)); } catch (e) {} });
     const MARK = '.stagewall-backup.json';
     // the folder of the copy: "Name (backup)" in Documents/StageWall. A folder that isn't such a copy is never written to
     function mirrorDir(id, name) { const root = project().root(); for (let k = 1; k < 100; k++) { const d = path.join(root, `${name} (backup${k > 1 ? ' ' + k : ''})`); if (!fs.existsSync(d)) return d; try { if (JSON.parse(fs.readFileSync(path.join(d, MARK), 'utf8')).of === id) return d; } catch (e) {} } throw new Error('there are too many backup folders'); }
     ipcMain.handle('dir-mirror', async (_e, p) => {
       const o = others.get(String(p && p.id)); if (!o || !project || !project()) return { error: 'The main Production isn\'t on the network' };
       try {
-        const m = await ask(o, '/project?have=' + encodeURIComponent(String(p.have || ''))); if (m.same) return m; if (m.none) return { error: 'No project is open on the main Production. Create or save one there.' };
+        const m = await askProject(o, String(p.have || '')); if (m.same) return m; if (m.none) return { error: 'No project is open on the main Production. Create or save one there.' };
         const name = String(m.name || ''); if (!name || !inDir('/', name + '.json') || name.length > 100) return { error: 'The show there has a name that can\'t be used here' };
         const dir = mirrorDir(o.id, name), file = path.join(dir, name + '.json'), files = m.files || [], need = [];
         const mark = path.join(dir, MARK), sum = (t) => crypto.createHash('sha256').update(t).digest('hex'); let had = ''; try { had = JSON.parse(fs.readFileSync(mark, 'utf8')).show || ''; } catch (e) {}
@@ -230,12 +256,12 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         const total = need.reduce((a, [f]) => a + f.size, 0); let got = 0, at = 0;
         try { const s = fs.statfsSync(dir), free = s.bavail * s.bsize; if (free < total + 5e8) return { error: `Not enough space on this computer: the show needs ${(total / 1e9).toFixed(1)} GB more` }; } catch (e) {}
         const say = (n) => { got += n; if (total && Date.now() - at > 300) { at = Date.now(); send('dir-mirror', { name, p: Math.min(1, got / total) }); } }; if (need.length) send('dir-mirror', { name, p: 0 });
-        for (const [f, to] of need) await bring(o, f, to, say);
+        for (const [f, to] of need) await bring(o, f, to, say, m.t);
         // changed here since the last copy (while this Production was in charge): that show goes into the history first
         if (had && fs.existsSync(file) && sum(fs.readFileSync(file)) !== had) project().keep(file, 'changed on this backup');
-        const tmp = file + '.tmp'; fs.writeFileSync(tmp, m.show); fs.renameSync(tmp, file); fs.writeFileSync(mark, JSON.stringify({ of: o.id, name: o.name, show: sum(m.show) })); // last: the show is never there without its media
+        GET.save(file, m.show); fs.writeFileSync(mark, JSON.stringify({ of: o.id, name: o.name, show: sum(m.show) })); // last: the show is never there without its media
         return { file, name, rev: m.rev, json: m.show, copied: need.length };
-      } catch (e) { return { error: e.code === 404 ? 'The main Production runs an older version that can\'t send its show. Update it, or copy the project folder by hand' : e.code === 403 ? 'Waiting for the main Production…' : 'The show couldn\'t be copied: ' + (e.message || e) }; }
+      } catch (e) { return { error: e.code === 404 ? 'The main Production runs an older version that can\'t send its show. Update it, or copy the project folder by hand' : e.code === 403 ? 'Press Allow on the main Production, so that it sends its show here' : 'The show couldn\'t be copied: ' + (e.message || e) }; }
     });
     ipcMain.handle('dir-others', () => [...others.values()].filter((o) => Date.now() - o.seen < 6000));
     const beacon = udp();
@@ -316,11 +342,17 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         if (onDisk) fs.createReadStream(p.path).on('error', (e) => rq.destroy(e)).pipe(rq); else rq.end(Buffer.from(p.data));
       });
     });
-    ipcMain.handle('dir-adopt', (_e, id, pass) => { const d = found.get(id); return d ? tell(d, 'connect', pass) : { ok: false, error: 'That display computer isn\'t on the network right now' }; });
+    // it may come for the show from the moment it is asked: it connects before its answer is here
+    ipcMain.handle('dir-adopt', async (_e, id, pass) => {
+      const d = found.get(id); if (!d) return AWAY;
+      const was = (cfg.known || {})[id], set = (ip) => { cfg.known = Object.assign({}, cfg.known, { [id]: ip }); }; set(d.host);
+      const r = await tell(d, 'connect', pass); if (!r.ok) set(was); if (cfg.known[id] !== was) save(); return r;
+    });
     ipcMain.handle('dir-release', async (_e, id) => {
       const d = found.get(id), c = clients.get(id); let r = { ok: true };
       if (d) r = await tell(d, 'release'); else if (c && c.ip) r = await tell({ host: c.ip, port: DISPLAY_PORT }, 'release');
       if (c) { try { c.res && c.res.end(); } catch (e) {} clients.delete(id); playersOut(); }
+      if (cfg.known) { delete cfg.known[id]; save(); }
       return r;
     });
 
@@ -379,8 +411,6 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       const j = await new Promise((resolve) => { const r = http.get(`${base}/who?n=${n}&h=${encodeURIComponent(u.hostname)}`, { timeout: 3000 }, (res) => { let b = ''; res.on('data', (d) => { b += d; if (b.length > 1e4) r.destroy(); }); res.on('error', () => resolve(null)); res.on('end', () => { try { resolve(res.statusCode === 200 ? JSON.parse(b) : null); } catch (e) { resolve(null); } }); }); r.on('timeout', () => r.destroy()); r.on('error', () => resolve(null)); });
       return j && /^[\w-]{4,40}$/.test(String(j.id)) && PAIR.verify(j.pub, j.sig, 'who', u.hostname, n, String(j.id)) ? { id: String(j.id), name: plain(String(j.name || '')).slice(0, 60), pub: String(j.pub) } : null; };
     ipcMain.handle('disp-check', async (_e, base) => { try { const w = owner() && await who(base); return !!w && w.pub === owner().pub; } catch (e) { return false; } });
-    // chosen on this display computer's own screen: that Production is the one from now on
-    ipcMain.handle('disp-choose', async (_e, base) => { try { const w = await who(base); if (w) own(w); return !!w; } catch (e) { return false; } });
     const sock = udp();
     sock.on('error', (e) => send('disp-error', 'Can\'t use UDP port ' + BEACON_PORT + ' to talk to the Director: ' + e.message));
     sock.on('message', (buf, rinfo) => {
@@ -493,9 +523,9 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     // a Director adds this display (connect) or lets it go (release)
     const srv = http.createServer((req, res) => {
       const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-      if (!isLocal(ip)) { res.writeHead(403); res.end(); return; }
+      if (!isLocal(ip) || website(req)) { res.writeHead(403); res.end(); return; }
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
-      const u = new URL(req.url, 'http://x');
+      const u = address(req, res); if (!u) return;
       const cm = (req.method === 'GET' || req.method === 'HEAD') && u.pathname.match(/^\/cache\/([0-9a-f]{64})$/);
       if (cm) { // this computer's own page reads cached media here (videos stream from disk)
         if (ip !== '127.0.0.1' && ip !== '::1') { res.writeHead(403); res.end(); return; }

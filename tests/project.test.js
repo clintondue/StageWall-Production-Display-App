@@ -14,6 +14,10 @@ const call = (c, ...a) => H[c]({ sender: { send() {} } }, ...a); fs.mkdirSync(pa
   r = await save([{ rel: 'audio/mix.wav', buf: Buffer.alloc(5000, 3), size: 5000 }]); ok('the same for media without a file of its own', read(r.rels[0]) === 3, r);
   r = await save([{ rel: 'video/gone.mov', src: path.join(src, 'gone.mov'), size: 5 }, { rel: 'audio/mix.wav', keep: true }]); ok('media that can\'t be copied is named, the rest is saved', r.ok && r.failed.length === 1 && r.failed[0].name === 'gone.mov' && r.rels[1] === 'audio/mix.wav', r);
   fs.rmSync(p.file); fs.mkdirSync(p.file); let err = null; try { await save([]); } catch (e) { err = e; } ok('a show file that can\'t be written is an error, not a success', !!err); fs.rmdirSync(p.file);
+  // a power cut in the middle of the show file
+  await save([]); await call('prj-keep', p.file, 'good'); fs.writeFileSync(p.file, '{"screens":['); r = await call('prj-read', p.file); ok('a damaged show says so, and that there is a good version', r.error === 'damaged' && r.good > 0, r);
+  const rec = await call('prj-recover', p.file); r = await call('prj-read', p.file); ok('that version comes back, and the damaged file is kept', rec.ok && !r.error && fs.readdirSync(p.dir).some((n) => n.startsWith('Gala.json.damaged-')), [rec, r.error]);
+  ok('a show that can be read is never replaced', !!(await call('prj-recover', p.file)).error);
   process.env.STAGEWALL_TEST_SAVE = path.join(TMP, 'out.zip'); r = await call('prj-export', { name: 'Gala', json: '{"a":1}', files: [{ path: path.join(src, 'mix.wav'), zip: 'media/0_mix.wav', name: 'mix.wav' }] });
   ok('the exported .zip is right', r.ok && execFileSync('python3', ['-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip(),z.namelist())', r.file]).toString().trim() === "None ['show.json', 'media/0_mix.wav']", r);
   done('project'); // (the media server keeps running: done() ends it)

@@ -1,6 +1,6 @@
 // Project folders: Documents/StageWall/<Project>/ holds <Project>.json and the show's media in
 // video/ (videos and pictures), audio/ and obj/. Production reopens the last project at start.
-const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto');
+const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto'), { save } = require('./transfer.js');
 
 module.exports = ({ app, ipcMain }) => {
   const ROOT = () => path.join(app.getPath('documents'), 'StageWall');
@@ -12,7 +12,7 @@ module.exports = ({ app, ipcMain }) => {
   const clean = (n) => String(n || '').replace(/[\\/:*?"<>|#]+/g, '').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').replace(/[. ]+$/, '').slice(0, 80);
   const make = (d) => { fs.mkdirSync(d, { recursive: true }); SUB.forEach((s) => fs.mkdirSync(path.join(d, s), { recursive: true })); };
   const inside = (dir, p) => { const r = path.relative(dir, p); return !!r && !r.startsWith('..') && !path.isAbsolute(r); };
-  const remember = (file) => { try { fs.writeFileSync(lastFile(), JSON.stringify({ file })); } catch (e) {} };
+  const remember = (file) => { try { save(lastFile(), JSON.stringify({ file })); } catch (e) {} };
   const base = () => `http://127.0.0.1:${port}/${token}/`;
   const TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', obj: 'text/plain' };
 
@@ -108,7 +108,14 @@ module.exports = ({ app, ipcMain }) => {
     if (!cur || path.dirname(file) !== cur) return { error: 'That project isn\'t open' };
     const v = versions(file).find((x) => x.name === name); if (!v) return { error: 'That version is gone' };
     keepVersion(file, true); // the version you leave stays in the history too
-    const tmp = file + '.tmp'; fs.copyFileSync(v.file, tmp); fs.renameSync(tmp, file); return { ok: true };
+    save(file, fs.readFileSync(v.file)); return { ok: true };
+  });
+  // a show file that is damaged: its newest version that can be read takes its place, and the damaged one stays beside it
+  const readable = (f) => { try { return Array.isArray(JSON.parse(fs.readFileSync(f, 'utf8')).screens); } catch (e) { return false; } };
+  const lastGood = (file) => versions(file).find((v) => readable(v.file));
+  ipcMain.handle('prj-recover', (_e, file) => {
+    const v = !readable(file) && lastGood(file); if (!v) return { error: 'There is no earlier version of it' };
+    try { fs.copyFileSync(file, `${file}.damaged-${Date.now()}`); save(file, fs.readFileSync(v.file)); return { ok: true }; } catch (e) { return { error: String(e.message || e) }; }
   });
   ipcMain.handle('prj-keep', (_e, file, why) => { if (cur && path.dirname(file) === cur) keepVersion(file, true, why); return true; });
   // the demo show that comes with the app, copied to a project of its own; fresh: a new copy beside the one you have
@@ -184,7 +191,7 @@ module.exports = ({ app, ipcMain }) => {
     const show = JSON.parse(p.json);
     if (show.project && Array.isArray(show.project.files)) show.project.files.forEach((f, i) => { if (rels[i]) f.path = rels[i]; });
     keepVersion(p.file); // the show as it was, kept in history/ (one version every 5 minutes, the last 20)
-    const tmp = p.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(show, null, 1)); fs.renameSync(tmp, p.file);
+    save(p.file, JSON.stringify(show, null, 1));
     remember(p.file);
     return { ok: true, rels, failed };
   });
@@ -214,7 +221,8 @@ module.exports = ({ app, ipcMain }) => {
   ipcMain.handle('prj-read', async (_e, file) => {
     await ready;
     try {
-      const json = fs.readFileSync(file, 'utf8'), st = JSON.parse(json), dir = path.dirname(file), files = {};
+      const json = fs.readFileSync(file, 'utf8'), dir = path.dirname(file), files = {}; let st;
+      try { st = JSON.parse(json); } catch (e) { const g = lastGood(file); return { error: 'damaged', good: g ? g.at : 0 }; }
       if (!Array.isArray(st.screens)) return { error: 'not a show' };
       for (const f of (st.project && st.project.files) || []) {
         const p = path.join(dir, ...String(f.path || '').split('/'));

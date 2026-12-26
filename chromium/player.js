@@ -1,6 +1,6 @@
 // StageWall's own presentation player: PowerPoint files without PowerPoint. The slides are drawn by LibreOffice's engine
 // (player/bin/dsoffice, from @deepseek-ai/libreoffice-kit, MPL 2.0) in a process of its own that has no window; it sends finished pictures, and the page
-// shows them as a layer. The page has already turned every click animation into a step of its own (scripts/pptx.js), so a step is a "part" here.
+// shows them as a layer. The page has already turned every click animation into a step of its own, so a step is a "part" here.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn, execFileSync } = require('child_process');
 const WIN = process.platform === 'win32', EXE = WIN ? 'dsoffice.exe' : 'dsoffice';
 // the engine's own files, where its prebuilds.json says: on a Mac they are inside a bundle

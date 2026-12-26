@@ -2,7 +2,7 @@
 const dgram = require('dgram');
 const { ok, done, wait, showCaptain, startControl } = require('./lib');
 const SC = showCaptain(), { runStep } = SC.commands(), TC = SC.TC;
-const { got } = startControl();
+const { got, tell } = startControl();
 const norm = (m) => (m ? JSON.parse(JSON.stringify(m, (k, v) => (typeof v === 'number' && k !== 'at' ? +v.toFixed(4) : v))) : null);
 const osc = async (address, args = '') => { got.length = 0; const r = await runStep({ type: 'osc', host: '127.0.0.1', port: 47816, address, args }); await wait(50); return r; };
 const http = async (p) => { got.length = 0; const r = await runStep({ type: 'http', method: 'GET', url: 'http://127.0.0.1:47815' + p }); await wait(40); return r; };
@@ -50,5 +50,8 @@ const one = (name, want) => ok(name, JSON.stringify(norm(got[0] || null)) === JS
     ok('a % that isn\'t written right gets an answer', (await get('/go/50%', {})) === 400 && (await get('/go/50%25', {})) === 200); }
   for (const p of ['/display/2/audio/loud', '/blackout/maybe', '/master/50/slow', '/nothing']) { const r = await http(p); ok('GET ' + p + ': nothing sent, Show Captain shows it failed', !got.length && !r.ok, r); }
   { const r = await http('/status'); ok('GET /status answers', r.ok, r); }
+  // a message whose parts have an impossible length: it once stopped the whole app
+  { const u = dgram.createSocket('udp4'); for (const n of [-4, 0, -2147483648, 5000]) { const b = Buffer.alloc(24); b.write('#bundle\0'); b.writeInt32BE(n, 16); u.send(b, 47816, '127.0.0.1'); } await wait(100); await osc('/stagewall/next'); u.close(); one('damaged OSC messages are ignored, and the next one works', { cmd: 'next' }); }
+  tell['control-remote'](null, false); { const r = await http('/blackout/on'); const a = got.map((m) => m.cmd); await osc('/stagewall/blackout', '1'); await http('/status'); ok('switched off: nothing gets through, and Production is told once', !r.ok && a.join() === 'off' && !got.length, [r, a, got]); }
   done('show control');
 })();

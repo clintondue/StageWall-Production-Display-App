@@ -1,4 +1,4 @@
-// One file over HTTP, to disk and checked. A connection that is cut, goes quiet, or a drive that is full always ends it with an error
+// Files that arrive whole. Over HTTP (get), to disk and checked. A connection that is cut, goes quiet, or a drive that is full always ends it with an error
 // (stream.pipeline), and it is tried again: a short break on the network leaves nothing missing.
 const http = require('http'), fs = require('fs'), crypto = require('crypto'), { pipeline } = require('stream/promises'), { Transform } = require('stream');
 const full = (e) => e && (e.code === 'ENOSPC' || e.code === 'EDQUOT');
@@ -20,4 +20,10 @@ async function get(url, to, o = {}) {
     try { return await once(url, to, Object.assign({}, o, { read: (d) => { n += d; if (o.read) o.read(d); } })); }
     catch (e) { back(); if (k >= tries || full(e) || e.code === 404 || o.stop && o.stop()) throw full(e) ? Object.assign(new Error('the drive is full'), { code: e.code }) : e; await new Promise((r) => setTimeout(r, (o.wait || 1000) * k)); } }
 }
-module.exports = { get };
+// a file that has to survive a power cut: written beside its place, forced onto the disk, then put there
+function save(file, data, mode) {
+  const tmp = file + '.tmp', fd = fs.openSync(tmp, 'w', mode);
+  try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  fs.renameSync(tmp, file);
+}
+module.exports = { get, save };

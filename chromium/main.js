@@ -9,13 +9,14 @@ const path = require('path');
 {
   const fsx = require('fs'), OVR = path.join(app.getPath('userData'), 'app-update');
   if (__dirname !== OVR && !process.env.STAGEWALL_NO_UPDATE) {
+    let good = false; // its code is still what was downloaded: a power cut can leave empty files
     try {
       const meta = JSON.parse(fsx.readFileSync(path.join(OVR, 'update.json'), 'utf8'));
-      if (meta.base === require('./build.js').of(__dirname).build && fsx.existsSync(path.join(OVR, 'main.js'))) {
-        global.STAGEWALL_INSTALLED = __dirname; require(path.join(OVR, 'main.js')); return;
-      }
-      fsx.rmSync(OVR, { recursive: true, force: true });
+      good = meta.base === require('./build.js').of(__dirname).build && meta.build === require(path.join(OVR, 'build.js')).of(OVR).build;
     } catch (e) {}
+    const drop = () => { try { fsx.rmSync(OVR, { recursive: true, force: true }); } catch (e) {} };
+    if (good) { global.STAGEWALL_INSTALLED = __dirname; try { require(path.join(OVR, 'main.js')); } catch (e) { console.error('update', e); drop(); app.relaunch(); app.exit(1); } return; }
+    drop();
   }
 }
 

@@ -126,9 +126,9 @@ Documents/StageWall/Gala Night/
 - **Open** a show from anywhere (.zip or .json): Production makes a project folder for it and copies its media in. Opening a project's own .json opens it in place.
 - Production reopens the project you last worked on when it starts.
 - **File ▸ Show Project Folder** opens the current project's folder.
-- **Version history:** while you work, Production keeps a version of the show every 5 minutes (the last 20) in the project's `history` folder. **File ▸ Restore a Previous Version** lists them; restoring one keeps the show you leave in the list too. It also keeps the show as it was before each StageWall update.
+- **Version history:** while you work, Production keeps a version of the show every 5 minutes (the last 20) in the project's `history` folder. **File ▸ Restore a Previous Version** lists them; restoring one keeps the show you leave in the list too. It also keeps the show as it was before each StageWall update. If a show file is damaged, for example by a power cut, Production says so when it opens and offers the last good version.
 - **Shows from other versions:** a newer StageWall opens shows from every earlier version. The first time it does, it keeps the show as the earlier version left it. If a show was made with a newer StageWall than yours, Production opens it and tells you.
-- **File ▸ Media Library** lists every media file of the show: its size, picture size and length, where it's used, and **Show in Folder**. Files that went missing from the project folder are listed with **Find…**, which puts the file you pick back everywhere it was used. Videos larger than 4096 px are flagged (see below).
+- **File ▸ Media Library** lists every media file of the show: its size, picture size and length, where it's used, and **Show in Folder**. Files that went missing from the project folder are listed with **Find…**, which puts the file you pick back everywhere it was used, and **Remove**. Until then they keep their place in the show: put the file back in the project folder and open the project again. Videos larger than 4096 px are flagged (see below).
 - **File ▸ Clear Unused Media** (also a button in the Media Library) lists the files in the project folder that no scenario uses, and moves them to the Trash or Recycle Bin. The `original` folder is left alone. Undo and previous versions of the show can't bring back media that was cleared.
 
 ### Screens and media
@@ -261,7 +261,7 @@ Press **Show Lock** at the top (or Cmd/Ctrl+Shift+L) before a show, so nothing i
 
 Production starts as **Admin**, who can do everything. For a show run by somebody else, choose **File ▸ User Role…**, set a PIN of 4 to 8 digits and change to **Operator**. The show is then locked, also after a restart, and only the PIN unlocks it or changes the role back to Admin. After 5 wrong tries it waits 30 seconds.
 
-The PIN protects against mistakes, not against somebody with full access to the computer. There is also a master PIN, which works wherever the PIN is asked.
+The PIN protects against mistakes, not against somebody with full access to the computer.
 
 **Forgot the PIN?** When you set a PIN, Production shows a **recovery code** once: write it down and keep it away from the operator. Press **Forgot PIN?** where the PIN is asked and type the code. That removes the PIN, makes you Admin again and lets you set a new one; the show isn't touched. As Admin, **New recovery code** replaces a lost code.
 
@@ -272,7 +272,7 @@ Without the code, close Production and start it once with `--reset-pin`:
 
 ### Phone remote
 
-**File ▸ Phone Remote…** shows a QR code. Scan it with a phone or tablet on the same network and you get Go for every scenario, play and pause, previous and next, blackout (hold the button), volume, and slides. Only devices with that address can use it. **New address** shuts out the ones that have the old one.
+**File ▸ Phone Remote…** shows a QR code. Scan it with a phone or tablet on the same network and you get Go for every scenario, play and pause, previous and next, blackout (hold the button), volume, and slides. Only devices with that address can use it. **New address** shuts out the ones that have the old one. (Show control over the network is separate, has no password, and is off until you switch it on.)
 
 ### NDI output
 
@@ -431,7 +431,8 @@ The window says **Ready for the show**, or lists what to fix with a button that 
 
 1. Install StageWall Production, the same version, on a second computer on the same network.
 2. There, open **Screen Deck** and set **Backup for** to the main Production.
-3. Leave **Keep the same show here** on. The backup copies the main one's project with all its media into a folder of its own, **Name (backup)**, and follows every change. The line below says when it was last checked.
+3. On the main Production, press **Allow** in the bar that asks whether this backup may have a copy of the show. It asks once. After **Don't Allow** it doesn't ask again until Production is restarted.
+4. Leave **Keep the same show here** on. The backup copies the main one's project with all its media into a folder of its own, **Name (backup)**, and follows every change. The line below says when it was last checked.
 
 The display computers don't stop when Production does. When the main Production hasn't answered for about 3 seconds, the backup takes them over at the frame they are playing, and you go on from there. It stays in charge, also after a restart and when the main one is back.
 
@@ -463,11 +464,15 @@ At the top of Screen Deck (60 Hz by default). Choosing a rate reads every displa
 - **Who may command a display computer:** only the Production that it is added to. Every command, update and remote control is signed with that Production's own key, so another computer can't copy it. This needs 1.4.1 on both; until a display computer is updated, keep it on a private, wired show network.
 - **Show network password:** on a display computer, **File ▸ Show Network Password** sets one. A Production then has to type it once to add that display computer, and a wrong one is refused. The Production it's already added to stays connected. Set one on every show with other people on the network: **without a password, any StageWall Production on the network can add a display computer that is free or whose Production is off.** One that is in use can't be taken.
 - After the update to 1.4.1, a display computer with a password asks for it once more: press **Password…** on its card in Screen Deck.
+- **Who gets the show and its media:** only display computers that this Production added, by their network address, and backups you allowed. Other computers and websites are refused. Addresses can be faked by somebody who knows how, so keep strangers off the show network.
+- **Copied computers:** if you copy the disk of a display computer to another one, the copy gives itself a new id at its first start. Add it in Screen Deck like a new one. (Computers copied before this version: on the copy, close StageWall Display, delete `stagewall-net.json` in its settings folder and open it again.)
 - Show and media travel without encryption. Use a network of your own, not a public one.
 
 ### Show control (OSC, HTTP, MIDI)
 
-Other systems can run the show: Stream Deck with Companion, QLab, a lighting desk, or a script. **File ▸ Show Control** in Production lists the commands and this computer's address. Only computers on the local network are answered, and web pages from elsewhere are refused.
+Other systems can run the show: Stream Deck with Companion, QLab, a lighting desk, or a script. **File ▸ Show Control** in Production lists the commands and this computer's address.
+
+**Switch it on first:** tick **Allow control over the network (HTTP and OSC)** there. It is off until you do, also after an update from 1.4.1 or earlier. There is no password: while it is on, every computer on the network can control the show, so use a network of your own. MIDI, timecode and the phone remote don't need it.
 
 Over HTTP, volume and brightness are always 0–100 (`/volume/1` is 1%). Over OSC they are 0–1.
 
@@ -630,7 +635,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
 downloads/                     The public downloads page, and what is copied there with each release
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
 LEDVisualizer/Web/             The app's page (index.html) with three.js, pdf.js and fonts
-LEDVisualizer/                 Also the app's icon and its version for the Mac (Info.plist)
+LEDVisualizer/                 Also the app's icon, its version for the Mac (Info.plist), and snappy.c, the page's HAP decoder
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg
 build-windows.sh               Builds the Windows Setup.exe and portable .zip
