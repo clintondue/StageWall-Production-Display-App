@@ -10,6 +10,10 @@ ok(`all ${scripts.length} inline scripts of index.html parse`, parsed);
 // a show from a file: values that hold markup
 { const c = sandbox(cut(src, 'const SHOW_NUM=', '\nfunction load(st){') + ';this.f=showClean', {}); const s = c.f({ screens: [{ name: 'A <b> "x"', curves: [{ p: '"><img src=x onerror=alert(1)>', a: '12' }], pw: '18', layers: [{ text: '3 < 4', op: '<i>' }] }], ao: { screens: [{ w: '<script>' }] }, '<b>': 1 }, ''), j = JSON.stringify(s);
   ok('a show can\'t bring code: numbers are cleaned, names and texts stay', s.screens[0].curves[0].a === 12 && s.screens[0].pw === 18 && !/[<>"]/.test(s.screens[0].curves[0].p + s.screens[0].layers[0].op + s.ao.screens[0].w) && s.screens[0].name === 'A <b> "x"' && s.screens[0].layers[0].text === '3 < 4' && !('<b>' in s), j); }
+// messages: what went wrong stays until closed, the rest goes by itself
+{ const bad = vm.runInNewContext(src.match(/const BAD=(.*);\n/)[1]);
+  ok('errors are told apart from ordinary messages', ['The show package couldn\'t be saved here.', '⚠ Left PC is gone', 'a.txt is not a show file', 'Show control: no scenario 9', 'Opened X · 2 media files are missing'].every((t) => bad.test(t))
+    && ['New project', 'Saved X with 3 media files', 'Go: Scene 2', 'The show is locked. Press Locked at the top to unlock it.', 'Blackout off'].every((t) => !bad.test(t))); }
 // presentations on a Mac: only the copy StageWall opened
 { const { AS } = (() => { const M = require('module'), l = M._load; M._load = function (r) { return r === 'electron' ? {} : l.apply(this, arguments); }; const m = require('../chromium/deck.js'); M._load = l; return m; })();
   ok('closing or moving a live presentation never means "the one in front"', Object.values(AS).every((a) => ['next', 'prev', 'goto', 'stat', 'close', 'open'].every((k) => !/front document|active presentation|slide show window 1/.test(a[k]) && (/swDoc\(item 1 of a\)/.test(a[k]) || k === 'open')))); }
