@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.4.1 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.4.2 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz**, for designing and showing a s
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.4.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.4.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.4.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.4.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Installers:** [StageWall-Downloads ▸ latest release](https://github.com/clintondue/StageWall-Downloads/releases/latest).
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. They are kept for one day. You need to be signed in to GitHub to download artifacts.

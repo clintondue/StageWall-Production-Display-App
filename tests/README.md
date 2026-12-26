@@ -19,13 +19,14 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `net.test.js` | Who gets the show, copied computers, who may command a display computer (copied ids, repeated and passed-on requests, passwords), downloads that are cut, what a display computer reports |
 | `project.test.js` | Saving: media with the same name and size, copies that fail, the .zip export, when an older version is kept |
 | `remote.test.js` | Remote control: mouse buttons and keys are let go when the connection is lost |
+| `app/clips.test.js` | One video on two screens with different start times: Production and a display computer play each from its own start |
 | `licences.test.js` | Every library in the app is on the list with its licence text; Microsoft's files come from Microsoft |
 | `update.test.js` | Which installer belongs to which computer, which versions are newer, going back on a Mac |
 | `app/shows.test.js` | **Shows from every version so far** (`tests/shows/`) open with all their media, keep every setting when saved again, and are kept as they were |
 | `app/backup.test.js` | A backup Production copies the show by itself; the main one is killed; the display computer doesn't stop, and the backup goes on |
 | `app/update.test.js` | Updating and going back: never during a show, damaged downloads refused, the project saved first, install when closing |
 | `app/safety.test.js` | The app as installed: closing right after a change, saves that fail, a crash, shows that bring code, its security policy, remote control |
-| `app/media.test.js` | Undo after deleting a screen or scenario or replacing media, Undo leaves the scenario that plays alone, no Undo into the show before, a capture card that drops out, asking before a 3D model is deleted, files that are missing for a while, saving while the show is locked |
+| `app/media.test.js` | Undo after deleting a screen or scenario or replacing media, Undo leaves the scenario and the slide that show alone, volume from outside while another scenario is edited, copied screens with their own start time, no Undo into the show before, a capture card that drops out, asking before a 3D model is deleted, files that are missing for a while, saving while the show is locked |
 | `app/old.test.js` | StageWall Display 1.4.1 as it was released, with this Production, as on two computers: it joins, plays, comes back and gets updated |
 | `app/built.test.js` | The built app, run once on a Mac in the cloud build: PowerPoint in the built-in player, a conversion, the NDI receiver |
 | `app/app.test.js` | Both apps running: every command and MIDI and Art-Net timecode reach the display computer, with Production's window open and minimized; a crash, and the report it offers |

@@ -19,9 +19,9 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [✅] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [✅] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [✅] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [✅] Help ▸ About shows version 1.4.1 and the same build code on every computer.
-- [✅] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
-- [✅] Help ▸ Check for Updates answers (up to date, or a newer release).
+- [ ] Help ▸ About shows version 1.4.2 and the same build code on every computer.
+- [ ] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
+- [ ] Help ▸ Check for Updates answers (up to date, or a newer release).
 - [ ] About (Help menu, and the app menu on a Mac) shows "NDI® is a registered trademark of Vizrt NDI AB", in both apps.
 - [ ] Help ▸ Save Crash Report… saves a .zip on Mac and Windows, in Production and in StageWall Display (also from its tray / menu bar menu).
 - [ ] End StageWall Production in Task Manager / Activity Monitor (Force Quit) and open it again: it offers the crash report. Close it normally and open it: it doesn't.
@@ -114,7 +114,8 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 - [ ] File ▸ Export for StageWall Previz: the .zip opens complete in the web version.
 - [ ] Double-click a layer's name on the timeline, change its X, Y, Width and Height: the LED outputs follow. Delete layer, then Undo: it is back with its media.
-- [ ] While a show plays: edit a screen, Go to another scenario, Undo. The wall stays at that scenario, and the edit is taken back.
+- [ ] While a show plays: edit a screen, Go to another scenario, Undo. The wall stays at that scenario, and the edit is taken back. With slides on the wall, the slide stays too.
+- [ ] One video on two screens, the second layer starting 4 s later: on the wall each plays from its own start, with sound.
 - [ ] Set a layer's Opacity to 50% and its Blend to Screen, then Multiply: the 3D view and the LED outputs show the same.
 - [ ] Drag the start and the end of a video layer on the timeline, and give it a fade in and out: it starts, fades and stops at those times on the outputs.
 - [ ] Give a layer two keyframes with another position, size and rotation: it moves smoothly on the outputs of all display PCs, without a break at the join of two screens.

@@ -25,6 +25,7 @@ const uses = (m) => { const f = (m.files || []).map((x) => x.name.replace(/ \d+(
     } else { const d = path.join(a.docs, 'Show ' + v); fs.cpSync(src, d, { recursive: true }); file = path.join(d, 'Test Show.json'); was = JSON.parse(fs.readFileSync(file, 'utf8')); await page(P, `await prjLeave();const r=await PRJAPI.read(${JSON.stringify(file)});if(!r||r.error)throw new Error('not read');await prjOpenRead(r);return 1`); }
     const n = was.packed || was.project, ready = await until(() => page(P, `const L=[...screenMedia.values()];return PRJ&&PRJ.file===${JSON.stringify(file)}&&L.length===${Object.keys(n.screens).length}&&L.every(m=>m.el.videoWidth||m.el.naturalWidth||m.el.width)`), 15000);
     ok(`${v}: opens, with every picture and video ready`, ready && await page(P, 'return PRJ_MISS.length') === 0, await page(P, 'return [PRJ&&PRJ.file,screenMedia.size,PRJ_MISS]'));
+    await wait(300); // (its screens can stand elsewhere than those of the show before: that is laid out with the next picture)
     await page(P, 'commit();await prjSave(false);await PRJBUSY;return 1'); const now = JSON.parse(fs.readFileSync(file, 'utf8')), L = lost(was, now);
     ok(`${v}: saved again, every setting is as it was`, !L.length, L.slice(0, 12));
     const U = lost(uses(n), uses(now.project), 'media'); ok(`${v}: the same media in the same places`, !U.length && Object.keys(uses(n)).length > 2, U);
