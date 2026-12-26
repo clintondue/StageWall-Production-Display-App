@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-m0tzfrzHqgRGZzoNL45bdINkfcUTyfM2q0rB6Q77F5w='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-7j8ecOMc9+L4XSckXnZwcoHGKLgY0y+4AJT33KbM0GQ='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -75,7 +75,7 @@ aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .slist button{display:flex;align-items:center;gap:8px;text-align:left;background:transparent;border-color:transparent;padding:6px 8px;min-height:40px}
 .slist button.on{background:#1f2738;border-color:#2f3b56}
 .slist i{width:10px;height:10px;border-radius:2px;flex:none}
-.slist span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slist span{flex:1;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.25;overflow-wrap:anywhere}
 .slist small{color:var(--mu);font-size:12px}
 .slist .off span{opacity:.45}
 .add{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
@@ -145,7 +145,9 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
     #scn small{min-width:16px;text-align:right}
     #scn em{font-style:normal;font-size:11px;color:var(--mu);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #sc-end{margin-top:10px}
-    #scn .srow{display:flex;gap:6px;align-items:center}
+    /* (the padding is room for the focus ring) */
+    #scn{position:relative;max-height:max(180px,30vh);overflow-y:auto;padding:3px;margin:0 -3px 10px}
+    #scn .srow{display:flex;flex:none;gap:6px;align-items:center}
     #scn .srow>button:first-child,#scn .rn{flex:1}
     #scn .rn{min-height:40px;font-weight:500}
     #scn button.go{flex:none;justify-content:center;background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600;padding:0 16px;min-height:40px}
@@ -222,7 +224,7 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 .cvr>button:disabled{opacity:.35}
 #tc{font:600 28px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);min-width:142px;white-space:nowrap}
 #tp{display:flex;align-items:center;gap:10px}
-.file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
+.file{position:relative;overflow:hidden;display:inline-flex;align-items:center;border-radius:6px}.file:has(:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 footer label{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:12px}
 footer input[type=range]{width:90px;accent-color:var(--acc)}
@@ -240,6 +242,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
   #tp{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 14px;background:var(--pn);border-top:1px solid var(--ln)}
   body.no-b footer{display:block;padding:0;border:0}body.no-b footer>:not(#tp){display:none}
   #msgs{position:fixed}
+  #scn{max-height:none}
 }
 </style>
 <footer>
@@ -876,6 +879,9 @@ function aoAutoInput(force,only){
 function baseCorners(sl){const t=rad(sl.rot||0),c=Math.cos(t),n=Math.sin(t),mx=sl.x+sl.w/2,my=sl.y+sl.h/2;
   return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>{const lx=u*sl.w/2,ly=v*sl.h/2;return [mx+lx*c-ly*n,my+lx*n+ly*c]})}
 const quad=sl=>{const p=sl.pin;return baseCorners(sl).map((q,i)=>[q[0]+p[2*i],q[1]+p[2*i+1]])};
+// part of the slice falls off its output, so it is dark on the wall
+const slcPast=(sl,sc)=>sl.on&&quad(sl).some(([x,y])=>x<-1||y<-1||x>sc.w+1||y>sc.h+1);
+const aoPast=()=>state.ao.screens.filter(sc=>sc.on).flatMap(sc=>sc.slices.filter(l=>slcPast(l,sc)).map(l=>[l,sc]));
 function solve3(m,v){const det=a=>a[0]*(a[4]*a[8]-a[5]*a[7])-a[1]*(a[3]*a[8]-a[5]*a[6])+a[2]*(a[3]*a[7]-a[4]*a[6]);
   const D=det(m);if(!(Math.abs(D)>1e-12))return null;const r=[];for(let i=0;i<3;i++){const t=m.slice();t[i]=v[0];t[3+i]=v[1];t[6+i]=v[2];r.push(det(t)/D)}return r}
 function aff(s3,d3){const m=[s3[0][0],s3[0][1],1,s3[1][0],s3[1][1],1,s3[2][0],s3[2][1],1];
@@ -1167,7 +1173,7 @@ function renderStats(){
 /* ---------- UI ---------- */
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderList(){
-  $('list').innerHTML=state.screens.map((s,i)=>`<button data-id="${esc(s.id)}" class="${s.id===state.sel?'on':''} ${s.vis?'':'off'}"><i style="background:${COLORS[i%COLORS.length]}"></i><span>${esc(s.name)}</span><small>${s.src?'own · ':''}${resW(s)}×${resH(s)}</small></button>`).join('');
+  $('list').innerHTML=state.screens.map((s,i)=>`<button data-id="${esc(s.id)}" title="${esc(s.name)}" class="${s.id===state.sel?'on':''} ${s.vis?'':'off'}"><i style="background:${COLORS[i%COLORS.length]}"></i><span>${esc(s.name)}</span><small>${s.src?'own · ':''}${resW(s)}×${resH(s)}</small></button>`).join('');
 }
 const F=(k,l,st=.1,ex='')=>`<label>${l}<input id="p-${k}" data-k="${k}" type="number" step="${st}" ${ex}></label>`;
 function renderProps(){
@@ -1175,7 +1181,8 @@ function renderProps(){
   if(s&&s.src==='crawl'&&s.text==null)s.text=state.text||'Live tonight';
   if(md){renderModelProps(md,R);return}
   if(inspAudio&&curAudio()){renderAudioProps(R);return}
-  if(!s){R.innerHTML='<p class="hint">Select a screen on the stage or in the list to edit it.</p>';return}
+  if(!s){R.innerHTML=state.screens.length?'<p class="hint">Select a screen on the stage or in the list to edit it.</p>':'<p class="hint">The stage is empty. Start with a flat LED screen, or pick another kind under Add a screen.</p><button class="on" style="width:100%">Add your first screen</button>';
+    if(!state.screens.length)R.querySelector('button').onclick=()=>document.querySelector('[data-add=flat]').click();return}
   R.innerHTML=`<div class="ph"><input id="p-name" data-k="name" type="text" aria-label="Screen name"><label class="chk"><input id="p-vis" data-k="vis" type="checkbox">On</label></div>
   <h3>Panels</h3><div class="g2">${F('pw','Panels wide',1,'min=1')}${F('ph','Panels high',1,'min=1')}${F('panW','Panel width mm',1,'min=50')}${F('panH','Panel height mm',1,'min=50')}<label>Pixel pitch<select id="p-pitchsel" aria-label="Pixel pitch">${PITCHES.map(p=>`<option value="${p}">${PITCH_NAME[p]||'P'+p} · ${p} mm</option>`).join('')}<option value="custom">Custom…</option></select><input id="p-pitch" data-k="pitch" type="number" step="0.01" min="0.5" aria-label="Custom pitch in mm" placeholder="mm" style="margin-top:4px"></label></div>
   ${canMulti(s)?`<h3>Curve</h3><div class="seg" style="margin-bottom:8px"><button id="cv-one" class="${multiCurve(s)?'':'on'}">Single curve</button><button id="cv-multi" class="${multiCurve(s)?'on':''}">Multiple points</button></div>`:''}
@@ -1380,7 +1387,7 @@ function scnMove(id,to){ // to: its place in the list without it
 const st=document.createElement('style');st.textContent=`#scn .srow{position:relative}#scn.sorting,#scn.sorting *{cursor:grabbing!important}#scn .srow.lift{opacity:.4}
 #scn .srow.above::before,#scn .srow.below::after{content:"";position:absolute;left:0;right:0;height:3px;border-radius:2px;background:var(--acc);pointer-events:none}#scn .srow.above::before{top:-3.5px}#scn .srow.below::after{bottom:-3.5px}`;document.head.appendChild(st);
 const rows=()=>[...box.querySelectorAll('.srow')],clear=()=>{box.classList.remove('sorting');rows().forEach(r=>r.classList.remove('lift','above','below'))};
-const pane=()=>{let e=box.parentElement;while(e&&e!==document.body){if(e.scrollHeight>e.clientHeight+2&&/auto|scroll/.test(getComputedStyle(e).overflowY))return e;e=e.parentElement}return null};
+const pane=()=>{let e=box;while(e&&e!==document.body){if(e.scrollHeight>e.clientHeight+2&&/auto|scroll/.test(getComputedStyle(e).overflowY))return e;e=e.parentElement}return null};
 const look=()=>{ // where it would go: before the first row whose middle is below the pointer
   const R=rows();clear();box.classList.add('sorting');let at=R.findIndex(r=>{const b=r.getBoundingClientRect();return SD.y<b.top+b.height/2});if(at<0)at=R.length;
   const from=R.findIndex(r=>r.dataset.row===SD.id);if(R[from])R[from].classList.add('lift');SD.to=at>from?at-1:at;
@@ -1435,6 +1442,8 @@ function fadeTick(now){
   if(animatedPrev&&playing&&!prev.hold&&!NETP)drawPrev(now);
   meshes.forEach((m,id)=>{const u=m.material.uniforms,a=prev.atlas.get(id);u.fade.value=e;if(a)u.prect.value.set(a.x/prev.AW,a.y/prev.AH,a.w/prev.AW,a.h/prev.AH);else u.prect.value.set(0,0,0,0)});
 }
+// the scenario that starts to play comes into view, in the list only: the panel around it stays where it is
+function scnShow(id){const r=id&&document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`),b=$('scn');if(r)b.scrollTop=Math.max(r.offsetTop+r.offsetHeight+3-b.clientHeight,Math.min(b.scrollTop,r.offsetTop-3))}
 function goScn(id){
   const c=state.scenarios.find(x=>x.id===id);if(!c)return;slFirst(id);
   if(LV&&id!==state.active){lvGo(id);return}const wasLV=!!LV;LV=null;if(!wasLV)capturePrev();const atEnd=holdNext;holdNext=false;
@@ -1443,7 +1452,7 @@ function goScn(id){
   const vids=new Set([media,...state.screens.map(s=>screenMedia.get(mk2(s.id))?.el)].filter(v=>v&&v.tagName==='VIDEO'));
   vids.forEach(v=>{try{v.currentTime=vt(v,T)}catch(e){}});seekAll(T);
   syncVideos();dirty=true;
-  const row=document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`);if(row){row.classList.remove('fired');void row.offsetWidth;row.classList.add('fired')}
+  scnShow(id);const row=document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`);if(row){row.classList.remove('fired');void row.offsetWidth;row.classList.add('fired')}
   toast('Go: '+c.name);netGo(id,atEnd);lvMark();
 }
 $('scn').addEventListener('dblclick',e=>{const b=e.target.closest('[data-c]');if(b)startRename(b.dataset.c)});
@@ -1508,8 +1517,11 @@ document.querySelector('.add').addEventListener('click',e=>{
   const t=e.target.dataset.add;if(!t)return;
   const s=mk(Object.assign({},PRESETS[t]));
   const n=state.screens.filter(o=>o.name.startsWith(s.name)).length;if(n)s.name+=' '+(n+1);
-  state.screens.push(s);addToAll(s);state.sel=s.id;renderAll();commit();
+  screenBeside(s,state.screens);state.screens.push(s);addToAll(s);state.sel=s.id;renderAll();commit();
 });
+// to the right of every screen in its way, in the same plane. A curve of 180° or more is as wide as its diameter
+function screenBeside(s,all){const W=o=>mW(o)*(Math.abs(o.curve||0)>=180?2/Math.PI:1),near=(a,b)=>Math.abs(a-b)<.1;let o;
+  while(o=all.find(o=>near(o.y,s.y)&&near(o.z,s.z)&&Math.abs(o.x-s.x)<(W(o)+W(s))/2))s.x=Math.round((o.x+(W(o)+W(s))/2+.3)*100)/100}
 // adding or deleting a screen applies to every scenario
 function addToAll(s){
   for(const c of state.scenarios){if(c.id===state.active||!c.snap)continue;
@@ -1932,7 +1944,7 @@ function histTo(i){
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
 // go: only the scenario changed, which is no Undo step, and neither is another selection or a composition that sized itself
 const noSel=j=>{j=j.replace(/"sel":(?:null|"[^"]*"),/g,'');return state.compAuto===false?j:j.replace(/"comp":\{[^}]*\},?/,'')};
-function commit(go){scrPosSync();if(LV){LV.st=null;LV.dirty=true}if(!NETP){const a=act();if(a)a.snap=snap()}const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];const same=h&&mediaSame(h.m,m);if(same&&h.j===j)return;if(h&&(go===true||same&&noSel(h.j)===noSel(j))){h.j=j;h.m=m;save();netState();return}const gone=hist.splice(hi+1);hist.push({j,m,at:state.active});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save();netState()}
+function commit(go){scrPosSync();if(AO.open)aoWarn();if(LV){LV.st=null;LV.dirty=true}if(!NETP){const a=act();if(a)a.snap=snap()}const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];const same=h&&mediaSame(h.m,m);if(same&&h.j===j)return;if(h&&(go===true||same&&noSel(h.j)===noSel(j))){h.j=j;h.m=m;save();netState();return}const gone=hist.splice(hi+1);hist.push({j,m,at:state.active});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save();netState()}
 // a show comes from a file or the network: numbers have to be numbers, and only names and texts (which are always written with esc())
 // may hold characters that mean something in a page
 const SHOW_NUM=new Set('pw ph panW panH pitch curve x y z rx ry rz fx fy bright w h p a ix iy iw ih rot op br ct r g b t gam soft tin tout avol fade speed pages pg n scale unit0 in out dur t0 l0 mi mf cl cr ctp cb vol'.split(' ')),SHOW_TEXT=new Set(['name','text','deck','dev','label','title','note']);
@@ -2474,9 +2486,9 @@ function lvSyncVideos(){
 function lvSeek(){withLive(()=>seekAll(T))}
 function lvBtn(){$('b-play').textContent=(LV?LV.playing:playing)?'❚❚':'▶'}
 // the playing scenario is shown in blue in the scenario list
-function lvMark(){const id=LV?LV.id:(playing?state.active:null);
+function lvMark(){const id=LV?LV.id:(playing?state.active:null);if(id!==lvMark.id){lvMark.id=id;scnShow(id)}
   document.querySelectorAll('#scn .srow').forEach(r=>{const on=r.dataset.row===id;r.classList.toggle('live',on);
-    const b=r.querySelector('[data-c]');if(b)b.title=on&&LV?'Playing on the outputs · double-click to rename':'Double-click to rename'})}
+    const b=r.querySelector('[data-c]');if(b)b.title=b.querySelector('span').textContent+(on&&LV?' · playing on the outputs':'')+' · double-click to rename'})}
 // leave edit-while-live: the scenario being edited is the live one again
 function lvJoin(){if(!LV)return;const t=LV.T,p=LV.playing;LV=null;T=t;playing=p;lvBtn();syncVideos();dirty=true;lvMark()}
 // clicking a scenario's name: edit it; the outputs keep playing what Go started
@@ -2490,7 +2502,7 @@ function cueScn(id){
 function lvGo(id,atEnd){slFirst(id);
   const c=state.scenarios.find(x=>x.id===id);if(!c)return;
   LV.id=id;LV.st=null;LV.T=(lvState()||{}).tin||0;LV.playing=true;LV.dirty=true;lvSeek();syncVideos();lvBtn();lvMark();
-  const row=document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`);if(row){row.classList.remove('fired');void row.offsetWidth;row.classList.add('fired')}
+  scnShow(id);const row=document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`);if(row){row.classList.remove('fired');void row.offsetWidth;row.classList.add('fired')}
   toast('Go: '+c.name);netGo(id,atEnd);netState();
 }
 function lvPlay(){
@@ -4499,6 +4511,7 @@ function psLook(){
   const outs=state.ao.screens.filter(s=>s.w>0&&s.h>0),none=outs.filter(s=>!OUT.devs[s.id]);
   if(!outs.length)add('warn','No outputs yet','Add output screens in Wall Patch',{b:['om','Open']});
   else if(none.length)add('warn',none.length===1?'An output has no display':none.length+' outputs have no display',some(none.map(s=>s.name)),{b:['om','Open']});
+  {const L=outs.length?aoPast():[];if(L.length)add('warn',L.length===1?'A slice runs past the edge of its output':L.length+' slices run past the edge of their output',some(L.map(([l])=>l.name))+'. What is outside is dark on the wall',{b:['om','Open']})}
   for(const s of outs){const d=OUT.devs[s.id];if(d&&d.kind==='display'&&!OUT.displays.some(x=>String(x.id)===String(d.id)))add('bad',s.name,'Its display is not connected to this computer',{b:['om','Open']})}
   // 3 display computers
   const use=id=>Object.entries(OUT.devs).filter(([sid,v])=>v&&v.kind==='remote'&&v.player===id&&aoScr(sid)),ids=new Set([...netAdopted(),...netPlayersOnline().map(p=>p.id)]);
@@ -4632,6 +4645,7 @@ body.ao-win{margin:0;height:100vh;overflow:hidden;background:#0b0d12}body.ao-win
 .ao-tabs button{padding:0 14px}
 .ao-main{flex:1;display:flex;min-height:0}
 #ao-tree,#ao-side{background:var(--pn);overflow:auto;flex:none}
+#ao-warn{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#3a2a12;border-bottom:1px solid #c8862a;color:#ffe0b0;font-size:13px}#ao-warn span{flex:1}
 #ao-tree{width:236px;border-right:1px solid var(--ln);padding:8px}
 #ao-side{width:292px;border-left:1px solid var(--ln);padding:10px 12px}
 #ao-stage{position:relative;flex:1;min-width:0;display:flex;flex-direction:column}
@@ -4650,7 +4664,7 @@ body.ao-win{margin:0;height:100vh;overflow:hidden;background:#0b0d12}body.ao-win
 .aot-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .aot-row small{display:block;color:var(--mu);font-size:11px;font-weight:400}
 .aot-row i{width:9px;height:9px;border-radius:2px;flex:none}
-.aot-row .act{display:none;gap:1px}.aot-row.on .act{display:flex}
+.aot-row .act{display:none;gap:1px}.aot-row.on{flex-wrap:wrap}.aot-row.on .act{display:flex;flex-basis:100%;justify-content:flex-end}
 .aot-row .act button{min-height:24px;height:24px;min-width:24px;padding:0 5px;font-size:11px;background:transparent;border-color:transparent}
 .aot-row .act button:hover{border-color:var(--ln)}
 .aot-add{margin:3px 0 2px 14px;min-height:26px!important;font-size:12px!important;padding:0 9px!important}
@@ -4681,6 +4695,7 @@ function aoBuild(){
     <span class="sp"></span><span id="ao-msg" role="status" style="font-size:12px;color:var(--mu)"></span>
     <label id="ao-splitl"><input id="ao-split" type="checkbox" style="accent-color:var(--acc)">Virtual Stage</label>
     <button id="ao-x">Close</button></div>
+  <div id="ao-warn" role="status" hidden></div>
   <div class="ao-main"><aside id="ao-tree" aria-label="Screens and slices"></aside>
     <div id="ao-stage"><div id="ao-tools"></div><canvas id="ao-cv" tabindex="0" aria-label="Wall Patch canvas"></canvas><div id="ao-tip"></div></div>
     <aside id="ao-side" aria-label="Properties"></aside></div>`;
@@ -4751,7 +4766,7 @@ function aoClose(fromWindow){
 }
 addEventListener('pagehide',()=>{if(AO.win&&!AO.win.closed)AO.win.close()});
 $('b-ao').onclick=()=>AO.open&&!AO.win?aoClose():aoOpen();
-function aoRefresh(){if(!AO.open||!state.ao)return;aoValidate();aoBar();aoTree();aoTools();aoSide()}
+function aoRefresh(){if(!AO.open||!state.ao)return;aoValidate();aoBar();aoWarn();aoTree();aoTools();aoSide()}
 
 /* top bar: tabs and presets */
 function aoBar(){
@@ -4779,12 +4794,28 @@ function aoReset(){
   AO.sel=null;AO.view=null;atlasKey='';syncScreens();dirty=true;commit();aoRefresh();outReapplyAll();toast('Output setup reset');
 }
 
+// slices that run past their output: say so, and offer them a new one
+function aoWarn(){const w=aoEl&&aoQ('ao-warn');if(!w||!state.ao)return;const L=aoPast(),key=L.map(([l,sc])=>l.name+'|'+sc.name).join('\n');w.hidden=!L.length;if(w.dataset.k===key)return;w.dataset.k=key;
+  if(!L.length){w.textContent='';return}const N=L.slice(0,3).map(([l])=>l.name).join(', ')+(L.length>3?` and ${L.length-3} more`:'');
+  w.innerHTML=`<span><b>${L.length===1?'A slice runs':L.length+' slices run'} past the edge of ${L.length===1?'its':'their'} output:</b> ${esc(N)}. What is outside is dark on the wall.</span><button>Move to a new output</button>`;w.querySelector('button').onclick=aoMovePast}
+// onto new outputs of the same size, as many as it takes; the LED screens read their pixels from there too
+function aoMovePast(){
+  const made=[],scs=state.ao.screens;let moved=0;
+  for(const [l,sc] of aoPast()){const Q=quad(l),x0=Math.min(...Q.map(q=>q[0])),y0=Math.min(...Q.map(q=>q[1])),w=Math.max(...Q.map(q=>q[0]))-x0,h=Math.max(...Q.map(q=>q[1]))-y0;
+    if(w>sc.w+1||h>sc.h+1)continue;
+    let to=made.find(m=>{if(m.sc.w!==sc.w||m.sc.h!==sc.h)return false;m.p=freeSpot(w,h,m.used,sc);return m.p.x+w<=sc.w+1&&m.p.y+h<=sc.h+1&&!m.used.some(t=>rectsHit({x:m.p.x,y:m.p.y,w,h},t))});
+    if(!to){let n=scs.length+1;while(scs.some(s=>s.name==='Screen '+n))n++;to={sc:{id:aid('o'),name:'Screen '+n,on:true,w:sc.w,h:sc.h,col:AOCOL(),slices:[]},used:[],p:{x:0,y:0}};scs.push(to.sc);made.push(to)}
+    const s=state.screens.find(s=>s.id===l.auto&&s.feed===sc.id&&(+s.fx||0)===l.x&&(+s.fy||0)===l.y);
+    l.x=Math.round(l.x+to.p.x-x0);l.y=Math.round(l.y+to.p.y-y0);aoMoveSlice(l,to.sc);to.used.push({x:to.p.x,y:to.p.y,w,h});moved++;if(s){s.feed=to.sc.id;s.fx=l.x;s.fy=l.y}}
+  if(!moved){toast('These slices are larger than their output, so a new one doesn\'t help. Make the output larger or the slices smaller.',1);return}
+  aoChanged(true);aoSelect('scr',made[0].sc.id);AO.view=null;aoRefresh();
+  toast(`Moved ${moved} slice${moved>1?'s':''} to ${made.map(m=>m.sc.name).join(', ')}. Choose ${made.length>1?'their devices':'its device'} on the right.`)}
 /* left: screens and slices */
 function aoTree(){
   const T=aoQ('ao-tree');if(!T||!state.ao)return;
   let h=`<div class="aot-h">Screens<button data-add="scr" title="Add an output screen">+ Screen</button></div>`,n=0;
   const row=(kind,o,sub,col)=>{const on=AO.sel&&AO.sel.kind===kind&&AO.sel.id===o.id;
-    return `<div class="aot-row ${kind}${on?' on':''}" data-k="${kind}" data-id="${esc(o.id)}"><input type="checkbox" data-en ${o.on?'checked':''} aria-label="Enabled">${col?`<i style="background:${col}"></i>`:''}<span class="nm">${esc(o.name)}${sub?`<small>${sub}</small>`:''}</span><span class="act">${kind==='sl'?'<button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button>':''}<button data-a="dup" title="Duplicate">⧉</button><button data-a="del" title="Delete">✕</button></span></div>`};
+    return `<div class="aot-row ${kind}${on?' on':''}" data-k="${kind}" data-id="${esc(o.id)}"><input type="checkbox" data-en ${o.on?'checked':''} aria-label="Enabled">${col?`<i style="background:${col}"></i>`:''}<span class="nm" title="${esc(o.name)}">${esc(o.name)}${sub?`<small>${sub}</small>`:''}</span><span class="act">${kind==='sl'?'<button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button>':''}<button data-a="dup" title="Duplicate">⧉</button><button data-a="del" title="Delete">✕</button></span></div>`};
   state.ao.screens.forEach(sc=>{
     const dv=outDevName(sc.id);
     h+=row('scr',sc,`${sc.w}×${sc.h}${dv?' · '+esc(dv):''}`);
