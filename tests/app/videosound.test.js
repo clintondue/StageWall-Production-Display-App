@@ -1,0 +1,47 @@
+// A display computer plays the sound of every video, also of screens it doesn't show; one file used as main sound and as extra track;
+// the x that removes a video's sound from the timeline. Needs Linux with Xvfb, openbox, and ELECTRON
+const fs = require('fs'), path = require('path'), { ok, done } = require('../lib'), H = require('./harness'), { inside, until, wait } = H, PROD = 9471, DISP = 9472;
+const clip = fs.readFileSync(path.join(__dirname, 'media', 'clip-hap.mov')).toString('base64');
+(async () => {
+  await H.screen(); H.launch(H.assemble('disp', 'disp'), DISP); await wait(3000); H.launch(H.assemble('prod'), PROD); await H.ready(PROD); await wait(1500);
+  await inside(PROD, "try{localStorage.setItem('stagewall-welcomed','1')}catch(e){}document.getElementById('welcome')?.close();demoOpen();return 1"); await until(() => inside(PROD, "return PRJ&&PRJ.name==='StageWall Demo'"));
+  await until(() => inside(PROD, 'return netPlayersOnline().length===1&&!!NET.rev&&netPlayersOnline()[0].status.rev===NET.rev'), 40000);
+  await until(() => inside(PROD, 'return [...screenMedia.values()].some(m=>m.el&&m.el._hap)'), 20000);
+  // a new scenario: three screens, each with a video that has a sound of its own; the display shows screen 3 alone
+  await inside(PROD, `window.F1=new File([Uint8Array.from(atob('${clip}'),c=>c.charCodeAt(0))],'clip.mov',{type:'video/quicktime'});
+    // (the same video with a few bytes of padding is another file, so that the display hasn't got it yet)
+    window.own=i=>new File([F1,new Uint8Array([0,0,0,9,102,114,101,101,i])],'clip'+i+'.mov',{type:'video/quicktime'});window.tone=(n,hz,sec)=>{const N=Math.round(8000*sec),b=new DataView(new ArrayBuffer(44+N*2)),w=(o,s)=>[...s].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');b.setUint32(4,36+N*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,16000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,N*2,true);for(let i=0;i<N;i++)b.setInt16(44+i*2,6000*Math.sin(i*hz*2*Math.PI/8000),true);return new File([b.buffer],n,{type:'audio/wav'})};
+    document.getElementById('sc-add').click();document.activeElement.blur();await new Promise(r=>setTimeout(r,400));
+    state.screens.length=0;for(let i=0;i<3;i++)state.screens.push(mk({name:'S'+(i+1),pw:4,ph:2,x:i*5-5,y:2,z:-3,src:'black'}));state.sel=state.screens[0].id;syncScreens();commit();
+    const p=netPlayersOnline()[0],o=state.ao.screens[0];OUT.devs[o.id]={kind:'remote',player:p.id,display:String(p.status.displays[0].id)};outSaveDevs();
+    o.slices.splice(1);o.slices[0].on=false; // (nothing on the display yet, so that it doesn't fetch the other videos)
+    state.screens.forEach((s,i)=>{loadScreenMedia(s,own(i));const m=screenMedia.get(state.active+':'+s.id);m.au=makeAudio(tone('v'+(i+1)+'.wav',300+i*200,4),true);m.au.video=m.el});commit();
+    await new Promise(r=>setTimeout(r,1500)); // (the composition finds its size)
+    const b=[...aoCompLayout().boxes].find(([k])=>String(k)===String(state.screens[2].id))[1];o.slices.splice(1);Object.assign(o.slices[0],{ix:b.x,iy:b.y,iw:b.w,ih:b.h,on:true});
+    window.C=state.active;commit();netState();netPublishShow();goScn(C);if(!playing)document.getElementById('b-play').click();return 1`);
+  // on the display: the sounds that are heard, by name, and how far each is from the show's time
+  const HEAR = `const v=[...audioMap].filter(([k])=>k.split('~')[0]===state.active).map(([,a])=>a).concat([...screenMedia].filter(([k,m])=>m.au&&k.startsWith(state.active+':')).map(([,m])=>m.au),[...(NET.vsnd||[])].filter(([k])=>k.startsWith(state.active+':')).map(([,a])=>a));return [...new Set(v.filter(a=>!a.el.paused&&a.vol>0).map(a=>a._f.name))].sort().join()`;
+  const hear = () => inside(DISP, HEAR), is = (want, ms = 25000) => until(async () => await hear() === want, ms);
+  ok('the display shows screen 3 alone', await until(() => inside(DISP, 'return NET.led&&NET.led.size===1'), 25000), await inside(DISP, 'return [...NET.led]'));
+  ok('and plays the sound of all three videos', await is('v1.wav,v2.wav,v3.wav'), await hear());
+  ok('it knows how long each video is', await until(() => inside(DISP, 'return Object.values(state.vlen||{}).filter(d=>d>0).length===3')), await inside(DISP, 'return state.vlen'));
+  await wait(2500); const off = await inside(DISP, "return [...NET.vsnd.values()].map(a=>{const d=Object.values(state.vlen)[0],x=Math.abs(a.el.currentTime-T%d);return Math.min(x,d-x)})"); ok('in time with the show', off.length >= 2 && off.every((x) => x < .25), off);
+  ok('and can tell Production so', await inside(DISP, "return netSounds().v.filter(k=>k.startsWith(state.active+':')).length") === 3);
+  await inside(PROD, "document.querySelector('[data-vam=\"'+state.screens[0].id+'\"]').click();return 1"); ok('Mute on the timeline silences one', await is('v2.wav,v3.wav'), await hear());
+  await inside(PROD, "document.querySelector('[data-vam=\"'+state.screens[0].id+'\"]').click();return 1"); ok('and Unmute brings it back', await is('v1.wav,v2.wav,v3.wav'), await hear());
+  console.log('Removing a sound:');
+  await inside(PROD, "renderTracks();return 1"); const rows = () => inside(PROD, "return document.querySelectorAll('#tl-tracks [data-vax]').length"), n = await rows(); ok('every video has an x', n === 3, n);
+  const h0 = await inside(PROD, 'return hist.length'); await inside(PROD, "document.querySelector('[data-vax=\"'+state.screens[1].id+'\"]').click();return 1"); ok('x takes the row away', await rows() === 2);
+  ok('as one Undo step', await inside(PROD, 'return hist.length') === h0 + 1); ok('and the display stops playing it', await is('v1.wav,v3.wav'), await hear());
+  await inside(PROD, 'undo();return 1'); ok('Undo brings it back', await is('v1.wav,v2.wav,v3.wav') && await rows() === 3, await hear());
+  await inside(PROD, 'redo();return 1'); ok('Redo removes it again', await is('v1.wav,v3.wav') && await rows() === 2, await hear());
+  await inside(PROD, 'await prjSave(true);window.S2=state.screens[1].id;window.asked=[];const a=audioFromVideo;audioFromVideo=(f,e)=>{asked.push([...screenMedia].find(([,m])=>m===e)[0]);return a(f,e)};await prjOpenRead(await PRJAPI.read(PRJ.file));return 1');
+  await wait(1500); const back = await inside(PROD, "return [asked.includes(C+':'+S2),!!screenMedia.get(C+':'+S2)?.au,!!screenMedia.get(C+':'+state.screens[0].id)?.au]"); ok('it stays removed when the project is opened again', !back[0] && !back[1] && back[2], back);
+  await inside(PROD, 'const s=byId(S2);loadScreenMedia(s,F1);return 1'); ok('loading a video again allows its sound', await inside(PROD, 'return !byId(S2).vcut'));
+  console.log('One file as main sound here and as extra track there:');
+  await inside(PROD, `const f=tone('song.wav',900,20),g=tone('other.wav',1100,20);audioMap.set(C,makeAudio(f));commit();document.getElementById('sc-add').click();document.activeElement.blur();await new Promise(r=>setTimeout(r,400));
+    for(const s of state.screens){s.src='black';s.layers=[]}audioMap.set(state.active,makeAudio(g));xaAdd(f);window.C2=state.active;commit();netPublishShow();goScn(C2);return 1`);
+  ok('both tracks of the second scenario play', await is('other.wav,song.wav'), await hear()); await inside(PROD, 'goScn(C);return 1');
+  ok('and the song goes on as main sound of the first', await until(async () => (await hear()).includes('song.wav'), 25000), await hear()); await wait(2500); ok('and keeps playing', (await hear()).includes('song.wav'), await hear());
+  H.quit(); done('videosound');
+})().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });

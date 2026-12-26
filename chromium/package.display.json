@@ -1,7 +1,7 @@
 {
   "name": "stagewall-display",
   "productName": "StageWall Display",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Display computer for StageWall Production",
   "main": "main.js",
   "stagewallRole": "display"

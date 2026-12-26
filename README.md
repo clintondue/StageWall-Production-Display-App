@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.4.2 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.4.3 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz**, for designing and showing a s
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.4.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.4.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.4.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.4.3-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Installers:** [StageWall-Downloads ▸ latest release](https://github.com/clintondue/StageWall-Downloads/releases/latest).
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. They are kept for one day. You need to be signed in to GitHub to download artifacts.
@@ -172,7 +172,7 @@ StageWall Production plays three kinds of media, and converts everything else to
 
 A show playing on the same computer comes before converting. The converter then uses only the processor time nothing else needs, and waits a few seconds when frames are dropped (the bar says **waiting for the show**), so it takes longer. For the smoothest show, convert your media beforehand or run StageWall Display on its own computer.
 
-**A video's sound.** HAP carries no sound, so a video's own sound is saved as a WAV and gets its own **♪ Audio** row under that video on the timeline (layers too).
+**A video's sound.** HAP carries no sound, so a video's own sound is saved as a WAV and gets its own **♪ Audio** row under that video on the timeline (layers too), with **Mute** and **✕** to remove it. Undo, or loading the video again, brings a removed sound back.
 - It plays, pauses, loops and seeks with its video, on Production and on the display computers that show the video.
 - **Mute** on its row silences just that video, and is saved with the show. A display computer's **Audio on / off** and **Volume** apply to it as well.
 - **Download video audio as WAV** in the screen's inspector saves it as a file.
@@ -372,7 +372,7 @@ What a computer can report about its graphics card:
 
 From its card you can:
 - **Identify** it: show the computer's name on its outputs.
-- Switch **Audio on / Audio off** and set its **Volume**. Each display computer plays the show's audio, and the sound of the videos it shows, from its own sound output, in sync. The timeline's volume only changes the sound on the Production computer. **When StageWall Display runs on the same computer as Production, the sound comes from StageWall Display**, so it goes on when Production is closed; Production is silent meanwhile, and plays the sound itself again if that display stops or its audio is off. There, the timeline's volume and mute control the display's sound too.
+- Switch **Audio on / Audio off** and set its **Volume**. Each display computer with audio on plays the show's audio and the sound of **all** its videos, also of screens it doesn't show, from its own sound output, in sync. If you hear a sound twice, mute it on the timeline or switch one display's audio off. The timeline's volume only changes the sound on the Production computer. **When StageWall Display runs on the same computer as Production, the sound comes from StageWall Display**, so it goes on when Production is closed; Production is silent meanwhile, and plays the sound itself again if that display stops or its audio is off. There, the timeline's volume and mute control the display's sound too.
 - **Sound output:** choose which sound output of that computer the show plays on, such as an audio interface or an HDMI display. **None** keeps that computer silent. **Sound output of this computer** at the top is for Production itself, and **File ▸ Sound Output…** shows all computers together. If the chosen output is unplugged, the sound goes to the computer's default output, and back when it returns.
 - **Audio channels:** with an audio interface of more than 2 channels, press **Audio channels** above the timeline to send each track to its own outputs: a pair such as 3–4, one channel (mono), or the file's own channels one to one. There you can also **add more audio tracks** to a scenario, for example music on 1–2 and a click on 3. A computer with fewer channels plays the track on 1–2.
 - **Audio delay:** a time in milliseconds for each computer, to match the picture when LED processors show it later. One frame at 50 Hz is 20 ms.

@@ -20,6 +20,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `project.test.js` | Saving: media with the same name and size, copies that fail, the .zip export, when an older version is kept |
 | `remote.test.js` | Remote control: mouse buttons and keys are let go when the connection is lost |
 | `app/clips.test.js` | One video on two screens with different start times: Production and a display computer play each from its own start |
+| `app/videosound.test.js` | A display computer plays the sound of every video, also of screens it doesn't show; the ✕ that removes a video's sound, Undo and opening again; one file as main sound and extra track |
 | `licences.test.js` | Every library in the app is on the list with its licence text; Microsoft's files come from Microsoft |
 | `update.test.js` | Which installer belongs to which computer, which versions are newer, going back on a Mac |
 | `app/shows.test.js` | **Shows from every version so far** (`tests/shows/`) open with all their media, keep every setting when saved again, and are kept as they were |

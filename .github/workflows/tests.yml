@@ -40,5 +40,7 @@ jobs:
         run: node tests/app/media.test.js
       - name: One video at two times, on the wall too
         run: node tests/app/clips.test.js
+      - name: The sound of every video on a display computer
+        run: node tests/app/videosound.test.js
       - name: With StageWall Display 1.4.1
         run: node tests/app/old.test.js

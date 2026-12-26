@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-vv6+/W5aSxfAFoqflbA97/kfT9LFtyoPjcjqIsggiLo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-cc5JCb9Cia2dm8ab8O9pV6zkK/5NqZmxPf8TWTdFEAM='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -216,7 +216,7 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 .tll.lyl{padding-left:14px;color:var(--mu)}
 .tll.val{padding-left:14px;color:#9ff0de}.tll.val span{font-size:11px}
 .va-m{margin-left:auto;min-height:24px!important;height:24px;padding:0 6px!important;font-size:10px!important;flex:none}
-.va-lane{height:22px}.va-lane .clip{line-height:18px}.tll.lyl span{font-size:11px}
+.va-m+.va-m{margin-left:0}.va-lane{height:22px}.va-lane .clip{line-height:18px}.tll.lyl span{font-size:11px}
 .ly-plus{margin-left:auto;min-height:24px!important;height:24px;width:24px;padding:0!important;font-size:13px!important;line-height:1;flex:none}
 .cvr{display:grid;grid-template-columns:16px minmax(0,1fr) minmax(0,1fr) 34px;gap:6px;align-items:end;margin-bottom:6px}
 .cvr>span{color:var(--mu);font-size:12px;padding-bottom:9px}
@@ -1573,7 +1573,7 @@ function addLayer(s){
   s.layers.push({id:'L'+n,src:'media',fit:'contain'});
   dirty=true;renderProps();renderTracks();commit();
 }
-function dropLayerMedia(s,l){slDrop(mk2(s.id)+'#'+l.id);for(const k of ['pages','pg','auto','deck','kind','n','eng'])delete l[k]}
+function dropLayerMedia(s,l){slDrop(mk2(s.id)+'#'+l.id);for(const k of ['pages','pg','auto','deck','kind','n','eng','vcut'])delete l[k]}
 function loadLayerMedia(s,l,file){
   if(!file||!s||!l)return;if(slIs(file)){slLoad(s,l,file);return}dropLayerMedia(s,l);
   screenMedia.set(lkey(s,l),{el:mediaEl(file),name:file.name});l.src='media';syncVideos();dirty=true;renderProps();renderTracks();commit();
@@ -1748,6 +1748,8 @@ async function anyToWav(file,onP){
   const err=new Error(errs.join('; '));err.apac=!!info&&info.tracks.every(t=>t.codec==='apac');err.dolby=!!info&&info.tracks.length>0&&info.tracks.every(t=>/^(ac-3|ec-3|ac-4|dtsc|dtsh|dtsl)$/.test(t.codec));throw err;
 }
 // a video's own sound becomes a WAV audio row under that video on the timeline, kept in step with it
+// was the sound of this video removed? (st: the show; k: scenario:screen or scenario:screen#layer)
+function vaCut(st,k){const [c,t]=k.split(':'),[sid,lid]=t.split('#'),q=c===st.active?st:((st.scenarios||[]).find(x=>x.id===c)||{}).snap,s=(q&&q.screens||[]).find(x=>x.id===sid),o=lid?(s&&s.layers||[]).find(x=>x.id===lid.split('@')[0]):s;return !!(o&&o.vcut)}
 async function audioFromVideo(file,entry){
   if(mcOn()||NETP)return mcVideoSound(file,entry);
   if(!file||!entry||!(file.type.startsWith('video')||/\.(mov|mp4|m4v|webm|mkv|avi|qt)$/i.test(file.name)))return;
@@ -1769,13 +1771,15 @@ function videoAudios(scn,pre){
   const out=[];for(const s of scn){
     if(s.src==='media'){const e=baseEntry(s,pre);if(e?.au)out.push({au:e.au,video:e.el,muted:!!s.vmute||!s.vis,ch:s.ach})}
     for(const l of s.layers||[])if(l.src==='media'&&!l.hide){const e=layerEntry(s,l,pre);if(e?.au)out.push({au:e.au,video:e.el,muted:!!l.vmute||!s.vis,ch:l.ach})}
-  }return out;
+  }
+  for(const x of out)x.muted=!out.some(y=>y.au===x.au&&!y.muted); // one clip on several screens can share its sound: silent only when all are muted
+  return out;
 }
 function loadScreenMedia(s,file){
   if(!file||!s)return;if(slIs(file)){slLoad(s,null,file);return} // slides go on a layer of their own
   const key=mk2(s.id);mediaDrop(k=>k===key);
   screenMedia.set(key,{el:mediaEl(file),name:file.name});
-  s.src='media';dirty=true;renderProps();renderList();commit();
+  s.src='media';delete s.vcut;dirty=true;renderProps();renderList();commit();
   audioFromVideo(file,screenMedia.get(key));
 }
 const vpw=$('vpw');
@@ -1942,7 +1946,7 @@ function histStay(st){
 function histTo(i){
   const e=hist[Math.max(hi,i)].at;hist[hi].m=mediaNow();hi=i;const h=hist[i],was=mediaEls(MEDIA);MEDIA.forEach((M,k)=>{M.clear();for(const [a,v] of h.m[k])M.set(a,v)});
   const U=mediaEls(MEDIA);for(const el of was)if(!U.has(el))letGo(el);for(const el of U)el._hap?.wake();
-  load(histStay(JSON.parse(h.j)));commit(true);
+  load(histStay(JSON.parse(h.j)));commit(true);netState(); // (commit sees no difference from this step, but the project and the displays have to hear of it)
   if(e!==state.active){const c=state.scenarios.find(c=>c.id===e);if(c)toast('Changed in '+c.name)}}
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
 // go: only the scenario changed, which is no Undo step, and neither is another selection, another slide or a composition that sized itself
@@ -2072,7 +2076,7 @@ async function openShow(f){
     const vis=new Map(),aus=new Map();
     const el=i=>{if(!fo[i])return null;if(!vis.has(i))vis.set(i,mediaEl(fo[i]));return vis.get(i)};
     for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
-    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;const same=[...screenMedia.values()].find(x=>x!==en&&x.el===e&&x.au);if(same)en.au=same.au;else audioFromVideo(fo[i],en)}}
+    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;if(vaCut(st,k))continue;const same=[...screenMedia.values()].find(x=>x!==en&&x.el===e&&x.au);if(same)en.au=same.au;else audioFromVideo(fo[i],en)}}
     for(const [c,i] of Object.entries(man.audio||{})){if(!fo[i])continue;if(!aus.has(i))aus.set(i,makeAudio(fo[i]));audioMap.set(c,aus.get(i));n++}
     for(const md of man.models||[]){const fl=fo[md.i];if(!fl)continue;try{const m=addModel(md.name+'.obj',await fl.text());m.file=fl;Object.assign(m,{unit:md.unit,scale:md.scale,x:md.x,y:md.y,z:md.z,rx:md.rx,ry:md.ry,rz:md.rz,vis:md.vis});applyModel(m);n++}catch(e){}}
   }
@@ -2167,7 +2171,7 @@ async function prjOpenRead(r){
     for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
     for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;
       // the video's sound: saved with the project, or read again from the video
-      const j=(man.vaudio||{})[k];if(j!=null&&fo[j]){if(!aus.has(j))aus.set(j,makeAudio(fo[j],true));en.au=aus.get(j);en.au.video=e}else audioFromVideo(fo[i],en)}}
+      const j=(man.vaudio||{})[k];if(j!=null&&fo[j]){if(!aus.has(j))aus.set(j,makeAudio(fo[j],true));en.au=aus.get(j);en.au.video=e}else if(!vaCut(st,k))audioFromVideo(fo[i],en)}}
     for(const [c,i] of Object.entries(man.audio||{})){if(!fo[i])continue;if(!aus.has(i))aus.set(i,makeAudio(fo[i]));audioMap.set(c,aus.get(i));n++}
     for(const md of man.models||[]){const fl=fo[md.i];if(!fl)continue;try{const m=addModel(md.name+'.obj',await fl.text());m.file=fl;Object.assign(m,{unit:md.unit,scale:md.scale,x:md.x,y:md.y,z:md.z,rx:md.rx,ry:md.ry,rz:md.rz,vis:md.vis});applyModel(m);n++}catch(e){}}
   }
@@ -5447,6 +5451,9 @@ function netState(){prjAutosave();if(!netOn()||NETP||!netPlayersOnline().length|
 // the show as display computers get it: while another scenario is being edited, as the live scenario
 function netShowState(){const a=act();if(a)a.snap=snap();const P=JSON.parse(JSON.stringify(state));
   if(LV){const c=P.scenarios.find(x=>x.id===LV.id);if(c&&c.snap){Object.assign(P,JSON.parse(JSON.stringify(c.snap)));P.active=LV.id}}
+  // how long each video with a sound is, for displays that play the sound without the video; told again when a new video knows it
+  P.vlen={};let no=false;for(const [k,{el,au}] of screenMedia)if(el&&au){if(el.duration>0&&isFinite(el.duration))P.vlen[k]=el.duration;else if((el._lenN=(el._lenN||0)+1)<20)no=true}
+  if(no){clearTimeout(NET.lenT);NET.lenT=setTimeout(netStateNow,1500)}
   return P}
 // a scenario whose media still has to be converted, or handed to the display computers: they keep their picture until then
 function netNotReady(id){if(!netOn()||NETP)return null;
@@ -6189,10 +6196,10 @@ async function netLoadShow(rev){
     const keep=new Set(((man.man&&man.man.files)||[]).map(f=>f.h).filter(Boolean));
     const oldEls=NET.els||new Map(),oldAus=NET.aus||new Map(),oldHave=NET.have||new Set();
     for(const [h,x] of oldEls)if(!keep.has(h))for(const e of x._pool||[x]){try{hapRelease(e);e.pause&&e.pause();e.removeAttribute('src');e.load&&e.load()}catch(_){}}
-    for(const [h,x] of oldAus)if(!keep.has(h))for(const au of x._pool||[x]){try{au.el.pause();au.el.removeAttribute('src');au.el.load()}catch(_){}}
+    for(const [h,x] of oldAus)if(!keep.has(h.split(/[~^]/)[0]))for(const au of x._pool||[x]){try{au.el.pause();au.el.removeAttribute('src');au.el.load()}catch(_){}}
     showMedia.clear();screenMedia.clear();audioMap.clear();media=null;
     [...models].forEach(m=>{modelGroup.remove(m.pivot);m.pivot.traverse(o=>o.geometry?.dispose())});models.length=0;
-    NET.els=new Map([...oldEls].filter(([h])=>keep.has(h)));NET.aus=new Map([...oldAus].filter(([h])=>keep.has(h)));NET.have=new Set([...oldHave].filter(h=>keep.has(h)));
+    NET.els=new Map([...oldEls].filter(([h])=>keep.has(h)));NET.aus=new Map([...oldAus].filter(([h])=>keep.has(h.split(/[~^]/)[0])));NET.have=new Set([...oldHave].filter(h=>keep.has(h)));
     NET.man=man;NET.loadedMh=man.mh||'';NET.showName=man.name||'';NET.stateJ='';const st=NET.pendingState||man.state;NET.pendingState=null;
     NET.loadedRev=man.rev;NET.loading='';netAttachHave();netApplyState(st);netAttachHave();netApplyClock();
     await netEnsureMedia(true);
@@ -6205,14 +6212,13 @@ function netNeeded(){
   const M=NET.man&&NET.man.man,out=new Set();NET.led=new Set();if(!M||!state||!state.ao)return out;
   // presentations this computer runs for the others
   for(const [k,i] of Object.entries(M.screens||{})){const f=(M.files||[]).find(x=>x.i===i);if(f&&dkIs(f)&&[dkKind(f.name),'play'].some(k=>DK.can[k]&&DK.hosts[k]===dkMe()))out.add(i)}
-  if(NET.audioOn!==false)for(const i of Object.values(M.audio||{}))out.add(i); // this display plays the show's audio
+  if(NET.audioOn!==false)for(const i of [...Object.values(M.audio||{}),...Object.values(M.vaudio||{})])out.add(i); // this display plays the show's audio, and the sound of every video, also of screens it doesn't show
   const outs=[...new Set([...Object.keys(NET.assign||{}),...(NET.spare||[])])].map(aoScr).filter(Boolean);if(!outs.length)return out;
   const L=aoCompLayout(),led=new Set();
   for(const sc of outs)for(const sl of sc.slices||[]){if(sl.on===false||!(sl.iw>0))continue;
     for(const [id,b] of L.boxes)if(sl.ix<b.x+b.w&&sl.ix+sl.iw>b.x&&sl.iy<b.y+b.h&&sl.iy+sl.ih>b.y)led.add(String(id))}
   NET.led=led;if(!led.size)return out;
-  for(const [k,i] of Object.entries(M.screens||{}))if(led.has(k.slice(k.indexOf(':')+1).split('#')[0])){out.add(i);  // layers too
-    if(NET.audioOn!==false&&(M.vaudio||{})[k]!=null)out.add(M.vaudio[k])} // and the sound of those videos
+  for(const [k,i] of Object.entries(M.screens||{}))if(led.has(k.slice(k.indexOf(':')+1).split('#')[0]))out.add(i); // layers too
   for(const i of Object.values(M.show||{}))out.add(i);
   return out;
 }
@@ -6241,21 +6247,28 @@ function netSetTrackVol(v){v=Math.max(0,Math.min(1,+v));if(!isFinite(v)||v===NET
   if(state)netOwnVolume(state);const ca=state&&curAudio();if(ca)setVol(ca,v);netStatusPost()}
 // the sounds this display can play right now
 function netSounds(){const ok=au=>au&&!au.el.error&&au.el.readyState>=2;if(NET.audioOn===false||!$('snd').hidden)return null;
-  return {a:[...audioMap].filter(([,au])=>ok(au)).map(([k])=>k),v:[...screenMedia].filter(([,m])=>ok(m.au)).map(([k])=>k)}}
+  return {a:[...audioMap].filter(([,au])=>ok(au)).map(([k])=>k),v:[...[...screenMedia].filter(([,m])=>ok(m.au)),...[...(NET.vsnd||[])].filter(([,au])=>ok(au))].map(([k])=>k)}}
 function netSetAudio(on){NET.audioOn=!!on;try{localStorage.setItem('ledviz-netaudio',on?'1':'0')}catch(e){}
-  if(!on){for(const au of new Set(audioMap.values()))au.el.pause();audioMap.clear();for(const m of screenMedia.values())if(m.au){m.au.el.pause();delete m.au}}else{NET.aus=new Map()}
+  if(!on){for(const au of [...audioMap.values(),...(NET.vsnd||new Map()).values()])au.el.pause();audioMap.clear();NET.vsnd=new Map();for(const m of screenMedia.values())if(m.au){m.au.el.pause();delete m.au}}else{NET.aus=new Map()}
   netEnsureMedia(true);netStatusPost()}
 // give each video on this display its sound
+// The players of sounds, by file; an extra track and a video this display doesn't show have their own, so that a file that is also
+// used elsewhere isn't stopped from there
+const netAuKey=(f,k)=>f.h+(k.includes('~')?'~'+k.split('~')[1]:k.includes(':')&&!screenMedia.get(k)?.el?'^'+k.split(':')[1]:'');
+const netAu=(f,k)=>{const q=netAuKey(f,k);if(!NET.aus.has(q))NET.aus.set(q,netAudioEl(f));return NET.aus.get(q)};
+// NET.vsnd: the sounds of the videos this display doesn't show
 function netVideoSound(M,byI){
-  if(NET.audioOn===false||!NET.aus)return;
-  for(const [k,i] of Object.entries(M.vaudio||{})){const f=byI.get(i),m=screenMedia.get(k),au=f&&f.h&&NET.aus.get(f.h);if(m&&au){m.au=au;au.video=m.el}}}
+  const was=NET.vsnd||new Map();NET.vsnd=new Map();if(NET.audioOn!==false&&NET.aus)netVideoSnd(M,byI);
+  const now=new Set(NET.vsnd.values());for(const au of was.values())if(!now.has(au))au.el.pause()}
+function netVideoSnd(M,byI){
+  for(const [k,i] of Object.entries(M.vaudio||{})){const f=byI.get(i),m=screenMedia.get(k),au=f&&f.h&&NET.aus.get(netAuKey(f,k));if(!au)continue;if(m&&m.el){m.au=au;au.video=m.el}else NET.vsnd.set(k,au)}}
 // put the media this computer already has (and plays) straight into the new show, in the same moment
 function netAttachHave(){
   const M=NET.man&&NET.man.man;if(!M)return;const byI=new Map((M.files||[]).map(f=>[f.i,f]));
   const el=i=>{const f=byI.get(i);return f&&f.h&&NET.els.has(f.h)?NET.els.get(f.h):null};
   for(const [c,i] of Object.entries(M.show||{})){const e=el(i);if(e)showMedia.set(c,e)}
   for(const [k,i] of Object.entries(M.screens||{})){const e=el(i);if(e)screenMedia.set(k,{el:e,name:byI.get(i).name})}
-  if(NET.audioOn!==false)for(const [c,i] of Object.entries(M.audio||{})){const f=byI.get(i);if(f&&f.h&&NET.aus.has(f.h))audioMap.set(c,NET.aus.get(f.h))}
+  if(NET.audioOn!==false)for(const [c,i] of Object.entries(M.audio||{})){const f=byI.get(i);const au=f&&f.h&&NET.aus.get(netAuKey(f,c));if(au)audioMap.set(c,au)}
   netVideoSound(M,byI);
   media=showMedia.get(state.active)||null;lySplit();
 }
@@ -6268,8 +6281,8 @@ function netAttachReady(){const M=NET.man&&NET.man.man;if(!M||!state||!NET.loade
     for(const [c,i] of Object.entries(M.show||{}))if(ni.has(i)){const e=el(i);if(e)showMedia.set(c,e)}
     for(const [k,i] of Object.entries(M.screens||{}))if(ni.has(i)){const e=el(i);if(e)screenMedia.set(k,{el:e,name:byI.get(i).name})}
     if(NET.audioOn!==false){NET.aus=NET.aus||new Map();
-      for(const [c,i] of Object.entries(M.audio||{})){const f=byI.get(i);if(!f||!ni.has(i)||!NET.have.has(f.h))continue;if(!NET.aus.has(f.h))NET.aus.set(f.h,netAudioEl(f));audioMap.set(c,NET.aus.get(f.h))}
-      for(const [k,i] of Object.entries(M.vaudio||{})){const f=byI.get(i);if(f&&ni.has(i)&&NET.have.has(f.h)&&!NET.aus.has(f.h))NET.aus.set(f.h,netAudioEl(f))}
+      for(const [c,i] of Object.entries(M.audio||{})){const f=byI.get(i);if(!f||!ni.has(i)||!NET.have.has(f.h))continue;audioMap.set(c,netAu(f,c))}
+      for(const [k,i] of Object.entries(M.vaudio||{})){const f=byI.get(i);if(f&&ni.has(i)&&NET.have.has(f.h))netAu(f,k)}
       netVideoSound(M,byI);unlockAudio();const ca=curAudio();if(ca)setVol(ca,state.amute?0:(state.avol??1))}
     media=showMedia.get(state.active)||null;lySplit();syncVideos();dirty=true;
 }
@@ -6503,7 +6516,7 @@ function audBus(c){if(AUD.bus&&AUD.bus.context===c)return AUD.bus;
   const b=AUD.bus=c.createGain(),d=AUD.dl=c.createDelay(1.2);for(const n of [b,d]){n.channelCountMode='max';n.channelInterpretation='discrete'}d.delayTime.value=AUD.ms/1000;b.connect(d);d.connect(c.destination);audMax();return b}
 // as many channels as the chosen output has
 function audMax(){if(!actx)return;const D=actx.destination,n=Math.max(2,Math.min(32,D.maxChannelCount||2));try{D.channelInterpretation=n>2?'discrete':'speakers';D.channelCount=n}catch(e){}if(AUD.n!==n){AUD.n=n;for(const au of audAll())if(au.ch){const k=au.ch;au.ch=null;audCh(au,k)}}}
-const audAll=()=>new Set([...audioMap.values(),...[...screenMedia.values()].map(m=>m.au)].filter(Boolean));
+const audAll=()=>new Set([...audioMap.values(),...(NET.vsnd||new Map()).values(),...[...screenMedia.values()].map(m=>m.au)].filter(Boolean));
 const audPair=v=>{const m=/^(\d+)(?:-(\d+))?$/.exec(v||'');return m?[+m[1],m[2]?+m[2]:0]:null};
 // connect a track to its channels; ones this output doesn't have play on 1–2, so nothing goes silent
 function audOut(au){const c=actx,g=au.gain;if(!c||!g)return;const bus=audBus(c);g.disconnect();for(const n of au.nodes||[])n.disconnect();au.nodes=[];const add=n=>{au.nodes.push(n);return n};
@@ -6517,11 +6530,19 @@ function audDelay(ms){AUD.ms=Math.max(0,Math.min(1000,Math.round(+ms||0)));try{l
 /* extra audio tracks of a scenario: state.xa = [{id,name,vol,mute,ch}], their files in audioMap under "scenario~id" */
 const xaKey=(x,c)=>(c||state.active)+'~'+x.id;
 const mainAus=()=>new Set([...audioMap].filter(([k])=>!k.includes('~')).map(([,a])=>a));
+// a display: the sound of the videos it doesn't show follows the show's time, as the video would (vlen: how long the video is)
+function vsWant(want,vas){
+  const on=new Set(vas.filter(x=>!x.muted&&x.au._f).map(x=>x.au._f.h+'|'+(x.video._t0||0))),len=state.vlen||{};
+  const put=(id,o,mu,l)=>{const k=state.active+':'+id,au=NET.vsnd.get(k);if(!au)return;const t0=l?lyT0(l):0,sig=au._f.h+'|'+t0;
+    if(!mu){if(on.has(sig))return;on.add(sig)} // one clip on several screens sounds once
+    const d=au.el.duration,n=len[k]>0?len[k]:d,o1=onceMode(),t=T-t0,at=o1||!(n>0)?t:((t%n)+n)%n,cut=o1||n>d+.1||n<d-.1;
+    want.set(au,{x:{vol:mu?0:1,ch:o.ach},t:Math.max(0,at),once:cut,on:playing&&t>=0&&(!l||lyIn(l,T))&&!(cut&&at>=d-.03)})};
+  for(const s of state.screens){if(s.src==='media')put(s.id,s,!!s.vmute||!s.vis);for(const l of s.layers||[])if(l.src==='media'&&!l.hide)put(s.id+'#'+l.id,l,!!l.vmute||!s.vis,l)}}
 function xaTick(){
   const want=new Map(),f=()=>{for(const x of state.xa||[]){const au=audioMap.get(xaKey(x));if(au)want.set(au,{x,t:T,once:onceMode(),on:playing&&!(onceMode()&&isFinite(au.el.duration)&&T>=au.el.duration-.03)})}
-    audCh(curAudio(),state.ach);for(const x of videoAudios(state.screens))audCh(x.au,x.ch)};LV?withLive(f):f();
+    audCh(curAudio(),state.ach);const vas=videoAudios(state.screens);for(const x of vas)audCh(x.au,x.ch);if(NET.vsnd&&NET.vsnd.size)vsWant(want,vas)};LV?withLive(f):f();
   const now=performance.now();
-  for(const [k,au] of audioMap){if(!k.includes('~'))continue;const w=want.get(au),e=au.el;
+  for(const au of new Set([...[...audioMap].filter(([k])=>k.includes('~')).map(([,a])=>a),...(NET.vsnd||new Map()).values()])){const w=want.get(au),e=au.el;
     if(!w){if(!e.paused){au.out=(au.out??1)-.12;if(au.out<=0){e.pause();au.out=null}else setVol(au,(au.xv??1)*au.out)}continue}
     au.out=null;audCh(au,w.x.ch);const v=au.xv=w.x.mute?0:(w.x.vol??1),q=v*(prev&&!prev.hold?fadeVol():1);if(au.vol!==q||au.xs!==!!NET.there){au.xs=!!NET.there;setVol(au,q)}e.loop=!w.once;
     if(!w.on){if(!e.paused)e.pause();if(!playing&&isFinite(e.duration)&&Math.abs(e.currentTime-vt(e,w.t))>.05&&!e.seeking)try{e.currentTime=vt(e,w.t)}catch(x){}continue}
@@ -6843,7 +6864,7 @@ function renderTracks(){
     if(d>0&&onceMode()){clips=`<div class="clip" style="left:0;width:${w(Math.min(d,L))};background:${col}"><span>${esc(c.label)}</span></div>`+(d<L-1e-3?`<div class="clip pat" style="left:${w(d)};width:${w(L-d)};background:${col}55"><span>⏸ hold last frame</span></div>`:'')}
     else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)clips+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${col}${k?'b0':''}"><span>${k?'↻ loop':esc(c.label)}</span></div>`}
     else clips=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'55':''}"><span>${esc(c.label)}</span></div>`;
-    const vaRow=(e,muted,tag)=>e?.au?`<div class="tll trk val" data-sid="${esc(s.id)}"><span>♪ Audio</span><button class="va-m" data-vam="${tag}" aria-pressed="${muted}" title="${muted?'Unmute':'Mute'} this video's audio">${muted?'Unmute':'Mute'}</button></div><div class="lane va-lane" style="${muted?'opacity:.35':''}"><canvas class="va-cv" data-vak="${tag}"></canvas><div class="clip" style="left:0;width:${w(Math.min(L,isFinite(e.au.el.duration)?e.au.el.duration:L))};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>${esc(e.au.name)}</span></div>${(()=>{const d=e.au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>↻ loop</span></div>`;return h})()}</div>`:'';
+    const vaRow=(e,muted,tag)=>e?.au?`<div class="tll trk val" data-sid="${esc(s.id)}"><span>♪ Audio</span><button class="va-m" data-vam="${tag}" aria-pressed="${muted}" title="${muted?'Unmute':'Mute'} this video's audio">${muted?'Unmute':'Mute'}</button><button class="va-m" data-vax="${tag}" title="Remove this video's audio" aria-label="Remove this video's audio">✕</button></div><div class="lane va-lane" style="${muted?'opacity:.35':''}"><canvas class="va-cv" data-vak="${tag}"></canvas><div class="clip" style="left:0;width:${w(Math.min(L,isFinite(e.au.el.duration)?e.au.el.duration:L))};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>${esc(e.au.name)}</span></div>${(()=>{const d=e.au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>↻ loop</span></div>`;return h})()}</div>`:'';
     const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" data-lid="${esc(l.id)}" title="${esc(s.name)} · ${esc(lyName(l,j))}. Double-click for its properties"><span>↳ ${esc(lyName(l,j))}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${lyLane(l,lc,col,L,w)}</div>`+vaRow(le,!!l.vmute,esc(s.id)+'#'+esc(l.id))}).reverse().join('');
     const be=s.src==='media'?baseEntry(s):null;
     return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}. Double-click for its properties"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`+vaRow(be,!!s.vmute,esc(s.id));
@@ -6899,7 +6920,12 @@ $('au-file').addEventListener('change',e=>{
     toast('Audio track: '+f.name);
   }).catch(err=>toast(err.dolby?f0.name+': Dolby / DTS audio can\'t be read in a browser. Export it again as AAC, MP3 or WAV.':'Couldn\'t read the audio in '+f0.name+' — '+err.message));
 });
+// a video's sound is removed: noted in the show, so that opening it doesn't read the sound from the video again
+function vaDel(tag){const {s,l,e}=vaFromTag(tag),o=l||s;if(!o||!e?.au)return;const au=e.au,n={...e};delete n.au;
+  for(const [k,m] of screenMedia)if(m===e&&k===state.active+':'+tag)screenMedia.set(k,n);
+  o.vcut=true;delete o.vmute;commit();if(!mediaEls(MEDIA).has(au.el))letGo(au.el);syncVideos();tickL=0;renderTracks();netState()}
 $('tl-tracks').addEventListener('click',e=>{
+  const vx=e.target.closest('[data-vax]');if(vx){vaDel(vx.dataset.vax);return}
   const vm=e.target.closest('[data-vam]');if(vm){const {s,l}=vaFromTag(vm.dataset.vam);const o=l||s;if(o){o.vmute=!o.vmute;syncVideos();commit();renderTracks()}return}
   const ab=e.target.closest('[data-addl]');if(ab){const sc=byId(ab.dataset.addl);if(sc){select(sc.id);addLayer(sc)}return}
   if(e.target.closest('button,input'))return;
