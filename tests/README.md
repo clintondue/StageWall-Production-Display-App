@@ -24,6 +24,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/stage.test.js` | Selecting, moving, aligning, spacing, sizing and deleting several screens at once, and the stage report as a PDF |
 | `app/cable.test.js` | A pulled network cable: the display plays on by itself, both sides notice, and they find each other again |
 | `app/wave.test.js` | The waveform of a long sound is drawn without loading the whole file: hours of sound cost next to no memory |
+| `app/deck.test.js` | A PowerPoint file with gigabytes of video: the videos stay in the file and play from there, and memory stays low. With `STAGEWALL_PLAYER` it also opens in the presentation player |
 | `licences.test.js` | Every library in the app is on the list with its licence text; Microsoft's files come from Microsoft |
 | `update.test.js` | Which installer belongs to which computer, which versions are newer, going back on a Mac |
 | `app/shows.test.js` | **Shows from every version so far** (`tests/shows/`) open with all their media, keep every setting when saved again, and are kept as they were |

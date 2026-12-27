@@ -543,10 +543,10 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (cm) { // this computer's own page reads cached media here (videos stream from disk)
         if (ip !== '127.0.0.1' && ip !== '::1') { res.writeHead(403); res.end(); return; }
         const f = cached(cm[1]); if (!f) { res.writeHead(404, cors); res.end(); return; }
-        const size = fs.statSync(f).size, type = String(u.searchParams.get('type') || 'application/octet-stream').replace(/[^\w/.+-]/g, ''), rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+        const { a: a0, size, type } = GET.partOf(u, fs.statSync(f).size, String(u.searchParams.get('type') || 'application/octet-stream').replace(/[^\w/.+-]/g, '')), rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
         if (rg) { const a = rg[1] ? +rg[1] : 0, b = rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
-          res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); fs.createReadStream(f, { start: a, end: b, highWaterMark: 1 << 20 }).pipe(res); }
-        else { res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); if (req.method === 'HEAD') res.end(); else fs.createReadStream(f).pipe(res); }
+          res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); fs.createReadStream(f, { start: a0 + a, end: a0 + b, highWaterMark: 1 << 20 }).pipe(res); }
+        else { res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); if (req.method === 'HEAD') res.end(); else fs.createReadStream(f, { start: a0, end: a0 + size - 1 }).pipe(res); }
         return;
       }
       if (req.method === 'GET' && u.pathname === '/screen.mjpg') { remote.stream(req, res, u.searchParams); return; }

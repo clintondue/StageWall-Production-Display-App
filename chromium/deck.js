@@ -217,13 +217,18 @@ function setupDeck({ app, ipcMain, getWin, fileOf }) {
     const s = nw.find((w) => /slide ?show|presenting|bildschirmpr/i.test(w.name)) || nw.find((w) => w.name.includes(stem)) || nw[0]; return s ? s.id : null;
   }
   ipcMain.handle('deck-can', () => can());
-  ipcMain.handle('deck-start', (_e, p) => (p && p.kind === 'play' ? player.start(p, (m, px) => (px ? raw(m, px) : tell(m))) : turn(() => start(p || {}))));
+  // a prepared presentation comes in pieces, before it starts
+  const parts = new Map(), at = (p) => { const f = p && (p.hash ? fileOf && fileOf(p.hash) : p.path); return f && fs.existsSync(f) ? f : null; };
+  ipcMain.handle('deck-part', (_e, id, b, first) => { if (first) parts.set(id, []); const L = parts.get(id); if (L) L.push(Buffer.from(b.buffer, b.byteOffset, b.byteLength)); return !!L; });
+  ipcMain.handle('deck-here', (_e, p) => !!at(p));
+  const given = (p) => { p.parts = parts.get(p.id) || []; parts.delete(p.id); p.file = p.from ? at(p.from) : null; return p; };
+  ipcMain.handle('deck-start', (_e, p) => (p && p.kind === 'play' ? player.start(given(p), (m, px) => (px ? raw(m, px) : tell(m))) : turn(() => start(p || {}))));
   ipcMain.handle('deck-cmd', (_e, id, c) => (player.has(id) ? player.cmd(id, c) : typeof c === 'object' ? false : turn(() => cmd(id, c))));
-  ipcMain.handle('deck-stop', (_e, id) => (player.has(id) ? player.stop(id) : turn(() => stop(id))));
+  ipcMain.handle('deck-stop', (_e, id) => (parts.delete(id), player.has(id) ? player.stop(id) : turn(() => stop(id))));
   ipcMain.handle('deck-hold', (_e, id, on) => player.hold(id, on));
   ipcMain.on('deck-ack', (_e, id) => player.ack(id));
   // the file itself, for the page to prepare
-  ipcMain.handle('deck-bytes', async (_e, p) => { const f = p.hash ? fileOf && fileOf(p.hash) : p.path; if (!f || !fs.existsSync(f)) return null; return fs.promises.readFile(f); });
+  ipcMain.handle('deck-bytes', async (_e, p) => { const f = at(p); return f ? fs.promises.readFile(f) : null; });
   app.on('will-quit', () => player.all()); process.on('exit', () => player.all());
   ipcMain.handle('deck-source', (_e, id) => source(id));
   app.on('before-quit', () => { if (kid) { try { kid.stdin.end(); } catch (e) {} } if (MAC && !TEST) for (const r of runs.values()) execFile('/usr/bin/osascript', ['-e', AS[r.kind].close, r.name], () => {}); });

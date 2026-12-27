@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-RZhLJEz0wJDfiGnpY9cQkk/brGv+qS7AmtEUQ/T5ttQ='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-FEMIB97NStBQF0XkB/Jw5QLLfXrxFztFcN+4jgUJ3TE='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3913,12 +3913,29 @@ function slForPreviz(show,man){
    (dkMedia in decks.js), which also gives them its volume. The file on disk is never changed.
    → {data, steps:[{slide, auto?}], slides, media:[…]} */
 const PX={P:'http://schemas.openxmlformats.org/presentationml/2006/main',A:'http://schemas.openxmlformats.org/drawingml/2006/main',R:'http://schemas.openxmlformats.org/officeDocument/2006/relationships',L:'http://schemas.openxmlformats.org/package/2006/relationships',T:'http://schemas.openxmlformats.org/package/2006/content-types',P14:'http://schemas.microsoft.com/office/powerpoint/2010/main'};
-async function zipRead(buf){
-  const b=new Uint8Array(buf),v=new DataView(b.buffer,b.byteOffset,b.byteLength);let e=b.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('this isn\'t a PowerPoint file, or it\'s damaged');
-  const m=new Map(),n=v.getUint16(e+10,true);let o=v.getUint32(e+16,true);const D=new TextDecoder();
-  for(let i=0;i<n;i++){if(v.getUint32(o,true)!==0x02014b50)throw new Error('this file is damaged');const how=v.getUint16(o+10,true),cs=v.getUint32(o+20,true),a=v.getUint16(o+28,true),x=v.getUint16(o+30,true),c=v.getUint16(o+32,true),h=v.getUint32(o+42,true),name=D.decode(b.subarray(o+46,o+46+a));
-    const s=h+30+v.getUint16(h+26,true)+v.getUint16(h+28,true);if(!name.endsWith('/'))m.set(name,{how,crc:v.getUint32(o+16,true),size:v.getUint32(o+24,true),raw:b.subarray(s,s+cs)});o+=46+a+x+c}
+// Presentations can be gigabytes, nearly all of it video. src: a Blob, or the address of a file on this computer. The videos and sounds are never read
+// here: an entry says where in the file it is, and it is played from there. What the player gets has them empty, on hidden slides too
+const ZIPV=/^ppt\/media\/.*\.(mp4|m4v|mov|qt|wmv|asf|avi|mpe?g|mkv|webm|3gp|ts|mts|m2ts|mp3|m4a|wav|wma|aac|aiff?|ogg|flac|mid)$/i;
+async function zipPart(src,a,b){if(src instanceof Blob)return src.slice(a,b);const r=await fetch(src,{headers:{Range:`bytes=${a}-${b-1}`},cache:'no-store'});if(r.status!==206){r.body&&r.body.cancel();throw new Error('the file couldn\'t be read ('+r.status+')')}return r.blob()}
+async function zipSize(src){if(src instanceof Blob)return src.size;const r=await fetch(src,{method:'HEAD',cache:'no-store'});if(!r.ok)throw new Error('the file couldn\'t be read ('+r.status+')');return +r.headers.get('Content-Length')}
+async function zipRead(src){
+  const read=async(a,b)=>new Uint8Array(await (await zipPart(src,a,b)).arrayBuffer()),size=await zipSize(src),t0=Math.max(0,size-65557),t=size>22?await read(t0,size):new Uint8Array(0),tv=new DataView(t.buffer);
+  let e=t.length-22;while(e>=0&&tv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('this isn\'t a PowerPoint file, or it\'s damaged');
+  const m=new Map(),n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true),D=new TextDecoder(),L=[];if(c0===0xffffffff)throw new Error('this file is larger than 4 GB');if(c0+cl>size)throw new Error('this file is damaged');
+  const b=await read(c0,c0+cl),v=new DataView(b.buffer);
+  for(let i=0,o=0;i<n;i++){if(o+46>b.length||v.getUint32(o,true)!==0x02014b50)throw new Error('this file is damaged');const a=v.getUint16(o+28,true),name=D.decode(b.subarray(o+46,o+46+a));
+    L.push({name,how:v.getUint16(o+10,true),crc:v.getUint32(o+16,true),cs:v.getUint32(o+20,true),size:v.getUint32(o+24,true),h:v.getUint32(o+42,true)});o+=46+a+v.getUint16(o+30,true)+v.getUint16(o+32,true)}
+  // everything else is read in runs of up to 32 MB
+  const S=[...L].sort((x,y)=>x.h-y.h);S.forEach((x,i)=>x.end=i+1<S.length?S[i+1].h:c0);let run=null;
+  const at=(d,p)=>p+30+d.getUint16(p+26,true)+d.getUint16(p+28,true),flush=async()=>{if(!run)return;const R=run;run=null;const d=await read(R[0].h,R[R.length-1].end),dv=new DataView(d.buffer);for(const x of R){const p=at(dv,x.h-R[0].h);if(p+x.cs>d.length)throw new Error('this file is damaged');x.raw=d.subarray(p,p+x.cs)}};
+  for(const x of S){if(ZIPV.test(x.name)){await flush();continue}if(run&&x.end-run[0].h>33554432)await flush();(run=run||[]).push(x)}await flush();
+  for(const x of L)if(!x.name.endsWith('/'))m.set(x.name,x.raw?{how:x.how,crc:x.crc,size:x.size,raw:x.raw}:{how:0,crc:0,size:0,raw:new Uint8Array(0),out:{src,h:x.h,cs:x.cs,how:x.how}});
   return m}
+// a video or sound in the file, as an address to play it from
+async function zipPlay(o,type){
+  const h=new DataView(await (await zipPart(o.src,o.h,o.h+30)).arrayBuffer()),a=o.h+30+h.getUint16(26,true)+h.getUint16(28,true),b=a+o.cs;
+  if(o.how===0&&typeof o.src==='string')return o.src+(o.src.includes('?')?'&':'?')+'part='+a+'-'+b+'&as='+encodeURIComponent(type);
+  const p=await zipPart(o.src,a,b);return URL.createObjectURL(o.how===0?p.slice(0,p.size,type):new Blob([await new Response(p.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()],{type}))}
 const zipGet=async f=>f.how===8?new Uint8Array(await new Response(new Blob([f.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()):f.raw;
 const CRC=(()=>{const t=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xedb88320^c>>>1:c>>>1;t[i]=c>>>0}return b=>{let c=~0;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^c>>>8;return ~c>>>0}})();
 const zipNew=t=>{const raw=typeof t==='string'?new TextEncoder().encode(t):t;return {how:0,crc:CRC(raw),size:raw.length,raw}};
@@ -3955,15 +3972,15 @@ const pxFont=(()=>{let g,seen=new Map();const w=(f,b)=>{g.font=`72px ${f?`"${f.r
   return n=>{if(!n||n[0]==='+')return true;if(seen.has(n))return seen.get(n);g=g||document.createElement('canvas').getContext('2d');const v=['monospace','serif','sans-serif'].some(b=>Math.abs(w(n,b)-w('',b))>.01);seen.set(n,v);return v}})();
 const PXF=[[/^(helvetica|sf |san francisco|avenir|proxima|graphik|gotham|montserrat|lato|roboto|open sans|inter|futura|gill sans|optima|verdana|tahoma|trebuchet|segoe|aptos|calibri|lucida grande|geneva|hiragino sans)/i,['Arial','Liberation Sans','Helvetica Neue','Helvetica']],[/^(times|georgia|baskerville|garamond|palatino|didot|bodoni|cambria|hoefler|charter|new york|superclarendon|iowan)/i,['Georgia','Times New Roman','Liberation Serif']],[/^(menlo|monaco|courier|sf mono|consolas|andale)/i,['Consolas','Courier New','Menlo','Liberation Mono']],[/condensed|^impact|^din|^bebas|^oswald/i,['Arial Narrow','Impact','Arial','Liberation Sans']],[/^(pingfang|heiti|stheiti|hiragino sans gb|songti)/i,['Microsoft YaHei','PingFang SC']],[/^(geeza|al nile|baghdad|damascus|al bayan)/i,['Segoe UI','Tahoma','Geeza Pro']]];
 function pxFonts(doc,miss){for(const t of ['latin','ea','cs','buFont','sym'])for(const e of [...doc.getElementsByTagNameNS(PX.A,t)]){const n=e.getAttribute('typeface');if(!n||pxFont(n))continue;const m=PXF.find(x=>x[0].test(n)),to=m&&m[1].find(pxFont)||pxFont(n.split(' ').slice(0,-1).join(' '))&&n.split(' ').slice(0,-1).join(' ')||['Arial','Liberation Sans'].find(pxFont);if(t!=='buFont')miss.add(n);if(to)e.setAttribute('typeface',to)}}
-async function pptxSteps(buf){
-  const Z=await zipRead(buf),D=new DOMParser(),S=new XMLSerializer(),text=async p=>{const f=Z.get(p);return f?new TextDecoder().decode(await zipGet(f)):null},xml=async p=>{const t=await text(p);if(t===null)return null;const d=D.parseFromString(t.replace(/^\uFEFF/,''),'application/xml');if(d.getElementsByTagName('parsererror').length)throw new Error('part of this file can\'t be read');return d},str=d=>{const t=S.serializeToString(d);return t.startsWith('<?xml')?t:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t};
+async function pptxSteps(src){
+  const Z=await zipRead(src),D=new DOMParser(),S=new XMLSerializer(),text=async p=>{const f=Z.get(p);return f?new TextDecoder().decode(await zipGet(f)):null},xml=async p=>{const t=await text(p);if(t===null)return null;const d=D.parseFromString(t.replace(/^\uFEFF/,''),'application/xml');if(d.getElementsByTagName('parsererror').length)throw new Error('part of this file can\'t be read');return d},str=d=>{const t=S.serializeToString(d);return t.startsWith('<?xml')?t:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t};
   const top=await xml('_rels/.rels'),main=relTo('',xAll(top,'Relationship').find(r=>/\/officeDocument$/.test(r.getAttribute('Type'))).getAttribute('Target')),pres=await xml(main),pr=await xml(relOf(main)),ct=await xml('[Content_Types].xml');
   const size=xAll(pres,'sldSz')[0],W=+size.getAttribute('cx'),H=+size.getAttribute('cy'),list=xAll(pres,'sldIdLst')[0],ids=xKids(list,'sldId'),rel=new Map(xAll(pr,'Relationship').map(r=>[r.getAttribute('Id'),r]));
   const miss=new Set();for(const p of [...Z.keys()])if(/^ppt\/(theme|slideMasters|slideLayouts)\/[^/]+\.xml$/.test(p)){const d=await xml(p),n=new Set();pxFonts(d,n);if(n.size)Z.set(p,zipNew(str(d)))}
   let top256=Math.max(256,...ids.map(i=>+i.getAttribute('id'))),steps=[],media=[],slides=ids.length,num=0;
   for(const sid of ids){num++;const r=rel.get(sid.getAttributeNS(PX.R,'id')),part=relTo(main,r.getAttribute('Target')),doc=await xml(part),root=doc.documentElement;
     if(/^(0|false)$/.test(root.getAttribute('show')||'')&&ids.length>1){list.removeChild(sid);continue} // a hidden slide isn't shown, as in PowerPoint
-    const rd=await xml(relOf(part)),rm=new Map(rd?xAll(rd,'Relationship').map(q=>[q.getAttribute('Id'),q]):[]),file=async id=>{const q=rm.get(id);if(!q||q.getAttribute('TargetMode')==='External')return null;const p=relTo(part,q.getAttribute('Target')),f=Z.get(p);return f?{name:p,data:await zipGet(f)}:null};
+    const rd=await xml(relOf(part)),rm=new Map(rd?xAll(rd,'Relationship').map(q=>[q.getAttribute('Id'),q]):[]),file=async id=>{const q=rm.get(id);if(!q||q.getAttribute('TargetMode')==='External')return null;const p=relTo(part,q.getAttribute('Target')),f=Z.get(p);return f?f.out?{name:p,out:f.out}:{name:p,data:await zipGet(f)}:null};
     pxFonts(doc,miss);const timing=xKid(root,'timing'),fx=timing?pxEffects(timing):[],tree=xAll(root,'spTree')[0],s0=steps.length;
     // the states: what is hidden, what has moved, after each moment
     const moments=[];for(const e of fx){const last=moments[moments.length-1];if(last&&last.click===e.click&&Math.abs(last.at-e.at)<60)last.fx.push(e);else moments.push({click:e.click,at:e.at,fx:[e]})}
@@ -4320,13 +4337,19 @@ async function dkRun(key,s,l,warm){
 /* StageWall's own player (chromium/player.js): the file is prepared here, its pictures arrive one by one, and videos and sounds are added on top */
 const dkPrep=new Map();
 async function dkPlay(r,key,s,l,f,fail){
-  const name=l.deck||f.name,key_=/\.key$/i.test(name),x=key_||/\.(pptx|ppsx)$/i.test(name),b=await dkApi().bytes(f.h?{hash:f.h}:{path:f.__path||window.stagewall.filePath(f)});if(r.dead)return;if(!b)return fail('Waiting for the file…',true);
+  const name=l.deck||f.name,key_=/\.key$/i.test(name),x=key_||/\.(pptx|ppsx)$/i.test(name),at=f.h?{hash:f.h}:{path:f.__path||window.stagewall.filePath(f)};
+  // where it is read from: the file itself, by its address on this computer. (A Keynote file is read whole: it is made into another one)
+  const src=f instanceof Blob?f:f.h?`http://127.0.0.1:47812/cache/${f.h}`:f.__url;if(!await dkApi().here(at))return fail('Waiting for the file…',true);if(r.dead)return;
+  if(key_&&f.size>1e9)return fail('This Keynote file is too large ('+(f.size/1e9).toFixed(1)+' GB). Export it from Keynote as PowerPoint and add that');
   let q=null;const id=f.h||(f.__path||f.name)+'|'+f.size+'|'+f.lastModified;
-  if(x){q=dkPrep.get(id);if(!q){try{const k=key_?await keynoteToPptx(b):null;q=await pptxSteps(k?k.data.slice().buffer:b);if(k&&k.notes.length)q.note='different from Keynote: '+k.notes.join(', ');dkPrep.set(id,q);if(dkPrep.size>4)dkPrep.delete(dkPrep.keys().next().value)}catch(e){console.error('deck prepare',e);if(key_)return fail(/keynote.*folder|central|zip|damaged|not a/i.test(String(e.message))?'This Keynote file can\'t be read. Open it in Keynote, save it again and add it once more':'This Keynote file can\'t be read ('+(e.message||e)+')');r.note='click animations are left out'}}if(q)r.note=[q.fonts&&q.fonts.length?'fonts missing on this computer: '+q.fonts.slice(0,6).join(', '):'',q.note||''].filter(Boolean).join(' · ');if(r.dead)return}
+  if(x){q=dkPrep.get(id);if(!q){try{const k=key_?await keynoteToPptx(await dkApi().bytes(at)):null;q=await pptxSteps(k?new Blob([k.data]):src);if(k&&k.notes.length)q.note='different from Keynote: '+k.notes.join(', ');dkPrep.set(id,q);if(dkPrep.size>4)dkPrep.delete(dkPrep.keys().next().value)}catch(e){console.error('deck prepare',e);if(key_)return fail(/keynote.*folder|central|zip|damaged|not a/i.test(String(e.message))?'This Keynote file can\'t be read. Open it in Keynote, save it again and add it once more':'This Keynote file can\'t be read ('+(e.message||e)+')');r.note='click animations are left out'}}if(q)r.note=[q.fonts&&q.fonts.length?'fonts missing on this computer: '+q.fonts.slice(0,6).join(', '):'',q.note||''].filter(Boolean).join(' · ');if(r.dead)return}
   // it moves at 1080p at most; a slide that stands still is drawn at the size of the screen
   const R=q&&q.ratio||16/9,box=(W,H)=>{const w=Math.min(W,H*R);return [Math.round(w/2)*2,Math.round(w/R/2)*2]},W=resW(s),H=resH(s),k=Math.max(1,1280/W/1,0),lo=box(Math.min(1920,Math.max(1280,W*k)),1080),hi=box(Math.min(4096,W),Math.min(2304,Math.max(H,W/R)));
   r.media=(q&&q.media||[]).map(m=>Object.assign({},m));r.base=document.createElement('canvas');r.cv=document.createElement('canvas');r.g=r.cv.getContext('2d',{alpha:false});
-  const ahead=r.warm,a=await dkApi().start({id:key,kind:'play',data:q?q.data:b,format:x?'pptx':/\.odp$/i.test(name)?'odp':'ppt',steps:q&&q.steps,slides:q&&q.slides,w:lo[0],h:lo[1],big:hi[0]>lo[0]*1.1?hi:null,at:ahead?1:dkFrom(key,l),hold:ahead});
+  // (in pieces: the page can't hand over more than 1 GB at once. Without steps the player reads the file itself)
+  if(q&&q.data.length>1.8e9)return fail('This presentation is too large, also without its videos: make its pictures smaller in PowerPoint (Compress Pictures)');
+  if(q)for(let o=0;o<q.data.length;o+=33554432){await dkApi().part(key,q.data.slice(o,o+33554432),!o);if(r.dead)return}
+  const ahead=r.warm,a=await dkApi().start({id:key,kind:'play',from:q?null:at,format:x?'pptx':/\.odp$/i.test(name)?'odp':'ppt',steps:q&&q.steps,slides:q&&q.slides,w:lo[0],h:lo[1],big:hi[0]>lo[0]*1.1?hi:null,at:ahead?1:dkFrom(key,l),hold:ahead});
   if(r.dead){dkApi().stop(key);return}if(!a||!a.ok)return fail('It couldn\'t be opened: '+(a&&a.error||'the player didn\'t start'));
   r.ok=true;r.say='';r.video=r.cv;if(!r.warm){dkApi().hold(key,false);dkRan(key,ahead?dkFrom(key,(dkLive().get(key)||{l}).l):0)} // (Go came while it was opening)
   for(const [k,w] of DK.want)if(w.key===key){DK.want.delete(k);dkOffer(w.from,key)}}
@@ -4338,9 +4361,11 @@ function dkMix(r){const b=r.base,c=r.cv;if(!b.width)return;if(c.width!==b.width|
 function dkMedia(r){
   if(!r.media)return;const now=performance.now(),rest=r.stillAt||now-(r.stepAt||now)>3000;
   for(const m of r.media){const on=!r.dead&&!r.warm&&r.step>=m.step&&r.slide>=m.slide&&r.slide<=m.upto&&(m.snd||r.slide===m.slide);
-    if(!on){if(m.el){m.el.pause();m.el.src='';URL.revokeObjectURL(m.url);m.el=null;m.seen=false;dkMix(r)}continue}
-    if(!m.el){if(!m.snd&&!rest)continue;const T={mp4:'video/mp4',m4v:'video/mp4',mov:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',aac:'audio/aac',ogg:'audio/ogg'}[(/\.(\w+)$/.exec(m.file.name)||[])[1]?.toLowerCase()];
-      m.url=URL.createObjectURL(new Blob([m.file.data],{type:T||''}));const e=m.el=document.createElement(m.snd?'audio':'video');m.au={el:e};e.loop=m.loop;e.playsInline=true;e.src=m.url;
+    if(!on){if(m.el){m.el.pause();m.el.src='';URL.revokeObjectURL(m.url);m.url='';m.el=null;m.seen=false;dkMix(r)}continue}
+    if(!m.el){if(!m.snd&&!rest||m.wait)continue;const T={mp4:'video/mp4',m4v:'video/mp4',mov:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',aac:'audio/aac',ogg:'audio/ogg'}[(/\.(\w+)$/.exec(m.file.name)||[])[1]?.toLowerCase()];
+      if(!m.url){if(m.file.out){m.wait=true;zipPlay(m.file.out,T||'application/octet-stream').then(u=>{m.url=u},()=>{r.note=(m.snd?'a sound':'a video')+' in it can\'t be read';m.url='data:,'}).then(()=>{m.wait=false;dkMedia(r)});continue}
+        m.url=URL.createObjectURL(new Blob([m.file.data],{type:T||''}))}
+      const e=m.el=document.createElement(m.snd?'audio':'video');if(/^http/.test(m.url))e.crossOrigin='anonymous';m.au={el:e};e.loop=m.loop;e.playsInline=true;e.src=m.url;
       e.onerror=()=>{if(m.el===e){r.note=(m.snd?'a sound':'a video')+' in it can\'t be played here (use MP4 with H.264, MP3 or WAV)';m.seen=false}};
       if(!m.snd){const f=()=>{if(m.el!==e)return;m.seen=true;dkMix(r);e.requestVideoFrameCallback(f)};e.requestVideoFrameCallback(f)}
       dkVol(m);e.play().catch(()=>{e.muted=true;e.play().catch(()=>{})})}

@@ -25,7 +25,9 @@ class Show {
   async open() {
     const d = home(); if (!d) throw new Error('the presentation player isn\'t installed on this computer');
     this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-play-')); for (const x of ['p', 's']) fs.mkdirSync(path.join(this.dir, x));
-    const data = Buffer.from(this.p.data.buffer || this.p.data, this.p.data.byteOffset || 0, this.p.data.byteLength), args = ['--operation', 'edit', '--program-directory', path.join(d, PROG), '--input-bytes', String(data.length), '--input-format', this.p.format,
+    // the presentation: pieces from the page, or the file as it is
+    const { parts, file } = this.p, size = file ? fs.statSync(file).size : parts.reduce((n, b) => n + b.length, 0); this.p.parts = null; if (!size) throw new Error('the file is empty');
+    const args = ['--operation', 'edit', '--program-directory', path.join(d, PROG), '--input-bytes', String(size), '--input-format', this.p.format,
       '--scratch-directory', path.join(this.dir, 's'), '--profile-directory', path.join(this.dir, 'p'), '--max-output-bytes', '67108864', '--max-image-resolution', '300', '--render-backend', 'raster', '--writable', 'false'];
     for (const f of testFonts()) args.push('--font-file', f);
     const kid = this.kid = spawn(path.join(d, 'bin', EXE), args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: Object.assign({}, process.env, { SAL_DISABLE_PRINTERLIST: '1', SAL_DISABLE_DEFAULTPRINTER: '1' }) });
@@ -36,7 +38,8 @@ class Show {
     const gone = () => { const m = /"error":"([^"]*)"/.exec(err); this.failed(new Error(m ? m[1] : 'the presentation player stopped')); for (const f of this.wait.values()) f(null); this.wait.clear(); if (!this.dead) { this.dead = true; this.tell({ t: 'gone' }); } this.clean(); };
     kid.on('exit', gone); kid.on('error', gone);
     const t = setTimeout(() => { this.failed(new Error('it took too long to open')); this.close(); }, 90000);
-    kid.stdin.write(data); const r = await ready; clearTimeout(t);
+    if (file) fs.createReadStream(file, { highWaterMark: 1 << 20 }).on('error', (e) => { this.failed(e); this.close(); }).pipe(kid.stdin, { end: false }); else for (const b of parts) kid.stdin.write(b);
+    const r = await ready; clearTimeout(t);
     this.count = r.parts.length; this.k = Math.max(0, Math.min(this.count - 1, this.first(this.p.at || 1)));
     if (!(await this.pr('start', { pixelWidth: this.w, pixelHeight: this.h, part: this.k })).ok) throw new Error('its slide show didn\'t start');
     this.cmdAt = Date.now(); this.loop(); return { slides: this.slides() };

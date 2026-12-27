@@ -48,5 +48,7 @@ jobs:
         run: node tests/app/cable.test.js
       - name: Hours of sound don't cost memory
         run: node tests/app/wave.test.js
+      - name: A PowerPoint file with gigabytes of video
+        run: node tests/app/deck.test.js
       - name: With StageWall Display 1.4.1
         run: node tests/app/old.test.js

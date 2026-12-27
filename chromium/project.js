@@ -1,6 +1,6 @@
 // Project folders: Documents/StageWall/<Project>/ holds <Project>.json and the show's media in
 // video/ (videos and pictures), audio/ and obj/. Production reopens the last project at start.
-const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto'), { save } = require('./transfer.js');
+const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto'), { save, partOf } = require('./transfer.js');
 
 module.exports = ({ app, ipcMain }) => {
   const ROOT = () => path.join(app.getPath('documents'), 'StageWall');
@@ -26,16 +26,16 @@ module.exports = ({ app, ipcMain }) => {
       if (!home || req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404, cors); res.end(); return; }
       const f = path.join(home, ...parts.map(decodeURIComponent));
       if (!inside(home, f) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404, cors); res.end(); return; }
-      const size = fs.statSync(f).size, type = TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
+      const { a: a0, size, type } = partOf(u, fs.statSync(f).size, TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream'); // (a video inside a presentation plays from there)
       const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
       if (rg) {
         const a = rg[1] ? +rg[1] : Math.max(0, size - (+rg[2] || 0)), b = rg[1] && rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
         if (a >= size) { res.writeHead(416, Object.assign({ 'Content-Range': `bytes */${size}` }, cors)); res.end(); return; }
         res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors));
-        if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a, end: b, highWaterMark: 1 << 20 }).pipe(res);
+        if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a0 + a, end: a0 + b, highWaterMark: 1 << 20 }).pipe(res);
       } else {
         res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors));
-        if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f).pipe(res);
+        if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a0, end: a0 + size - 1 }).pipe(res);
       }
     } catch (e) { try { res.writeHead(500, cors); res.end(); } catch (x) {} }
   });

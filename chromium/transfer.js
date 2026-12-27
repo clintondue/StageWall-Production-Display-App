@@ -26,4 +26,9 @@ function save(file, data, mode) {
   try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, file);
 }
-module.exports = { get, save };
+// ?part=start-end&as=type: a piece of a file, served as if it were a file of its own (a video inside a presentation)
+function partOf(u, size, type) {
+  const m = /^(\d+)-(\d+)$/.exec(u.searchParams.get('part') || ''); if (!m) return { a: 0, size, type };
+  const a = Math.min(+m[1], size), b = Math.min(+m[2], size); return { a, size: Math.max(0, b - a), type: String(u.searchParams.get('as') || type).replace(/[^\w/.+-]/g, '') };
+}
+module.exports = { get, save, partOf };
