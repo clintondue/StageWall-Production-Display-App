@@ -228,7 +228,6 @@ function setupDeck({ app, ipcMain, getWin, fileOf }) {
   ipcMain.handle('deck-hold', (_e, id, on) => player.hold(id, on));
   ipcMain.on('deck-ack', (_e, id) => player.ack(id));
   // the file itself, for the page to prepare
-  ipcMain.handle('deck-bytes', async (_e, p) => { const f = at(p); return f ? fs.promises.readFile(f) : null; });
   app.on('will-quit', () => player.all()); process.on('exit', () => player.all());
   ipcMain.handle('deck-source', (_e, id) => source(id));
   app.on('before-quit', () => { if (kid) { try { kid.stdin.end(); } catch (e) {} } if (MAC && !TEST) for (const r of runs.values()) execFile('/usr/bin/osascript', ['-e', AS[r.kind].close, r.name], () => {}); });

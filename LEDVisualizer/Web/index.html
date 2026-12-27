@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-TjapLB4rglijKRu43oYPCKsExAiKZ/m2eZgsx0aJccM='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-poL5LCM5ydVXgNdxi5s1oRl2hKVmLfQF+UoVkGL8LFk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3921,17 +3921,23 @@ const ZIPI=/^ppt\/media\/.*\.(png|jpe?g|jfif|bmp|webp|gif)$/i,ZIPO=/^ppt\/embedd
 // (plain bytes: the browser keeps only so much in Blobs, and then breaks the next read off)
 async function zipPart(src,a,b){if(src instanceof Blob)return new Uint8Array(await src.slice(a,b).arrayBuffer());const r=await fetch(src,{headers:{Range:`bytes=${a}-${b-1}`},cache:'no-store'});if(r.status!==206){r.body&&r.body.cancel();throw new Error('the file couldn\'t be read ('+r.status+')')}return new Uint8Array(await r.arrayBuffer())}
 async function zipSize(src){if(src instanceof Blob)return src.size;const r=await fetch(src,{method:'HEAD',cache:'no-store'});if(!r.ok)throw new Error('the file couldn\'t be read ('+r.status+')');return +r.headers.get('Content-Length')}
-async function zipRead(src){
+// `out`: what stays in the file besides large pictures and objects
+async function zipRead(src,out=ZIPV){
   const read=(a,b)=>zipPart(src,a,b),size=await zipSize(src),t0=Math.max(0,size-65557),t=size>22?await read(t0,size):new Uint8Array(0),tv=new DataView(t.buffer);
   let e=t.length-22;while(e>=0&&tv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('this isn\'t a PowerPoint file, or it\'s damaged');
-  const m=new Map(),n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true),D=new TextDecoder(),L=[];if(c0===0xffffffff)throw new Error('this file is larger than 4 GB');if(c0+cl>size)throw new Error('this file is damaged');
+  const m=new Map(),D=new TextDecoder(),L=[],big=(v,o)=>Number(v.getBigUint64(o,true)),M=0xffffffff;let n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true);
+  // (more than 4 GB: ZIP64 keeps the large numbers elsewhere)
+  if(e>=20&&tv.getUint32(e-20,true)===0x07064b50){const o=big(tv,e-12),v=o+56<=size?new DataView((await read(o,o+56)).buffer):null;if(!v||v.getUint32(0,true)!==0x06064b50)throw new Error('this file is damaged');n=big(v,32);cl=big(v,40);c0=big(v,48)}
+  if(c0+cl>size)throw new Error('this file is damaged');
   const b=await read(c0,c0+cl),v=new DataView(b.buffer);
   for(let i=0,o=0;i<n;i++){if(o+46>b.length||v.getUint32(o,true)!==0x02014b50)throw new Error('this file is damaged');const a=v.getUint16(o+28,true),name=D.decode(b.subarray(o+46,o+46+a));
-    L.push({name,how:v.getUint16(o+10,true),crc:v.getUint32(o+16,true),cs:v.getUint32(o+20,true),size:v.getUint32(o+24,true),h:v.getUint32(o+42,true)});o+=46+a+v.getUint16(o+30,true)+v.getUint16(o+32,true)}
+    const q={name,how:v.getUint16(o+10,true),crc:v.getUint32(o+16,true),cs:v.getUint32(o+20,true),size:v.getUint32(o+24,true),h:v.getUint32(o+42,true)};
+    for(let p=o+46+a,z=p+v.getUint16(o+30,true);p+4<=z;p+=4+v.getUint16(p+2,true))if(v.getUint16(p,true)===1){let w=p+4;for(const k of ['size','cs','h'])if(q[k]===M){q[k]=big(v,w);w+=8}}
+    L.push(q);o+=46+a+v.getUint16(o+30,true)+v.getUint16(o+32,true)}
   // everything else is read in runs of up to 32 MB
   const S=[...L].sort((x,y)=>x.h-y.h);S.forEach((x,i)=>x.end=i+1<S.length?S[i+1].h:c0);let run=null;
   const at=(d,p)=>p+30+d.getUint16(p+26,true)+d.getUint16(p+28,true),flush=async()=>{if(!run)return;const R=run;run=null;const d=await read(R[0].h,R[R.length-1].end),dv=new DataView(d.buffer);for(const x of R){const p=at(dv,x.h-R[0].h);if(p+x.cs>d.length)throw new Error('this file is damaged');x.raw=d.subarray(p,p+x.cs)}};
-  for(const x of S){if(ZIPV.test(x.name)||x.cs>ZIPBIG&&ZIPO.test(x.name)){await flush();continue}if(x.cs>ZIPBIG&&ZIPI.test(x.name)){x.pic=true;await flush();continue}if(run&&x.end-run[0].h>33554432)await flush();(run=run||[]).push(x)}await flush();
+  for(const x of S){if(out.test(x.name)||x.cs>ZIPBIG&&ZIPO.test(x.name)){await flush();continue}if(x.cs>ZIPBIG&&ZIPI.test(x.name)){x.pic=true;await flush();continue}if(run&&x.end-run[0].h>33554432)await flush();(run=run||[]).push(x)}await flush();
   for(const x of L)if(!x.name.endsWith('/'))m.set(x.name,x.raw?{how:x.how,crc:x.crc,size:x.size,raw:x.raw}:{how:0,crc:0,size:0,raw:new Uint8Array(0),pic:x.pic,out:{src,h:x.h,cs:x.cs,how:x.how,crc:x.crc,size:x.size}});
   return m}
 // the bytes of an entry that was left in the file
@@ -3995,7 +4001,7 @@ const pxFont=(()=>{let g,seen=new Map();const w=(f,b)=>{g.font=`72px ${f?`"${f.r
 const PXF=[[/^(helvetica|sf |san francisco|avenir|proxima|graphik|gotham|montserrat|lato|roboto|open sans|inter|futura|gill sans|optima|verdana|tahoma|trebuchet|segoe|aptos|calibri|lucida grande|geneva|hiragino sans)/i,['Arial','Liberation Sans','Helvetica Neue','Helvetica']],[/^(times|georgia|baskerville|garamond|palatino|didot|bodoni|cambria|hoefler|charter|new york|superclarendon|iowan)/i,['Georgia','Times New Roman','Liberation Serif']],[/^(menlo|monaco|courier|sf mono|consolas|andale)/i,['Consolas','Courier New','Menlo','Liberation Mono']],[/condensed|^impact|^din|^bebas|^oswald/i,['Arial Narrow','Impact','Arial','Liberation Sans']],[/^(pingfang|heiti|stheiti|hiragino sans gb|songti)/i,['Microsoft YaHei','PingFang SC']],[/^(geeza|al nile|baghdad|damascus|al bayan)/i,['Segoe UI','Tahoma','Geeza Pro']]];
 function pxFonts(doc,miss){for(const t of ['latin','ea','cs','buFont','sym'])for(const e of [...doc.getElementsByTagNameNS(PX.A,t)]){const n=e.getAttribute('typeface');if(!n||pxFont(n))continue;const m=PXF.find(x=>x[0].test(n)),to=m&&m[1].find(pxFont)||pxFont(n.split(' ').slice(0,-1).join(' '))&&n.split(' ').slice(0,-1).join(' ')||['Arial','Liberation Sans'].find(pxFont);if(t!=='buFont')miss.add(n);if(to)e.setAttribute('typeface',to)}}
 async function pptxSteps(src,say){
-  const Z=await zipRead(src),D=new DOMParser(),S=new XMLSerializer(),text=async p=>{const f=Z.get(p);return f?new TextDecoder().decode(await zipGet(f)):null},xml=async p=>{const t=await text(p);if(t===null)return null;const d=D.parseFromString(t.replace(/^\uFEFF/,''),'application/xml');if(d.getElementsByTagName('parsererror').length)throw new Error('part of this file can\'t be read');return d},str=d=>{const t=S.serializeToString(d);return t.startsWith('<?xml')?t:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t};
+  const Z=src instanceof Map?src:await zipRead(src),D=new DOMParser(),S=new XMLSerializer(),text=async p=>{const f=Z.get(p);return f?new TextDecoder().decode(await zipGet(f)):null},xml=async p=>{const t=await text(p);if(t===null)return null;const d=D.parseFromString(t.replace(/^\uFEFF/,''),'application/xml');if(d.getElementsByTagName('parsererror').length)throw new Error('part of this file can\'t be read');return d},str=d=>{const t=S.serializeToString(d);return t.startsWith('<?xml')?t:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t};
   const top=await xml('_rels/.rels'),main=relTo('',xAll(top,'Relationship').find(r=>/\/officeDocument$/.test(r.getAttribute('Type'))).getAttribute('Target')),pres=await xml(main),pr=await xml(relOf(main)),ct=await xml('[Content_Types].xml');
   const size=xAll(pres,'sldSz')[0],W=+size.getAttribute('cx'),H=+size.getAttribute('cy'),list=xAll(pres,'sldIdLst')[0],ids=xKids(list,'sldId'),rel=new Map(xAll(pr,'Relationship').map(r=>[r.getAttribute('Id'),r]));
   const miss=new Set();for(const p of [...Z.keys()])if(/^ppt\/(theme|slideMasters|slideLayouts)\/[^/]+\.xml$/.test(p)){const d=await xml(p),n=new Set();pxFonts(d,n);if(n.size)Z.set(p,zipNew(str(d)))}
@@ -4060,8 +4066,9 @@ function pxGhost(p){
 let knLib;const knLoad=()=>knLib||(knLib=import(new URL('vendor/keynote/keynote.mjs',document.baseURI).href).catch(e=>{knLib=null;throw e}));
 const KNU=12700,knE=v=>Math.round((+v||0)*KNU),knX=s=>String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const KN_NS=`xmlns:a="${PX.A}" xmlns:r="${PX.R}" xmlns:p="${PX.P}"`;
-async function keynoteToPptx(buf){
-  const {Presentation,has,typeOf}=await knLoad(),deck=Presentation.fromBytes(new Uint8Array(buf)),pk=deck.package,Z=new Map(),notes=new Set(),W=deck.size.width,H=deck.size.height;KN_SIZE=[W,H];
+// Its pictures and videos stay in the file, as with PowerPoint: only the rest of it is read
+async function keynoteToPptx(from){
+  const {Presentation,has,typeOf}=await knLoad(),K=await zipRead(from,/^Data\//),deck=Presentation.fromBytes(zipWrite(new Map([...K].filter(([,f])=>!f.out)))),pk=deck.package,Z=new Map(),notes=new Set(),W=deck.size.width,H=deck.size.height;KN_SIZE=[W,H];
   const put=(p,t)=>Z.set(p,zipNew(typeof t==='string'?'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t:t)),get=r=>r&&r.identifier!==undefined&&pk.has(Number(r.identifier))?pk.get(Number(r.identifier)):null,h=(m,n)=>!!m&&has(m,n);
   const types=new Map(),over=[];let nMedia=0,nChart=0;
   /* styles: a value from the style itself, else from the one it is based on, and so on */
@@ -4077,14 +4084,14 @@ async function keynoteToPptx(buf){
   const col=(c,op=1)=>{const a=(h(c,'a')?c1(c.a):1)*op;return `<a:srgbClr val="${hex(...rgb(c))}">${a<.995?`<a:alpha val="${Math.round(a*100000)}"/>`:''}</a:srgbClr>`},solid=(c,op)=>`<a:solidFill>${col(c,op)}</a:solidFill>`;
   /* pictures and other data in the package */
   const infos=new Map((pk.metadata.datas||[]).map(d=>[Number(d.identifier),d]));
-  const data=ref=>{if(!ref||ref.identifier===undefined)return null;const d=infos.get(Number(ref.identifier)),n=d&&(h(d,'file_name')?d.file_name:d.preferred_file_name);if(!n)return null;for(const p of ['Data/'+n,n])try{const b=pk.readFile(p);if(b&&b.length)return {name:n,bytes:b}}catch(e){}return null};
+  const data=ref=>{if(!ref||ref.identifier===undefined)return null;const d=infos.get(Number(ref.identifier)),n=d&&(h(d,'file_name')?d.file_name:d.preferred_file_name);if(!n)return null;const f=K.get('Data/'+n)||K.get(n);return f&&(f.out?f.out.cs:f.raw.length)?{name:n,f}:null};
   const made=new Map(),kind=b=>b[0]===0x89&&b[1]===0x50?'png':b[0]===0xff&&b[1]===0xd8?'jpeg':b[0]===0x47&&b[1]===0x49?'gif':b[0]===0x25&&b[1]===0x50?'pdf':'';
   async function picture(...refs){for(const ref of refs){const id=ref&&ref.identifier!==undefined?Number(ref.identifier):0;if(!id)continue;if(made.has(id)){if(made.get(id))return made.get(id);continue}
-      const d=data(ref);if(!d){made.set(id,null);continue}let b=d.bytes,k=kind(b);
+      const d=data(ref);if(!d){made.set(id,null);continue}let b=d.f.out?await zipOut(d.f.out):await zipGet(d.f),k=kind(b);const raw=b;
       if(k==='pdf')b=await knPdf(b);else if(!k)b=await knImage(b,d.name);if(b&&k!=='png'&&k!=='jpeg'&&k!=='gif')k='png';
-      if(!b){made.set(id,null);continue}const n=`ppt/media/image${++nMedia}.${k}`;put(n,b);types.set(k,'image/'+k);made.set(id,n);return n}
+      if(!b){made.set(id,null);continue}const n=`ppt/media/image${++nMedia}.${k}`;if(b===raw&&b.length>ZIPBIG&&d.f.out)Z.set(n,Object.assign({},d.f,{pic:true}));else put(n,b);types.set(k,'image/'+k);made.set(id,n);return n}
     return null}
-  function file(ref,ct){const id=Number(ref.identifier);if(made.has(id))return made.get(id);const d=data(ref);if(!d){made.set(id,null);return null}const x=(/\.(\w+)$/.exec(d.name)||[,'mov'])[1].toLowerCase(),n=`ppt/media/media${++nMedia}.${x}`;put(n,d.bytes);types.set(x,ct);made.set(id,n);return n}
+  function file(ref,ct){const id=Number(ref.identifier);if(made.has(id))return made.get(id);const d=data(ref);if(!d){made.set(id,null);return null}const x=(/\.(\w+)$/.exec(d.name)||[,'mov'])[1].toLowerCase(),n=`ppt/media/media${++nMedia}.${x}`;Z.set(n,d.f);types.set(x,ct);made.set(id,n);return n}
   /* fills, outlines, shadows */
   async function fill(f,op,S,w,hh){
     if(!f)return '<a:noFill/>';if(h(f,'color'))return solid(f.color,op);
@@ -4228,7 +4235,7 @@ async function keynoteToPptx(buf){
   put('_rels/.rels',`<Relationships xmlns="${PX.L}"><Relationship Id="rId1" Type="${RT}officeDocument" Target="ppt/presentation.xml"/></Relationships>`);
   over.push(['/ppt/presentation.xml',P+'presentation.main+xml'],['/ppt/slideMasters/slideMaster1.xml',P+'slideMaster+xml'],['/ppt/slideLayouts/slideLayout1.xml',P+'slideLayout+xml'],['/ppt/theme/theme1.xml','application/vnd.openxmlformats-officedocument.theme+xml']);
   put('[Content_Types].xml',`<Types xmlns="${PX.T}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...types].map(([x,t])=>`<Default Extension="${x}" ContentType="${t}"/>`).join('')}${over.map(([p,t])=>`<Override PartName="${p}" ContentType="${t}"/>`).join('')}</Types>`);
-  return {data:zipWrite(Z),notes:[...notes],slides:L.length}}
+  return {Z,notes:[...notes],slides:L.length}}
 // all messages below m that answer to f
 function knFirst(m,f,R=[],d=0){if(!m||typeof m!=='object'||d>14||m instanceof Uint8Array)return R;if(!Array.isArray(m)&&f(m)){R.push(m);return R}for(const k of Object.keys(m))knFirst(m[k],f,R,d+1);return R}
 // a path that is just the rectangle around it
@@ -4360,13 +4367,12 @@ async function dkRun(key,s,l,warm){
 const dkPrep=new Map();
 async function dkPlay(r,key,s,l,f,fail){
   const name=l.deck||f.name,key_=/\.key$/i.test(name),x=key_||/\.(pptx|ppsx)$/i.test(name),at=f.h?{hash:f.h}:{path:f.__path||window.stagewall.filePath(f)};
-  // where it is read from: the file itself, by its address on this computer. (A Keynote file is read whole: it is made into another one)
+  // where it is read from: the file itself, by its address on this computer
   const src=f instanceof Blob?f:f.h?`http://127.0.0.1:47812/cache/${f.h}`:f.__url;if(!await dkApi().here(at))return fail('Waiting for the file…',true);if(r.dead)return;
-  if(key_&&f.size>1e9)return fail('This Keynote file is too large ('+(f.size/1e9).toFixed(1)+' GB). Export it from Keynote as PowerPoint and add that');
   let q=null;const id=f.h||(f.__path||f.name)+'|'+f.size+'|'+f.lastModified;
   if(x){r.prep=id;
     // (once for all who ask: a large file takes a while, and the scenario can change meanwhile)
-    if(!dkPrep.has(id)){dkPrep.set(id,(async()=>{const k=key_?await keynoteToPptx(await dkApi().bytes(at)):null,q=await pptxSteps(k?new Blob([k.data]):src,(n,of)=>{for(const o of [...DK.on.values(),...DK.warm.values()])if(o.prep===id&&!o.ok&&!o.err)o.say=`Opening in StageWall… (picture ${n} of ${of})`});if(k&&k.notes.length)q.note='different from Keynote: '+k.notes.join(', ');return q})());if(dkPrep.size>4)dkPrep.delete(dkPrep.keys().next().value)}
+    if(!dkPrep.has(id)){dkPrep.set(id,(async()=>{const k=key_?await keynoteToPptx(src):null,q=await pptxSteps(k?k.Z:src,(n,of)=>{for(const o of [...DK.on.values(),...DK.warm.values()])if(o.prep===id&&!o.ok&&!o.err)o.say=`Opening in StageWall… (picture ${n} of ${of})`});if(k&&k.notes.length)q.note='different from Keynote: '+k.notes.join(', ');return q})());if(dkPrep.size>4)dkPrep.delete(dkPrep.keys().next().value)}
     {try{q=await dkPrep.get(id)}catch(e){dkPrep.delete(id);console.error('deck prepare',e);if(key_)return fail(/keynote.*folder|central|zip|damaged|not a/i.test(String(e.message))?'This Keynote file can\'t be read. Open it in Keynote, save it again and add it once more':'This Keynote file can\'t be read ('+(e.message||e)+')');if(f.size>1e9)return fail('This large presentation can\'t be read ('+(e.message||e)+')');r.note='click animations are left out'}}if(q)r.note=[q.fonts&&q.fonts.length?'fonts missing on this computer: '+q.fonts.slice(0,6).join(', '):'',q.note||''].filter(Boolean).join(' · ');if(r.dead)return}
   // it moves at 1080p at most; a slide that stands still is drawn at the size of the screen
   const R=q&&q.ratio||16/9,box=(W,H)=>{const w=Math.min(W,H*R);return [Math.round(w/2)*2,Math.round(w/R/2)*2]},W=resW(s),H=resH(s),k=Math.max(1,1280/W/1,0),lo=box(Math.min(1920,Math.max(1280,W*k)),1080),hi=box(Math.min(4096,W),Math.min(2304,Math.max(H,W/R)));
