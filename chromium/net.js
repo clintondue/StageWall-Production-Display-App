@@ -403,6 +403,11 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
   /* ---------- display computer ---------- */
   if (cfg.mode === 'display') {
     const found = new Map(); // director id → {name, host, port, seen}
+    // what this display plays now, told to the others with every announcement: one that restarted without Production follows them.
+    // Signed with something only displays that have this very show know
+    let play = null; ipcMain.on('disp-play', (_e, p) => { play = p && typeof p.key === 'string' ? p : null; });
+    const playSig = (s) => crypto.createHmac('sha256', play.key).update(s).digest('hex').slice(0, 32);
+    const playNow = () => { if (!play || !play.on || Date.now() - play.at > 5000) return {}; const { key, on, at, ...p } = play; if (p.playing) p.T += (Date.now() - at) / 1000; const s = Buffer.from(JSON.stringify(p)).toString('base64'); return { play: s, playSig: playSig(s) }; };
     let mine = { id: '', name: '' }; // the Director this display is connected to (set by the page)
     // the Production that may command it: { id, name, pub }, and others that gave the show network password (a backup). Kept in the settings file
     const nonce = PAIR.nonces(); let sess = null; const owner = () => cfg.owner || null;
@@ -415,14 +420,16 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     const sock = udp();
     sock.on('error', (e) => send('disp-error', 'Can\'t use UDP port ' + BEACON_PORT + ' to talk to the Director: ' + e.message));
     sock.on('message', (buf, rinfo) => {
-      try { const m = plain(JSON.parse(buf.toString())); if (m.sw !== 'stagewall' || m.role !== 'director' || !isLocal(rinfo.address)) return;
+      try { const m = plain(JSON.parse(buf.toString())); if (m.sw !== 'stagewall' || !isLocal(rinfo.address)) return;
+        if (m.role === 'display' && m.id !== cfg.id && play && typeof m.play === 'string' && m.playSig === playSig(m.play)) return send('disp-peer', Object.assign(plain(JSON.parse(Buffer.from(m.play, 'base64'))), { id: String(m.id), rx: Date.now() }));
+        if (m.role !== 'director') return;
         const was = found.get(m.id); found.set(m.id, { id: m.id, name: String(m.name || 'Director').slice(0, 60), host: rinfo.address, port: +m.port || HTTP_PORT, seen: Date.now() });
         if (!was || was.host !== rinfo.address) send('disp-directors', [...found.values()]);
       } catch (e) {}
     });
     sock.bind(BEACON_PORT, () => { try { sock.setBroadcast(true); } catch (e) {} });
     // announce this display once a second, so every StageWall Production on the network lists it
-    setInterval(() => beaconTo(sock, { sw: 'stagewall', role: 'display', id: cfg.id, name: cfg.name, os: info().os, port: DISPLAY_PORT, dir: mine.id, dirName: mine.name, app: app.getName(), hn: os.hostname() }), 1000);
+    setInterval(() => beaconTo(sock, { sw: 'stagewall', role: 'display', id: cfg.id, name: cfg.name, os: info().os, port: DISPLAY_PORT, dir: mine.id, dirName: mine.name, app: app.getName(), hn: os.hostname(), ...playNow() }), 1000);
     setInterval(() => { let ch = false; for (const [k, d] of found) if (Date.now() - d.seen > 6000) { found.delete(k); ch = true; } if (ch) send('disp-directors', [...found.values()]); }, 2000);
     ipcMain.handle('disp-directors', () => [...found.values()]);
     // show network password: a Director must give it once to add this display computer ('' takes it away)

@@ -109,6 +109,8 @@ contextBridge.exposeInMainWorld('stagewall', {
     onConnect: (cb) => { ipcRenderer.on('disp-connect', (_e, d) => cb(d)); },
     onRelease: (cb) => { ipcRenderer.on('disp-release', (_e, d) => cb(d)); },
     state: (st) => ipcRenderer.send('disp-state', st),
+    play: (p) => ipcRenderer.send('disp-play', p),
+    onPeer: (cb) => { ipcRenderer.on('disp-peer', (_e, p) => cb(p)); },
     lastGet: () => ipcRenderer.invoke('disp-last-get'),
     lastSet: (s) => ipcRenderer.send('disp-last-set', s),
     fetch: (p) => ipcRenderer.invoke('disp-fetch', p),

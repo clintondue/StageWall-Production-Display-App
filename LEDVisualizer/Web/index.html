@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-cVJ3fqfjv2rfiaa+YcxDbo8DGeou1Ppx8QARU7oVd0o='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-B6c6YBbnOGWsIycTt30FK2UWCsvu99HElzKoGW/cMCA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -6278,30 +6278,58 @@ function netOwnVolume(st){if(!st)return st;const v=NET.tvol??1;st.avol=v;st.amut
 function netApplyState(st){const j=JSON.stringify(st);if(j===NET.stateJ)return;NET.stateJ=j;load(netOwnVolume(netStay(st)));lySplit();netApplyAssign();netScreen();clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),600)}
 /* The last show: a display keeps the show it plays on its disk. When it starts again and Production doesn't answer, it plays that show
    by itself, at the place where it would be now, so it also fits the displays that played on. Production takes over again as always.
-   Only within an hour: the next morning a wall must not start by surprise. A display removed from Production forgets it. */
+   Only within an hour: the next morning a wall must not start by surprise. A display removed from Production forgets it.
+   Another display that still plays the same show knows better: then it follows that one, at any hour, until Production is back. */
 const LAST_MAX=3600000,netOwned=()=>{try{return !!localStorage.getItem('ledviz-netdir')}catch(e){return false}};
 function lastPos(p){const t=p.T+(p.playing?Math.max(0,Date.now()-p.at)/1000:0),n=p.out-p.tin;return p.loop&&n>0&&t>=p.out?p.tin+(t-p.tin)%n:Math.min(t,p.out)}
+const lastNow=()=>{const e=act()?.end||'loop';return {active:state.active,playing,T,at:Date.now(),tin:state.tin||0,out:tOut(),loop:e!=='once'&&e!=='jump',lvl:MASTER.lvl.to,bo:MASTER.bo.to}};
+const peerKey=(dir,man)=>JSON.stringify([dir,man.name||'',man.mh||'']);
+// what the others hear: up = how long it has been playing without a restart
+function netTellPeers(p){NET.upAt=NET.upAt||performance.now();NET.api.play({key:peerKey(localStorage.getItem('ledviz-netdir'),NET.man),on:true,at:p.at,active:p.active,playing:p.playing,T:p.T,lvl:p.lvl,bo:p.bo,up:Math.round(performance.now()-NET.upAt)})}
+function netPeer(m){if(typeof m.active!=='string'||![m.T,m.up,m.lvl,m.bo].every(Number.isFinite))return;NET.peers=NET.peers||new Map();if(NET.peers.get(m.id)?.up===m.up)return; // (each arrives twice)
+  NET.peers.set(m.id,m);netFollowPeer()}
+// restarted without Production: follow the display that has played longest. first: at once, where it is
+function netFollowPeer(first){
+  if(NET.loadedRev!==.5||NET.conn==='on')return false;
+  const up=performance.now()-NET.upAt,me=NET.info.id,m=[...(NET.peers||new Map()).values()].filter(x=>Date.now()-x.rx<6000&&(x.up>up+1500||x.up>up-1500&&x.id<me)).sort((a,b)=>b.up-a.up)[0];
+  if(!m||!state.scenarios.some(c=>c.id===m.active))return false;
+  NET.peerOn=true;
+  // (at the end of a scenario one of the two is a moment earlier: a change counts when it is said twice)
+  if(m.active!==state.active){if(!first&&NET.peerWant!==m.active){NET.peerWant=m.active;return true}switchScn(m.active);first=true}
+  NET.peerWant='';
+  if(m.lvl!==MASTER.lvl.to||m.bo!==MASTER.bo.to)masterApply({lvl:m.lvl,bo:m.bo},0);
+  if(playing!==!!m.playing){playing=!!m.playing;$('b-play').textContent=playing?'❚❚':'▶';syncVideos();first=true}
+  const n=lastNow(),t=lastPos(Object.assign(n,{T:m.T,at:m.rx})),d=Math.abs(T-t);
+  if(!first&&n.loop&&n.out-n.tin-d<1)return true; // one of the two has just begun again
+  if(first||d>1.2){T=t;seekAll(T);dirty=true}else if(d>.02){T=t;dirty=true}
+  return true;
+}
 function netLastSave(){
-  if(!NET.loadedRev||NET.loading||!NET.man||!NET.stateJ||!netOwned())return;
-  const e=act()?.end||'loop',p={active:state.active,playing,T,at:Date.now(),tin:state.tin||0,out:tOut(),loop:e!=='once'&&e!=='jump',lvl:MASTER.lvl.to,bo:MASTER.bo.to};
+  if(!NET.loadedRev)return; // (netLastPlay may be listening for others)
+  if(NET.loading||!NET.man||!NET.stateJ||!netOwned())return NET.api.play(null);
+  const p=lastNow();netTellPeers(p);
   const k=[NET.man,NET.stateJ,JSON.stringify(NET.assign||{}),p.active,p.playing,p.tin,p.out,p.loop,p.lvl,p.bo],L=NET.last;
   if(L&&p.at-L.p.at<60000&&k.every((x,i)=>x===L.k[i])){const d=Math.abs(lastPos(L.p)-T);if(Math.min(d,Math.abs(p.out-p.tin-d))<.15)return}
   NET.last={k,p};NET.api.lastSet({dir:localStorage.getItem('ledviz-netdir'),base:NET.base,name:NET.dirName,man:Object.assign({},NET.man,{state:null}),st:NET.stateJ,assign:NET.assign||{},disp:OUT.displays.map(d=>String(d.id)),p});
 }
 async function netLastPlay(){
   const no=()=>NET.conn==='on'||NET.loadedRev||NET.loading;if(no())return;
-  const L=await NET.api.lastGet();if(no()||!L||!L.man||!L.st||!L.p||Math.abs(Date.now()-L.p.at)>LAST_MAX)return;
+  const L=await NET.api.lastGet();if(no()||!L||!L.man||!L.st||!L.p)return;
+  // does another display play this show? They say so every second
+  NET.api.play({key:peerKey(L.dir,L.man)});for(let i=0;i<10&&!(NET.peers&&NET.peers.size);i++){await new Promise(r=>setTimeout(r,250));await NET.api.directors()} // (an answer comes after what was sent before it, also when this page is busy)
+  if(no())return;
+  if(!(NET.peers&&NET.peers.size)&&Math.abs(Date.now()-L.p.at)>LAST_MAX){NET.peers=null;clearTimeout(NET.lastT);NET.lastT=setTimeout(()=>netLastPlay().catch(()=>{}),5000);return}
   if(!netOwned())try{localStorage.setItem('ledviz-netdir',L.dir)}catch(e){} // (that note reaches the disk later than this file)
   if(!NET.base)NET.base=L.base;if(!NET.dirName)NET.dirName=L.name;
   NET.man=L.man;NET.loadedMh=L.man.mh||'';NET.showName=L.man.name||'';NET.els=NET.els||new Map();NET.aus=NET.aus||new Map();NET.have=NET.have||new Set();
   NET.loadedRev=.5; // no show of Production has this number, so it says itself whether this is still the one
   // (a system may have given its displays new names: then by their order)
   const here=OUT.displays.map(d=>String(d.id));NET.assign=Object.fromEntries(Object.entries(L.assign||{}).map(([s,d])=>[s,here.includes(String(d))?d:here[(L.disp||[]).indexOf(String(d))]]).filter(([,d])=>d));
-  masterApply({lvl:L.p.lvl,bo:L.p.bo},0);netApplyState(JSON.parse(L.st));
+  NET.upAt=performance.now();masterApply({lvl:L.p.lvl,bo:L.p.bo},0);netApplyState(JSON.parse(L.st));if(netFollowPeer(true)){netScreen();return}
   if(L.p.active!==state.active&&state.scenarios.some(c=>c.id===L.p.active))switchScn(L.p.active);
   T=lastPos(L.p);playing=!!L.p.playing;$('b-play').textContent=playing?'❚❚':'▶';seekAll(T);syncVideos();dirty=true;netScreen();
   // (while the videos open, the clock waits for them: back to its place once they run)
-  for(let s=1;s<=10;s++)setTimeout(()=>{if(NET.loadedRev!==.5||!playing||netLed()||state.active!==L.p.active)return;const t=lastPos(L.p);if(Math.abs(T-t)>.1&&t<L.p.out-.3){T=t;netSeekIfOff(T);dirty=true}},s*1000);
+  for(let s=1;s<=10;s++)setTimeout(()=>{if(NET.loadedRev!==.5||NET.peerOn||!playing||netLed()||state.active!==L.p.active)return;const t=lastPos(L.p);if(Math.abs(T-t)>.1&&t<L.p.out-.3){T=t;netSeekIfOff(T);dirty=true}},s*1000);
 }
 // a Go for an exact moment, by Production's clock
 function netGoAt(m){
@@ -6518,7 +6546,7 @@ async function netDisplayBoot(){
   NET.api.onPower(a=>{NET.err='';NET.power=({update:'Updating StageWall Display from StageWall Production…',relaunch:'Relaunching StageWall Display…',restart:'The Director asked this computer to restart. Restarting…',shutdown:'The Director asked this computer to shut down. Shutting down…'})[a];netScreen()});
   NET.api.onConnect(d=>{try{localStorage.setItem('ledviz-netdir',d.id)}catch(e){}if(NET.es&&NET.dirId===d.id&&NET.conn==='on')return;NET.api.set({director:''}).then(i=>{NET.info=i});netConnect('http://'+d.host+':'+d.port,d.name)});
   NET.api.onRelease(d=>{if(NET.dirId&&d.id!==NET.dirId)return;try{localStorage.removeItem('ledviz-netdir')}catch(e){}
-    NET.last=null;NET.api.lastSet(null);NET.finding=null;if(NET.es){NET.es.close();NET.es=null}NET.conn='off';NET.dirId='';NET.dirName='';NET.num=0;try{localStorage.removeItem('ledviz-netnum')}catch(e){}NET.api.state({});NET.assign={};for(const id of [...OUT.wins.keys()])outClose(id);OUT.devs={};netScreen()});
+    NET.last=null;NET.api.lastSet(null);NET.api.play(null);NET.finding=null;if(NET.es){NET.es.close();NET.es=null}NET.conn='off';NET.dirId='';NET.dirName='';NET.num=0;try{localStorage.removeItem('ledviz-netnum')}catch(e){}NET.api.state({});NET.assign={};for(const id of [...OUT.wins.keys()])outClose(id);OUT.devs={};netScreen()});
   NET.api.onDirectors(l=>{NET.dirs=l||[];
     // the Director we follow moved to another address: follow it there
     const cur=NET.dirId&&NET.dirs.find(x=>x.id===NET.dirId);if(cur&&NET.conn!=='on'&&NET.base!=='http://'+cur.host+':'+cur.port)netFind('http://'+cur.host+':'+cur.port,cur.name);
@@ -6532,7 +6560,7 @@ async function netDisplayBoot(){
   // without Production (closed, minimized or lost) the show runs on this computer's clock, and the videos keep
   // being held to it: main and backup stay together, and no video stays at a correction speed
   setInterval(()=>{if(playing&&!netLed()&&!NET.loading)netVideoSync()},250);
-  setTimeout(()=>netLastPlay().catch(()=>{}),4000);setInterval(netLastSave,1000);
+  NET.api.onPeer(netPeer);setTimeout(()=>netLastPlay().catch(()=>{}),2500);setInterval(netLastSave,1000);
   setInterval(netStatusPost,2000);setInterval(netMediaUsage,10000);setTimeout(netMediaUsage,3000);setInterval(()=>{if(NET.conn==='on')netTimeSync()},10000);setInterval(()=>{if(NET.conn==='on'){netApplyClock();netScreen()}},1000);setInterval(()=>{if(NET.conn==='on'&&NET.goWait)netApplyClock()},100);
 }
 /* ---------- start ---------- */
