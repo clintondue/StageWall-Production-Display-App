@@ -35,16 +35,17 @@ class Show {
     if (this.p.hold) { this.held = true; this.prio(true); }
     kid.stdin.on('error', () => {}); kid.stderr.on('data', (x) => { err = (err + x).slice(-2000); });
     kid.stdout.on('data', (x) => this.data(x));
-    const gone = () => { const m = /"error":"([^"]*)"/.exec(err); this.failed(new Error(m ? m[1] : 'the presentation player stopped')); for (const f of this.wait.values()) f(null); this.wait.clear(); if (!this.dead) { this.dead = true; this.tell({ t: 'gone' }); } this.clean(); };
+    // ('gone' only once it is open: before that the answer to start() says why, and 'gone' would reach the page first and hide it)
+    const gone = (c, sig) => { const m = /"error":"([^"]*)"/.exec(err), why = this.why = `${m ? m[1] : 'the presentation player stopped'} (${c instanceof Error ? c.message : sig || 'code ' + c})`; this.failed(new Error(why)); for (const f of this.wait.values()) f(null); this.wait.clear(); if (!this.dead) { this.dead = true; if (this.up) this.tell({ t: 'gone', why }); } this.clean(); };
     kid.on('exit', gone); kid.on('error', gone);
     const t = setTimeout(() => { this.failed(new Error('it took too long to open')); this.close(); }, 90000);
     if (file) fs.createReadStream(file, { highWaterMark: 1 << 20 }).on('error', (e) => { this.failed(e); this.close(); }).pipe(kid.stdin, { end: false }); else for (const b of parts) kid.stdin.write(b);
     const r = await ready; clearTimeout(t);
     this.count = r.parts.length; this.k = Math.max(0, Math.min((this.p.scene ? this.steps.length : this.count) - 1, this.first(this.p.at || 1)));
     // scene: the page draws the slides and moves what is on them. This only keeps the place and draws the pieces it asks for (`paint`)
-    if (this.p.scene) { this.area = { width: r.width, height: r.height }; this.tell(this.at()); return { slides: this.slides() }; }
-    if (!(await this.pr('start', { pixelWidth: this.w, pixelHeight: this.h, part: this.k })).ok) throw new Error('its slide show didn\'t start');
-    this.cmdAt = Date.now(); this.loop(); return { slides: this.slides() };
+    if (this.p.scene) { this.area = { width: r.width, height: r.height }; this.up = true; this.tell(this.at()); return { slides: this.slides() }; }
+    if (!(await this.pr('start', { pixelWidth: this.w, pixelHeight: this.h, part: this.k })).ok) throw new Error(this.why || 'its slide show didn\'t start');
+    this.up = true; this.cmdAt = Date.now(); this.loop(); return { slides: this.slides() };
   }
   // frames: two lengths (big endian), a JSON text, then pixels
   data(x) {
