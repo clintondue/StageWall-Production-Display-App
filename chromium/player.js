@@ -40,7 +40,9 @@ class Show {
     const t = setTimeout(() => { this.failed(new Error('it took too long to open')); this.close(); }, 90000);
     if (file) fs.createReadStream(file, { highWaterMark: 1 << 20 }).on('error', (e) => { this.failed(e); this.close(); }).pipe(kid.stdin, { end: false }); else for (const b of parts) kid.stdin.write(b);
     const r = await ready; clearTimeout(t);
-    this.count = r.parts.length; this.k = Math.max(0, Math.min(this.count - 1, this.first(this.p.at || 1)));
+    this.count = r.parts.length; this.k = Math.max(0, Math.min((this.p.scene ? this.steps.length : this.count) - 1, this.first(this.p.at || 1)));
+    // scene: the page draws the slides and moves what is on them. This only keeps the place and draws the pieces it asks for (`paint`)
+    if (this.p.scene) { this.area = { width: r.width, height: r.height }; this.tell(this.at()); return { slides: this.slides() }; }
     if (!(await this.pr('start', { pixelWidth: this.w, pixelHeight: this.h, part: this.k })).ok) throw new Error('its slide show didn\'t start');
     this.cmdAt = Date.now(); this.loop(); return { slides: this.slides() };
   }
@@ -59,9 +61,11 @@ class Show {
   pr(action, x) { return this.ask(Object.assign({ op: 'presentation', action }, x)); }
   slides() { return this.steps ? this.p.slides : this.count; }
   first(n) { if (!this.steps) return n - 1; const i = this.steps.findIndex((s) => s.slide >= n); return i < 0 ? this.steps.length - 1 : i; }
-  at() { const s = this.steps && this.steps[this.k]; return { t: 'at', slide: s ? s.slide : this.k + 1, slides: this.slides(), step: this.k }; }
+  at() { const s = this.steps && this.steps[this.k]; return { t: 'at', slide: s ? s.slide : this.k + 1, slides: this.slides(), step: this.k, how: this.how }; }
   report() { const a = this.at(), j = a.slide + '/' + a.step; if (j !== this.said) { this.said = j; this.tell(a); } }
-  async to(k) { k = Math.max(0, Math.min(this.count - 1, k)); clearTimeout(this.auto); this.k = this.want = k; this.seen = 0; this.fade = this.steps && this.steps[k].dur || 0; this.cmdAt = Date.now(); this.still = false; this.said = ''; await this.sharp(false); await this.pr('goto', { part: k }); this.report(); this.wake(); }
+  async to(k, how) {
+    if (this.p.scene) { this.k = Math.max(0, Math.min(this.steps.length - 1, k)); this.how = how || 'next'; this.tell(this.at()); return; }
+    k = Math.max(0, Math.min(this.count - 1, k)); clearTimeout(this.auto); this.k = this.want = k; this.seen = 0; this.fade = this.steps && this.steps[k].dur || 0; this.cmdAt = Date.now(); this.still = false; this.said = ''; await this.sharp(false); await this.pr('goto', { part: k }); this.report(); this.wake(); }
   // the next step comes by itself ("after previous"), but never in the middle of a transition: that would start again from the slide before.
   // It is counted from the first picture of this step (`seen`), and the first one of a slide from the end of its transition
   plan() {
@@ -70,17 +74,22 @@ class Show {
     this.auto = setTimeout(go, Math.max(0, due - Date.now()));
   }
   async cmd(c) {
-    if (this.steps) { if (c === 'next') { if (this.k < this.count - 1) return this.to(this.k + 1); return; }
-      if (c === 'prev') { let k = this.k - 1; while (k > 0 && this.steps[k + 1] && this.steps[k + 1].auto != null) k--; return this.k > 0 ? this.to(k) : undefined; }
-      if (typeof c === 'object' && c) return this.to(c.step | 0); return this.to(this.first(Math.max(1, Math.round(+c) || 1))); }
+    if (this.steps) { if (c === 'next') { if (this.k < (this.p.scene ? this.steps.length : this.count) - 1) return this.to(this.k + 1); return; }
+      if (c === 'prev') { let k = this.k - 1; while (k > 0 && this.steps[k + 1] && this.steps[k + 1].auto != null) k--; return this.k > 0 ? this.to(k, 'back') : undefined; }
+      if (typeof c === 'object' && c) return this.to(c.step | 0, c.how || 'back'); return this.to(this.first(Math.max(1, Math.round(+c) || 1))); }
     this.cmdAt = Date.now(); if (typeof c === 'object' && c) c = (c.step | 0) + 1;
     if (c === 'next' && this.ended) return; await this.pr(c === 'next' ? 'next' : c === 'prev' ? 'previous' : 'goto', { part: Math.max(0, Math.min(this.count - 1, Math.round(+c) - 1 || 0)) }); this.wake();
+  }
+  // one slide as a picture, for the page. The first line of pixels all around is the edge of the page: it stays out
+  async paint(part, w, h) {
+    if (this.dead || !this.area || !(w > 0 && h > 0 && w * h <= 16777216)) return null; const { width, height } = this.area, x = Math.ceil(width / w * 1.5), y = Math.ceil(height / h * 1.5);
+    const f = await this.ask({ op: 'paint', x, y, width: width - 2 * x, height: height - 2 * y, part: part | 0, pixelWidth: w | 0, pixelHeight: h | 0 }); return f.ok && f.px && f.px.length ? { w: f.pixelWidth, h: f.pixelHeight, px: f.px } : null;
   }
   // a slide that stands still is drawn once more at the screen's full size
   async sharp(on) { if (!this.p.big || !!on === !!this.isBig) return; this.isBig = on; const [w, h] = on ? this.p.big : [this.p.w, this.p.h]; if ((await this.pr('resize', { pixelWidth: w, pixelHeight: h })).ok) { this.w = w; this.h = h; } }
   // held: open and waiting at its first step, drawn and then asleep, so Go shows it at once
   async hold(on) {
-    if (this.dead || this.held === on) return; this.held = on; this.prio(on); clearTimeout(this.auto);
+    if (this.dead || this.held === on) return; this.held = on; this.prio(on); clearTimeout(this.auto); if (this.p.scene) { this.k = 0; this.how = on ? 'back' : 'next'; this.tell(this.at()); return; }
     if (on ? this.k !== 0 : this.k !== 0 || this.steps && this.steps[0] && this.steps[0].adv) return this.steps ? this.to(0) : this.cmd(1);
     this.cmdAt = Date.now(); this.said = ''; this.still = false; this.seen = this.fade = 0; this.report(); this.wake();
   }
@@ -125,6 +134,7 @@ module.exports = {
   hold: (id, on) => { const s = shows.get(id); if (s) return s.hold(!!on); },
   // how many files may be open at once on this computer (each takes about 300 MB)
   room: () => Math.max(2, Math.min(8, Math.floor(os.totalmem() / 1073741824 / 3))),
+  paint: (id, part, w, h) => { const s = shows.get(id); return s ? s.paint(part, w, h) : null; },
   ack: (id) => { const s = shows.get(id); if (s) s.ack(); },
   stop: (id) => { const s = shows.get(id); if (s) { shows.delete(id); s.close(); } },
   all: () => { for (const s of shows.values()) { s.dead = true; try { s.kid.kill('SIGKILL'); } catch (e) {} if (s.dir) try { fs.rmSync(s.dir, { recursive: true, force: true }); } catch (e) {} } shows.clear(); },

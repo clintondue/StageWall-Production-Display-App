@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('stagewall', {
     onProgress: (cb) => { ipcRenderer.on('conv-progress', (_e, m) => cb(m)); },
   },
   deck: { can: () => ipcRenderer.invoke('deck-can'), start: (p) => ipcRenderer.invoke('deck-start', p), cmd: (id, c) => ipcRenderer.invoke('deck-cmd', id, c), stop: (id) => ipcRenderer.invoke('deck-stop', id),
-    hold: (id, on) => ipcRenderer.invoke('deck-hold', id, on), here: (p) => ipcRenderer.invoke('deck-here', p), part: (id, b, first) => ipcRenderer.invoke('deck-part', id, b, first), onFrame: (cb) => { ipcRenderer.on('deck-frame', (_e, m, px) => { try { cb(m, px); } finally { ipcRenderer.send('deck-ack', m.id); } }); },
+    hold: (id, on) => ipcRenderer.invoke('deck-hold', id, on), paint: (id, part, w, h) => ipcRenderer.invoke('deck-paint', id, part, w, h), here: (p) => ipcRenderer.invoke('deck-here', p), part: (id, b, first) => ipcRenderer.invoke('deck-part', id, b, first), onFrame: (cb) => { ipcRenderer.on('deck-frame', (_e, m, px) => { try { cb(m, px); } finally { ipcRenderer.send('deck-ack', m.id); } }); },
     source: (id) => ipcRenderer.invoke('deck-source', id), on: (cb) => { ipcRenderer.on('deck', (_e, m) => cb(m)); } },
   slides: { pdf: (p) => ipcRenderer.invoke('slides-pdf', p), can: () => ipcRenderer.invoke('slides-can') },
   prj: {

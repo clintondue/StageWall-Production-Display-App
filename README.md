@@ -222,16 +222,17 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 
 **PowerPoint files play inside StageWall. PowerPoint doesn't have to be installed.** StageWall has its own presentation player (LibreOffice's slide engine), without a window of its own. Every display computer plays the file itself, and all of them stay on the same step.
 
-- **→ goes to the next click**, as in PowerPoint: slide transitions, shapes and bullets that come and go one by one, and slides with timings.
+- **The animations and transitions in the file play as they are written there**: what moves, from where, how long, and whether it waits for a click or starts by itself. That goes for .pptx, .ppsx and .key files. Each thing on a slide is drawn once and then moved by the graphics card.
+- **→ goes to the next click**, as in PowerPoint. Slides with a time go on by themselves.
 - **It shows at once on Go.** Every computer opens the presentations of the coming scenarios ahead of time and keeps them waiting at slide 1. How many depends on its memory: about 2 with 8 GB, 5 with 16 GB, 8 with 32 GB. The layer says **Ready** in the inspector.
 - **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. Use MP4 (H.264), MP3 or WAV; other kinds don't play.
-- **Not everything looks the same as in PowerPoint.** Fly In, Zoom and similar effects become a fade, 3D transitions and Morph become a simple one, and emphasis effects (spin, pulse) are left out. Install the presentation's fonts on every display computer. Go through each file once before the show.
+- **Not everything looks exactly the same as in PowerPoint.** 3D transitions are drawn more simply, a few special ones (such as Vortex or Origami) become a fade or a flip, and effects that change a colour don't show. Older .ppt files play with simpler effects: save them as .pptx. Install the presentation's fonts on every display computer. Go through each file once before the show.
 - **When it must be exactly PowerPoint:** set **Play with** on the layer to **PowerPoint**. The real program then plays the file on every display computer that has it, and sends its live picture to those that don't. Its sound comes straight from that computer, not through StageWall's volume; if main and backup both run it, open only one at the mixer. PowerPoint must be activated, and on a Mac StageWall needs **Screen Recording** and **Automation** in System Settings ▸ Privacy & Security.
 
 **Keynote files play inside StageWall too, on Windows and Mac. Keynote doesn't have to be installed.** The .key file stays a Keynote file: it is kept in the project's `keynote` folder, sent to the display computers as it is, and opened there by StageWall itself.
 
 - Backgrounds, text and bullets, shapes, pictures, tables, charts, videos and sounds, builds (also bullet by bullet) and transitions are taken over. It works with files from Keynote 2013 and later.
-- **Not everything looks the same as in Keynote.** Magic Move, 3D transitions and most moving builds become a fade, action builds other than Move are left out, 3D charts and moving backgrounds stand flat or still. The layer says in the inspector what is different in your file.
+- **Not everything looks exactly the same as in Keynote.** Magic Move, builds and actions (move, rotate, scale, opacity) play. Particle effects such as Confetti or Sparkle become a fade, 3D charts and moving backgrounds stand flat or still. The layer says in the inspector what is different in your file.
 - **Fonts:** Mac fonts such as Helvetica Neue and SF Pro aren't on Windows; StageWall takes the nearest one and names the missing fonts in the inspector. Install the fonts on every display computer, or use one that all of them have.
 - **When it must be exactly Keynote:** set **Play with** on the layer to **Keynote**. A Mac on the show network with Keynote and StageWall Display then plays the file and sends its live picture to the others.
 - A Keynote file that is a folder: save it as a single file first (**File ▸ Advanced ▸ Change File Type**).
