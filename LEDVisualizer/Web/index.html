@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-B6c6YBbnOGWsIycTt30FK2UWCsvu99HElzKoGW/cMCA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-RZhLJEz0wJDfiGnpY9cQkk/brGv+qS7AmtEUQ/T5ttQ='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -7087,14 +7087,39 @@ function drawWave(au,cv){
   if(!au.peaks)return;g.fillStyle='#21c7a8';const n=au.peaks.length;
   for(let x=0;x<W;x++){const p=au.peaks[Math.floor(x/W*n)]||0,h=Math.max(1,p*H*.9);g.fillRect(x,(H-h)/2,1,h)}
 }
+/* The waveform of a sound, 1500 points. Unpacked, a sound takes five times its size in memory, so only a small file is read whole. A long
+   WAV (what every sound in a project is) is looked at in 1500 places; a long file of another kind gets no waveform. One file at a time */
+let PEAKQ=Promise.resolve();
+async function filePeaks(f){
+  const n=1500,pk=new Float32Array(n);
+  if(f.size>8e6)return wavPeaks(f,n,pk);
+  const b=await f.arrayBuffer(),AC=window.AudioContext||window.webkitAudioContext,ac=new AC();let ch;
+  try{ch=(await new Promise((res,rej)=>{const p=ac.decodeAudioData(b,res,rej);if(p&&p.then)p.then(res,rej)})).getChannelData(0)}finally{ac.close()}
+  const step=Math.max(1,Math.floor(ch.length/n));
+  for(let i=0;i<n;i++){let m=0;for(let j=i*step,e=Math.min(ch.length,j+step);j<e;j+=8){const v=Math.abs(ch[j]);if(v>m)m=v}pk[i]=m}
+  return pk;
+}
+async function wavPeaks(f,n,pk){
+  const read=async(a,b)=>{if(!f.__url)return new DataView(await f.slice(a,b).arrayBuffer());
+    const c=new AbortController(),r=await fetch(f.__url,{headers:{Range:`bytes=${a}-${b-1}`},cache:'no-store',signal:c.signal});if(r.status!==206){c.abort();throw new Error('no part of the file')}return new DataView(await r.arrayBuffer())};
+  const h=await read(0,12);if(h.getUint32(0)!==0x52494646||h.getUint32(8)!==0x57415645)return null; // RIFF … WAVE
+  let p=12,ch=0,bits=0,flt=false,at=0,len=0;
+  while(!at&&p+8<=f.size){const d=await read(p,Math.min(f.size,p+34)),id=d.getUint32(0),z=d.getUint32(4,true);
+    if(id===0x666d7420){const t=d.getUint16(8,true);ch=d.getUint16(10,true);bits=d.getUint16(22,true);flt=(t===0xfffe&&z>=26?d.getUint16(32,true):t)===3}
+    if(id===0x64617461){at=p+8;len=Math.min(z||Infinity,f.size-at)}p+=8+z+(z&1)}
+  const bps=bits/8,bpf=bps*ch,frames=Math.floor(len/bpf);if(!at||![2,3,4].includes(bps)||!(frames>0))return null;
+  const val=(d,q)=>flt?d.getFloat32(q,true):bps===2?d.getInt16(q,true)/32768:bps===3?d.getInt8(q+2)/128:d.getInt32(q,true)/2147483648;
+  const one=async i=>{const a=Math.floor(i*frames/n),k=Math.min(Math.floor((i+1)*frames/n)-a,2400);if(k<1)return;
+    const d=await read(at+a*bpf,at+(a+k)*bpf);let m=0;for(let j=0;j<k;j+=4){const v=Math.abs(val(d,j*bpf));if(v>m)m=v}pk[i]=m};
+  for(let i=0;i<n;i+=8)await Promise.all([...Array(Math.min(8,n-i))].map((_,k)=>one(i+k)));
+  return pk;
+}
 function makeAudio(f,direct){
   const el=new Audio();if(f.__url)el.crossOrigin='anonymous';el.src=f.__url||URL.createObjectURL(f);el.preload='auto';el.setAttribute('playsinline','');el.load();
   const au={el,name:f.name,file:f,peaks:null};
   el.onloadedmetadata=()=>{tickL=0;drawTl();if(curAudio()===au)seekAll(T)};
-  f.arrayBuffer().then(b=>{const AC=window.AudioContext||window.webkitAudioContext;const ac=new AC();return new Promise((res,rej)=>{const p=ac.decodeAudioData(b,res,rej);if(p&&p.then)p.then(res,rej)}).finally(()=>ac.close())}).then(buf=>{
-    const ch=buf.getChannelData(0),n=1500,step=Math.max(1,Math.floor(ch.length/n)),pk=new Float32Array(n);let mx=0;
-    for(let i=0;i<n;i++){let m=0;for(let j=i*step,e=Math.min(ch.length,j+step);j<e;j+=8){const v=Math.abs(ch[j]);if(v>m)m=v}pk[i]=m;if(m>mx)mx=m}
-    if(mx>0)for(let i=0;i<n;i++)pk[i]/=mx;au.peaks=pk;if(curAudio()===au)drawWave(au);
+  PEAKQ=PEAKQ.then(()=>filePeaks(f)).then(pk=>{if(!pk)return;const mx=pk.reduce((a,b)=>Math.max(a,b),0);
+    if(mx>0)for(let i=0;i<pk.length;i++)pk[i]/=mx;au.peaks=pk;if(curAudio()===au)drawWave(au);else lastSig='';
   }).catch(()=>{});
   if(!direct)routeAudio(au);return au;
 }

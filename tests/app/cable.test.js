@@ -39,6 +39,8 @@ const { ok, done } = require('../lib'), H = require('./harness'), { inside, unti
   Object.assign(M, { playing: true, bo: 0 }); ok('and goes on following', await until(() => inside(DISP, 'return playing&&!MASTER.bo.to'), 10000));
   sec = 'not this show'; M.active = go; await wait(5000); ok('but not one that doesn\'t know this show', (await now())[0] === other); clearInterval(say); u.close();
   p.kill('SIGCONT'); ok('Production takes over again', await until(() => inside(DISP, 'return netLed()&&NET.loadedRev>=1'), 25000));
+  // (the made-up display has this computer's address, so adding it would add the real one: Production forgets it first)
+  await until(() => inside(PROD, "return !NET.found.some(f=>f.id==='aaaaaaaaaaaa')"), 15000); await inside(PROD, "netSaveAdopted(netAdopted().filter(x=>x!=='aaaaaaaaaaaa'));return 1");
   await inside(PROD, 'await netRemove(NET.players[0].id);return 1'); await wait(5000); ok('removed from Production, it forgets the show and stays removed', !fs.existsSync(file) && await inside(DISP, "return !OUT.wins.size&&NET.conn==='off'"));
   H.quit(); done('cable');
 })().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });

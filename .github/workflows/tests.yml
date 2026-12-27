@@ -46,5 +46,7 @@ jobs:
         run: node tests/app/stage.test.js
       - name: The network cable is pulled
         run: node tests/app/cable.test.js
+      - name: Hours of sound don't cost memory
+        run: node tests/app/wave.test.js
       - name: With StageWall Display 1.4.1
         run: node tests/app/old.test.js
