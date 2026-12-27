@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-1aH0w8u6iC5fyRqXEGlUh+RD3HlpMmnzxelnbfe8Z9Y='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-VSNZz0Pn6sFalhlulZz/xn0xfD3gofVjDSI7H0wyJfQ='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -4214,7 +4214,7 @@ async function fxLoad(r){
 // a step was asked for. how: 'next' plays it, 'back' shows how it ends
 function fxStep(r,k,how){
   const F=r.fx,o=F.steps[F.k],n=F.steps[k];if(!n)return;const N=F.S[n.s];clearTimeout(F.auto);
-  F.from=how!=='back'&&F.shown&&o.s!==n.s?{S:F.S[o.s],g:o.g}:null;F.k=k;F.t0=null;F.end=how==='back';F.trans=F.from?N.trans.dur:0;F.done=false;r.step=k;r.slide=n.slide;r.stillAt=0;r.stepAt=performance.now();fxLoad(r);fxGo(r)}
+  F.from=how!=='back'&&F.shown&&o.s!==n.s?{S:F.S[o.s],g:o.g}:null;F.k=k;F.t0=null;F.end=how==='back';F.trans=F.from?N.trans.dur:0;F.done=false;r.step=k;r.slide=n.slide;r.stillAt=0;r.stepAt=performance.now();r.n0=r.frames||0;r.dt0=0;fxLoad(r);fxGo(r)}
 const fxTime=r=>{const F=r.fx;return !F||F.t0===null?-1:F.end?1e9:performance.now()-F.t0-F.trans};
 function fxGo(r){const F=r.fx;if(!F||F.run||r.dead)return;F.run=true;let done=false;const f=()=>{if(done)return;done=true;clearTimeout(t);F.run=false;if(!r.dead&&fxDraw(r))fxGo(r)},t=setTimeout(f,60);requestAnimationFrame(f)} // (a window that is hidden gets no animation frames)
 // draws the picture of now; true: it goes on moving
@@ -4225,7 +4225,7 @@ function fxDraw(r){
   else{F.from=null;fxSlide(g,S,n.g,T,W,H,vid)}
   F.shown=true;r.frames=(r.frames||0)+1;if(!r.warm){dirty=true;if(LV)LV.dirty=true}
   const gif=S.layers.some(l=>l.frames)||r.media.some(m=>m.el&&m.el._hap&&m.seen&&m.el._hap.playing),loop=gif||G.fx.some(e=>e.B.some(b=>b.rep===Infinity));if(r.warm)return false;if(T<G.len)return true;
-  if(!F.done){F.done=true;r.stillAt=performance.now();const last=n.g===S.groups.length-1,t=S.trans,nx=F.steps[F.k+1];if(last&&t.adv!==null&&nx){const k=F.k;F.auto=setTimeout(()=>{if(!r.dead&&F.k===k&&!r.warm)dkApi().cmd(r.key,{step:k+1,how:'next'})},t.kn?t.adv:Math.max(0,t.adv-(F.end?0:T)))}}
+  if(!F.done){F.done=true;r.stillAt=performance.now();const len=Math.round(F.trans+G.len);if(!r.warm&&len>0)dkNote(`step ${F.k} (slide ${n.slide}${F.end?', back':''}): ready after ${Math.round(F.t0-r.stepAt)} ms, ${r.frames-r.n0} pictures drawn in ${len} ms, ${W}×${H}`);const last=n.g===S.groups.length-1,t=S.trans,nx=F.steps[F.k+1];if(last&&t.adv!==null&&nx){const k=F.k;F.auto=setTimeout(()=>{if(!r.dead&&F.k===k&&!r.warm)dkApi().cmd(r.key,{step:k+1,how:'next'})},t.kn?t.adv:Math.max(0,t.adv-(F.end?0:T)))}}
   return gif||loop&&!F.end}
 
 // a paragraph that hasn't come yet: there, so nothing moves, but see-through
@@ -4243,7 +4243,7 @@ const KNU=12700,knE=v=>Math.round((+v||0)*KNU),knX=s=>String(s).replace(/[\u0000
 const KN_NS=`xmlns:a="${PX.A}" xmlns:r="${PX.R}" xmlns:p="${PX.P}"`;
 // Its pictures and videos stay in the file, as with PowerPoint: only the rest of it is read
 async function keynoteToPptx(from){
-  const {Presentation,has,typeOf}=await knLoad(),K=await zipRead(from,/^Data\//),deck=Presentation.fromBytes(zipWrite(new Map([...K].filter(([,f])=>!f.out)))),pk=deck.package,Z=new Map(),notes=new Set(),W=deck.size.width,H=deck.size.height;KN_SIZE=[W,H];const show_=deck.show;KN_AUTO=+show_.mode===1||/auto/i.test(String(show_.mode||''))?{t:has(show_,'autoplay_transition_delay')?+show_.autoplay_transition_delay:5,b:has(show_,'autoplay_build_delay')?+show_.autoplay_build_delay:2}:null;
+  const {Presentation,has,typeOf}=await knLoad(),K=await zipRead(from,/^Data\//),deck=Presentation.fromBytes(zipWrite(new Map([...K].filter(([,f])=>!f.out)))),pk=deck.package,Z=new Map(),notes=new Set(),W=deck.size.width,H=deck.size.height;KN_SIZE=[W,H];KN_RAW=[];const show_=deck.show;KN_AUTO=+show_.mode===1||/auto/i.test(String(show_.mode||''))?{t:has(show_,'autoplay_transition_delay')?+show_.autoplay_transition_delay:5,b:has(show_,'autoplay_build_delay')?+show_.autoplay_build_delay:2}:null;
   const put=(p,t)=>Z.set(p,zipNew(typeof t==='string'?'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t:t)),get=r=>r&&r.identifier!==undefined&&pk.has(Number(r.identifier))?pk.get(Number(r.identifier)):null,h=(m,n)=>!!m&&has(m,n);
   const types=new Map(),over=[];let nMedia=0,nChart=0;
   /* styles: a value from the style itself, else from the one it is based on, and so on */
@@ -4410,7 +4410,7 @@ async function keynoteToPptx(from){
   put('_rels/.rels',`<Relationships xmlns="${PX.L}"><Relationship Id="rId1" Type="${RT}officeDocument" Target="ppt/presentation.xml"/></Relationships>`);
   over.push(['/ppt/presentation.xml',P+'presentation.main+xml'],['/ppt/slideMasters/slideMaster1.xml',P+'slideMaster+xml'],['/ppt/slideLayouts/slideLayout1.xml',P+'slideLayout+xml'],['/ppt/theme/theme1.xml','application/vnd.openxmlformats-officedocument.theme+xml']);
   put('[Content_Types].xml',`<Types xmlns="${PX.T}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...types].map(([x,t])=>`<Default Extension="${x}" ContentType="${t}"/>`).join('')}${over.map(([p,t])=>`<Override PartName="${p}" ContentType="${t}"/>`).join('')}</Types>`);
-  return {Z,notes:[...notes],slides:L.length}}
+  return {Z,notes:[...notes],slides:L.length,raw:KN_RAW.join(' ')}}
 // all messages below m that answer to f
 function knFirst(m,f,R=[],d=0){if(!m||typeof m!=='object'||d>14||m instanceof Uint8Array)return R;if(!Array.isArray(m)&&f(m)){R.push(m);return R}for(const k of Object.keys(m))knFirst(m[k],f,R,d+1);return R}
 // a path that is just the rectangle around it
@@ -4465,6 +4465,7 @@ function knAct(id,at,d,h,notes,name){
 function knTiming(A,S,get,h,notes){
   const nth=new Map(),E=[],DN={11:'left',12:'right',13:'up',14:'down'};
   for(const ref of A.buildChunks||[]){const c=get(ref),b=c&&get(c.build);if(!b)continue;const oid=Number(b.drawable.identifier),sp=S.ids.get(oid);if(!sp)continue;const ix=nth.get(Number(c.build.identifier))||0;nth.set(Number(c.build.identifier),ix+1);const at=b.attributes||{},a=at.animationAttributes||{},id=String(a.effect||'').toLowerCase(),kd=String(a.animation_type||'In').toLowerCase(),med=S.media.find(m=>m.oid===oid);
+    KN_RAW.push([A.buildChunks.length,ix,+!!c.automatic,+!!c.referent,at.eventTrigger,c.delay,at.delayAutomaticAfter,at.delayAutomaticWith].join('/')); // for the report: how Keynote says when it starts
     const start=!c.automatic?(KN_AUTO?'after':'click'):c.referent?'after':'with',dur=Math.max(1,Math.round(((+c.duration||+a.duration||+b.duration||(/none|appear/.test(id)?0:1)))*1000)),delay=Math.round((c.delay||!c.automatic&&KN_AUTO&&KN_AUTO.b||0)*1000);
     if(/movie|audio|play/.test(id)&&med){E.push({start,delay,dur:1,sp,cmd:!/stop|pause/.test(id)});continue}
     let para=null;const lv=S.levels.get(oid),steps=(A.buildChunks||[]).filter(r=>{const q=get(r);return q&&Number(q.build.identifier)===Number(c.build.identifier)}).length;
@@ -4482,7 +4483,7 @@ function knTiming(A,S,get,h,notes){
   const seq=W.map(g=>{let t0=0;const inner=g.t.map((T,i)=>{const x=`<p:par><p:cTn id="${id()}" fill="hold">${cond(t0)}<p:childTnLst>${T.map((e,k)=>one(e,k?'withEffect':i||g.auto?'afterEffect':'clickEffect')).join('')}</p:childTnLst></p:cTn></p:par>`;t0+=Math.max(...T.map(e=>e.delay+e.dur));return x}).join('');return `<p:par><p:cTn id="${id()}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/>${g.auto?'<p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond>':''}</p:stCondLst><p:childTnLst>${inner}</p:childTnLst></p:cTn></p:par>`}).join('');
   const md=S.media.map(m=>`<p:${m.snd?'audio':'video'}><p:cMediaNode vol="${Math.round(m.vol*100000)}"${m.snd&&m.across?' numSld="999"':''}${m.snd?' showWhenStopped="0"':''}><p:cTn id="${id()}"${m.loop?' repeatCount="indefinite"':''} fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="${m.id}"/></p:tgtEl></p:cMediaNode></p:${m.snd?'audio':'video'}>`).join('');
   return `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>${seq?`<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>${seq}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq>`:''}${md}</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`}
-var KN_SIZE=[1920,1080],KN_AUTO=null; // (KN_AUTO: a presentation that plays by itself: the seconds between its slides and its builds)
+var KN_SIZE=[1920,1080],KN_AUTO=null,KN_RAW=[]; // (KN_AUTO: a presentation that plays by itself: the seconds between its slides and its builds)
 /* charts */
 const KN_PAL=['00A2FF','61D836','FFD932','FF644E','FF42A1','A7AAA9','16E7CF','EF5FA7'];
 function knChartColors(c,get,h,hex,rgb,first,base){const R=[];try{const ch=c.chart,ty=String(c.chartType).toLowerCase(),K=(/bar/.test(ty)?['barfill']:/line|scatter|bubble/.test(ty)?['linestroke','scatterlinestroke','linesymbolfill','bubblefill']:/area/.test(ty)?['areafill']:/pie|donut/.test(ty)?['piefill','donutfill','pie']:['columnfill']).concat(['columnfill','barfill']),TS=ch.series_theme_styles||[],PR=new Map((ch.series_private_styles&&ch.series_private_styles.entries||[]).map(e=>[+e.index,e.value||e.reference]));
@@ -4513,6 +4514,8 @@ const dkApi=()=>window.stagewall&&window.stagewall.deck;
 // stands where a picture's element would be: it only carries the file
 function dkHold(file){const i=new Image();i._file=file;i._deck=true;return i}
 const dkKey=(s,l)=>mk2(s.id)+'#'+l.id;
+// for the report. A display computer tells Production too, so one report has both
+function dkNote(m){if(dkApi()&&dkApi().note)dkApi().note(m);if(NETP)dkSend('prod',{k:'note',m})}
 const dkMe=()=>NETP?NET.info&&NET.info.id:'prod';
 // the picture to draw for a layer now
 // (a file that is still opening: its first slide as it was seen before, never black)
@@ -4582,7 +4585,7 @@ async function dkPlay(r,key,s,l,f,fail){
     // (once for all who ask: a large file takes a while, and the scenario can change meanwhile)
     if(!dkPrep.has(id)){dkPrep.set(id,(async()=>{const k=key_?await keynoteToPptx(src):null,q=await pptxSteps(k?k.Z:src,(n,of)=>{for(const o of [...DK.on.values(),...DK.warm.values()])if(o.prep===id&&!o.ok&&!o.err)o.say=`Opening in StageWall… (picture ${n} of ${of})`});if(k&&k.notes.length)q.note='different from Keynote: '+k.notes.join(', ');
       // for the report: what was read, slide by slide (no texts)
-      if(dkApi().note)dkApi().note(`presentation (${key_?'Keynote':'PowerPoint'}, ${q.slides} slides): `+q.scene.map(S=>`${S.num}:${S.trans.n}${S.trans.dur?' '+S.trans.dur:''}${S.trans.adv===null?'':' auto '+S.trans.adv}`+S.groups.map((g,i)=>g.fx.length?` [${i?'click':'auto'} ${g.fx.map(e=>`${e.cls} ${e.at}+${e.dur} ${e.B.map(b=>b.k+(b.f||b.p||'')).join('+')}`).join(', ')}]`:i?' [click]':'').join('')).join(' | ').slice(0,6000)+(q.note?' — '+q.note:''));return q})());if(dkPrep.size>4)dkPrep.delete(dkPrep.keys().next().value)}
+      dkNote(`StageWall ${window.stagewall.build?.version||''} ${window.stagewall.build?.build||''}, presentation (${key_?'Keynote':'PowerPoint'}, ${q.slides} slides): `+q.scene.map(S=>`${S.num}:${S.trans.n}${S.trans.dur?' '+S.trans.dur:''}${S.trans.adv===null?'':' auto '+S.trans.adv}`+S.groups.map((g,i)=>g.fx.length?` [${i?'click':'auto'} ${g.fx.map(e=>`${e.cls} ${e.at}+${e.dur} ${e.B.map(b=>b.k+(b.f||b.p||'')).join('+')}`).join(', ')}]`:i?' [click]':'').join('')).join(' | ').slice(0,5000)+(q.note?' — '+q.note:'')+(k&&k.raw?' — starts: '+k.raw.slice(0,1500):''));return q})());if(dkPrep.size>4)dkPrep.delete(dkPrep.keys().next().value)}
     {try{q=await dkPrep.get(id)}catch(e){dkPrep.delete(id);console.error('deck prepare',e);if(key_)return fail(/keynote.*folder|central|zip|damaged|not a/i.test(String(e.message))?'This Keynote file can\'t be read. Open it in Keynote, save it again and add it once more':'This Keynote file can\'t be read ('+(e.message||e)+')');if(f.size>1e9)return fail('This large presentation can\'t be read ('+(e.message||e)+')');r.note='click animations are left out'}}if(q)r.note=[q.fonts&&q.fonts.length?'fonts missing on this computer: '+q.fonts.slice(0,6).join(', '):'',q.note||''].filter(Boolean).join(' · ');if(r.dead)return}
   // it moves at 1080p at most; a slide that stands still is drawn at the size of the screen
   const R=q&&q.ratio||16/9,box=(W,H)=>{const w=Math.min(W,H*R);return [Math.round(w/2)*2,Math.round(w/R/2)*2]},W=resW(s),H=resH(s),k=Math.max(1,1280/W/1,0),lo=box(Math.min(1920,Math.max(1280,W*k)),1080),hi=box(Math.min(4096,W),Math.min(2304,Math.max(H,W/R)));
@@ -4598,7 +4601,8 @@ async function dkPlay(r,key,s,l,f,fail){
   for(const [k,w] of DK.want)if(w.key===key){DK.want.delete(k);dkOffer(w.from,key)}}
 function dkFrame(m,px){const r=dkGet(m.id);if(!r||!r.base)return;const c=r.base;if(c.width!==m.w||c.height!==m.h){c.width=m.w;c.height=m.h;r.bg=c.getContext('2d',{alpha:false})}
   r.bg.putImageData(new ImageData(new Uint8ClampedArray(px.buffer,px.byteOffset,px.byteLength),m.w,m.h),0,0);r.frames=(r.frames||0)+1;dkMix(r)}
-function dkMix(r){if(r.fx){if(r.fx.shown&&!r.fx.run)fxDraw(r);return}const b=r.base,c=r.cv;if(!b.width)return;if(c.width!==b.width||c.height!==b.height){c.width=c.videoWidth=b.width;c.height=c.videoHeight=b.height}
+function dkMix(r){if(r.fx){if(r.fx.shown)fxGo(r);return} // (goes on for as long as something moves: a HAP video doesn't tell its frames)
+  const b=r.base,c=r.cv;if(!b.width)return;if(c.width!==b.width||c.height!==b.height){c.width=c.videoWidth=b.width;c.height=c.videoHeight=b.height}
   r.g.drawImage(b,0,0);for(const m of r.media)if(m.el&&!m.snd&&m.el.videoWidth&&m.seen)r.g.drawImage(m.el,m.x*c.width,m.y*c.height,m.w*c.width,m.h*c.height);if(!r.warm){dirty=true;if(LV)LV.dirty=true}}
 // the videos and sounds of the slide that shows. A video starts once the slide has come to rest
 function dkMedia(r){
@@ -4611,7 +4615,7 @@ function dkMedia(r){
         m.url=URL.createObjectURL(new Blob([m.file.data],{type:T||''}))}
       const e=m.el=document.createElement(m.snd?'audio':'video');if(/^http/.test(m.url))e.crossOrigin='anonymous';m.au={el:e};e.loop=m.loop;e.playsInline=true;const hap=!m.snd&&m.how&&m.how.hap;if(hap){e.muted=true;if(m.how.audio){const a=m.au2=new Audio(m.how.audio);a.crossOrigin='anonymous';a.loop=m.loop;m.au={el:a}}const L=m.how.live;if(L)new HapPlayer(e,m.url,'video.mov').open(L);else hapMaybe(e,m.url,'video.mov','video/quicktime');
         // its first picture shows at once; one that is still being made starts when it can run through
-        const w=()=>{if(m.el!==e)return;if(e._hap&&e._hap.shown>=0){if(!m.seen){m.seen=true;dkMix(r)}if(!L||L.go()){e.play();if(m.au2)m.au2.play().catch(()=>{});dkMix(r);return}}setTimeout(w,40)};w();dkVol(m);continue}
+        const w=()=>{if(m.el!==e)return;if(e._hap&&e._hap.shown>=0){if(!m.seen){m.seen=true;dkMix(r)}if(!L||L.go()){e.play();if(m.au2)m.au2.play().catch(()=>{});dkMix(r);const f0=r.frames,h0=e._hap.total;setTimeout(()=>{if(m.el===e&&!r.dead)dkNote(`video on slide ${m.slide}: ${e._hap.total-h0} of its pictures in 3 s, drawn ${r.frames-f0} times${e._hap.err?' ('+e._hap.err+')':''}`)},3000);return}}setTimeout(w,40)};w();dkVol(m);continue}
       e.src=m.url;
       e.onerror=()=>{if(m.el===e&&!m.snd&&!m.must&&m.file.out&&dkApi().video){m.must=true;m.way=dkWay(r,m,true).catch(()=>null);m.el=null;m.url='';m.seen=false;dkMedia(r);return}if(m.el===e){r.note=(m.snd?'a sound':'a video')+' in it can\'t be played here (use MP4 with H.264, MP3 or WAV)';m.seen=false}};
       if(!m.snd){const f=()=>{if(m.el!==e)return;m.seen=true;dkMix(r);e.requestVideoFrameCallback(f)};e.requestVideoFrameCallback(f)}
@@ -4624,7 +4628,7 @@ async function dkWay(r,m,must){
   if(!need){url=await zipPlay(o,T);if(T==='video/mp4'){let i=null;try{i=await hapParse(hapReader(url))}catch(e){}say+=i&&i.codec||'?';if(i&&/^Hap/.test(i.codec))return {url,hap:true};if(i&&!/^(avc|hvc|hev|dvh|vp0|av01|mp4v)/.test(i.codec))need=true;else if(i&&/^(hvc|hev)/.test(i.codec)&&!/Mac/.test(navigator.platform)&&dkHevcAlpha(i.box))r.note='a video in it is see-through HEVC, which shows with a background here: use ProRes 4444 for it'}}
   if(!need||!dkApi().video)return {url};
   const ask={id:r.key,at:r.from,h:o.h,cs:o.cs,how:o.how,w:Math.ceil(m.w*4096)};m.now=()=>dkApi().video(Object.assign({now:true},ask)).catch(()=>{});
-  const a=await dkApi().video(Object.assign({now:!r.warm&&r.slide===m.slide},ask));m.now=null;m.made=0;if(dkApi().note)dkApi().note(`video in the presentation, slide ${m.slide} (${x||'?'} ${say}): `+(a&&a.ok?a.live?`playing while it is made ready, ${a.live.w}×${a.live.h}, ${a.live.codec}`:'ready':a&&a.error));
+  const a=await dkApi().video(Object.assign({now:!r.warm&&r.slide===m.slide},ask));m.now=null;m.made=0;dkNote(`video in the presentation, slide ${m.slide} (${x||'?'} ${say}): `+(a&&a.ok?a.live?`playing while it is made ready, ${a.live.w}×${a.live.h}, ${a.live.codec}`:'ready':a&&a.error));
   if(a&&a.ok){if(/^blob:/.test(url))URL.revokeObjectURL(url);return {url:a.url,hap:true,audio:a.audio,live:a.live&&dkLiveHap(a.url,a.live,r)}}
   r.note=`a video in it can't be played (${a&&a.error||'no converter'}): use MP4 with H.264, or ProRes 4444 when it is see-through`;return url?{url}:null}
 // a video that is still being made: the list of its frames grows until it is whole. go(): it will be through before it runs out
@@ -4637,7 +4641,8 @@ function dkLiveHap(url,a,r){
     else if(j&&j.sizes){if(!I.off)I.off=j.start;for(const s of j.sizes){if(I.have>=I.n)break;I.pos.push(I.off);I.sizes.push(s);I.off+=s;I.have++}if(!h0)h0=I.have}
     await new Promise(f=>setTimeout(f,200))}})();return I}
 // made ready ahead of time, one after the other
-async function dkWays(r){for(const m of r.media||[])if(!m.snd&&!m.way&&!r.dead){m.way=dkWay(r,m).catch(e=>{console.error('deck video',e);return null});await m.way}}
+// (and what draws them now, not when the first one starts: that can hold everything up for a moment)
+async function dkWays(r){if((r.media||[]).some(m=>!m.snd)&&hapGL()&&HAP.G.length<4&&!HAP.G.some(G=>!G.at))hapMake();for(const m of r.media||[])if(!m.snd&&!m.way&&!r.dead){m.way=dkWay(r,m).catch(e=>{console.error('deck video',e);return null});await m.way}}
 function dkVol(m){let v=0;const f=()=>{v=state.amute?0:state.avol??1};if(LV)withLive(f);else f();setVol(m.au,NETP&&NET.audioOn===false||!NETP&&NET.there?0:v*m.vol)}
 /* send its picture to a computer that asked */
 const dkIce=pc=>new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const t=setTimeout(r,2500);pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);r()}}});
@@ -4659,7 +4664,7 @@ async function dkOffer(to,key){
 function dkWatch(key,host,l){
   const r={mode:'watch',key,host,kind:dkE(l),t0:performance.now(),asked:performance.now(),say:`Waiting for ${dkApp(dkE(l))} on ${dkName(host)}…`};DK.on.set(key,r);dkSend(host,{k:'want',key})}
 async function dkRtc(from,d){
-  if(!d||typeof d!=='object')return;if(/^rc-/.test(d.k)){rcRtc(from,d);return}const key=String(d.key||''),r=DK.on.get(key);
+  if(!d||typeof d!=='object')return;if(/^rc-/.test(d.k)){rcRtc(from,d);return}if(d.k==='note'){if(!NETP&&dkApi().note)dkApi().note(`${dkName(from)}: ${String(d.m).slice(0,7000)}`);return}const key=String(d.key||''),r=DK.on.get(key);
   if(d.k==='want')return dkOffer(from,key);
   if(d.k==='answer'){const o=DK.out.get(from+'|'+key);if(o)await o.pc.setRemoteDescription({type:'answer',sdp:d.sdp}).catch(()=>{});return}
   if(d.k==='at'){if(!NETP)dkAt(from,key,d.slide,d.slides,d.step);return}
