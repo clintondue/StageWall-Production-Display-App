@@ -21,7 +21,7 @@ const testFonts = () => { if (WIN || process.platform === 'darwin') return []; c
 
 // one file, opened: tell({t:'frame'|'at'|'gone', …})
 class Show {
-  constructor(p, tell) { Object.assign(this, { p, tell, w: p.w, h: p.h, n: 0, wait: new Map(), steps: p.steps || null, k: 0, last: null, hot: 0, dead: false, buf: [], len: 0 }); }
+  constructor(p, tell) { Object.assign(this, { p, tell, w: p.w, h: p.h, n: 0, wait: new Map(), steps: p.steps || null, k: 0, seen: 0, fade: 0, alike: 0, last: null, hot: 0, dead: false, buf: [], len: 0 }); }
   async open() {
     const d = home(); if (!d) throw new Error('the presentation player isn\'t installed on this computer');
     this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-play-')); for (const x of ['p', 's']) fs.mkdirSync(path.join(this.dir, x));
@@ -61,9 +61,14 @@ class Show {
   first(n) { if (!this.steps) return n - 1; const i = this.steps.findIndex((s) => s.slide >= n); return i < 0 ? this.steps.length - 1 : i; }
   at() { const s = this.steps && this.steps[this.k]; return { t: 'at', slide: s ? s.slide : this.k + 1, slides: this.slides(), step: this.k }; }
   report() { const a = this.at(), j = a.slide + '/' + a.step; if (j !== this.said) { this.said = j; this.tell(a); } }
-  async to(k) { k = Math.max(0, Math.min(this.count - 1, k)); clearTimeout(this.auto); this.k = this.want = k; this.cmdAt = Date.now(); this.still = false; this.said = ''; await this.sharp(false); await this.pr('goto', { part: k }); this.report(); this.wake(); this.plan(); }
-  // the next step comes by itself ("after previous")
-  plan() { clearTimeout(this.auto); if (this.held) return; const s = this.steps && this.steps[this.k + 1]; if (s && s.auto != null && s.slide === this.steps[this.k].slide) this.auto = setTimeout(() => { if (!this.dead) this.to(this.k + 1); }, s.auto); }
+  async to(k) { k = Math.max(0, Math.min(this.count - 1, k)); clearTimeout(this.auto); this.k = this.want = k; this.seen = 0; this.fade = this.steps && this.steps[k].dur || 0; this.cmdAt = Date.now(); this.still = false; this.said = ''; await this.sharp(false); await this.pr('goto', { part: k }); this.report(); this.wake(); }
+  // the next step comes by itself ("after previous"), but never in the middle of a transition: that would start again from the slide before.
+  // It is counted from the first picture of this step (`seen`), and the first one of a slide from the end of its transition
+  plan() {
+    clearTimeout(this.auto); if (this.held || !this.seen) return; const s = this.steps && this.steps[this.k + 1]; if (!s || s.auto == null || s.slide !== this.steps[this.k].slide) return;
+    const due = this.seen + (s.first ? this.fade + s.auto : Math.max(this.fade, s.auto)), go = () => { if (this.dead) return; if (this.alike < 2 && Date.now() < due + 2000) this.auto = setTimeout(go, 30); else this.to(this.k + 1); };
+    this.auto = setTimeout(go, Math.max(0, due - Date.now()));
+  }
   async cmd(c) {
     if (this.steps) { if (c === 'next') { if (this.k < this.count - 1) return this.to(this.k + 1); return; }
       if (c === 'prev') { let k = this.k - 1; while (k > 0 && this.steps[k + 1] && this.steps[k + 1].auto != null) k--; return this.k > 0 ? this.to(k) : undefined; }
@@ -77,21 +82,22 @@ class Show {
   async hold(on) {
     if (this.dead || this.held === on) return; this.held = on; this.prio(on); clearTimeout(this.auto);
     if (on ? this.k !== 0 : this.k !== 0 || this.steps && this.steps[0] && this.steps[0].adv) return this.steps ? this.to(0) : this.cmd(1);
-    this.cmdAt = Date.now(); this.said = ''; this.still = false; this.report(); this.wake(); this.plan();
+    this.cmdAt = Date.now(); this.said = ''; this.still = false; this.seen = this.fade = 0; this.report(); this.wake();
   }
   prio(low) { try { os.setPriority(this.kid.pid, low ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch (e) {} }
   wake() { const f = this.nap; this.nap = null; if (f) f(); }
   ack() { const f = this.onAck; this.onAck = null; if (f) f(); }
   async loop() {
-    this.report(); this.plan(); let quiet = 0, alike = 0;
+    this.report(); let quiet = 0;
     while (!this.dead) {
       const t0 = Date.now(), k0 = this.k, f = await this.pr('frame'); if (this.dead) return; if (!f.ok || !f.px) { await new Promise((r) => setTimeout(r, 200)); continue; }
-      this.ended = !!f.ended; if (f.part !== undefined && !f.ended && k0 === this.k && f.part !== this.k && Date.now() - this.cmdAt > 300) { this.k = f.part; this.report(); this.plan(); } // it went on by itself (timed slides)
+      this.ended = !!f.ended; if (f.part !== undefined && !f.ended && k0 === this.k && f.part !== this.k && Date.now() - this.cmdAt > 300) { this.k = f.part; this.seen = 0; this.fade = this.steps && this.steps[this.k] && this.steps[this.k].dur || 0; this.report(); } // it went on by itself (timed slides)
+      if (!this.seen && k0 === this.k && (f.part === undefined || f.part === this.k)) { this.seen = Date.now(); this.plan(); }
       const same = this.last && this.last.length === f.px.length && this.last.equals(f.px);
       // (on a slow computer one picture can take longer than the wait below: only pictures that stay alike mean that nothing moves. Drawing at full size starts a transition again)
-      alike = same && k0 === this.k ? alike + 1 : 0; if (!same) { this.last = f.px; this.still = false; await new Promise((r) => { const t = setTimeout(r, 1000); this.onAck = () => { clearTimeout(t); r(); }; this.tell({ t: 'frame', w: f.pixelWidth, h: f.pixelHeight, step: this.k }, f.px); }); quiet = Date.now(); }
+      this.alike = same && k0 === this.k ? this.alike + 1 : 0; if (!same) { this.last = f.px; this.still = false; await new Promise((r) => { const t = setTimeout(r, 1000); this.onAck = () => { clearTimeout(t); r(); }; this.tell({ t: 'frame', w: f.pixelWidth, h: f.pixelHeight, step: this.k }, f.px); }); quiet = Date.now(); }
       const calm = Date.now() - Math.max(quiet, this.cmdAt);
-      if (alike > 3 && calm > (quiet > this.cmdAt ? 350 : 1100) && !this.still) { this.still = true; this.tell({ t: 'still', step: this.k }); if (this.p.big && !this.isBig) { await this.sharp(true); continue; } }
+      if (this.alike > 3 && calm > (quiet > this.cmdAt ? 350 : 1100) && !this.still) { this.still = true; this.tell({ t: 'still', step: this.k }); if (this.p.big && !this.isBig) { await this.sharp(true); continue; } }
       if (this.held && this.still && (!this.p.big || this.isBig)) { await new Promise((r) => { this.nap = r; }); continue; }
       const pause = calm > 1200 ? 200 : Math.max(0, 15 - (Date.now() - t0));
       if (pause) await new Promise((r) => { const t = setTimeout(r, pause); this.nap = () => { clearTimeout(t); r(); }; });

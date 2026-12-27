@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-poL5LCM5ydVXgNdxi5s1oRl2hKVmLfQF+UoVkGL8LFk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-t5qiFqlGGcTRlXzBGsZr14qG2r0WpWWTHWZTF+n/ojM='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -4019,7 +4019,7 @@ async function pptxSteps(src,say){
       if(V.length){for(const e of V){if(e.cls==='entr')hide.delete(key(e));else if(e.cls==='exit')hide.set(key(e),e);else{const n=(e.move.match(/-?\d*\.?\d+(?:e-?\d+)?/gi)||[]).map(Number);if(n.length>1)move.set(e.id,[n[n.length-2]*W,n[n.length-1]*H])}}
         const main_=V.reduce((a,b)=>b.dur>a.dur?b:a),dur=Math.max(...V.map(e=>e.dur)),st={hide:new Map(hide),move:new Map(move),tr:pxTrans(Object.assign({},main_,{dur}))};
         // it comes by itself when it follows something in the same click, or starts with the slide
-        if(m.click===0&&!prev)st.auto=Math.max(50,m.at);else if(prev&&prev.click===m.click)st.auto=Math.max(50,m.at-prev.at);
+        if(m.click===0&&!prev){st.auto=Math.max(50,m.at);st.first=true}else if(prev&&prev.click===m.click)st.auto=Math.max(50,m.at-prev.at);
         states.push(st);prev=m}
       for(const e of m.fx)if(/^playFrom/.test(e.cmd))atStep.set(e.id,states.length-1)}
     // videos and sounds
@@ -4041,7 +4041,9 @@ async function pptxSteps(src,say){
       if(k){for(const q of T)e.removeChild(q);if(st.tr){const n=d.importNode(D.parseFromString(st.tr,'application/xml').documentElement,true),a=xKid(e,'clrMapOvr')||xKid(e,'cSld');e.insertBefore(n,a.nextSibling)}}
       const Q=xAll(e,'transition');if(k<states.length-1)for(const q of Q)q.removeAttribute('advTm');
       else if(many&&adv!==undefined&&adv!==null){let q=Q;if(!q.length){const n=d.createElementNS(PX.P,'p:transition');n.setAttribute('spd','fast');const a=xKid(e,'clrMapOvr')||xKid(e,'cSld');e.insertBefore(n,a.nextSibling);q=[n]}for(const x of q)x.setAttribute('advTm',String(adv))}
-      steps.push(Object.assign({slide:num},st.auto!==undefined?{auto:st.auto}:{},k===states.length-1&&adv!==undefined&&adv!==null?{adv:1}:{}));
+      // how long its transition takes: the next step that comes by itself waits for it
+      const q0=xAll(e,'transition')[0],dur=q0?+q0.getAttributeNS(PX.P14,'dur')||{fast:500,med:750}[q0.getAttribute('spd')]||1000:0;
+      steps.push(Object.assign({slide:num},dur?{dur}:{},st.auto!==undefined?{auto:st.auto}:{},st.first?{first:true}:{},k===states.length-1&&adv!==undefined&&adv!==null?{adv:1}:{}));
       if(!k){Z.set(part,zipNew(str(d)));continue}
       const name=part.replace(/([^/]+)\.xml$/,`$1_sw${k}.xml`);Z.set(name,zipNew(str(d)));
       if(rd){const q=D.parseFromString(str(rd),'application/xml');for(const n of xAll(q,'Relationship'))if(/\/notesSlide$/.test(n.getAttribute('Type')))n.parentNode.removeChild(n);Z.set(relOf(name),zipNew(str(q)))}

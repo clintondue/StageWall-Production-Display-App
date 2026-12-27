@@ -25,5 +25,10 @@ process.env.STAGEWALL_PLAYER = dir; const P = require('../chromium/player.js'), 
     ok(name + 'the slides open', r.ok, r); ok(name + 'full size only when the transition is over', at.length === 2 && at.every((x) => x === 100), at);
     ok(name + 'it never goes back', back === 0, back); ok(name + 'it ends at full size', last && last.join() === '200,1,100', last); ok(name + '"still" only at the end', still.length > 0 && still.every((x) => x === 100), still); P.stop('x'); await wait(200);
   }
+  // a build that comes by itself waits for the end of the slide's transition, also when nobody waits for the pictures
+  for (const slow of [0, 300]) {
+    const from = []; let far = 0, part = 0; await P.start({ id: 'y', format: 'pptx', w: 100, h: 1, at: 1, slides: 2, steps: [{ slide: 1 }, { slide: 2, dur: 1000 }, { slide: 2, auto: 50, first: true, dur: 1000 }], parts: [Buffer.from('x')] }, (m, px) => { if (!px) return; if (px[0] !== part) { from.push([part, far]); part = px[0]; } far = px[1]; setTimeout(() => P.ack('y'), slow); });
+    await wait(600); await P.cmd('y', 'next'); await wait(5000); ok((slow ? 'a slow computer: ' : '') + 'a build that comes by itself waits for the transition', from.length === 2 && from[1][0] === 1 && from[1][1] === 100 && part === 2 && far === 100, [from, part, far]); P.stop('y'); await wait(200);
+  }
   fs.rmSync(dir, { recursive: true, force: true }); done('presentation player');
 })();
