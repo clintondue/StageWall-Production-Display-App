@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-fBiOtTJU969YTI/mZzy5cr0z1HPWoSOxBRVuy18UzV0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-1aH0w8u6iC5fyRqXEGlUh+RD3HlpMmnzxelnbfe8Z9Y='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3028,7 +3028,8 @@ class HapPlayer{
   get c(){if(this.stale&&this.tex){for(const Q of HAP.players)if(Q!==this&&Q.tex===this.tex&&!Q.stale&&!Q.dead)return Q.cv;this.stale=false;try{hapShow(this,this.tex)}catch(e){this.fail(e)}}return this.cv}
   fail(e){this.err=e.message;this.dead=true;if(typeof toast==='function')toast('HAP: '+e.message,1)}
   rebase(){this.t=this.time();this.w0=performance.now()}
-  time(){if(!this.playing||!this.info)return this.t;let t=this.t+(performance.now()-this.w0)/1000*this.rate;const d=this.info.duration;
+  time(){if(!this.playing||!this.info)return this.t;let t=this.t+(performance.now()-this.w0)/1000*this.rate;const d=this.info.duration,hv=this.info.have; // (have: how many frames there are, of a video that is still being made)
+    if(hv<this.info.n){const m=this.info.times[Math.max(0,hv-1)];if(t>m){this.t=m;this.w0=performance.now();return m}}
     if(t>=d){if(this.v.loop&&d>0){t%=d;this.t=t;this.w0=performance.now()}else{t=d;this.t=d;this.playing=false;this.ended=true;this.v.dispatchEvent(new Event('ended'))}}return t}
   frameAt(t){const T=this.info.times,n=this.info.n;let lo=0,hi=n-1;while(lo<hi){const m=(lo+hi+1)>>1;if(T[m]<=t+1e-6)lo=m;else hi=m-1}return lo}
   play(){if(this.playing)return;if(this.ended&&this.info&&this.t>=this.info.duration-.001)this.t=0;this.ended=false;this.playing=true;this.w0=performance.now();this.v.dispatchEvent(new Event('play'))}
@@ -3040,7 +3041,7 @@ class HapPlayer{
   wake(){if(this.dead||HAP.players.has(this))return;this.cutK='';if(this.info){this.cv.width=this.info.w;this.cv.height=this.info.h}HAP.players.add(this)}
   group(){const L=[];for(const Q of HAP.players)if(Q!==this&&Q.gid===this.gid&&!Q.dead&&Q.info)L.push(Q);return L}
   async get(i){
-    if(this.cache.has(i)||this.busy.has(i))return;const I=this.info,t0=performance.now();
+    if(this.cache.has(i)||this.busy.has(i)||i>=this.info.have)return;const I=this.info,t0=performance.now();
     const K=this.cutK;
     const G=this.group().filter(Q=>Q.cutK===K),H=G.find(Q=>Q.cache.has(i));if(H){this.cache.set(i,H.cache.get(i));return} // another screen has it already
     const O=G.find(Q=>Q.busy.has(i)&&Q.busy.get(i).K===K),pr=O?O.busy.get(i).then(x=>{if(!x)throw new Error('not read');if(K===this.cutK)this.cache.set(i,x);return x}):(async()=>{const r=await hapDecode({p:this.gid,i,src:this.src,a:I.pos[i],b:I.pos[i]+I.sizes[i],W:this.tw,H:this.th,R:this.cuts});this.pre.delete(i);if(r.err)throw new Error(r.err);HAP.dec=(HAP.dec||0)+1;r.tex.uid=++HAP.wid;if(K===this.cutK)this.cache.set(i,r.tex);return r.tex})();pr.K=K;
@@ -3053,7 +3054,7 @@ class HapPlayer{
     const until=Math.min(Math.ceil(.5*fps*Math.max(1,Math.abs(this.rate)))+from,Math.floor(n/2),90),gone=[];let mem=0,run=0;
     for(const [k,v] of this.pre){const d=back(k);if(d>0&&d<n/2||n-d>until+from+8&&d){if(!G.some(Q=>Q.want>=0&&(k-Q.want+n)%n<=until+from+8))gone.push(k);this.pre.delete(k)}else{mem+=I.sizes[k];if(v===1)run++}}
     if(gone.length)for(let w=0;w<W.length;w++){const L=gone.filter(k=>k%W.length===w);if(L.length)W[w].postMessage({op:'drop',p:this.gid,L})}
-    for(let k=from;k<=until&&run<4;k++){let i=want+k;if(i>=n){if(!this.v.loop)break;i%=n}if(this.pre.has(i)||this.cache.has(i)||this.busy.has(i)||G.some(Q=>Q.pre.has(i)||Q.cache.has(i)||Q.busy.has(i)))continue;mem+=I.sizes[i];if(mem>room)break;
+    for(let k=from;k<=until&&run<4;k++){let i=want+k;if(i>=n){if(!this.v.loop)break;i%=n}if(i>=I.have)break;if(this.pre.has(i)||this.cache.has(i)||this.busy.has(i)||G.some(Q=>Q.pre.has(i)||Q.cache.has(i)||Q.busy.has(i)))continue;mem+=I.sizes[i];if(mem>room)break;
       this.pre.set(i,1);run++;W[i%W.length].postMessage({op:'pre',p:this.gid,i,src:this.src,a:I.pos[i],b:I.pos[i]+I.sizes[i]})}}
   tick(){
     if(!this.dead&&typeof dxCuts==='function')dxCuts(this);
@@ -4605,10 +4606,12 @@ function dkMedia(r){
   for(const m of r.media){const rest=r.fx?r.fx.shown&&(r.step>m.step||fx>=m.at):still,on=!r.dead&&!r.warm&&r.step>=m.step&&r.slide>=m.slide&&r.slide<=m.upto&&(m.snd||r.slide===m.slide);
     if(!on){if(m.el){m.el.pause();if(m.el._hap)hapRelease(m.el);if(m.au2)m.au2.pause();m.au2=null;if(m.snd||!m.way){m.el.src='';URL.revokeObjectURL(m.url)}else if(!m.el._hap)m.el.src='';m.url='';m.el=null;m.seen=false;dkMix(r)}continue}
     if(!m.el){if((!m.snd||r.fx)&&!rest||m.wait)continue;const T={mp4:'video/mp4',m4v:'video/mp4',mov:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',aac:'audio/aac',ogg:'audio/ogg'}[(/\.(\w+)$/.exec(m.file.name)||[])[1]?.toLowerCase()];
-      if(!m.url&&!m.snd){m.wait=true;(m.way=m.way||dkWay(r,m).catch(e=>null)).then(w=>{m.wait=false;m.how=w;m.url=w?w.url:'none';if(!r.dead)dkMedia(r)});continue}if(m.url==='none')continue;
+      if(!m.url&&!m.snd){m.wait=true;if(m.now)m.now();(m.way=m.way||dkWay(r,m).catch(e=>null)).then(w=>{m.wait=false;m.how=w;m.url=w?w.url:'none';if(!r.dead)dkMedia(r)});continue}if(m.url==='none')continue;
       if(!m.url){if(m.file.out){m.wait=true;zipPlay(m.file.out,T||'application/octet-stream').then(u=>{m.url=u},()=>{r.note=(m.snd?'a sound':'a video')+' in it can\'t be read';m.url='data:,'}).then(()=>{m.wait=false;dkMedia(r)});continue}
         m.url=URL.createObjectURL(new Blob([m.file.data],{type:T||''}))}
-      const e=m.el=document.createElement(m.snd?'audio':'video');if(/^http/.test(m.url))e.crossOrigin='anonymous';m.au={el:e};e.loop=m.loop;e.playsInline=true;const hap=!m.snd&&m.how&&m.how.hap;if(hap){e.muted=true;if(m.how.audio){const a=m.au2=new Audio(m.how.audio);a.crossOrigin='anonymous';a.loop=m.loop;m.au={el:a}}hapMaybe(e,m.url,'video.mov','video/quicktime');const w=()=>{if(m.el!==e)return;if(e._hap&&e._hap.shown>=0){m.seen=true;e.play();if(m.au2)m.au2.play().catch(()=>{});dkMix(r);return}setTimeout(w,40)};e._w=setInterval(()=>{if(m.el!==e||e._hap){clearInterval(e._w);if(m.el===e)e._hap.play()}},40);w();dkVol(m);continue}
+      const e=m.el=document.createElement(m.snd?'audio':'video');if(/^http/.test(m.url))e.crossOrigin='anonymous';m.au={el:e};e.loop=m.loop;e.playsInline=true;const hap=!m.snd&&m.how&&m.how.hap;if(hap){e.muted=true;if(m.how.audio){const a=m.au2=new Audio(m.how.audio);a.crossOrigin='anonymous';a.loop=m.loop;m.au={el:a}}const L=m.how.live;if(L)new HapPlayer(e,m.url,'video.mov').open(L);else hapMaybe(e,m.url,'video.mov','video/quicktime');
+        // its first picture shows at once; one that is still being made starts when it can run through
+        const w=()=>{if(m.el!==e)return;if(e._hap&&e._hap.shown>=0){if(!m.seen){m.seen=true;dkMix(r)}if(!L||L.go()){e.play();if(m.au2)m.au2.play().catch(()=>{});dkMix(r);return}}setTimeout(w,40)};w();dkVol(m);continue}
       e.src=m.url;
       e.onerror=()=>{if(m.el===e&&!m.snd&&!m.must&&m.file.out&&dkApi().video){m.must=true;m.way=dkWay(r,m,true).catch(()=>null);m.el=null;m.url='';m.seen=false;dkMedia(r);return}if(m.el===e){r.note=(m.snd?'a sound':'a video')+' in it can\'t be played here (use MP4 with H.264, MP3 or WAV)';m.seen=false}};
       if(!m.snd){const f=()=>{if(m.el!==e)return;m.seen=true;dkMix(r);e.requestVideoFrameCallback(f)};e.requestVideoFrameCallback(f)}
@@ -4617,11 +4620,22 @@ function dkMedia(r){
 // how a video inside a presentation can be played: as it is, or (ProRes, Animation, with transparency…) as HAP, made once by this computer
 function dkHevcAlpha(b){const u=(i)=>b[i]<<8|b[i+1];for(let i=0;i+30<b.length;i++)if(b[i]===104&&b[i+1]===118&&b[i+2]===99&&b[i+3]===67){let p=i+4+22,n=b[p++];while(n-->0&&p+3<b.length){p++;let k=u(p);p+=2;while(k-->0&&p+4<b.length){const L=u(p);p+=2;if(((b[p]&1)<<5|b[p+1]>>3)>0)return true;p+=L}}return false}return false}
 async function dkWay(r,m,must){
-  const o=m.file.out,x=(/\.(\w+)$/.exec(m.file.name)||[])[1]?.toLowerCase()||'',T={mp4:'video/mp4',m4v:'video/mp4',mov:'video/mp4',webm:'video/webm'}[x];if(!o)return {url:URL.createObjectURL(new Blob([m.file.data],{type:T||''}))};let url='',need=must||!T;
-  if(!need){url=await zipPlay(o,T);if(T==='video/mp4'){let i=null;try{i=await hapParse(hapReader(url))}catch(e){}if(i&&/^Hap/.test(i.codec))return {url,hap:true};if(i&&!/^(avc|hvc|hev|dvh|vp0|av01|mp4v)/.test(i.codec))need=true;else if(i&&/^(hvc|hev)/.test(i.codec)&&!/Mac/.test(navigator.platform)&&dkHevcAlpha(i.box))r.note='a video in it is see-through HEVC, which shows with a background here: use ProRes 4444 for it'}}
+  const o=m.file.out,x=(/\.(\w+)$/.exec(m.file.name)||[])[1]?.toLowerCase()||'',T={mp4:'video/mp4',m4v:'video/mp4',mov:'video/mp4',webm:'video/webm'}[x];if(!o)return {url:URL.createObjectURL(new Blob([m.file.data],{type:T||''}))};let url='',need=must||!T,say=must?'can\'t be played as it is':'';
+  if(!need){url=await zipPlay(o,T);if(T==='video/mp4'){let i=null;try{i=await hapParse(hapReader(url))}catch(e){}say+=i&&i.codec||'?';if(i&&/^Hap/.test(i.codec))return {url,hap:true};if(i&&!/^(avc|hvc|hev|dvh|vp0|av01|mp4v)/.test(i.codec))need=true;else if(i&&/^(hvc|hev)/.test(i.codec)&&!/Mac/.test(navigator.platform)&&dkHevcAlpha(i.box))r.note='a video in it is see-through HEVC, which shows with a background here: use ProRes 4444 for it'}}
   if(!need||!dkApi().video)return {url};
-  const a=await dkApi().video({id:r.key,at:r.from,h:o.h,cs:o.cs,how:o.how,w:Math.ceil(m.w*4096)});m.made=0;if(a&&a.ok){if(/^blob:/.test(url))URL.revokeObjectURL(url);return {url:a.url,hap:true,audio:a.audio}}
+  const ask={id:r.key,at:r.from,h:o.h,cs:o.cs,how:o.how,w:Math.ceil(m.w*4096)};m.now=()=>dkApi().video(Object.assign({now:true},ask)).catch(()=>{});
+  const a=await dkApi().video(Object.assign({now:!r.warm&&r.slide===m.slide},ask));m.now=null;m.made=0;if(dkApi().note)dkApi().note(`video in the presentation, slide ${m.slide} (${x||'?'} ${say}): `+(a&&a.ok?a.live?`playing while it is made ready, ${a.live.w}×${a.live.h}, ${a.live.codec}`:'ready':a&&a.error));
+  if(a&&a.ok){if(/^blob:/.test(url))URL.revokeObjectURL(url);return {url:a.url,hap:true,audio:a.audio,live:a.live&&dkLiveHap(a.url,a.live,r)}}
   r.note=`a video in it can't be played (${a&&a.error||'no converter'}): use MP4 with H.264, or ProRes 4444 when it is see-through`;return url?{url}:null}
+// a video that is still being made: the list of its frames grows until it is whole. go(): it will be through before it runs out
+function dkLiveHap(url,a,r){
+  const t0=performance.now(),I={codec:a.codec,w:a.w,h:a.h,n:a.n,pos:[],sizes:[],times:Float64Array.from({length:a.n+1},(_,i)=>i/a.fps),duration:a.n/a.fps,have:0,off:0};let h0=0;
+  I.go=()=>I.have===undefined||I.have>=Math.min(I.n,a.fps)&&I.have>h0&&(I.n-I.have)/((I.have-h0)/(performance.now()-t0)*1000)<.85*I.n/a.fps;
+  (async()=>{for(;;){let j=null;try{j=await (await fetch(`${url}.live?i=${I.have}`,{cache:'no-store'})).json()}catch(e){}
+    if(j&&j.done){try{const F=await hapParse(hapReader(url));if(F){delete I.have;Object.assign(I,F);return}}catch(e){}}
+    else if(j&&j.error){I.n=Math.max(1,I.have);I.duration=I.n/a.fps;I.have=undefined;r.note=`a video in it can't be played to its end (${j.error})`;return}
+    else if(j&&j.sizes){if(!I.off)I.off=j.start;for(const s of j.sizes){if(I.have>=I.n)break;I.pos.push(I.off);I.sizes.push(s);I.off+=s;I.have++}if(!h0)h0=I.have}
+    await new Promise(f=>setTimeout(f,200))}})();return I}
 // made ready ahead of time, one after the other
 async function dkWays(r){for(const m of r.media||[])if(!m.snd&&!m.way&&!r.dead){m.way=dkWay(r,m).catch(e=>{console.error('deck video',e);return null});await m.way}}
 function dkVol(m){let v=0;const f=()=>{v=state.amute?0:state.avol??1};if(LV)withLive(f);else f();setVol(m.au,NETP&&NET.audioOn===false||!NETP&&NET.there?0:v*m.vol)}
