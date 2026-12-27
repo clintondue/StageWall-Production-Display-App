@@ -83,14 +83,15 @@ class Show {
   wake() { const f = this.nap; this.nap = null; if (f) f(); }
   ack() { const f = this.onAck; this.onAck = null; if (f) f(); }
   async loop() {
-    this.report(); this.plan(); let quiet = 0;
+    this.report(); this.plan(); let quiet = 0, alike = 0;
     while (!this.dead) {
       const t0 = Date.now(), k0 = this.k, f = await this.pr('frame'); if (this.dead) return; if (!f.ok || !f.px) { await new Promise((r) => setTimeout(r, 200)); continue; }
       this.ended = !!f.ended; if (f.part !== undefined && !f.ended && k0 === this.k && f.part !== this.k && Date.now() - this.cmdAt > 300) { this.k = f.part; this.report(); this.plan(); } // it went on by itself (timed slides)
       const same = this.last && this.last.length === f.px.length && this.last.equals(f.px);
-      if (!same) { quiet = t0; this.last = f.px; this.still = false; await new Promise((r) => { const t = setTimeout(r, 1000); this.onAck = () => { clearTimeout(t); r(); }; this.tell({ t: 'frame', w: f.pixelWidth, h: f.pixelHeight, step: this.k }, f.px); }); }
+      // (on a slow computer one picture can take longer than the wait below: only pictures that stay alike mean that nothing moves. Drawing at full size starts a transition again)
+      alike = same && k0 === this.k ? alike + 1 : 0; if (!same) { this.last = f.px; this.still = false; await new Promise((r) => { const t = setTimeout(r, 1000); this.onAck = () => { clearTimeout(t); r(); }; this.tell({ t: 'frame', w: f.pixelWidth, h: f.pixelHeight, step: this.k }, f.px); }); quiet = Date.now(); }
       const calm = Date.now() - Math.max(quiet, this.cmdAt);
-      if (calm > (quiet > this.cmdAt ? 350 : 1100) && !this.still) { this.still = true; this.tell({ t: 'still', step: this.k }); if (this.p.big && !this.isBig) { await this.sharp(true); continue; } }
+      if (alike > 3 && calm > (quiet > this.cmdAt ? 350 : 1100) && !this.still) { this.still = true; this.tell({ t: 'still', step: this.k }); if (this.p.big && !this.isBig) { await this.sharp(true); continue; } }
       if (this.held && this.still && (!this.p.big || this.isBig)) { await new Promise((r) => { this.nap = r; }); continue; }
       const pause = calm > 1200 ? 200 : Math.max(0, 15 - (Date.now() - t0));
       if (pause) await new Promise((r) => { const t = setTimeout(r, pause); this.nap = () => { clearTimeout(t); r(); }; });
