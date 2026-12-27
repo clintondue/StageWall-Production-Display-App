@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), { ok, done } = require('../lib
 const page = () => Math.max(...require('child_process').execSync('ps -eo rss,args').toString().split('\n').filter((l) => l.includes('--type=renderer') && !l.includes('ps -eo')).map((l) => parseInt(l) / 1024));
 // slides.pptx, with: a small video on slide 1 (packed), one on slide 3 (as it is), a gigabyte on slide 4, which is hidden, and one that no slide uses
 const PY = `
-import zipfile,sys,re
+import zipfile,sys,re,zlib,struct
 src,clip,out,big=sys.argv[1:5];big=int(big);z=zipfile.ZipFile(src);o=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED);v=open(clip,'rb').read();R='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 pic='<p:pic><p:nvPicPr><p:cNvPr id="77" name="v"/><p:cNvPicPr/><p:nvPr><a:videoFile r:link="rV"/></p:nvPr></p:nvPicPr><p:blipFill/><p:spPr><a:xfrm><a:off x="914400" y="914400"/><a:ext cx="3657600" cy="2057400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree>'
 use={'1':'packed.mp4','3':'plain.mp4','4':'big.mp4'}
@@ -20,6 +20,11 @@ for n in z.namelist():
     if n=='[Content_Types].xml': b=b.decode().replace('<Default ','<Default Extension="mp4" ContentType="video/mp4"/><Default ',1).encode()
     o.writestr(n,b)
 o.writestr('ppt/media/packed.mp4',v);i=zipfile.ZipInfo('ppt/media/plain.mp4');i.compress_type=0;o.writestr(i,v)
+def png(w,h,px,t):
+    c=lambda k,d: struct.pack('>I',len(d))+k+d+struct.pack('>I',zlib.crc32(k+d))
+    return b'\\x89PNG\\r\\n\\x1a\\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,t,0,0,0))+c(b'IDAT',zlib.compress((b'\\0'+px*w)*h,0))+c(b'IEND',b'')
+for n,b in(('huge.png',png(6000,3000,bytes((60,180,60)),2)),('clear.png',png(5000,1000,bytes((200,0,0,0)),6))):
+    i=zipfile.ZipInfo('ppt/media/'+n);i.compress_type=0;o.writestr(i,b)
 for n in('big.mp4','unused.mp4'):
     i=zipfile.ZipInfo('ppt/media/'+n);i.compress_type=0
     with o.open(i,'w',force_zip64=False) as f:
@@ -35,7 +40,10 @@ o.close()`;
   const q = await until(() => inside(PROD, 'return Q&&(Q.err||[Q.data.length,Q.slides,Q.media.map(m=>[m.file.name,!!m.file.data])])'), 60000);
   ok(`a file of ${(size / 1e9).toFixed(1)} GB is prepared, without its videos`, q && q[0] > 20000 && q[0] < 2e6 && q[2].length === 2 && q[2].every((m) => !m[1]), q);
   ok('the rest of it is all there', await inside(PROD, "const a=await zipRead(PF.__url),b=await zipRead(new Blob([Q.data]));return [...a.keys()].every(k=>b.has(k))&&[...b].every(([k,f])=>ZIPV.test(k)||f.raw.length>0&&(f.how!==0||CRC(f.raw)===f.crc))&&(await zipGet(b.get('ppt/theme/theme1.xml'))).length>5000"));
-  ok('a file from the disk gives the same', await inside(PROD, "const b=await (await zipPart(PF.__url,0,3e5)).arrayBuffer(),s=await zipRead(PF.__url);const small=zipWrite(s),r=await pptxSteps(new Blob([small]));return r.slides===Q.slides&&r.steps.length===Q.steps.length"));
+  ok('a file from the disk gives the same', await inside(PROD, "const s=await zipRead(PF.__url);const small=zipWrite(s),r=await pptxSteps(new Blob([small]));return r.slides===Q.slides&&r.steps.length===Q.steps.length"));
+  const pic = await inside(PROD, "const z=await zipRead(new Blob([Q.data])),o=[];for(const n of ['huge','clear']){const f=z.get('ppt/media/'+n+'.png'),i=await createImageBitmap(new Blob([await zipGet(f)])),c=new OffscreenCanvas(1,1),g=c.getContext('2d');g.drawImage(i,0,0);o.push([i.width,i.height,f.raw.length,...g.getImageData(0,0,1,1).data])}return o");
+  ok('a picture of 54 MB is made smaller, in its own colour', pic[0][0] === 3840 && pic[0][1] === 1920 && pic[0][2] < 1e6 && Math.abs(pic[0][4] - 180) < 4 && pic[0][6] === 255, pic);
+  ok('one with see-through parts keeps them', pic[1][0] === 3840 && pic[1][6] === 0, pic);
   for (const i of [0, 1]) ok(['a packed', 'a plain'][i] + ' video plays from inside the file', await inside(PROD, `const v=document.createElement('video');v.muted=true;v.crossOrigin='anonymous';v.src=await zipPlay(Q.media[${i}].file.out,'video/mp4');await v.play();await new Promise(r=>setTimeout(r,600));const c=document.createElement('canvas');c.width=c.height=8;const g=c.getContext('2d');g.drawImage(v,0,0,8,8);g.getImageData(0,0,1,1);return v.videoWidth>0&&v.currentTime>.1`));
   ok('a damaged file is refused', await inside(PROD, "return await pptxSteps(new Blob([new Uint8Array(5000)])).then(()=>false,e=>/damaged/.test(e.message))"));
   if (process.env.STAGEWALL_PLAYER) {
@@ -45,5 +53,6 @@ o.close()`;
     ok('and its first video runs on the slide', await until(() => inside(PROD, 'const r=DK.on.get(KEY),m=r&&r.media[0];return m&&m.el&&m.seen&&m.el.currentTime>.1'), 20000), await inside(PROD, 'const r=DK.on.get(KEY);return r&&[r.slide,r.step,r.stillAt,r.media.map(m=>[m.step,m.slide,!!m.el,m.wait,m.url,m.seen])]')); H.shot('deck');
   }
   clearInterval(iv); ok(`it takes next to no memory (${Math.round(before)} MB, at most ${Math.round(top)} MB)`, top - before < 500); ok('the page never went away', await inside(PROD, 'return !!window.PF'));
+  ok('a photo keeps the way it lies in the file, as in PowerPoint', await inside(PROD, "const c=new OffscreenCanvas(5000,2000),g=c.getContext('2d');g.fillStyle='#0f0';g.fillRect(0,0,5000,2000);g.fillStyle='#00f';g.fillRect(2500,0,2500,2000);const j=new Uint8Array(await (await c.convertToBlob({type:'image/jpeg'})).arrayBuffer()),x=[255,225,0,34,69,120,105,102,0,0,77,77,0,42,0,0,0,8,0,1,1,18,0,3,0,0,0,1,0,6,0,0,0,0,0,0],b=new Uint8Array([...j.slice(0,2),...x,...j.slice(2),...new Uint8Array(4e6)]),z=new Map([['ppt/media/p.jpg',{pic:true,out:(await zipRead(new Blob([zipWrite(new Map([['ppt/media/p.jpg',zipNew(b)]]))]))).get('ppt/media/p.jpg').out}]]);await zipSmall(z);const i=await createImageBitmap(new Blob([z.get('ppt/media/p.jpg').raw])),o=new OffscreenCanvas(i.width,i.height),q=o.getContext('2d');q.drawImage(i,0,0);const l=q.getImageData(50,50,1,1).data,r=q.getImageData(i.width-50,50,1,1).data;return i.width===3840&&i.height===1536&&l[1]>240&&r[2]>240"));
   H.quit(); done('large presentation');
 })().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });
