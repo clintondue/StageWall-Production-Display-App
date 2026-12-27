@@ -80,6 +80,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 
 - [ ] Kill StageWall Display's page (or force-quit its helper process): it comes back by itself and rejoins.
 - [ ] Unplug a display computer's network: Production warns, and the card and Screen Deck button are marked; plug it back: it rejoins.
+- [ ] Pull the network cable of the Production computer while a looping scenario plays, for a minute: the wall plays on and loops. Plug it in: within about 5 seconds a Go works again.
 - [ ] File ▸ Restore a Previous Version: an earlier version opens; the one you left is listed too.
 
 - [ ] Mac with Keynote, and with PowerPoint: play a layer with **Play with** set to the program, open another presentation in front, then remove the layer. Only StageWall's copy closes.

@@ -146,7 +146,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         const id = String(u.searchParams.get('id') || '').slice(0, 40);
         if (!/^[\w-]{4,40}$/.test(id)) { res.writeHead(400); res.end(); return; }
         res.writeHead(200, Object.assign({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }, cors));
-        res.write('retry: 2000\n\n');
+        res.write('retry: 2000\n\ndata: {"t":"k"}\n\n');
         const old = clients.get(id); if (old && old.res && old.res !== res) try { old.res.end(); } catch (e) {}
         const c = Object.assign(old || { id, status: {} }, { res, ip, seen: Date.now(), info: { name: plain(String(u.searchParams.get('name') || 'Display computer')).slice(0, 60), os: plain(String(u.searchParams.get('os') || '')).slice(0, 20) } });
         clients.set(id, c);
@@ -155,8 +155,9 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         if (lastState) sse(c, lastState);
         // a display keeps its outputs until this Production has said what goes where
         if (assignsKnown) sse(c, { t: 'assign', map: assigns[id] || {}, spare: spares[id] || [] });
-        if (lastClock) sse(c, lastClock);
-        const ka = setInterval(() => { try { res.write(': k\n\n'); } catch (e) {} }, 15000);
+        if (lastClock && Date.now() - lastClock.at < 1000) sse(c, lastClock); // (an old one would take the show to where it was before the connection was lost)
+        // "still there", every 2 seconds. A pulled cable closes nothing: a display that hasn't sent its status for 10 seconds (it does every 2) is gone
+        const ka = setInterval(() => { if (c.res === res && Date.now() - c.seen > 10000) return res.destroy(); try { res.write('data: {"t":"k"}\n\n'); } catch (e) {} }, 2000);
         req.on('close', () => { clearInterval(ka); if (c.res === res) { c.res = null; c.seen = Date.now(); playersOut(); } });
         playersOut(); return;
       }

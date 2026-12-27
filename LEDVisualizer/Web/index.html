@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-8KGm39LgXVCgF0kpt4/qmmze8oG2TBliegKlxLNUlL4='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-yYhIFPRnfztnM8EuTFCn7SJF7yr/8yLj+NXUSY67vXI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -6057,10 +6057,14 @@ function netConnect(base,name){NET.finding=null;
   es.onopen=()=>{NET.conn='on';NET.err='';netTimeSync();netStatusPost();netScreen()};
   // losing Production: forget its last clock, so a reconnect doesn't jump to where that clock would be now
   es.onerror=()=>{if(NET.es!==es||NET.finding)return;NET.clock=null;NET.conn=NET.conn==='on'||NET.conn==='lost'?'lost':'wait';es.close();netScreen();netFind(base,NET.dirName)};
-  es.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}netMsg(m)};
+  es.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}NET.quiet=0;if(m.t==='k'){NET.alive=true;return}netMsg(m)};
+  NET.alive=false;NET.quiet=0;
 }
+// A pulled cable closes nothing: the connection just goes silent. Production says it's there every 2 seconds, so after 6 it is lost, and looked for again
+// (counted in ticks: a computer that was busy for a while reads what waited first). A new connection that gets no answer is tried again too
+if(NETP)setInterval(()=>{if(NET.es&&!NET.finding&&++NET.quiet>6&&(NET.conn==='on'?NET.alive:NET.quiet>10&&NET.es.readyState===0)){NET.quiet=0;NET.es.onerror()}},1000);
 async function netTimeSync(){
-  for(let i=0;i<5;i++){try{const t0=Date.now(),r=await fetch(NET.base+'/time',{cache:'no-store'}),j=await r.json(),t1=Date.now(),rtt=t1-t0;
+  for(let i=0;i<5;i++){try{const t0=Date.now(),r=await fetch(NET.base+'/time',{cache:'no-store',signal:AbortSignal.timeout(4000)}),j=await r.json(),t1=Date.now(),rtt=t1-t0;
     if(rtt<=NET.rtt*1.5||i===0){const off=j.now-(t0+t1)/2;if(rtt<NET.rtt){NET.rtt=rtt;NET.off=off}else NET.off=NET.off*.8+off*.2}}catch(e){}}
   NET.rtt*=1.2; // let a slower network win again later
 }
@@ -6298,7 +6302,10 @@ function netPrime(id,at){let ok=true;const now=performance.now();{const c=state.
 function netStay(st){const id=st&&st.active,old=NET.loadedRev&&state&&state.active;if(!id||!old||id===old&&!NET.goWait)return st;
   const wait=NET.goWait===id||NET.clock&&NET.clock.active===id&&netWait(NET.clock)||netMissing(id);if(!wait||old===id)return st;
   const c=(st.scenarios||[]).find(x=>x.id===old);if(!c||!c.snap)return st;NET.goWait=id;return Object.assign({},st,JSON.parse(JSON.stringify(c.snap)),{active:old})}
-function netApplyClock(){const m=NET.clock;if(!m||!NET.loadedRev||NET.loading||NET.free)return;
+// (the clock comes four times a second. One that has gone silent, as when the network cable is out, is not followed: the show goes on by itself)
+const netClockFresh=()=>Date.now()-(NET.clockRx||0)<800;
+function netApplyClock(){const m=NET.clock;if(!m||!netClockFresh()||!NET.loadedRev||NET.loading||NET.free)return;
+  if(NET.rtt<1000&&Date.now()+NET.off-m.at>1500)return; // waited in the network while the cable was out: from before, and more of them follow
   if(NET.goOn&&m.at<NET.goOn&&m.at>NET.goOn-3000&&m.active!==state.active)return; // sent before that Go
   if(m.active&&m.active!==state.active){
     if(netWait(m)){if(NET.goWait!==m.active){NET.goWait=m.active;netStatusPost()}NET.serr=null;return}
@@ -6450,7 +6457,7 @@ async function netStatusPost(){
   const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,hw:I.hw||null,key:!!I.key,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,vol:NET.vol??1,sndout:sndState(),adelay:AUD.ms,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),wait:NET.goWait||null,fetch:!!NET.fetching,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
-  try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}))}catch(e){}
+  try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(4000)}))}catch(e){}
 }
 // resolution as the system shows it, plus the real pixels of a scaled (Retina / HiDPI) screen
 function netRes(d,short){const lw=d.bounds?d.bounds.width:d.lw,lh=d.bounds?d.bounds.height:d.lh,sc=d.scale||1;
@@ -7463,7 +7470,7 @@ function calc(src){
 function loop(now){
   if(!LOOPFB)requestAnimationFrame(loop);lastLoopT=performance.now();
   const dt=Math.min(NETP||LOOPFB||mcOn()?5:.1,(now-last)/1000);last=now;
-  if(playing){T+=dt;if(!NETP&&!LV&&!prev)netFollowMedia();const o=tOut();if(T>=o){if(netLed())T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
+  if(playing){T+=dt;if(!NETP&&!LV&&!prev)netFollowMedia();const o=tOut();if(T>=o){if(netLed()&&netClockFresh())T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
   if(LV)lvTick(dt);
   lyTick();
   if(LOOPFB)return; // the timer only keeps the clock and the scenario logic running; drawing without frames would pile up video frames
