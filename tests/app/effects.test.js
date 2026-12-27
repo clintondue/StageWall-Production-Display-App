@@ -26,8 +26,24 @@ if (!process.env.STAGEWALL_PLAYER) { console.log('skipped: STAGEWALL_PLAYER is n
   ok('without a time it waits for a click', await inside(PROD, R + 'return r.step===3')); await inside(PROD, "dkCmd(KEY,'next');dkCmd(KEY,'next');dkCmd(KEY,'next');return 1");
   ok('a slide with a time goes on by itself after its last build', await until(() => inside(PROD, R + 'return r.slide===3'), 8000));
   const t = Date.now(), f0 = await inside(PROD, R + 'return r.frames'); await inside(PROD, "dkCmd(KEY,'next');return 1"); await wait(400); ok('it moves smoothly', await inside(PROD, R + 'return r.frames') - f0 > 4, [f0, await inside(PROD, R + 'return r.frames')]); await wait(1500); const f1 = await inside(PROD, R + 'return r.frames'); await wait(600); ok('and rests when nothing moves', await inside(PROD, R + 'return r.frames') === f1);
+  // a see-through ProRes video: the slide shows behind it, never a grey box
+  const pf = path.join(dir, 'alpha.pptx'); require('child_process').execFileSync('python3', ['-c', `
+import zipfile,sys
+z=zipfile.ZipFile(sys.argv[1]);o=zipfile.ZipFile(sys.argv[3],'w');R='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+pic='<p:pic><p:nvPicPr><p:cNvPr id="77" name="v"/><p:cNvPicPr/><p:nvPr><a:videoFile r:link="rV"/></p:nvPr></p:nvPicPr><p:blipFill/><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree>'
+for f in z.namelist():
+    b=z.read(f)
+    if f=='ppt/slides/slide1.xml':b=b.replace(b'</p:spTree>',pic.encode())
+    if f=='ppt/slides/_rels/slide1.xml.rels':b=b.replace(b'</Relationships>',('<Relationship Id="rV" Type="'+R+'/video" Target="../media/a.mov"/></Relationships>').encode())
+    if f=='[Content_Types].xml':b=b.replace(b'<Default ',b'<Default Extension="mov" ContentType="video/quicktime"/><Default ',1)
+    o.writestr(f,b)
+o.write(sys.argv[2],'ppt/media/a.mov');o.close()`, path.join(M, 'slides.pptx'), path.join(M, 'alpha-prores4444.mov'), pf]);
+  await inside(PROD, `window.FXM=screenMedia.get(KEY);const f=Object.assign({},screenMedia.get(KEY).el._file,{name:'alpha.pptx',size:${fs.statSync(pf).size},lastModified:2,__url:screenMedia.get(KEY).el._file.__url.replace('effects.pptx','alpha.pptx'),__path:${JSON.stringify(pf)},__rel:'ppt/alpha.pptx'}),el=document.createElement('canvas');el._file=f;const s=state.screens[0],l=s.layers.find(l=>l.id==='dk1');l.deck='alpha.pptx';l.pg=1;screenMedia.set(KEY,{el,name:'alpha.pptx'});return 1`);
+  const shown = await until(() => inside(PROD, 'const r=DK.on.get(KEY),m=r&&r.media&&r.media[0];return !!(m&&m.seen&&m.el._hap)'), 60000); await wait(900);
+  const c = await inside(PROD, "const r=DK.on.get(KEY),c=document.createElement('canvas');c.width=160;c.height=90;const g=c.getContext('2d');g.drawImage(r.cv,0,0,160,90);return [[20,45],[120,45]].map(([x,y])=>[...g.getImageData(x,y,1,1).data].slice(0,3))");
+  ok('a see-through ProRes video plays', shown, await inside(PROD, 'const r=DK.on.get(KEY);return r&&[r.say,r.note]')); ok('the slide is seen through it, and its picture on it', c[0][0] > 150 && c[0][1] < 30 && c[0][2] < 30 && c[1][1] > 180, c);
   // in the next scenario: open ahead, there at once on Go, and its own animations start then, not from how they end
-  await inside(PROD, "const sc=state.scenarios.find(c=>c.id!==state.active),s=sc.snap.screens[0],l=JSON.parse(JSON.stringify(state.screens[0].layers.find(l=>l.id==='dk1')));l.id='dk2';l.pg=1;s.layers=[...(s.layers||[]),l];window.SC=sc.id;window.KEY2=sc.id+':'+s.id+'#dk2';screenMedia.set(KEY2,screenMedia.get(KEY));return 1");
+  await inside(PROD, "const sc=state.scenarios.find(c=>c.id!==state.active),s=sc.snap.screens[0],l=JSON.parse(JSON.stringify(state.screens[0].layers.find(l=>l.id==='dk1')));l.id='dk2';l.pg=1;l.deck='effects.pptx';s.layers=[...(s.layers||[]),l];window.SC=sc.id;window.KEY2=sc.id+':'+s.id+'#dk2';screenMedia.set(KEY2,FXM);return 1");
   ok('a file of the next scenario opens ahead', await until(() => inside(PROD, 'const w=DK.warm.get(KEY2);return !!(w&&w.ok&&w.fx.shown)'), 60000)); await wait(1500);
   await inside(PROD, "window.zzV=[];const c=document.createElement('canvas');c.width=400;c.height=225;const g=c.getContext('2d',{willReadFrequently:true});window.zzI=setInterval(()=>{const r=DK.on.get(KEY2);if(!r)return;g.drawImage(r.cv,0,0,400,225);const p=g.getImageData(60,153,1,1).data;zzV.push(p[0]>180&&p[1]>120&&p[2]<90)},10);goScn(SC);return 1"); await wait(6000);
   const v = await inside(PROD, 'clearInterval(zzI);return zzV'), i = v.indexOf(true); ok('on Go it starts from its beginning, without a flash of its end', v[0] === false && i > 0 && v.slice(i).every(Boolean), v.map((x) => +x).join(''));

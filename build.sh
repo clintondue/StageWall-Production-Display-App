@@ -83,7 +83,7 @@ build_app(){
   cp "$OUT/electron/LICENSE" "$RES/electron-LICENSE.txt"; cp "$OUT/electron/LICENSES.chromium.html" "$RES/"; rm -rf "$OUT/electron" # (Help ▸ Licences)
   rm -f "$RES/default_app.asar"
   mkdir -p "$RES/app"
-  cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/deckvideo.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
   [ "$ROLE" = display ] || cp -R chromium/demo "$RES/app/demo" # the demo show
@@ -100,9 +100,8 @@ build_app(){
   # the presentation player
   case "$ARCH" in arm64) FT=mac-arm64;; *) FT=mac-x64;; esac
   ./build-player.sh $FT; cp -R ".electron-cache/player-$FT" "$RES/player"
-  # the media converter (StageWall Production only)
-  if [ "$ROLE" != display ]; then case "$ARCH" in arm64) FT=mac-arm64;; *) FT=mac-x64;; esac
-    ./build-ffmpeg.sh $FT; cp ".ffmpeg/$FT/ffmpeg" ".ffmpeg/$FT/ffmpeg-LICENSE.txt" "$RES/app/bin/"; fi
+  # the media converter (StageWall Display uses it for videos inside presentations)
+  ./build-ffmpeg.sh $FT; cp ".ffmpeg/$FT/ffmpeg" ".ffmpeg/$FT/ffmpeg-LICENSE.txt" "$RES/app/bin/"
   cp "$SRC/AppIcon.icns" "$RES/electron.icns"
   /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" -c "Set :CFBundleIdentifier $BUNDLE_ID" \
     -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$PL"

@@ -226,6 +226,7 @@ function setupDeck({ app, ipcMain, getWin, fileOf }) {
   ipcMain.handle('deck-cmd', (_e, id, c) => (player.has(id) ? player.cmd(id, c) : typeof c === 'object' ? false : turn(() => cmd(id, c))));
   ipcMain.handle('deck-stop', (_e, id) => (parts.delete(id), player.has(id) ? player.stop(id) : turn(() => stop(id))));
   ipcMain.handle('deck-hold', (_e, id, on) => player.hold(id, on));
+  const video = require('./deckvideo.js')({ app, fileAt: at, send: (m) => tell(m) }); ipcMain.handle('deck-video', (_e, p) => video(p));
   ipcMain.handle('deck-paint', (_e, id, part, w, h) => player.paint(id, part, w, h));
   ipcMain.on('deck-ack', (_e, id) => player.ack(id));
   // the file itself, for the page to prepare

@@ -66,7 +66,10 @@ const DISPLAY = LOCKED; // Production always edits the show; display computers r
 const PRJ = LOCKED ? null : require('./project.js')({ app, ipcMain });
 // other video, audio and pictures become HAP, WAV and PNG
 // live PowerPoint and Keynote, on every computer that has them
-try { require('./deck.js')({ app, ipcMain, getWin: () => win, fileOf: LOCKED ? (h) => (/^[0-9a-f]{64}$/.test(String(h)) ? path.join(app.getPath('userData'), 'media-cache', h) : null) : null }); } catch (e) { console.error('deck', e); }
+// (<hash>.ref: the file is on another drive of this computer, see net.js)
+const cacheFile = (h) => { if (!/^[0-9a-f]{64}$/.test(String(h))) return null; const f = path.join(app.getPath('userData'), 'media-cache', h); if (fs.existsSync(f)) return f;
+  try { const r = JSON.parse(fs.readFileSync(f + '.ref', 'utf8')), st = fs.statSync(r.file); return st.size === r.size && Math.abs(st.mtimeMs - r.mtime) < 2 ? r.file : null; } catch (e) { return null; } };
+try { require('./deck.js')({ app, ipcMain, getWin: () => win, fileOf: LOCKED ? cacheFile : null }); } catch (e) { console.error('deck', e); }
 if (!LOCKED) { try { require('./convert.js')({ app, ipcMain, prj: PRJ }); } catch (e) { console.error('convert', e); }
   try { require('./slides.js').setup({ app, ipcMain }); } catch (e) { console.error('slides', e); } }
 // laptops with two graphics chips (ASUS ROG and other gaming laptops, older MacBook Pros): ask for the

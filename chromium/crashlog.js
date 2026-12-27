@@ -69,6 +69,8 @@ module.exports = ({ app, ipcMain, name, build, getWin }) => {
     wc.on('preload-error', (_x, f, e) => log.note('page error', 'preload: ' + errText(e)));
   });
 
+  ipcMain.on('log-note', (_e, t) => log.note('page', String(t).slice(0, 8000)));
+
   // was the last run ended by a crash? Every run leaves a mark and takes it away when it quits normally
   const clean = () => { try { fs.rmSync(mark, { force: true }); } catch (e) {} };
   function started() {
