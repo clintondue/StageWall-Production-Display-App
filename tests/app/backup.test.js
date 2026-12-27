@@ -30,6 +30,10 @@ const same = (a, b) => fs.readFileSync(a).equals(fs.readFileSync(b));
   ok('new media on the main one arrives', await until(() => fs.existsSync(path.join(dir, 'video', 'new logo.png')) && page(BACK, "return collectMedia().files.some(f=>f.name==='new logo.png')"), 20000));
   ok('the backup doesn\'t change its copy by itself', fs.readFileSync(f, 'utf8') === fs.readFileSync(mf, 'utf8'));
   // another computer that isn't a Production gets nothing (here: the port is asked with an address that hasn't announced itself)
+  // the network of the backup itself is down (or the switch): it sees nobody, and takes nothing
+  await page(BACK, "window.A0=NET.api;window.F0=window.fetch;NET.api=Object.assign({},A0,{others:async()=>[],found:async()=>[]});window.fetch=()=>Promise.reject(new Error('no network'));return 1"); await wait(7000);
+  ok('a backup without network stands by', await page(BACK, 'return !NET.bkInCharge&&NET.bkAlone')); await page(BACK, 'NET.api=A0;return 1'); await wait(3000);
+  ok('and gives the main one time when the network is back', await page(BACK, 'return !NET.bkInCharge')); await page(BACK, 'window.fetch=F0;return 1'); ok('then stands by as before', await until(() => page(BACK, 'return !NET.bkInCharge&&!NET.bkAlone&&NET.bkMissed===0'), 5000));
   await page(MAIN, "goScn('c2');return 1"); await wait(4000);
   const D = "return {T,at:Date.now(),active:state.active,playing,out:OUT.wins.size}", d0 = await page(DISP, D), t0 = Date.now(); main.kill('SIGKILL');
   const took = await until(() => page(BACK, 'return NET.bkInCharge'), 15000); ok(`the main one is killed: the backup takes over (${((Date.now() - t0) / 1000).toFixed(1)} s)`, took && Date.now() - t0 < 8000);
@@ -43,7 +47,7 @@ const same = (a, b) => fs.readFileSync(a).equals(fs.readFileSync(b));
   ok('the main one is back: the backup stays in charge', await page(BACK, 'return NET.bkInCharge&&netPlayersOnline().length===1') && await page(MAIN, 'return netPlayersOnline().length') === 0);
   // the backup itself restarts while it is in charge
   await page(BACK, "state.scenarios[0].name='Changed on the backup';renderScn();commit();return 1"); await wait(4000);
-  back.kill('SIGKILL'); await wait(1500); H.launch(path.join(H.TMP, 'back'), BACK, { more: { STAGEWALL_TEST_HTTP_PORT: '47830' } }); await H.ready(BACK);
+  back.kill('SIGKILL'); await wait(1500); await H.free(BACK); H.launch(path.join(H.TMP, 'back'), BACK, { more: { STAGEWALL_TEST_HTTP_PORT: '47830' } }); await H.ready(BACK);
   ok('the backup restarts: it is still in charge', await until(() => page(BACK, 'return NET.bkInCharge&&netPlayersOnline().length===1'), 25000));
   ok('with the changes made there', await page(BACK, "return state.scenarios[0].name") === 'Changed on the backup');
   // you give the show back to the main one: the backup's own changes stay in its history

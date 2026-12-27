@@ -41,4 +41,6 @@ const inside = (port, js) => page(port, `return __in(${JSON.stringify(`(async()=
 const until = async (fn, ms = 10000) => { const t0 = Date.now(); let v; while (Date.now() - t0 < ms) { try { v = await fn(); if (v) return v; } catch (e) {} await wait(250); } return v; };
 const ready = (port) => until(() => page(port, 'return PRJREADY'), 40000);
 const shot = (name) => { if (process.env.SHOTS) try { fs.mkdirSync(process.env.SHOTS, { recursive: true }); execFileSync('import', ['-window', 'root', path.join(process.env.SHOTS, name + '.png')], { env }); } catch (e) {} };
-module.exports = { TMP, env, screen, assemble, launch, page, inside, until, ready, shot, quit, wait };
+// a killed app lets go of its debugging port a moment later: wait for that before it starts again
+const free = (port) => until(() => new Promise((r) => { const s = require('net').createServer().on('error', () => r(false)).listen(port, '127.0.0.1', () => s.close(() => r(true))); }), 20000);
+module.exports = { free, TMP, env, screen, assemble, launch, page, inside, until, ready, shot, quit, wait };

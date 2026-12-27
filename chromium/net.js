@@ -430,6 +430,11 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     ipcMain.handle('disp-has-pass', () => !!cfg.passHash);
     ipcMain.on('disp-state', (_e, st) => { mine = { id: String(st && st.id || ''), name: String(st && st.name || '') }; });
 
+    // the show it plays, so that it plays on by itself when it restarts while Production is away
+    const lastFile = path.join(app.getPath('userData'), 'last-show.json');
+    ipcMain.handle('disp-last-get', () => { try { return JSON.parse(fs.readFileSync(lastFile, 'utf8')); } catch (e) { return null; } });
+    ipcMain.on('disp-last-set', (_e, s) => { try { if (s) GET.save(lastFile, JSON.stringify(s)); else fs.rmSync(lastFile, { force: true }); } catch (e) {} });
+
     // media cache on disk, by content hash: a file downloads once and stays across restarts
     const cacheDir = path.join(app.getPath('userData'), 'media-cache');
     try { fs.mkdirSync(cacheDir, { recursive: true }); } catch (e) {}

@@ -21,5 +21,13 @@ const { ok, done } = require('../lib'), H = require('./harness'), { inside, unti
   console.log('The display goes silent:');
   d.kill('SIGSTOP'); ok('Production says that it is gone', await until(() => inside(PROD, 'return netPlayersOnline().length===0'), 16000));
   d.kill('SIGCONT'); ok('and has it back', await until(() => inside(PROD, 'return netPlayersOnline().length===1'), 20000));
+  console.log('The display restarts while Production is away:');
+  await inside(PROD, "if(!playing)document.getElementById('b-play').click();return 1"); await until(() => inside(DISP, `return netLed()&&playing&&OUT.wins.size>0&&state.active==='${go}'`), 20000); await wait(2500);
+  const fs = require('fs'), path = require('path'), file = (() => { const f = (x) => fs.readdirSync(x, { withFileTypes: true }).flatMap((e) => e.name === 'last-show.json' ? [path.join(x, e.name)] : e.isDirectory() && !/node_modules|web/.test(e.name) ? f(path.join(x, e.name)) : []); return f(H.TMP)[0]; })();
+  p.kill('SIGSTOP'); d.kill('SIGKILL'); await wait(2500); await H.free(DISP); const saved = JSON.parse(fs.readFileSync(file, 'utf8')); H.launch(path.join(H.TMP, 'disp'), DISP); await H.ready(DISP);
+  ok('it plays the show by itself', await until(() => inside(DISP, `return OUT.wins.size>0&&playing&&!netLed()&&state.active==='${go}'`), 25000)); await wait(8000);
+  const off = await inside(DISP, `const e=Math.abs(T-lastPos(${JSON.stringify(saved.p)}));return Math.min(e,Math.abs(${saved.p.out - saved.p.tin}-e))`); ok('at the place where it would be now', off < .5, off);
+  p.kill('SIGCONT'); ok('and Production has it back', await until(() => inside(DISP, 'return netLed()&&NET.loadedRev>=1'), 25000));
+  await inside(PROD, 'await netRemove(NET.players[0].id);return 1'); await wait(5000); ok('removed from Production, it forgets the show and stays removed', !fs.existsSync(file) && await inside(DISP, "return !OUT.wins.size&&NET.conn==='off'"));
   H.quit(); done('cable');
 })().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });

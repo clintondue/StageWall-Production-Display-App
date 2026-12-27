@@ -89,6 +89,8 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Update a 1.4.0 display computer from Screen Deck: it comes back by itself.
 - [ ] Close Production right after a change and open it again: the change is there.
 - [ ] Backup Production on a second computer: the main one asks **Allow** once, then it copies the show by itself; pull the main one's network cable while a scenario plays. The outputs don't stop, and Go on the backup works.
+- [ ] Switch the network switch off for half a minute with a backup standing by: afterwards the main Production still has the display computers.
+- [ ] Pull the network cable of Production, then restart a display computer: the wall is back by itself, in time with the other displays.
 - [ ] The same with the spare display computer.
 - [ ] Help ▸ Hardware Test for 8 hours on each computer; add the report as a row in `downloads/HARDWARE.md` (the list goes public with its first result). Do it with 1, 2, 4 and 8 outputs to find what each graphics card can handle.
 - [ ] Graphics card on each display card: Windows with NVIDIA shows name, temperature and load (compare with Task Manager); Windows with AMD/Intel and Mac show the load.
