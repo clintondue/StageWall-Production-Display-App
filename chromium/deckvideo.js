@@ -38,7 +38,7 @@ module.exports = ({ app, fileAt, send }) => {
   // p: {at: the presentation, h: where the entry begins in it, cs: its size there, how: 8 when packed, ext, w: the widest it is ever drawn}
   async function make(p, tell, early) {
     const src = fileAt(p.at); if (!src) return { error: 'the file isn\'t on this computer' }; const st = fs.statSync(src), w0 = Math.max(16, Math.min(4096, Math.ceil(p.w || 4096)));
-    const n = crypto.createHash('sha1').update([st.size, p.h, p.cs, w0, 'v1'].join('|')).digest('hex'), to = path.join(DIR, n + '.mov'); await up; if (fs.existsSync(to)) return out(n); if (!bin()) return { error: 'this computer has no converter: install StageWall again with its setup' };
+    const n = crypto.createHash('sha1').update([st.size, p.h, p.cs, w0, p.hevc ? 'v1h' : 'v1'].join('|')).digest('hex'), to = path.join(DIR, n + '.mov'); await up; if (fs.existsSync(to)) return out(n); if (!bin()) return { error: 'this computer has no converter: install StageWall again with its setup' };
     fs.mkdirSync(DIR, { recursive: true }); bad.delete(n);
     // the first picture is there: the page can begin
     let told = false; const begun = async () => { const L = !told && lockOf(n); if (L && live(n, 0).sizes?.length && !told) { told = true; early(Object.assign(out(n), { live: L })); } };
@@ -52,11 +52,11 @@ module.exports = ({ app, fileAt, send }) => {
       const { err } = await run(['-i', files[0]]), vl = err.split('\n').find((l) => /Stream #0.*Video:/.test(l) && !/attached pic/.test(l)); if (!vl) return { error: 'its format isn\'t supported' };
       const s = / (\d{2,6})x(\d{2,6})[ ,\n]/.exec(vl + '\n'), pix = (/Video: [^,]+(?:\([^)]*\))?, ([a-z0-9]+)/.exec(vl) || [])[1] || '', f = /([\d.]+)(k?) fps/.exec(vl) || /([\d.]+)(k?) tbr/.exec(vl), D = /Duration: (\d+):(\d+):([\d.]+)/.exec(err), dur = D ? +D[1] * 3600 + +D[2] * 60 + +D[3] : 0;
       let fps = f ? +f[1] * (f[2] ? 1000 : 1) : 25; if (!(fps > 0 && fps <= 120)) fps = 30; const rate = [24, 30, 48, 60, 120].find((k) => Math.abs(fps - k / 1.001) < 0.012), W = +s[1], H = +s[2], k = Math.min(1, w0 / W), w = Math.max(4, Math.round(W * k / 4) * 4), h = Math.max(4, Math.round(H * k / 4) * 4);
-      const alpha = /^(yuva|gbrap|rgba|bgra|argb|abgr|ya8|ya16|pal8)/.test(pix), rgb = /^(rgb|bgr|gbr|argb|abgr|pal8|gray|ya)/.test(pix), said = /bt709|bt470bg|smpte170m|bt2020|fcc|smpte240m|gbr/.test(vl), mp = w * h / 1e6, prog = (l) => { const m = /^out_time_(?:us|ms)=(\d+)/.exec(l); if (m && dur > 0) tell(Math.min(1, +m[1] / 1e6 / dur)); };
+      const hevc = await seeThrough(run, files[0], vl), alpha = !!hevc || /^(yuva|gbrap|rgba|bgra|argb|abgr|ya8|ya16|pal8)/.test(pix), rgb = /^(rgb|bgr|gbr|argb|abgr|pal8|gray|ya)/.test(pix), said = /bt709|bt470bg|smpte170m|bt2020|fcc|smpte240m|gbr/.test(vl), mp = w * h / 1e6, prog = (l) => { const m = /^out_time_(?:us|ms)=(\d+)/.exec(l); if (m && dur > 0) tell(Math.min(1, +m[1] / 1e6 / dur)); };
       // (the sound first: it is there when the picture begins)
       if (/Stream #0.*Audio:/.test(err) && (await run(['-y', '-i', files[0], '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', '-f', 'wav', files[2]])).code === 0) fs.renameSync(files[2], path.join(DIR, n + '.wav'));
       const F = rate ? rate / 1.001 : fps; if (dur > 0) fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, w, h, fps: F, n: Math.max(1, Math.round(dur * F)), codec: alpha ? 'Hap5' : 'Hap1' })); look = setInterval(begun, 200);
-      const r = await run(['-y', '-i', files[0], '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', `scale=${w}:${h}:${rgb || said ? '' : `in_color_matrix=${H >= 720 || W >= 1280 ? 'bt709' : 'bt601'}:`}flags=accurate_rnd+full_chroma_int+bicubic,format=rgba`, '-fps_mode', 'cfr', '-r', rate ? `${rate * 1000}/1001` : String(fps),
+      const r = await run(['-y', '-i', files[0], '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', `scale=${w}:${h}:${rgb || said ? '' : `in_color_matrix=${H >= 720 || W >= 1280 ? 'bt709' : 'bt601'}:`}flags=accurate_rnd+full_chroma_int+bicubic,${hevc ? hevc.vf : ''}format=rgba`, '-fps_mode', 'cfr', '-r', rate ? `${rate * 1000}/1001` : String(fps),
         '-c:v', 'hap', '-format', alpha ? 'hap_alpha' : 'hap', '-chunks', String(mp > 4 ? 8 : 4), '-map_metadata', '-1', '-progress', 'pipe:1', '-f', 'mov', files[1]], prog);
       if (r.code !== 0) return { error: /No space left/i.test(r.err) ? 'the drive is full' : 'its format isn\'t supported' };
       // (Windows: the page or a virus scanner can be reading it at this moment)
@@ -73,3 +73,18 @@ module.exports = ({ app, fileAt, send }) => {
     make(p, (f) => send({ t: 'video', id: p.id, h: p.h, p: f }), J.done).catch((e) => ({ error: String(e.message || e) })).then((r) => { if (r.error && J.n) bad.set(J.n, r.error); J.done(r); jobs.delete(J.id); on--; next(); }); };
   return (p) => { const id = JSON.stringify([p.at, p.h, p.w]); let J = jobs.get(id); if (!J) { J = { id, p }; J.ready = new Promise((r) => { J.done = (a) => { if (a.url) J.n = /([0-9a-f]{40})\.mov$/.exec(a.url)[1]; r(a); }; }); jobs.set(id, J); Q.push(J); } if (p.now) go(J); else next(); return J.ready; };
 };
+
+// See-through HEVC keeps its transparency in a second layer, which FFmpeg's description of the file doesn't tell: one picture does.
+// Its colours are mostly already darkened towards the edges ("premultiplied", as Apple writes them); SEI message 165 says so. vf puts them back
+async function seeThrough(run, file, line) {
+  if (/Video: notchlc/.test(line)) return { vf: 'format=gbrap,setparams=alpha_mode=premultiplied,unpremultiply=inplace=1,' }; // Notch LC is premultiplied too
+  if (!/Video: hevc/.test(line)) return null;
+  const { err } = await run(['-i', file, '-map', '0:v:0', '-frames:v', '1', '-c:v', 'png', '-f', 'null', '-']); if (!/Video: png[^\n]* rgba/.test(err)) return null;
+  const fd = fs.openSync(file, 'r'); let pre = false;
+  try {
+    const size = fs.fstatSync(fd).size, h = Buffer.alloc(16), look = (o, n) => { const b = Buffer.alloc(Math.min(n, size - o)); fs.readSync(fd, b, 0, b.length, o); const k = b.indexOf(Buffer.from([0x4e, 0x01, 0xa5])); if (k >= 0 && k + 4 < b.length) { pre = (b[k + 4] >> 4 & 15) === 1; return true; } return false; };
+    if (!look(0, 1 << 20)) for (let o = 0; o + 16 <= size;) { fs.readSync(fd, h, 0, 16, o); let n = h.readUInt32BE(0); if (n === 1) n = Number(h.readBigUInt64BE(8)); if (n < 8) break; if (h.toString('latin1', 4, 8) === 'moov' && look(o, Math.min(n, 1 << 26))) break; o += n; }
+  } finally { fs.closeSync(fd); }
+  return { vf: pre ? 'format=gbrap,setparams=alpha_mode=premultiplied,unpremultiply=inplace=1,' : '' };
+}
+module.exports.seeThrough = seeThrough;

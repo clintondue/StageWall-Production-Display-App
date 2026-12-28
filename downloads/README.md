@@ -33,7 +33,7 @@ Questions, problems or legal notices: [clinton.due@gmail.com](mailto:clinton.due
 
 ## Converter source
 
-StageWall Production includes a separate program, [FFmpeg](https://ffmpeg.org) 7.1.1, to convert media. It is under the GNU LGPL 2.1 or later, and StageWall changed its HAP encoder.
+StageWall Production includes a separate program, [FFmpeg](https://ffmpeg.org) 8.1.4, to convert media. It is under the GNU LGPL 2.1 or later, and StageWall changed its HAP encoder.
 
 - [`third-party-source`](third-party-source): the source code of FFmpeg and of the libraries built into it (snappy, dav1d and zlib), with their licences.
 - [`converter-source`](converter-source): StageWall's changes and the build script, under the same licence as FFmpeg.

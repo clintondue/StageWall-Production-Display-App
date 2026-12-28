@@ -158,12 +158,13 @@ StageWall Production plays three kinds of media, and converts everything else to
 
 | You add | It becomes |
 |---|---|
-| Video: MP4, MOV (H.264, HEVC, ProRes, DNxHD…), MKV, WebM, AVI, MXF, MPEG, MTS, WMV, animated GIF | **HAP** (.mov), or **HAP Alpha** if it has transparency |
+| Video: MP4, MOV (H.264, HEVC, ProRes, DNxHD…), MKV, WebM, AVI, MXF, MPEG, MTS, WMV, and pictures that move (GIF, PNG, WebP, AVIF) | **HAP** (.mov), or **HAP Alpha** if it has transparency |
 | Audio: MP3, M4A, AAC, FLAC, OGG, AIFF, WMA, or a video file | **WAV** (24-bit if the source is, otherwise 16-bit) |
-| Pictures: JPEG, WebP, GIF, BMP, SVG, TIFF, TGA, PSD | **PNG** |
+| Pictures: JPEG, WebP, AVIF, GIF, BMP, SVG, TIFF, TGA, PSD, EXR, DPX, JPEG 2000, ICO | **PNG** |
 | HAP Q and HAP Q Alpha | **HAP** and **HAP Alpha** |
 | HAP and HAP Alpha (.mov), WAV and PNG | Used as they are |
 
+- **Transparency is kept** from ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation, CineForm, PNG in MOV, JPEG 2000, FFV1, Ut Video, MagicYUV and uncompressed RGBA. Not from WebM (VP8 and VP9): use one of the others for that.
 - **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. Its HAP encoder is StageWall's own, more than twice as fast as FFmpeg's.
 - **Display computers only get the converted file**, so a new video appears on the outputs once it's ready. Convert before the show, not during it.
 - **Projects from before** are converted when you open them. Display computers keep playing the old files until the new ones are ready.
@@ -225,7 +226,7 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 - **The animations and transitions in the file play as they are written there**: what moves, from where, how long, and whether it waits for a click or starts by itself. That goes for .pptx, .ppsx and .key files. Each thing on a slide is drawn once and then moved by the graphics card.
 - **→ goes to the next click**, as in PowerPoint. Slides with a time go on by themselves.
 - **It shows at once on Go.** Every computer opens the presentations of the coming scenarios ahead of time and keeps them waiting at slide 1. How many depends on its memory: about 2 with 8 GB, 5 with 16 GB, 8 with 32 GB. The layer says **Ready** in the inspector.
-- **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. MP4 (H.264), MP3 and WAV play as they are. ProRes, Animation and HAP videos play too, also **see-through ones** (ProRes 4444): each computer makes them ready once, when the file is opened, which takes a while for long videos. See-through HEVC shows with a background on Windows.
+- **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. MP4 (H.264), MP3 and WAV play as they are. ProRes, Animation and HAP videos play too, also **see-through ones** (ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation): each computer makes them ready once, when the file is opened, which takes a while for long videos. Animated pictures (GIF, PNG, WebP, AVIF) move on the slide.
 - **Not everything looks exactly the same as in PowerPoint.** 3D transitions are drawn more simply, a few special ones (such as Vortex or Origami) become a fade or a flip, and effects that change a colour don't show. Older .ppt files play with simpler effects: save them as .pptx. Install the presentation's fonts on every display computer. Go through each file once before the show.
 - **When it must be exactly PowerPoint:** set **Play with** on the layer to **PowerPoint**. The real program then plays the file on every display computer that has it, and sends its live picture to those that don't. Its sound comes straight from that computer, not through StageWall's volume; if main and backup both run it, open only one at the mixer. PowerPoint must be activated, and on a Mac StageWall needs **Screen Recording** and **Automation** in System Settings ▸ Privacy & Security.
 
