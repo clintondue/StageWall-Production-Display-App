@@ -52,7 +52,7 @@ async function paint(f, x, g, b, ph, grp) {
   if (n === 'solidFill') { const c = color(f, x, ph); return c ? css(c) : null; }
   if (n === 'gradFill') {
     const st = kids(kid(f, 'gsLst'), 'gs').map((s) => [num(s, 'pos') / 1e5, color(s, x, ph) || [0, 0, 0, 1]]).sort((p, q) => p[0] - q[0]), way = kid(f, 'path'), l = kid(f, 'lin'); if (!st.length) return null; let G;
-    if (way) { const r = kid(way, 'fillToRect'), q = (k, d) => num(r, k, d) / 1e5, cx = X + W * (q('l', 5e4) + 1 - q('r', 5e4)) / 2, cy = Y + H * (q('t', 5e4) + 1 - q('b', 5e4)) / 2, far = Math.max(...[[X, Y], [X + W, Y], [X, Y + H], [X + W, Y + H]].map(([p, o]) => Math.hypot(p - cx, o - cy)));
+    if (way) { const r = kid(way, 'fillToRect'), q = (k, d) => num(r, k, d) / 1e5, cx = X + W * (q('l') + 1 - q('r')) / 2, cy = Y + H * (q('t') + 1 - q('b')) / 2, far = Math.max(...[[X, Y], [X + W, Y], [X, Y + H], [X + W, Y + H]].map(([p, o]) => Math.hypot(p - cx, o - cy)));
       if (at(way, 'path') === 'circle') G = g.createRadialGradient(cx, cy, 0, cx, cy, far || 1); else { // from a rectangle outwards: drawn once, as a pattern
         const cw = Math.min(512, Math.ceil(W)), ch = Math.min(512, Math.ceil(H)), c = canvas(cw, ch), k = c.getContext('2d'), fx = (cx - X) / W, fy = (cy - Y) / H, N = 128; for (let i = N; i >= 0; i--) { const t = i / N; k.fillStyle = css(mix(st, t)); k.globalCompositeOperation = 'copy'; const l0 = fx * (1 - t) * cw, t0 = fy * (1 - t) * ch, w0 = (t + 0) * cw, h0 = t * ch; k.save(); k.beginPath(); k.rect(l0, t0, w0 + .01, h0 + .01); k.clip(); k.fillRect(0, 0, cw, ch); k.restore(); }
         const p = g.createPattern(c, 'no-repeat'); p.setTransform(new DOMMatrix().translate(X, Y).scale(W / cw, H / ch)); return p; } }
@@ -240,7 +240,7 @@ export async function openSlides(files, bytes) {
   const find = (tree, ph, exact) => { if (!tree || !ph) return null; const L = kids(kid(tree, 'cSld', 'spTree')).filter((e) => phOf(e)), i = at(ph, 'idx') || '0', t = at(ph, 'type') || ''; return (exact && (L.find((e) => (at(phOf(e), 'idx') || '0') === i && (kind(phOf(e)) === kind(ph) || i !== '0')) || L.find((e) => (at(phOf(e), 'type') || '') === t && t))) || L.find((e) => kind(phOf(e)) === kind(ph)) || (/^(body|pic|chart|tbl|dgm|media|clipArt)$/.test(kind(ph)) ? L.find((e) => kind(phOf(e)) === 'body') : null) || null; };
 
   async function draw(n, w, h, { back = true, num: no = 0 } = {}) {
-    const st = await stack(parts[n]), C = canvas(w, h), g = C.getContext('2d'), px = w / W; g.imageSmoothingQuality = 'high'; const D0 = { image }, base = { theme: st.theme, map: st.map, px, num: no, D: D0, W, H, xml, relsOf, styles, text: { textIn, heightOf } };
+    const st = await stack(parts[n]), C = canvas(w, h), g = C.getContext('2d'), px = w / W; if (kid(st.s, 'cSld', 'controls')) skip('a control (ActiveX)'); g.imageSmoothingQuality = 'high'; const D0 = { image }, base = { theme: st.theme, map: st.map, px, num: no, D: D0, W, H, xml, relsOf, styles, text: { textIn, heightOf } };
     const ctx = (r) => Object.assign({}, base, { rel: (id) => r.get(id)?.t || '', rels: r }), xs = ctx(st.sr), xl = ctx(st.lr), xm = ctx(st.mr), xt = ctx(st.tr);
     if (back) {
       g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
@@ -293,7 +293,7 @@ export async function openSlides(files, bytes) {
     // text: never mirrored; upside down when the shape is
     const tb = kid(e, 'txBody'); if (tb && kids(tb, 'p').length) {
       const t = ph ? kind(ph) : '', ms = kid(st.m, 'txStyles'), up = chain.slice(1).map((c) => kid(c, 'txBody')), lists = [kid(tb, 'lstStyle'), ...up.map((u) => kid(u, 'lstStyle')), ...(ph ? [kid(ms, t === 'title' ? 'titleStyle' : /^(body|pic|chart|tbl|dgm|media|clipArt)$/.test(t) ? 'bodyStyle' : 'otherStyle')] : []), kid(pres, 'defaultTextStyle'), kid(ms, 'otherStyle')], bp = [tb, ...up].map((u) => kid(u, 'bodyPr')).filter(Boolean), fo = ref('fontRef');
-      const tx = kid(e, 'txXfrm'), Q = tx ? place(x, tx, G) : null; let q = [S.box[0], S.box[1], S.box[2] - S.box[0], S.box[3] - S.box[1]]; if (P.fh) q[0] = P.w - q[0] - q[2]; if (P.fv) q[1] = P.h - q[1] - q[3]; if (P.fv) g.rotate(Math.PI); let B = [X + q[0], Y + q[1], q[2], q[3]]; if (P.fv) B = [-B[0] - B[2], -B[1] - B[3], B[2], B[3]]; if (Q) { g.restore(); g.save(); g.translate(Q.cx, Q.cy); g.rotate(Q.r * RAD); B = [-Q.w / 2, -Q.h / 2, Q.w, Q.h]; }
+      const tx = kid(e, 'txXfrm'), Q = tx ? place(x, tx, G) : null; let q = [S.box[0], S.box[1], S.box[2] - S.box[0], S.box[3] - S.box[1]]; if (P.fh) q[0] = P.w - q[0] - q[2]; if (P.fv) q[1] = P.h - q[1] - q[3]; if (P.fv) g.rotate(Math.PI); let B = [X + q[0], Y + q[1], q[2], q[3]]; if (P.fv) B = [-B[0] - B[2], -B[1] - B[3], B[2], B[3]]; if (Q) { g.restore(); g.save(); g.translate(Q.cx, Q.cy); g.rotate((Q.r + P.r) * RAD); B = [-Q.w / 2, -Q.h / 2, Q.w, Q.h]; }
       await textIn(g, { body: tb, lists, font: fo, own: 1 + up.length }, bp, B, x, null);
     }
     g.restore(); if (L) lay(g0_, L, fx, x, d, P);
