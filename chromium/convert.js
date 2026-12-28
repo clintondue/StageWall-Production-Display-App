@@ -150,6 +150,7 @@ foreach($q in $P.Values){ $q.Kill() }`;
           if (!snd) { const est = v.w * v.h * v.fps * v.dur * (v.depth === 32 || v.alpha || /^(ap4h|ap4x|png )$/.test(v.four) ? .6 : .35); if (est > free(W.dir) - 1e9) return fin({ error: `it needs about ${gb(est)} and the drive has ${gb(free(W.dir))} free` }); }
           part = path.join(W.dir, id + '.converting' + ext); const g = await mine(p, part, said); if (g && g.cancelled) return fin({ cancelled: true });
           if (g) { const n = place(W.dir, stemOf(p.name), ext, new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null; return fin(done(W, n, snd ? { type: 'audio/wav' } : { type: 'video/quicktime', how: g.how, card: g.card ? g.frames / g.seconds : undefined })); } } }
+      if (p.kind === 'picture') own.needed(app, p.name || p.src, p.why || 'a picture');
       if (!fs.existsSync(BIN)) return fin({ error: 'its format isn\'t supported' });
       const I = await probe(p.src); if (I.error) return fin(I); if (cancelled.has(id)) return fin({ cancelled: true });
       const tell = (f) => { try { e.sender.send('conv-progress', { id, p: Math.max(0, Math.min(1, f)) }); } catch (x) {} };

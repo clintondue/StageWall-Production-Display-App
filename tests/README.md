@@ -16,6 +16,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `master.test.js` | Blackout and master brightness fades, what goes to the display computers, the outputs' drawing |
 | `page.test.js` | The page loads; display audio commands do what the buttons do; `/status` |
 | `crashlog.test.js` | The crash log and its .zip, that both build scripts pack every part of the app, and use the same Electron |
+| `pictures.test.js` | Pictures browsers can't read: Photoshop, OpenEXR, DPX, Targa, JPEG 2000, with damaged input |
 | `own.test.js` | StageWall's own converter: file readers, Apple Lossless, the core (ProRes, HAP, DNxHD, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1) with damaged input, and the writer of the .mov |
 | `hap.test.js` | The HAP decoder: the compiled one (`LEDVisualizer/happy.c`) gives the same as the script version, and refuses damaged data |
 | `share.js` | Spout and Syphon for real: one helper sends, another finds and receives it, point by point. Windows and Mac only; every build runs it |
@@ -34,6 +35,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/slides.test.js` | SlideWall (StageWall's own slide renderer) in the real app: shapes, tables, right-to-left text, things that move alone; what it can't draw goes to the presentation player |
 | `reopen.test.js` | A presentation that is opened again while it is still opening opens; an engine that stops, while opening or later, leaves its reason in the crash log |
 | `alphavideo.test.js` | Videos with transparency keep it when converted: ProRes 4444 and 4444 XQ, HEVC, HAP Alpha, Notch LC, QuickTime Animation. Needs the converter |
+| `app/pictures.test.js` | The same in the app: added to a screen they become PNG without ffmpeg |
 | `app/alpha.test.js` | The same in the app, and animated PNG, WebP and AVIF move, in the media library and on a slide |
 | `licences.test.js` | Every library in the app is on the list with its licence text; Microsoft's files come from Microsoft |
 | `update.test.js` | Which installer belongs to which computer, which versions are newer, going back on a Mac |
