@@ -34,6 +34,7 @@ o.writestr('ppt/media/x.wmf',b'\\xd7\\xcd\\xc6\\x9a'+b'\\0'*60);o.close()`, path
   const ink = await inside(PROD, "const c=new OffscreenCanvas(1280,720),g=c.getContext('2d');g.drawImage(O1.bmp,0,0);const d=g.getImageData(640,360,640,144).data;let a=640,b=0;for(let i=0;i<d.length;i+=4)if(d[i]>200&&d[i+1]>200){const x=i/4%640;a=Math.min(a,x);b=Math.max(b,x)}return [a,b]");
   ok('Arabic stands at the right side', ink[0] > 400 && ink[1] > 610 && ink[1] < 635, ink);
   ok('a picture it can\'t read: left to the presentation player, and the report says why', await inside(PROD, "return await fxDrawn(O.F,O.F.S[1],O.F.S[1].layers[0])===null&&zzN.length===1&&/slide 2: drawn by the presentation player.*WMF/.test(zzN[0])"), await inside(PROD, 'return zzN'));
+  ok('without that player: the slide without that picture', await inside(PROD, "const d=await fxDrawn(O.F,O.F.S[1],O.F.S[1].layers[0],true);return d&&zzP(d,[1000,600])[0].join()==='0,160,0,255'"));
   const l = await inside(PROD, `const E=await zzD('${b64(fx)}');let n=0,none=0,big=0;for(const S of E.F.S)for(const l of S.layers){if(l.none||l.pic)continue;n++;const d=await fxDrawn(E.F,S,l);if(!d)none++;else if(!l.flat&&d.bmp){if(d.w>.6&&d.h>.6)big++}}return [n,none,big]`);
   ok('things that move alone: each by itself, cut to its size', l[0] > 6 && l[1] === 0 && l[2] === 0, l);
   ok('a damaged file doesn\'t stop anything', await inside(PROD, 'return await fxDrawn({q:{data:new Uint8Array(99)},w:9,h:9},{num:1},{k:0})===null'));

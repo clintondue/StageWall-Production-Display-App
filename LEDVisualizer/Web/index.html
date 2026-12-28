@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-b9NVBAU9O9UY3SCoc8pZ3zJYjg1/p7IRDlHoobqjaC0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-afs0kVlkeQ+WQMx/M9ygvmo3Ngv+oYe+ZU534kNx6yc='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -4234,8 +4234,8 @@ async function fxPic(F,l){
   g.translate(C.width/2,C.height/2);g.rotate(t);g.scale(l.pic.fx?-1:1,l.pic.fy?-1:1);g.drawImage(i,i.width*a,i.height*b,sw,sh,-W2*k/2,-H2*k/2,W2*k,H2*k);i.close();return {bmp:C.transferToImageBitmap(),x:G.x-bw/F.w/2,y:G.y-bh/F.h/2,w:bw/F.w,h:bh/F.h}}
 /* StageWall's own slide renderer (slideplayer.mjs) draws a layer; null: it can't draw something in it as it should, then the presentation player does */
 const fxOwn=q=>q.own||(q.own=(async()=>{const m=await import(new URL('slideplayer.mjs',document.baseURI).href);return {m,S:await m.openSlides(await zipRead(new Blob([q.data])),zipGet)}})());
-async function fxDrawn(F,S,l){
-  let o;try{o=await fxOwn(F.q);const c=await o.S.draw(l.k,F.w,F.h,{back:!!l.flat,num:S.num});return l.flat?{bmp:c.transferToImageBitmap(),x:0,y:0,w:1,h:1}:await fxAlpha(0,0,F.w,F.h,c.transferToImageBitmap())}
+async function fxDrawn(F,S,l,loose){
+  let o;try{o=await fxOwn(F.q);const c=await o.S.draw(l.k,F.w,F.h,{back:!!l.flat,num:S.num,loose});return l.flat?{bmp:c.transferToImageBitmap(),x:0,y:0,w:1,h:1}:await fxAlpha(0,0,F.w,F.h,c.transferToImageBitmap())}
   catch(e){const why=o&&e instanceof o.m.Skip?e.message:'error: '+(e&&e.message||e);F.other=F.other||new Set();if(!F.other.has(why)){F.other.add(why);dkNote(`slide ${S.num}: drawn by the presentation player (${why})`);if(!(o&&e instanceof o.m.Skip))console.error('slide renderer',e)}return null}}
 const FXMEM=4e8,fxBytes=S=>S.layers.reduce((n,l)=>n+(l.img&&l.img.bmp?l.img.bmp.width*l.img.bmp.height*4:0),0),fxReady=S=>!!S&&S.layers.every(l=>l.img!==undefined);
 async function fxLoad(r){
@@ -4243,7 +4243,7 @@ async function fxLoad(r){
       for(const i of want){if(i<0||i>=n||have.has(i))continue;have.add(i);if(fxReady(F.S[i])){mem+=fxBytes(F.S[i]);continue}if(have.size>3&&mem>FXMEM)break;S=F.S[i];break}
       if(!S)return;if(mem>FXMEM)for(const X of F.S){const i=F.S.indexOf(X);if(i!==c&&i!==c+1&&!(F.from&&F.from.S===X)&&(i<c-1||i>c+3)&&fxReady(X))for(const l of X.layers){l.img&&l.img.bmp&&l.img.bmp.close();delete l.img}}
       const l=S.layers.find(x=>x.img===undefined),get=async p=>{const a=await dkApi().paint(r.key,p,F.w,F.h);if(!a||!a.px)throw new Error('a slide couldn\'t be drawn');return new Uint8Array(a.px.buffer.byteLength===a.px.byteLength?a.px.buffer:a.px.slice().buffer)};
-      let d;if(l.none)l.img=null;else if(l.pic)l.img=await fxPic(F,l);else if(d=await fxDrawn(F,S,l))l.img=d.bmp?d:null;else if(l.flat){const a=await get(l.k),bmp=await createImageBitmap(new ImageData(new Uint8ClampedArray(a.buffer),F.w,F.h));l.img={bmp,x:0,y:0,w:1,h:1}}else{const a=await get(l.k),b=await get(l.w),i=await fxAlpha(a,b,F.w,F.h);l.img=i.bmp?i:null}if(l.gif&&!l.frames)l.frames=await fxGifs(l);
+      let d;if(l.none)l.img=null;else if(l.pic)l.img=await fxPic(F,l);else if(d=await fxDrawn(F,S,l))l.img=d.bmp?d:null;else try{if(l.flat){const a=await get(l.k),bmp=await createImageBitmap(new ImageData(new Uint8ClampedArray(a.buffer),F.w,F.h));l.img={bmp,x:0,y:0,w:1,h:1}}else{const a=await get(l.k),b=await get(l.w),i=await fxAlpha(a,b,F.w,F.h);l.img=i.bmp?i:null}}catch(e){if(r.dead||!(d=await fxDrawn(F,S,l,true)))throw e;l.img=d.bmp?d:null}if(l.gif&&!l.frames)l.frames=await fxGifs(l);
       if(fxReady(S))fxGo(r)}}catch(e){if(!r.dead){console.error('deck',e);F.fail=(F.fail||0)+1;if(F.fail<5)setTimeout(()=>{F.busy=false;fxLoad(r)},400)}}finally{F.busy=false}}
 // a step was asked for. how: 'next' plays it, 'back' shows how it ends
 function fxStep(r,k,how){

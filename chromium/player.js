@@ -22,9 +22,17 @@ const testFonts = () => { if (WIN || process.platform === 'darwin') return []; c
 // one file, opened: tell({t:'frame'|'at'|'gone', …})
 class Show {
   constructor(p, tell) { Object.assign(this, { p, tell, w: p.w, h: p.h, n: 0, wait: new Map(), steps: p.steps || null, k: 0, seen: 0, fade: 0, alike: 0, last: null, hot: 0, dead: false, buf: [], len: 0 }); }
+  // scene: the page draws the slides and moves what is on them. This only keeps the place; the engine starts when there is something the page can't draw (`paint`)
   async open() {
+    if (!this.p.scene) return this.engine();
+    const { parts } = this.p; if (!parts.reduce((n, b) => n + b.length, 0)) throw new Error('the file is empty');
+    this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-play-')); this.p.file = path.join(this.dir, 'in'); this.p.parts = null; for (const b of parts) await fs.promises.appendFile(this.p.file, b);
+    if (this.dead) { this.clean(); throw new Error('it was closed'); } this.held = !!this.p.hold;
+    this.k = Math.max(0, Math.min(this.steps.length - 1, this.first(this.p.at || 1))); this.up = true; this.tell(this.at()); return { slides: this.slides() };
+  }
+  async engine() {
     const d = home(); if (!d) throw new Error('the presentation player isn\'t installed on this computer');
-    this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-play-')); for (const x of ['p', 's']) fs.mkdirSync(path.join(this.dir, x));
+    this.dir = this.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-play-')); for (const x of ['p', 's']) fs.mkdirSync(path.join(this.dir, x), { recursive: true });
     // the presentation: pieces from the page, or the file as it is
     const { parts, file } = this.p, size = file ? fs.statSync(file).size : parts.reduce((n, b) => n + b.length, 0); this.p.parts = null; if (!size) throw new Error('the file is empty');
     const args = ['--operation', 'edit', '--program-directory', path.join(d, PROG), '--input-bytes', String(size), '--input-format', this.p.format,
@@ -32,18 +40,17 @@ class Show {
     for (const f of testFonts()) args.push('--font-file', f);
     const kid = this.kid = spawn(path.join(d, 'bin', EXE), args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: Object.assign({}, process.env, { SAL_DISABLE_PRINTERLIST: '1', SAL_DISABLE_DEFAULTPRINTER: '1' }) });
     let err = ''; const ready = new Promise((res, rej) => { this.ready = res; this.failed = rej; });
-    if (this.p.hold) { this.held = true; this.prio(true); }
+    if (this.p.scene ? this.held : this.p.hold) { this.held = true; this.prio(true); }
     kid.stdin.on('error', () => {}); kid.stderr.on('data', (x) => { err = (err + x).slice(-2000); });
     kid.stdout.on('data', (x) => this.data(x));
     // ('gone' only once it is open: before that the answer to start() says why, and 'gone' would reach the page first and hide it)
-    const gone = (c, sig) => { const m = /"error":"([^"]*)"/.exec(err), why = this.why = `${m ? m[1] : 'the presentation player stopped'} (${c instanceof Error ? c.message : sig || 'code ' + c})`; this.failed(new Error(why)); for (const f of this.wait.values()) f(null); this.wait.clear(); if (!this.dead) { this.dead = true; if (this.up) this.tell({ t: 'gone', why }); } this.clean(); };
+    const gone = (c, sig) => { const m = /"error":"([^"]*)"/.exec(err), why = this.why = `${m ? m[1] : 'the presentation player stopped'} (${c instanceof Error ? c.message : sig || 'code ' + c})`; this.failed(new Error(why)); for (const f of this.wait.values()) f(null); this.wait.clear(); if (this.p.scene && !this.dead) { this.area = null; this.buf = []; this.len = 0; return; } if (!this.dead) { this.dead = true; if (this.up) this.tell({ t: 'gone', why }); } this.clean(); };
     kid.on('exit', gone); kid.on('error', gone);
-    const t = setTimeout(() => { this.failed(new Error('it took too long to open')); this.close(); }, 90000);
+    const t = setTimeout(() => { this.failed(new Error('it took too long to open')); if (this.p.scene) kid.kill('SIGKILL'); else this.close(); }, 90000);
     if (file) fs.createReadStream(file, { highWaterMark: 1 << 20 }).on('error', (e) => { this.failed(e); this.close(); }).pipe(kid.stdin, { end: false }); else for (const b of parts) kid.stdin.write(b);
     const r = await ready; clearTimeout(t);
-    this.count = r.parts.length; this.k = Math.max(0, Math.min((this.p.scene ? this.steps.length : this.count) - 1, this.first(this.p.at || 1)));
-    // scene: the page draws the slides and moves what is on them. This only keeps the place and draws the pieces it asks for (`paint`)
-    if (this.p.scene) { this.area = { width: r.width, height: r.height }; this.up = true; this.tell(this.at()); return { slides: this.slides() }; }
+    this.count = r.parts.length; if (this.p.scene) { this.area = { width: r.width, height: r.height }; return; }
+    this.k = Math.max(0, Math.min(this.count - 1, this.first(this.p.at || 1)));
     if (!(await this.pr('start', { pixelWidth: this.w, pixelHeight: this.h, part: this.k })).ok) throw new Error(this.why || 'its slide show didn\'t start');
     this.up = true; this.cmdAt = Date.now(); this.loop(); return { slides: this.slides() };
   }
@@ -83,6 +90,8 @@ class Show {
   }
   // one slide as a picture, for the page. The first line of pixels all around is the edge of the page: it stays out
   async paint(part, w, h) {
+    // (after a crash it starts once more)
+    if (this.p.scene && !this.area && !this.dead) { if (!this.going && (this.starts = (this.starts || 0) + 1) < 3) this.going = this.engine().catch((e) => console.error('presentation player:', e.message)).finally(() => { this.going = null; }); await this.going; }
     if (this.dead || !this.area || !(w > 0 && h > 0 && w * h <= 16777216)) return null; const { width, height } = this.area, x = Math.ceil(width / w * 1.5), y = Math.ceil(height / h * 1.5);
     const f = await this.ask({ op: 'paint', x, y, width: width - 2 * x, height: height - 2 * y, part: part | 0, pixelWidth: w | 0, pixelHeight: h | 0 }); return f.ok && f.px && f.px.length ? { w: f.pixelWidth, h: f.pixelHeight, px: f.px } : null;
   }
@@ -114,7 +123,7 @@ class Show {
     }
   }
   clean() { const d = this.dir; this.dir = null; if (d) setTimeout(() => fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }, () => {}), 500); }
-  close() { clearTimeout(this.auto); if (this.dead) return; this.dead = true; const k = this.kid; this.wake(); this.ack(); if (!k) return; try { k.stdin.end(); } catch (e) {} setTimeout(() => { if (k.exitCode === null) k.kill('SIGKILL'); }, 1500); }
+  close() { clearTimeout(this.auto); if (this.dead) return; this.dead = true; const k = this.kid; this.wake(); this.ack(); if (!k) return this.clean(); try { k.stdin.end(); } catch (e) {} setTimeout(() => { if (k.exitCode === null) k.kill('SIGKILL'); }, 1500); }
 }
 const shows = new Map();
 // what a crash left behind, a day later
@@ -128,7 +137,7 @@ function convert(src, out, format) {
 }
 module.exports = {
   convert,
-  can: () => !!home(),
+  can: () => true, // (.pptx and .key always; an old .ppt or .odp says itself that it needs the engine)
   has: (id) => shows.has(id),
   async start(p, tell) { const old = shows.get(p.id); if (old) old.close(); const s = new Show(p, (m, px) => tell(Object.assign({ id: p.id }, m), px)); shows.set(p.id, s); try { const r = await s.open(); return Object.assign({ ok: true }, r); } catch (e) { s.close(); if (shows.get(p.id) === s) shows.delete(p.id); return { error: String(e.message || e) }; } },
   cmd: (id, c) => { const s = shows.get(id); return s ? s.cmd(c).then(() => true) : false; },

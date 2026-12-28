@@ -1,7 +1,7 @@
 // StageWall's own slide renderer. Copyright (C) 2026 Clinton Due.
 // Draws the slides of a prepared presentation (pptxSteps in index.html; Keynote files come through there too) as pictures: backgrounds, shapes,
 // pictures, text, tables, charts, SmartArt. The page moves them. What it can't draw as it should, it says (Skip): then the other engine draws that part.
-//   const S = await openSlides(files, bytes);  const canvas = await S.draw(part, width, height, {back: false, num: 3})
+//   const S = await openSlides(files, bytes);  const canvas = await S.draw(part, width, height, {back: false, num: 3, loose: false})
 import { shape, custom } from './slideshapes.mjs';
 import { drawChart } from './slidecharts.mjs';
 
@@ -239,14 +239,14 @@ export async function openSlides(files, bytes) {
   // the same placeholder further up
   const find = (tree, ph, exact) => { if (!tree || !ph) return null; const L = kids(kid(tree, 'cSld', 'spTree')).filter((e) => phOf(e)), i = at(ph, 'idx') || '0', t = at(ph, 'type') || ''; return (exact && (L.find((e) => (at(phOf(e), 'idx') || '0') === i && (kind(phOf(e)) === kind(ph) || i !== '0')) || L.find((e) => (at(phOf(e), 'type') || '') === t && t))) || L.find((e) => kind(phOf(e)) === kind(ph)) || (/^(body|pic|chart|tbl|dgm|media|clipArt)$/.test(kind(ph)) ? L.find((e) => kind(phOf(e)) === 'body') : null) || null; };
 
-  async function draw(n, w, h, { back = true, num: no = 0 } = {}) {
-    const st = await stack(parts[n]), C = canvas(w, h), g = C.getContext('2d'), px = w / W; if (kid(st.s, 'cSld', 'controls')) skip('a control (ActiveX)'); g.imageSmoothingQuality = 'high'; const D0 = { image }, base = { theme: st.theme, map: st.map, px, num: no, D: D0, W, H, xml, relsOf, styles, text: { textIn, heightOf } };
+  async function draw(n, w, h, { back = true, num: no = 0, loose = false } = {}) {
+    const st = await stack(parts[n]), C = canvas(w, h), g = C.getContext('2d'), px = w / W; if (!loose && kid(st.s, 'cSld', 'controls')) skip('a control (ActiveX)'); g.imageSmoothingQuality = 'high'; const D0 = { image }, base = { theme: st.theme, map: st.map, px, num: no, D: D0, W, H, xml, relsOf, styles, text: { textIn, heightOf } };
     const ctx = (r) => Object.assign({}, base, { rel: (id) => r.get(id)?.t || '', rels: r }), xs = ctx(st.sr), xl = ctx(st.lr), xm = ctx(st.mr), xt = ctx(st.tr);
     if (back) {
       g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
       for (const [e, x] of [[st.s, xs], [st.l, xl], [st.m, xm]]) { const bg = kid(e, 'cSld', 'bg'); if (!bg) continue; const p = kid(bg, 'bgPr'), r = kid(bg, 'bgRef'); let f = fillOf(p), y = x, ph = null; if (r) { const i = num(r, 'idx'), F = i > 1000 ? kids(kid(st.theme.fmt, 'bgFillStyleLst'))[i - 1001] : kids(kid(st.theme.fmt, 'fillStyleLst'))[i - 1]; f = F; y = xt; ph = color(r, x); } const c = await paint(f, y, g, [0, 0, w, h], ph); if (c) { g.fillStyle = c; g.fillRect(0, 0, w, h); } break; }
     }
-    const deck = { st, xs, xl, xm, xt, w, h };
+    const deck = { loose, st, xs, xl, xm, xt, w, h };
     if (!/^(0|false)$/.test(at(st.s, 'showMasterSp') || '')) { if (st.m && !/^(0|false)$/.test(at(st.l, 'showMasterSp') || '')) await tree(g, kid(st.m, 'cSld', 'spTree'), xm, deck, true); if (st.l) await tree(g, kid(st.l, 'cSld', 'spTree'), xl, deck, true); }
     await tree(g, kid(st.s, 'cSld', 'spTree'), xs, deck, false); return C;
   }
@@ -259,7 +259,12 @@ export async function openSlides(files, bytes) {
     for (let q = G; q; q = q.up) { const side = Math.abs(((r % 180) + 180) % 180 - 90) < 45; let dx = (cx - q.ccx) * q.sx, dy = (cy - q.ccy) * q.sy;[w, h] = side ? [w * q.sy, h * q.sx] : [w * q.sx, h * q.sy]; if (q.fh) { dx = -dx; r = -r; fh = !fh; } if (q.fv) { dy = -dy; r = -r; fv = !fv; } const a = q.r * RAD; cx = q.cx + dx * Math.cos(a) - dy * Math.sin(a); cy = q.cy + dx * Math.sin(a) + dy * Math.cos(a); r += q.r; }
     return { cx, cy, w, h, r, fh, fv };
   }
-  async function thing(g, e, x, d, G, grp) { await breathe();
+  async function thing(g, e, x, d, G, grp) {
+    await breathe(); if (!d.loose) return one(g, e, x, d, G, grp);
+    // loose: goes on without what can't be drawn
+    const c = canvas(d.w, d.h); try { await one(c.getContext('2d'), e, x, d, G, grp); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0); g.restore(); } catch (o) { if (!(o instanceof Skip)) console.error('slide renderer', o); }
+  }
+  async function one(g, e, x, d, G, grp) {
     const n = e.localName, nv = kids(e)[0], c = kid(nv, 'cNvPr'); if (c && yes(at(c, 'hidden'))) return;
     if (n === 'grpSp') {
       const p = kid(e, 'grpSpPr'), xf = kid(p, 'xfrm'), o = kid(xf, 'off'), q = kid(xf, 'ext'), co = kid(xf, 'chOff'), ce = kid(xf, 'chExt'); let N = G; if (o && q) { const w = num(q, 'cx'), h = num(q, 'cy'), cw = num(ce, 'cx', w), ch = num(ce, 'cy', h); N = { cx: (num(o, 'x') + w / 2) * x.px, cy: (num(o, 'y') + h / 2) * x.px, ccx: (num(co, 'x') + cw / 2) * x.px, ccy: (num(co, 'y') + ch / 2) * x.px, sx: cw ? w / cw : 1, sy: ch ? h / ch : 1, r: num(xf, 'rot') / 6e4, fh: yes(at(xf, 'flipH')), fv: yes(at(xf, 'flipV')), up: G }; }
