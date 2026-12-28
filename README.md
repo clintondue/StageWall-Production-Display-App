@@ -638,7 +638,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   player.js                    StageWall's presentation player (drives LibreOffice's slide engine)
 downloads/                     The public downloads page, and what is copied there with each release
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
-LEDVisualizer/Web/             The app's page (index.html) with three.js, pdf.js and fonts
+LEDVisualizer/Web/             The app's page (index.html), its reader of Keynote files (keynote.mjs), three.js, pdf.js and fonts
 LEDVisualizer/                 Also the app's icon, its version for the Mac (Info.plist), and snappy.c, the page's HAP decoder
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg

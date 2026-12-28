@@ -24,7 +24,7 @@ function texts({ dir, res, exe }) {
   add('Electron', first(path.join(res, 'electron-LICENSE.txt'), path.join(exe, 'LICENSE.electron.txt'), path.join(exe, 'LICENSE')));
   add('three.js', path.join(v, 'three', 'LICENSE')); add('PDF.js', path.join(v, 'pdf', 'LICENSE')); add('PDF.js: character maps by Adobe', path.join(v, 'pdf', 'cmaps', 'LICENSE'));
   add('Foxit fonts', path.join(v, 'pdf', 'standard_fonts', 'LICENSE_FOXIT')); add('Liberation fonts', path.join(v, 'pdf', 'standard_fonts', 'LICENSE_LIBERATION'));
-  add('Keynote reader and fflate', path.join(v, 'keynote', 'LICENSE')); add('Inter', path.join(v, 'fonts', 'LICENSE-Inter')); add('Space Grotesk', path.join(v, 'fonts', 'LICENSE-SpaceGrotesk'));
+  add('Inter', path.join(v, 'fonts', 'LICENSE-Inter')); add('Space Grotesk', path.join(v, 'fonts', 'LICENSE-SpaceGrotesk'));
   add('FFmpeg, and the libraries in it', path.join(bin, 'ffmpeg-LICENSE.txt'));
   // the presentation player: on Windows, Production uses the one that StageWall Display installs
   const p = first(path.join(res, 'player'), path.join(exe, '..', 'StageWall Display', 'resources', 'player')); add('The presentation player', p && path.join(p, 'ABOUT.txt'));

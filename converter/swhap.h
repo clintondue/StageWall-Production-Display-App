@@ -9,6 +9,8 @@ typedef struct SwHapDSP {
     void (*yuv_line)(const SwYuv *c, const uint8_t *Y, const uint8_t *const U[2], const uint8_t *const V[2], int wn, uint8_t *dst, int16_t *tmp, int w);
 } SwHapDSP;
 extern uint8_t sw_one5[256][2], sw_one6[256][2];
+size_t ff_swsnappy_max(size_t n);
+size_t ff_swsnappy(const uint8_t *src, size_t n, uint8_t *dst);
 void ff_swhap_init(SwHapDSP *d);
 void ff_swhap_init_avx2(SwHapDSP *d);
 #endif

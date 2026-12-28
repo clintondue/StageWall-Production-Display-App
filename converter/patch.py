@@ -3,7 +3,7 @@
 import os, shutil, sys
 ff, win = sys.argv[1], 'win64' in sys.argv[2:]
 here = os.path.dirname(os.path.abspath(__file__)); lc = os.path.join(ff, 'libavcodec')
-for f in ('swhap.h', 'swhap.c', 'swhap_avx2.c', 'swhap_template.h'): shutil.copy(os.path.join(here, f), lc)
+for f in ('swhap.h', 'swhap.c', 'swhap_avx2.c', 'swhap_template.h', 'swsnappy.c'): shutil.copy(os.path.join(here, f), lc)
 def edit(name, pairs):
     p = os.path.join(lc, name); s = open(p).read()
     for a, b in pairs:
@@ -11,12 +11,16 @@ def edit(name, pairs):
     open(p, 'w').write(s)
 # (Windows: GCC doesn't keep its stack aligned to 32 bytes there, so vectors are moved without asking for that)
 edit('Makefile', [('OBJS-$(CONFIG_HAP_ENCODER)             += hapenc.o hap.o',
-  'OBJS-$(CONFIG_HAP_ENCODER)             += hapenc.o hap.o swhap.o swhap_avx2.o\n'
+  'OBJS-$(CONFIG_HAP_ENCODER)             += hapenc.o hap.o swhap.o swhap_avx2.o swsnappy.o\n'
+  '$(SUBDIR)swsnappy.o: CFLAGS += -O3\n'
   '$(SUBDIR)swhap.o: CFLAGS += -O3 -ftree-vectorize -ffp-contract=fast -fno-math-errno -fno-trapping-math -Wno-psabi\n'
   'ifdef ARCH_X86_64\n$(SUBDIR)swhap_avx2.o: CFLAGS += -O3 -mavx2 -mfma -ftree-vectorize -ffp-contract=fast -fno-math-errno -fno-trapping-math' + (' -Wa,-muse-unaligned-vector-move' if win else '') + '\nendif')])
 edit('hap.h', [('    TextureDSPThreadContext enc;', '    TextureDSPThreadContext enc;\n    SwHapDSP sw; SwYuv yuv; int is_yuv, opt_matrix, slices; uint8_t *strip; int16_t *line; const struct AVFrame *cur; uint8_t *cdst;'),
   ('#include "texturedsp.h"', '#include "texturedsp.h"\n#include "swhap.h"')])
+edit('../configure', [('hap_encoder_deps="libsnappy"\n', '')])
 edit('hapenc.c', [
+ ('#include "snappy-c.h"\n', ''),
+ ('snappy_max_compressed_length(', 'ff_swsnappy_max('),
  ('#include "texturedsp.h"\n', '#include "texturedsp.h"\n#include "libavutil/csp.h"\n#include "libavutil/pixdesc.h"\n'),
  ('static int compress_texture(AVCodecContext *avctx,', r'''/* rows of blocks, shared out over the threads; YUV becomes RGBA four lines at a time, while it is in the cache */
 static int sw_rows(AVCodecContext *avctx, void *arg, int job, int thread)
@@ -64,20 +68,25 @@ static int compress_texture(AVCodecContext *avctx,'''),
  ('/* section_length does not include the header */', '''static int sw_snappy(AVCodecContext *avctx, void *arg, int i, int thread)
 {
     HapContext *ctx = avctx->priv_data; HapChunk *chunk = &ctx->chunks[i];
-    chunk->uncompressed_size = ctx->tex_size / ctx->chunk_count; chunk->uncompressed_offset = i * chunk->uncompressed_size; chunk->compressed_size = ctx->max_snappy;
-    return snappy_compress(ctx->tex_buf + chunk->uncompressed_offset, chunk->uncompressed_size, (uint8_t *)arg + i * ctx->max_snappy, &chunk->compressed_size) == SNAPPY_OK ? 0 : AVERROR_BUG;
+    chunk->uncompressed_size = ctx->tex_size / ctx->chunk_count; chunk->uncompressed_offset = i * chunk->uncompressed_size;
+    chunk->compressed_size = ff_swsnappy(ctx->tex_buf + chunk->uncompressed_offset, chunk->uncompressed_size, (uint8_t *)arg + i * ctx->max_snappy);
+    return 0;
 }
 
 /* section_length does not include the header */'''),
- ('    int i, final_size = 0;\n', '    int i, final_size = 0, rets[HAP_MAX_CHUNKS] = { 0 };\n\n    /* every chunk on its own thread, each to its own place in the packet; then they are moved together */\n    avctx->execute2(avctx, sw_snappy, dst, rets, ctx->chunk_count);\n'),
+ ('    int i, final_size = 0;\n', '    int i, final_size = 0;\n\n    /* every chunk on its own thread, each to its own place in the packet; then they are moved together */\n    avctx->execute2(avctx, sw_snappy, dst, NULL, ctx->chunk_count);\n'),
  ('''        chunk->uncompressed_size = ctx->tex_size / ctx->chunk_count;
         chunk->uncompressed_offset = i * chunk->uncompressed_size;
         chunk->compressed_size = ctx->max_snappy;
 ''', ''),
  ('''        ret = snappy_compress(chunk_src, chunk->uncompressed_size,
                               chunk_dst, &chunk->compressed_size);
-        if (ret != SNAPPY_OK) {''', '''        ret = rets[i];
-        if (ret < 0) {'''),
+        if (ret != SNAPPY_OK) {
+            av_log(avctx, AV_LOG_ERROR, "Snappy compress error.\\n");
+            return AVERROR_BUG;
+        }
+''', ''),
+ ('        uint8_t *chunk_src, *chunk_dst;\n        int ret;\n', '        uint8_t *chunk_src, *chunk_dst;\n'),
  ('            chunk->compressor = HAP_COMP_SNAPPY;\n', '            if (i) memmove(chunk_dst, dst + i * ctx->max_snappy, chunk->compressed_size);\n            chunk->compressor = HAP_COMP_SNAPPY;\n'),
  ('    ff_texturedspenc_init(&dxtc);\n', '''    ff_texturedspenc_init(&dxtc);
     ctx->is_yuv = avctx->pix_fmt != AV_PIX_FMT_RGBA;

@@ -11,10 +11,9 @@ if grep -A1 "^<!-- results" downloads/HARDWARE.md | grep -q "^|"; then cp downlo
 rm -rf "$D/converter-source"; mkdir -p "$D/converter-source"
 cp -R build-ffmpeg.sh converter "$D/converter-source/"
 mkdir -p "$D/third-party-source"; cp downloads/third-party-source/* "$D/third-party-source/"
-eval "$(grep -oE '^FFV=[0-9.]+; SNV=[0-9.]+; DAV=[0-9.]+' build-ffmpeg.sh)"; ZV=$(grep -oE 'madler/zlib/archive/refs/tags/v[0-9.]+[0-9]' build-ffmpeg.sh | sed 's/.*v//')
+eval "$(grep -oE '^FFV=[0-9.]+; DAV=[0-9.]+' build-ffmpeg.sh)"; ZV=$(grep -oE 'madler/zlib/archive/refs/tags/v[0-9.]+[0-9]' build-ffmpeg.sh | sed 's/.*v//')
 src() { grep -q "$1" downloads/third-party-source/README.md || { echo "downloads/third-party-source/README.md doesn't name $1"; exit 1; }
   [ -f "$D/third-party-source/$1" ] || curl -fsSL --retry 3 -o "$D/third-party-source/$1" "https://github.com/$2"; }
 src "ffmpeg-$FFV.tar.gz" "FFmpeg/FFmpeg/archive/refs/tags/n$FFV.tar.gz"
-src "snappy-$SNV.tar.gz" "google/snappy/archive/refs/tags/$SNV.tar.gz"
 src "dav1d-$DAV.tar.gz" "videolan/dav1d/archive/refs/tags/$DAV.tar.gz"
 src "zlib-$ZV.tar.gz" "madler/zlib/archive/refs/tags/v$ZV.tar.gz"
