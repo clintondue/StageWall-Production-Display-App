@@ -103,7 +103,7 @@ static void planes(Pic *p, Src *s, int big) /* room for a picture of 16-bit numb
 }
 static int gw, gh, gd, gf; static uint8_t *last; /* what the file says: width, height, depth, which kind of it; the picture before */
 OUT("about") void about(int w, int h, int d, int f) { gw = w; gh = h; gd = d; gf = f; last = 0; }
-/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR */
+/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR, 8: Notch LC */
 OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, int pre, int chunks, int matrix, int full, int tw, int th)
 {
     Src s; Pic p; ZERO(&s, sizeof(s)); ZERO(&p, sizeof(p)); got = wrong = 0;
@@ -114,6 +114,7 @@ OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, in
     else if (kind == 5) { p.w = gw; p.h = gh; p.sx = 1; p.bits = gf == 3 ? 10 : 8; planes(&p, &s, 48); if (woven(in, n, gf, &p) < 0) return 0; s.wide = 1; }
     else if (kind == 6) { const int cw = (gw + 1) >> 1, ch = (gh + 1) >> 1; const size_t y = (size_t)gw * gh; if (n < y + 2 * (size_t)cw * ch) return 0; s.p.w = gw; s.p.h = gh; s.p.sx = s.p.sy = 1; s.p.bits = 8; s.d[0] = in; s.st[0] = gw; if (gf == 3) { uint8_t *u = room(2 * (size_t)cw * ch); for (size_t i = 0; i < (size_t)cw * ch; i++) { u[i] = in[y + 2 * i]; u[(size_t)cw * ch + i] = in[y + 2 * i + 1]; } s.d[1] = u; s.d[2] = u + (size_t)cw * ch; } else { s.d[gf == 1 ? 1 : 2] = in + y; s.d[gf == 1 ? 2 : 1] = in + y + (size_t)cw * ch; } s.st[1] = s.st[2] = cw; }
     else if (kind == 7) { if (dnx_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = dnx(in, n, &p); if (wrong < 0) return 0; }
+    else if (kind == 8) { if (notch_head(in, n, gw, gh, &p) < 0) return 0; planes(&p, &s, 16); wrong = notch(in, n, &p, room); if (wrong < 0) return 0; }
     else return 0;
     if (alpha < 0) alpha = s.p.alpha; return make(&s, alpha, pre, chunks, matrix, full, tw, th);
 }

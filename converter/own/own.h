@@ -25,6 +25,8 @@ int prores_head(const uint8_t *s, size_t n, Pic *p, void *head);
 int prores(const uint8_t *s, size_t n, Pic *p);
 int dnx_head(const uint8_t *s, size_t n, Pic *p);
 int dnx(const uint8_t *s, size_t n, Pic *p);
+int notch_head(const uint8_t *s, size_t n, int w, int h, Pic *p);
+int notch(const uint8_t *s, size_t n, Pic *p, void *(*room)(size_t));
 #endif
 #ifndef OWN_PLAIN
 #define OWN_PLAIN
