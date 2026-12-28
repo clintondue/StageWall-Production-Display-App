@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-N8KQ0gSS1rhqDbCDlu91pVG+TvzHEG6U031sCCcABdI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-A3wQj/UOwkyQZBRyPnhLpYyY3LEv8TtTHodnRWr/Ocs='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -5378,7 +5378,7 @@ function aoTools(){
       (state.compAuto===false?`<button id="aot-cfit" title="Size the composition to fit every LED screen at its real pixel size">Fit to screens</button>`:'')+
 ''+'';
   }else if(AO.tab==='out'){
-    h=scrSel+`<div class="seg"><button data-m="tr" class="${AO.mode!=='pt'?'on':''}" title="Move, scale and rotate the slice">Transform</button><button data-m="pt" class="${AO.mode==='pt'?'on':''}" title="Drag the four corners to warp the slice (corner pin)">Edit points</button></div>`;
+    h=scrSel+`<div class="seg"><button data-m="tr" class="${AO.mode!=='pt'?'on':''}" title="Move, scale and rotate the slice">Transform</button><button data-m="pt" class="${AO.mode==='pt'?'on':''}" title="Drag the four corners to warp the slice (corner pin)">Edit points</button></div>`+(sc.slices.length?`<button id="aot-res" title="Give every slice on this output the exact size of its LED screen, one output pixel for each LED pixel. They stay where they are">Match resolution</button>`:'');
   }else{
     h=scrSel+`<button id="aot-arr" title="Pack the pixel maps of the LED screens on this screen, left to right">Auto-arrange</button>`;
   }
@@ -5428,7 +5428,8 @@ function aoSide(){
       <h3>Output transformation <span style="font-weight:400">· output px</span></h3>
       <div class="g2">${N('x','X')}${N('y','Y')}${N('w','Width',1,'min="1"')}${N('h','Height',1,'min="1"')}${N('rot','Rotation °',.1)}</div>
       <div class="fl"><label class="ck"><input type="checkbox" data-f="fh">Flip horizontal</label><label class="ck"><input type="checkbox" data-f="fv">Flip vertical</label></div>
-      <div class="aor"><button data-do="r90" title="Turn 90° and swap width and height">Rotate 90°</button><button data-do="fill">Fill screen</button></div>
+      <div class="aor"><button data-do="r90" title="Turn 90° and swap width and height">Rotate 90°</button><button data-do="fill" title="Stretch it over the whole output">Fill screen</button></div>
+      <div class="aor"><button data-do="ledres" title="Give the slice the exact size of its LED screen, one output pixel for each LED pixel. It stays where it is">Match screen resolution</button></div>
       <div class="aor"><button data-do="rpin"${sl.pin.some(v=>v)?'':' disabled'}>Reset points</button></div>
       `}
       <h3>Soft edge</h3><label class="ck"><input type="checkbox" data-f="soft.on">Enabled</label>
@@ -5479,12 +5480,16 @@ function aoDo(a){
   else if(a==='r90'){const mx=sl.x+sl.w/2,my=sl.y+sl.h/2;[sl.w,sl.h]=[sl.h,sl.w];sl.x=Math.round(mx-sl.w/2);sl.y=Math.round(my-sl.h/2);sl.rot=norm180((sl.rot||0)+90)}
   else if(a==='fill')Object.assign(sl,{x:0,y:0,w:sc.w,h:sc.h,rot:0,pin:[0,0,0,0,0,0,0,0]});
   else if(a==='matchled'){const s=byId(sl.auto);if(s){const r=pmR(s);if(s.feed!==sc.id){aoMoveSlice(sl,aoScr(s.feed))}Object.assign(sl,{x:r.x,y:r.y,w:r.w,h:r.h,rot:0,fh:false,fv:false,pin:[0,0,0,0,0,0,0,0]})}}
+  else if(a==='ledres')aoLedRes([sl]);
   else if(a==='rpin')sl.pin=[0,0,0,0,0,0,0,0];
   else if(a==='mrect'){sl.mask.on=true;sl.mask.pts=aoMaskRect(.1)}
   else if(a==='mell'){sl.mask.on=true;sl.mask.pts=aoMaskEll()}
   else if(a==='medit'){if(!sl.mask.on){sl.mask.on=true;if(sl.mask.pts.length<3)sl.mask.pts=aoMaskRect(.1)}AO.maskEdit=!AO.maskEdit;if(AO.maskEdit){AO.tab='in';AO.view=null;aoBar()}aoTools();aoSide();dirty=true;commit();return}
   dirty=true;commit();aoSide();
 }
+// one output pixel for each LED pixel. A slice that shows only a part, or that no LED screen belongs to, gets the size of what it shows
+function aoLedRes(L){let n=0;for(const l of L){const s=l.auto&&l.follow!==false&&byId(l.auto),w=Math.round(s?resW(s):l.iw),h=Math.round(s?resH(s):l.ih);if(!(w>0&&h>0)||l.w===w&&l.h===h)continue;l.w=w;l.h=h;n++}
+  toast(n?`${n===1&&L.length===1?`“${L[0].name}” is`:`${n} slice${n>1?'s are':' is'}`} now at the screen's resolution`:L.length===1?'It already has the screen\'s resolution':'Every slice already has its screen\'s resolution')}
 function aoMoveSlice(sl,to){const [,from]=aoFindSlice(sl.id);if(!from||!to||from===to)return;from.slices.splice(from.slices.indexOf(sl),1);to.slices.push(sl);AO.scr=to.id}
 async function aoPng(sc){
   const msg=aoQ('ao-msg'),d=dlc||nativeDl();if(!d){msg.textContent='Downloads aren\'t available in this view.';return}
@@ -5514,6 +5519,7 @@ function aoEvents(){
     if(t.id==='aot-mask'){AO.maskEdit=!AO.maskEdit;aoTools();aoSide();return}
     if(t.id==='aot-cfit'){state.compAuto=true;AO.view=null;dirty=true;commit();setTimeout(aoTools,60);return}
     if(t.id==='aot-auto'){aoAutoInput(true,aoAllSlices().filter(([s])=>s.auto).map(([s])=>s.id));dirty=true;commit();aoSide();toast('Slices put back on their LED screens');return}
+    if(t.id==='aot-res'){aoLedRes(aoCurScr().slices);dirty=true;commit();aoSide();return}
     if(t.id==='aot-arr'){aoArrange(aoCurScr());aoChanged(true);aoSide();return}
     const dob=t.closest('#ao-side [data-do]');if(dob){aoDo(dob.dataset.do);return}
     const add=t.closest('#ao-tree [data-add]');if(add){add.dataset.add==='scr'?aoAddScreen():aoAddSlice(aoScr(add.dataset.scr));return}

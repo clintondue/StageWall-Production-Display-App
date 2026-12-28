@@ -1,10 +1,10 @@
 // Media conversion (StageWall Production): video becomes HAP (.mov), audio becomes WAV and pictures become PNG,
-// with the ffmpeg this app carries (bin/ffmpeg, built by build-ffmpeg.sh); the usual videos on the graphics card (hapgpu.js). One file at a time, below normal
-// priority. The HAP encoder is StageWall's own faster one (converter/): it takes the usual YUV pictures as they are. While a show plays on this same computer ("easy") it uses a single thread for
+// by StageWall's own converter (own.js). What that can't do yet goes to the ffmpeg this app still carries (bin/ffmpeg), and is written down (ffmpeg-needed.txt).
+// One file at a time, below normal priority. The HAP encoder is StageWall's own faster one (converter/): it takes the usual YUV pictures as they are. While a show plays on this same computer ("easy") it uses a single thread for
 // each step and only the time nothing else wants, and the page can hold it for a few seconds when frames are dropped. Files are written next to their final
 // place as .part files and renamed once complete.
 const fs = require('fs'), os = require('os'), path = require('path');
-const { spawn } = require('child_process'), { seeThrough } = require('./deckvideo.js');
+const own = require('./own.js'), readers = require('./readers.js'), { spawn } = require('child_process'), { seeThrough } = require('./deckvideo.js');
 
 module.exports = ({ app, ipcMain, prj }) => {
   const WIN = process.platform === 'win32';
@@ -49,8 +49,8 @@ foreach($q in $P.Values){ $q.Kill() }`;
       try { if (WIN) { const h = holder(); if (!h) return; h.stdin.write((on ? 'S ' : 'R ') + p.pid + '\n'); } else { if (on) watchdog(p); p.kill(on ? 'SIGSTOP' : 'SIGCONT'); } if (on) held.add(p); else held.delete(p); } catch (e) {}
     }
   }
-  ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; if (v) for (const k of cards) k.kill(); for (const p of all) rank(p); if (!v) hold(false); else if (WIN && all.size) holder(); });
-  ipcMain.on('conv-hold', (_e, v) => hold(!!v && easy));
+  ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; if (v) for (const k of cards) k.gentle(); for (const p of all) rank(p); if (!v) hold(false); else if (WIN && all.size) holder(); });
+  ipcMain.on('conv-hold', (_e, v) => { hold(!!v && easy); own.hold(!!v && easy); });
   const kids = new Map(), cancelled = new Set(), cards = new Set(); let jobs = 0; // a video's sound is read alongside a conversion
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
   const cleanParts = (d) => { try { for (const n of fs.readdirSync(d)) if (/\.converting\.(mov|wav|png)$/.test(n)) fs.rmSync(path.join(d, n), { force: true }); } catch (e) {} };
@@ -102,6 +102,13 @@ foreach($q in $P.Values){ $q.Kill() }`;
       }
     } finally { fs.closeSync(fd); }
   }
+  // our own converter. → what it says about its work, null: ffmpeg has to do it, or {cancelled}. When a show starts meanwhile it begins again, gently
+  async function mine(p, out, tell, more) {
+    if (process.env.STAGEWALL_NO_OWN) return null; const id = p.id;
+    for (;;) { const ac = new AbortController(); let again = false; const k = { kill: () => ac.abort(), gentle: () => { again = true; ac.abort(); } }, was = easy; kids.set(id, k); if (!was) cards.add(k);
+      try { const g = await own.run({ src: p.src, out, kind: p.kind === 'audio' ? 'audio' : 'video', easy: was, test: !!process.env.STAGEWALL_GPU_TEST, ...more }, { progress: tell, signal: ac.signal }); console.log(`converted by StageWall: ${path.basename(String(p.name || p.src))}, ${g.frames ? `${g.w}×${g.h} ${g.format}, ${g.frames} pictures` : `${g.dur.toFixed(1)} s of sound`} in ${g.seconds.toFixed(1)} s (${g.how})`); return g; }
+      catch (x) { if (cancelled.has(id)) return { cancelled: true }; if (again) { tell(0); continue; } own.needed(app, p.name || p.src, x.message); tell(0); return null; } finally { kids.delete(id); cards.delete(k); } }
+  }
   const free = (d) => { try { const s = fs.statfsSync(d); return s.bavail * s.bsize; } catch (e) { return Infinity; } };
   const gb = (n) => (n / 1e9).toFixed(n >= 1e10 ? 0 : 1) + ' GB';
   const stemOf = (n) => (path.basename(String(n || 'file')).replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|#%]+/g, '_').replace(/^\.+/, '_').trim() || 'file').slice(0, 120);
@@ -135,8 +142,15 @@ foreach($q in $P.Values){ $q.Kill() }`;
     const fin = (r) => { if (part) fs.rm(part, { force: true }, () => {}); if (tmpIn) fs.rm(p.src, { force: true }, () => {}); cancelled.delete(id); jobs--; return r; };
     jobs++;
     try {
-      if (!fs.existsSync(BIN)) return fin({ error: 'the converter is missing from this installation' });
       if (!p.src || !fs.existsSync(p.src)) return fin({ error: 'the file isn\'t on this computer any more' });
+      const said = (f) => { try { e.sender.send('conv-progress', { id, p: Math.max(0, Math.min(1, f)) }); } catch (x) {} };
+      if (p.kind !== 'picture') { let L = null; try { L = readers.open(p.src); } catch (x) { own.needed(app, p.name || p.src, x.message); }
+        if (L && p.kind === 'audio' && !L.audio) return fin({ error: 'it has no sound in it', silent: true });
+        if (L && (p.kind === 'audio' ? L.audio : L.video)) { const snd = p.kind === 'audio', W = where(snd ? 'audio' : 'video'), v = L.video, ext = snd ? '.wav' : '.mov';
+          if (!snd) { const est = v.w * v.h * v.fps * v.dur * (v.depth === 32 || v.alpha || /^(ap4h|ap4x|png )$/.test(v.four) ? .6 : .35); if (est > free(W.dir) - 1e9) return fin({ error: `it needs about ${gb(est)} and the drive has ${gb(free(W.dir))} free` }); }
+          part = path.join(W.dir, id + '.converting' + ext); const g = await mine(p, part, said); if (g && g.cancelled) return fin({ cancelled: true });
+          if (g) { const n = place(W.dir, stemOf(p.name), ext, new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null; return fin(done(W, n, snd ? { type: 'audio/wav' } : { type: 'video/quicktime', how: g.how, card: g.card ? g.frames / g.seconds : undefined })); } } }
+      if (!fs.existsSync(BIN)) return fin({ error: 'its format isn\'t supported' });
       const I = await probe(p.src); if (I.error) return fin(I); if (cancelled.has(id)) return fin({ cancelled: true });
       const tell = (f) => { try { e.sender.send('conv-progress', { id, p: Math.max(0, Math.min(1, f)) }); } catch (x) {} };
       const prog = (l) => { const m = /^out_time_(?:us|ms)=(\d+)/.exec(l); if (m && I.dur > 0) tell(+m[1] / 1e6 / I.dur); };
@@ -167,14 +181,7 @@ foreach($q in $P.Values){ $q.Kill() }`;
       if (hevc && hevc.vf) vf.push(hevc.vf.slice(0, -1)); if (!direct) vf.push('format=rgba');
       if (pw !== v.w || ph !== v.h) vf.push(`pad=${pw}:${ph}`, `fillborders=right=${pw - v.w}:bottom=${ph - v.h}:mode=smear`);
       part = path.join(W.dir, id + '.converting.mov');
-      const mp = pw * ph / 1e6, chunks = mp > 16 ? 16 : mp > 4 ? 8 : 4, space = { bt709: 1, bt470bg: 5, smpte170m: 6, bt2020nc: 9 }[v.space] || (v.matrix ? 0 : hd ? 1 : 6);
-      // on the graphics card where that can be done, but never while a show plays here: that needs the card
-      if (!easy && !v.alpha && !v.rgb && space && /^(h264|hevc|vp9|av1)$/.test(v.codec) && !process.env.STAGEWALL_NO_GPU_CONVERT) {
-        const ac = new AbortController(), k = { kill: () => ac.abort() }, R = rate(v.fps).split('/').map(Number); if (R.length < 2) R[1] = 1; while (R[0] % 1) { R[0] = Math.round(R[0] * 1e4) / 1e3; R[1] *= 10; } kids.set(id, k); cards.add(k);
-        try { const g = await require('./hapgpu.js').run({ src: p.src, out: part, chunks, rate: R, matrix: space, full: v.full }, { progress: tell, signal: ac.signal }); console.log(`converted on the graphics card: ${v.w}×${v.h} ${g.codec}, ${g.frames} pictures in ${g.seconds.toFixed(1)} s (${g.card})`);
-          const n = place(W.dir, stemOf(p.name), '.mov', new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null; return fin(done(W, n, { type: 'video/quicktime', card: g.frames / g.seconds })); }
-        catch (x) { if (cancelled.has(id)) return fin({ cancelled: true }); console.log('not converted on the graphics card: ' + x.message); tell(0); } finally { kids.delete(id); cards.delete(k); }
-      }
+      const mp = pw * ph / 1e6, chunks = mp > 16 ? 16 : mp > 4 ? 8 : 4;
       const th = String(each()), r = await run(['-y', '-threads', th, '-i', p.src, '-map', '0:v:0', '-an', '-sn', '-dn', '-filter_threads', th, ...(direct ? ['-yuvmatrix', v.matrix ? '2' : hd ? '1' : '6'] : ['-vf', vf.join(',')]), '-fps_mode', 'cfr', '-r', rate(v.fps),
         '-c:v', 'hap', '-format', v.alpha ? 'hap_alpha' : 'hap', '-chunks', String(chunks), '-threads', th, '-map_metadata', '-1', '-progress', 'pipe:1', '-f', 'mov', part], prog, id);
       if (cancelled.has(id)) return fin({ cancelled: true }); if (r.code !== 0) return fin({ error: why(r.err) });

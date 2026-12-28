@@ -16,7 +16,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `master.test.js` | Blackout and master brightness fades, what goes to the display computers, the outputs' drawing |
 | `page.test.js` | The page loads; display audio commands do what the buttons do; `/status` |
 | `crashlog.test.js` | The crash log and its .zip, that both build scripts pack every part of the app, and use the same Electron |
-| `hapgpu.test.js` | HAP on the graphics card: the reader of MP4 and MOV files and the writer of the .mov |
+| `own.test.js` | StageWall's own converter: file readers, Apple Lossless, the core (ProRes, HAP) with damaged input, and the writer of the .mov |
 | `hap.test.js` | The HAP decoder: the compiled one (`LEDVisualizer/happy.c`) gives the same as the script version, and refuses damaged data |
 | `keynote.test.js` | The reader of Keynote files, with files made up in the test: slides, text styles, tables old and new, charts, transitions, passwords, damaged files |
 | `net.test.js` | Who gets the show, copied computers, who may command a display computer (copied ids, repeated and passed-on requests, passwords), downloads that are cut, what a display computer reports |
@@ -28,7 +28,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/cable.test.js` | A pulled network cable: the display plays on by itself, both sides notice, and they find each other again |
 | `app/wave.test.js` | The waveform of a long sound is drawn without loading the whole file: hours of sound cost next to no memory |
 | `app/deck.test.js` | A PowerPoint file with gigabytes of video: the videos stay in the file and play from there, and memory stays low. With `STAGEWALL_PLAYER` it also opens in the presentation player |
-| `app/hapgpu.test.js` | The same in the real app, compared with ffmpeg's; stopping it, and a show that starts meanwhile. Needs `STAGEWALL_FFMPEG` |
+| `app/own.test.js` | The same in the real app; stopping it, a show that starts meanwhile, and the list of what still needed ffmpeg |
 | `app/slides.test.js` | SlideWall (StageWall's own slide renderer) in the real app: shapes, tables, right-to-left text, things that move alone; what it can't draw goes to the presentation player |
 | `reopen.test.js` | A presentation that is opened again while it is still opening opens; an engine that stops, while opening or later, leaves its reason in the crash log |
 | `alphavideo.test.js` | Videos with transparency keep it when converted: ProRes 4444 and 4444 XQ, HEVC, HAP Alpha, Notch LC, QuickTime Animation. Needs the converter |

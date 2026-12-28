@@ -164,8 +164,8 @@ StageWall Production plays three kinds of media, and converts everything else to
 | HAP Q and HAP Q Alpha | **HAP** and **HAP Alpha** |
 | HAP and HAP Alpha (.mov), WAV and PNG | Used as they are |
 
-- **Transparency is kept** from ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation, CineForm, PNG in MOV, JPEG 2000, FFV1, Ut Video, MagicYUV and uncompressed RGBA. Not from WebM (VP8 and VP9): use one of the others for that.
-- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. Its HAP encoder is StageWall's own, more than twice as fast as FFmpeg's.
+- **Transparency is kept** from ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation, CineForm, PNG in MOV, JPEG 2000, FFV1, Ut Video, MagicYUV and uncompressed RGBA. And from WebM (VP8 and VP9).
+- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. The usual formats are converted by StageWall itself; what it can't read yet goes to FFmpeg, and is listed in `ffmpeg-needed.txt` in the app's data folder.
 - **Display computers only get the converted file**, so a new video appears on the outputs once it's ready. Convert before the show, not during it.
 - **Projects from before** are converted when you open them. Display computers keep playing the old files until the new ones are ready.
 - **Size and frame rate** stay the same. Nothing is scaled. The largest video is 16384 px on a side.
@@ -295,7 +295,7 @@ Click **Wall Patch** in the top bar to open it in its own window. The **3D stage
 - **Slices:** add slices with **+ Slice**. You can rename (double-click), duplicate, reorder, enable or delete them.
   - **Composition** tab: every LED screen at its real pixel size, arranged as the stage is seen from the front, without overlaps. The composition sizes itself to fit; type a size to set it yourself, and **Fit to screens** goes back to auto. A slice made for an LED screen covers exactly that screen's pixels and follows it, and **Snap to LED screen** puts it back.
   - The switch at the top of the Composition tab says what dragging moves. With **LED screens** on, you drag screens around the composition; **Auto-arrange screens** puts them back. With **Slices** on, you move and resize slices.
-  - **Output Transformation** tab: where each slice goes on its output. You can move, scale, rotate or flip it, or use *Edit points* for a corner-pin warp. Slices snap to the screen's edges and to each other.
+  - **Output Transformation** tab: where each slice goes on its output. You can move, scale, rotate or flip it, or use *Edit points* for a corner-pin warp. Slices snap to the screen's edges and to each other. **Match screen resolution** gives a slice the exact pixel size of its LED screen; **Match resolution**, above the picture, does it for every slice on that output.
   - **Mask** (rectangle, ellipse or your own points), **soft edge** on each side, and **colour** controls for each slice.
 - **Keys** (click the canvas first): arrows nudge by 1 px, Shift+arrows by 10 px. Cmd/Ctrl+D duplicates, Delete removes, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and redo.
 - **Presets:** save the whole output setup by name and load it later.
@@ -633,7 +633,10 @@ chromium/                      App shell (Electron), the same for Mac and Window
   phone.js                     the phone remote's page and its key
   gpu.js                       Graphics-card temperature and load
   convert.js                   Converting media to HAP, WAV and PNG
-  hapgpu.js                    The usual videos to HAP on the graphics card, without ffmpeg
+  own.js                       StageWall's own converter: video to HAP, sound to WAV, without ffmpeg
+  readers.js                   Reads MP4, MOV, MKV, WebM, AVI, WAV, AIFF … for it
+  alac.js                      Apple Lossless
+  conv.wasm                    ProRes, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
   slides.js                    PowerPoint and Keynote files to PDF, for still pages
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer

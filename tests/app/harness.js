@@ -12,7 +12,7 @@ async function screen() { for (const [c, a] of [['Xvfb', [XD, '-screen', '0', '1
 // (real: the page exactly as it is installed; else the tests get a way in, and its security policy, which would stop that, is left out)
 function assemble(name, role = 'prod', root = ROOT, real = false) {
   const d = path.join(TMP, name), c = path.join(root, 'chromium'); fs.mkdirSync(d);
-  for (const f of fs.readdirSync(c)) if (/\.(js|png)$/.test(f)) fs.copyFileSync(path.join(c, f), path.join(d, f));
+  for (const f of fs.readdirSync(c)) if (/\.(js|png|wasm)$/.test(f)) fs.copyFileSync(path.join(c, f), path.join(d, f));
   if (role !== 'disp' && fs.existsSync(path.join(c, 'demo'))) fs.cpSync(path.join(c, 'demo'), path.join(d, 'demo'), { recursive: true });
   fs.copyFileSync(path.join(c, role === 'disp' ? 'package.display.json' : 'package.json'), path.join(d, 'package.json'));
   fs.cpSync(path.join(root, 'LEDVisualizer', 'Web'), path.join(d, 'web'), { recursive: true });
