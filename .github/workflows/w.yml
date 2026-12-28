@@ -1,0 +1,16 @@
+name: WMV samples (temporary)
+on: push
+permissions: { contents: write }
+jobs:
+  make:
+    if: "!contains(github.event.head_commit.message, 'samples made')"
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: Install-WindowsFeature Server-Media-Foundation | Out-String
+      - shell: powershell
+        run: ./run.ps1
+      - shell: bash
+        run: git config user.name samples; git config user.email samples@users.noreply.github.com; git add out; git commit -qm "samples made"; git push
