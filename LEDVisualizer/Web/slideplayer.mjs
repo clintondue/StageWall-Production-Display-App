@@ -250,6 +250,8 @@ export async function openSlides(files, bytes) {
     if (!/^(0|false)$/.test(at(st.s, 'showMasterSp') || '')) { if (st.m && !/^(0|false)$/.test(at(st.l, 'showMasterSp') || '')) await tree(g, kid(st.m, 'cSld', 'spTree'), xm, deck, true); if (st.l) await tree(g, kid(st.l, 'cSld', 'spTree'), xl, deck, true); }
     await tree(g, kid(st.s, 'cSld', 'spTree'), xs, deck, false); return C;
   }
+  // (the page goes on moving while a full slide is drawn)
+  let rest = 0; const breathe = async () => { if (performance.now() - rest > 8) { if (window.scheduler?.yield) await scheduler.yield(); rest = performance.now(); } };
   async function tree(g, t, x, d, up) { for (const e of kids(t)) { if (/^(nvGrpSpPr|grpSpPr|extLst)$/.test(e.localName) || up && phOf(e)) continue; await thing(g, e, x, d, null, null); } }
   // where something is: middle, size, turn and mirroring on the slide in pixels, inside its groups (G)
   function place(x, xf, G) {
@@ -257,7 +259,7 @@ export async function openSlides(files, bytes) {
     for (let q = G; q; q = q.up) { const side = Math.abs(((r % 180) + 180) % 180 - 90) < 45; let dx = (cx - q.ccx) * q.sx, dy = (cy - q.ccy) * q.sy;[w, h] = side ? [w * q.sy, h * q.sx] : [w * q.sx, h * q.sy]; if (q.fh) { dx = -dx; r = -r; fh = !fh; } if (q.fv) { dy = -dy; r = -r; fv = !fv; } const a = q.r * RAD; cx = q.cx + dx * Math.cos(a) - dy * Math.sin(a); cy = q.cy + dx * Math.sin(a) + dy * Math.cos(a); r += q.r; }
     return { cx, cy, w, h, r, fh, fv };
   }
-  async function thing(g, e, x, d, G, grp) {
+  async function thing(g, e, x, d, G, grp) { await breathe();
     const n = e.localName, nv = kids(e)[0], c = kid(nv, 'cNvPr'); if (c && yes(at(c, 'hidden'))) return;
     if (n === 'grpSp') {
       const p = kid(e, 'grpSpPr'), xf = kid(p, 'xfrm'), o = kid(xf, 'off'), q = kid(xf, 'ext'), co = kid(xf, 'chOff'), ce = kid(xf, 'chExt'); let N = G; if (o && q) { const w = num(q, 'cx'), h = num(q, 'cy'), cw = num(ce, 'cx', w), ch = num(ce, 'cy', h); N = { cx: (num(o, 'x') + w / 2) * x.px, cy: (num(o, 'y') + h / 2) * x.px, ccx: (num(co, 'x') + cw / 2) * x.px, ccy: (num(co, 'y') + ch / 2) * x.px, sx: cw ? w / cw : 1, sy: ch ? h / ch : 1, r: num(xf, 'rot') / 6e4, fh: yes(at(xf, 'flipH')), fv: yes(at(xf, 'flipV')), up: G }; }
