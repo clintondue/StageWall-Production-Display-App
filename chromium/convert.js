@@ -144,7 +144,7 @@ foreach($q in $P.Values){ $q.Kill() }`;
     try {
       if (!p.src || !fs.existsSync(p.src)) return fin({ error: 'the file isn\'t on this computer any more' });
       const said = (f) => { try { e.sender.send('conv-progress', { id, p: Math.max(0, Math.min(1, f)) }); } catch (x) {} };
-      if (p.kind !== 'picture') { let L = null; try { L = readers.open(p.src); } catch (x) { own.needed(app, p.name || p.src, x.message); }
+      if (p.kind !== 'picture') { let L = null; try { L = readers.open(p.src, true); } catch (x) { own.needed(app, p.name || p.src, x.message); }
         if (L && p.kind === 'audio' && !L.audio) return fin({ error: 'it has no sound in it', silent: true });
         if (L && (p.kind === 'audio' ? L.audio : L.video)) { const snd = p.kind === 'audio', W = where(snd ? 'audio' : 'video'), v = L.video, ext = snd ? '.wav' : '.mov';
           if (!snd) { const est = v.w * v.h * v.fps * v.dur * (v.depth === 32 || v.alpha || /^(ap4h|ap4x|png )$/.test(v.four) ? .6 : .35); if (est > free(W.dir) - 1e9) return fin({ error: `it needs about ${gb(est)} and the drive has ${gb(free(W.dir))} free` }); }

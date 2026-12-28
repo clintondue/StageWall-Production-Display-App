@@ -34,6 +34,10 @@ int vc1_open(int w, int h, const uint8_t *head, size_t n, int adv, void *(*keep)
 int vc1(uint8_t *s, size_t n, int id);
 int vc1_last(void);
 uint8_t *vc1_made(int *id, int *bad);
+int mpeg2_open(int w, int h, const uint8_t *head, size_t n, void *(*keep)(size_t));
+int mpeg2(const uint8_t *s, size_t n, int id);
+int mpeg2_last(void);
+uint8_t *mpeg2_made(int *id, int *bad, int *tall);
 int dv_head(const uint8_t *s, size_t n, Pic *p);
 int dv(const uint8_t *s, size_t n, Pic *p);
 int notch_head(const uint8_t *s, size_t n, int w, int h, Pic *p);

@@ -2,7 +2,7 @@
 //   open(file) → {box: 'mp4'|'mkv'|'avi'|'asf', dur, video, audio} or throws. Times are in seconds
 //   video: {kind (h264 hevc vp8 vp9 av1 prores hap mjpeg png animation raw …), four, w, h, turn (0…3 quarters to the right), fps, n, off, size, at, key, from, till, codec, config, matrix, full, depth, more}
 //   audio: {kind (pcm aac mp3 opus flac alac …), four, rate, channels, bits, float, big, off, size, at, config, from}
-const fs = require('fs');
+const fs = require('fs'), { mpeg, mxf } = require('./mpeg.js');
 const no = (why) => { throw new Error(why); };
 const x2 = (n) => n.toString(16).padStart(2, '0'), d2 = (n) => String(n).padStart(2, '0');
 
@@ -146,5 +146,5 @@ function audio(fd, total) {
     const l = h[p + 1] >> 1 & 3, v = h[p + 1] >> 3 & 3; if (l === 0 && (h[p + 1] & 0xf0) === 0xf0) { const r = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000][h[p + 2] >> 2 & 15]; if (r) return W({ kind: 'aac', rate: r, channels: (h[p + 2] & 1) << 2 | h[p + 3] >> 6 || 2 }); } const r = [44100, 48000, 32000][h[p + 2] >> 2 & 3]; if (l && v !== 1 && r && h[p + 2] >> 4 && h[p + 2] >> 4 !== 15) return W({ kind: 'mp' + (4 - l), rate: v === 3 ? r : v === 2 ? r / 2 : r / 4, channels: h[p + 3] >> 6 === 3 ? 1 : 2 }); }
   return null;
 }
-exports.open = (file) => { const R = open(file), total = fs.statSync(file).size; for (const t of [R.video, R.audio]) if (t && t.off && !t.pieces) for (let i = 0; i < t.n; i++) if (t.off[i] + t.size[i] > total) no('the file is cut short'); return R; };
-const open = (file) => { const fd = fs.openSync(file, 'r'); try { const total = fs.fstatSync(fd).size, h = Buffer.alloc(16); fs.readSync(fd, h, 0, 16, 0); const t = h.toString('latin1', 4, 8); if (h.readUInt32BE(0) === 0x1a45dfa3) return mkv(fd, total); if (h.toString('latin1', 0, 4) === 'RIFF' && /^AVI/.test(h.toString('latin1', 8, 12))) return avi(fd, total); if (h.readUInt32BE(0) === 0x3026b275) return asf(fd, total); if (/^(ftyp|moov|mdat|wide|free|skip|pnot|uuid)$/.test(t)) return mp4(fd, total); const a = audio(fd, total); if (a) return a; no('a kind of file that isn\'t known'); } finally { fs.closeSync(fd); } };
+exports.open = (file, quick) => { const R = open(file, quick), total = fs.statSync(file).size; for (const t of [R.video, R.audio]) if (t && t.off && !t.pieces && !t.take) for (let i = 0; i < t.n; i++) if (t.off[i] + t.size[i] > total) no('the file is cut short'); return R; };
+const open = (file, quick) => { const fd = fs.openSync(file, 'r'); try { const total = fs.fstatSync(fd).size, h = Buffer.alloc(16); fs.readSync(fd, h, 0, 16, 0); const t = h.toString('latin1', 4, 8); if (h.readUInt32BE(0) === 0x1a45dfa3) return mkv(fd, total); if (h.toString('latin1', 0, 4) === 'RIFF' && /^AVI/.test(h.toString('latin1', 8, 12))) return avi(fd, total); if (h.readUInt32BE(0) === 0x3026b275) return asf(fd, total); const s = mpeg(fd, total, quick) || mxf(fd, total); if (s) return s; if (/^(ftyp|moov|mdat|wide|free|skip|pnot|uuid)$/.test(t)) return mp4(fd, total); const a = audio(fd, total); if (a) return a; no('a kind of file that isn\'t known'); } finally { fs.closeSync(fd); } };

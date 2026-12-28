@@ -130,10 +130,10 @@ OUT("head") int head(int kind, const uint8_t *in, size_t n) /* what a frame says
 {
     Pic p; static uint8_t H[1024] __attribute__((aligned(16))); ZERO(&p, sizeof(p)); if (kind == 7 ? dnx_head(in, n, &p) < 0 : kind != 1 || prores_head(in, n, &p, H) < 0) return -1; info[0] = p.w; info[1] = p.h; info[2] = p.alpha; info[3] = p.bits; info[4] = p.matrix; return 0;
 }
-/* a video whose pictures build on each other, one worker for all of them: opened with what the file says about it, then packet by packet. made: the picture, as YUV 4:2:0; info has which packet it is from. kind: 0 MPEG-4, 1 WMV 9, 2 VC-1 Advanced */
+/* a video whose pictures build on each other, one worker for all of them: opened with what the file says about it, then packet by packet. made: the picture, as YUV 4:2:0; info has which packet it is from. kind: 0 MPEG-4, 1 WMV 9, 2 VC-1 Advanced, 3 MPEG-1 and 2 */
 static uint8_t about_[4096]; static int sort;
-OUT("vopen") int vopen(int kind, int w, int h, const uint8_t *in, size_t n) { sort = kind; if (n > sizeof(about_)) n = sizeof(about_); memcpy(about_, in, n); return kind ? vc1_open(w, h, about_, n, kind == 2, keep) : mpeg4_open(w, h, about_, n, keep); }
-OUT("vframe") int vframe(uint8_t *in, size_t n, int id) { return sort ? vc1(in, n, id) : mpeg4(in, n, id); }
+OUT("vopen") int vopen(int kind, int w, int h, const uint8_t *in, size_t n) { sort = kind; if (n > sizeof(about_)) n = sizeof(about_); memcpy(about_, in, n); info[2] = 0; return kind == 3 ? mpeg2_open(w, h, about_, n, keep) : kind ? vc1_open(w, h, about_, n, kind == 2, keep) : mpeg4_open(w, h, about_, n, keep); }
+OUT("vframe") int vframe(uint8_t *in, size_t n, int id) { return sort == 3 ? mpeg2(in, n, id) : sort ? vc1(in, n, id) : mpeg4(in, n, id); }
 OUT("vrest") int vrest(void) { return sort ? 0 : (int)mpeg4_rest(); }
-OUT("vlast") int vlast(void) { return sort ? vc1_last() : mpeg4_last(); }
-OUT("vmade") uint8_t *vmade(void) { return (sort ? vc1_made : mpeg4_made)(info, info + 1); }
+OUT("vlast") int vlast(void) { return sort == 3 ? mpeg2_last() : sort ? vc1_last() : mpeg4_last(); }
+OUT("vmade") uint8_t *vmade(void) { return sort == 3 ? mpeg2_made(info, info + 1, info + 2) : (sort ? vc1_made : mpeg4_made)(info, info + 1); }
