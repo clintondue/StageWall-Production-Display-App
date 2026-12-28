@@ -19,7 +19,7 @@ StageWall is made with the software below. It belongs to its authors and is used
 
 | Software | What it does | Licence |
 |---|---|---|
-| [FFmpeg](https://ffmpeg.org) 7.1.1 | Converts media. A separate program, changed by StageWall | LGPL 2.1 or later |
+| [FFmpeg](https://ffmpeg.org) 8.1.4 | Converts media. A separate program, changed by StageWall | LGPL 2.1 or later |
 | [dav1d](https://code.videolan.org/videolan/dav1d) 1.5.0 | Part of the converter: AV1 video | BSD |
 | [zlib](https://zlib.net) 1.3.1 | Part of the converter, in the Windows version | zlib |
 

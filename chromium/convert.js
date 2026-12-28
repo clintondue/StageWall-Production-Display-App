@@ -4,7 +4,7 @@
 // each step and only the time nothing else wants, and the page can hold it for a few seconds when frames are dropped. Files are written next to their final
 // place as .part files and renamed once complete.
 const fs = require('fs'), os = require('os'), path = require('path');
-const { spawn } = require('child_process');
+const { spawn } = require('child_process'), { seeThrough } = require('./deckvideo.js');
 
 module.exports = ({ app, ipcMain, prj }) => {
   const WIN = process.platform === 'win32';
@@ -111,7 +111,7 @@ foreach($q in $P.Values){ $q.Kill() }`;
   const done = (W, name, extra) => { const f = path.join(W.dir, name), s = fs.statSync(f); return Object.assign({ ok: true, name, path: f, rel: W.rel ? W.rel + name : null, prj: W.prj, size: s.size, mtime: s.mtimeMs, base: prj.base(!W.prj), at: W.prj || W.dir !== SHARED ? W.sub + '/' + name : name }, extra); };
 
   // a file without a place on disk (from a .zip) arrives in pieces
-  ipcMain.handle('conv-put', (_e, id, buf, first) => { fs.mkdirSync(TMP, { recursive: true }); const f = path.join(TMP, String(id).replace(/\W/g, '')); if (first) fs.rmSync(f, { force: true }); fs.appendFileSync(f, Buffer.from(buf)); return f; });
+  ipcMain.handle('conv-put', (_e, id, buf, first) => { fs.mkdirSync(TMP, { recursive: true }); const f = path.join(TMP, (/^\w+(\.\w{1,5})?$/.exec(String(id)) || [String(id).replace(/\W/g, '')])[0]); if (first) fs.rmSync(f, { force: true }); fs.appendFileSync(f, Buffer.from(buf)); return f; });
   // a presentation: the file itself goes into pdf/, ppt/ or keynote/, and its pages into a folder of the same name beside it
   ipcMain.handle('conv-deck', (_e, kind, p) => {
     if (!['pdf', 'ppt', 'keynote'].includes(kind)) return { error: 'bad request' };
@@ -154,6 +154,7 @@ foreach($q in $P.Values){ $q.Kill() }`;
         if (r.code !== 0) return fin({ error: why(r.err) });
         const n = place(W.dir, stemOf(p.name), '.png', new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null; return fin(done(W, n, { type: 'image/png' }));
       }
+      const hevc = await seeThrough(run, p.src, 'Video: ' + v.codec); if (hevc) v.alpha = true;
       if (v.w > 16384 || v.h > 16384) return fin({ error: `it is ${v.w}×${v.h}; the largest is 16384 px on a side` });
       const W = where('video'), pw = Math.ceil(v.w / 4) * 4, ph = Math.ceil(v.h / 4) * 4, est = pw * ph * v.fps * I.dur * (v.alpha ? 0.6 : 0.35);
       if (est > free(W.dir) - 1e9) return fin({ error: `it needs about ${gb(est)} and the drive has ${gb(free(W.dir))} free` });
@@ -163,7 +164,7 @@ foreach($q in $P.Values){ $q.Kill() }`;
       const vf = [];
       // video that doesn't say its colour standard: HD and larger is BT.709, smaller is BT.601, as players take it
       if (!v.rgb && !direct) vf.push(`scale=${v.matrix ? '' : 'in_color_matrix=' + (hd ? 'bt709' : 'bt601') + ':'}flags=accurate_rnd+full_chroma_int+full_chroma_inp+bicubic`);
-      if (!direct) vf.push('format=rgba');
+      if (hevc && hevc.vf) vf.push(hevc.vf.slice(0, -1)); if (!direct) vf.push('format=rgba');
       if (pw !== v.w || ph !== v.h) vf.push(`pad=${pw}:${ph}`, `fillborders=right=${pw - v.w}:bottom=${ph - v.h}:mode=smear`);
       part = path.join(W.dir, id + '.converting.mov');
       const mp = pw * ph / 1e6, th = String(each()), r = await run(['-y', '-threads', th, '-i', p.src, '-map', '0:v:0', '-an', '-sn', '-dn', '-filter_threads', th, ...(direct ? ['-yuvmatrix', v.matrix ? '2' : hd ? '1' : '6'] : ['-vf', vf.join(',')]), '-fps_mode', 'cfr', '-r', rate(v.fps),
