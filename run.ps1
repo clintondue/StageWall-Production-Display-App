@@ -6,3 +6,4 @@ cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /EHsc /O2 enc
 New-Item -ItemType Directory -Force out | Out-Null
 Get-Content jobs.txt | ? { $_ -match '\S' } | % { $_; $a = $_ -split ' '; & ./enc.exe @a }
 Get-ChildItem out | Select-Object Name, Length
+exit 0
