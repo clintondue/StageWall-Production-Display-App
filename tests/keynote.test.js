@@ -15,7 +15,7 @@ function iwa(objects) { // in pieces of 64 KB, each packed on its own (here as t
   return cat(P);
 }
 const offsets = (L) => { const b = Buffer.alloc(L.length * 2); L.forEach((x, i) => b.writeInt16LE(x, i * 2)); return b; };
-function deck({ old = 0 } = {}) {
+function deck({ old = 0, merged = false } = {}) {
   const effect = (e, dir, auto) => len(4, len(2, len(8, cat(str(2, e), f64(3, 1.5), int(4, dir), f64(5, 2), int(6, auto)))));
   const text = 'Big red word\nSecond', cells = old ? [ // the cells of a row: as Keynote wrote them until 2018, and since
     cat(Buffer.from(old < 4 ? [old, 0, 3, 255] : [4, 3, 0, 0]), u32(0x14, 0, 1, 7)), cat(Buffer.from(old < 4 ? [old, 0, 2, 255] : [4, 2, 0, 0]), u32(0x24, 0, 2), dbl(12.5), u32(2))] : [
@@ -31,7 +31,7 @@ function deck({ old = 0 } = {}) {
     [50, 2001, cat(str(3, text), table(5, [[0, 51], [13, 0]]), table(8, [[0, 0], [4, 52], [7, 0]]))],
     [51, 2022, cat(len(1, []), len(11, cat(f32(3, 60), str(5, 'HelveticaNeue'), rgb(7, 1, 1, 1))), len(12, int(1, 2)))], [52, 2021, cat(len(1, []), len(11, cat(int(1, 1), rgb(7, 1, 0, 0))))],
     [60, 153, cat(ref(1, 61), f64(4, 1), int(5, 0))], [61, 8, cat(ref(1, 40), str(2, 'x'), len(4, len(18, cat(str(1, 'In'), str(2, 'apple:dissolve'), f64(3, 1)))))],
-    [41, 6000, cat(len(1, geo(0, 0, 400, 100)), ref(2, 70))], [70, 6001, cat(len(4, cat(len(1, []), len(3, len(1, cat(int(1, 0), ref(2, 71)))), ref(4, 72))), int(6, 1), int(7, 2), f64(16, 20), f64(17, 98))],
+    [41, 6000, cat(len(1, geo(0, 0, 400, 100)), ref(2, 70))], [70, 6001, cat(len(4, cat(len(1, []), len(3, len(1, cat(int(1, 0), ref(2, 71)))), ref(4, 72))), int(6, 1), int(7, 2), f64(16, 20), f64(17, 98), merged ? len(47, len(2, len(3, len(2, len(1, len(1, len(40, cat(len(3, cat(int(1, 0), int(2, 1))), len(4, int(1, 0))))))))))  : [])],
     [71, 6002, len(5, row)], [72, 6005, len(3, cat(int(1, 7), int(2, 1), str(3, 'Total')))],
     [42, 5021, cat(len(1, geo(0, 200, 400, 400)), len(10000, chart))], [43, 2014, []], [99, 4242, str(3, 'newer than this reader')]]);
 }
@@ -49,6 +49,9 @@ function deck({ old = 0 } = {}) {
   ok('a table', /<a:t>Total<\/a:t>/.test(a.s2) && /<a:t>12.5<\/a:t>/.test(a.s2) && /<a:gridCol w="1244600"\/>/.test(a.s2)); ok('a pie has a slice for every series', /<c:v>Tea<\/c:v>.*<c:v>Coffee<\/c:v>.*<c:v>3<\/c:v>.*<c:v>9<\/c:v>/.test(a.c) && /<c:pieChart>/.test(a.c), a.c.slice(0, 300));
   ok('comments aren\'t shown and nothing is missing', !a.r.notes.length && !errors.length, [a.r.notes, errors]);
   for (const old of [3, 4]) { const b = await open({ 'Index/Document.iwa': deck({ old }) }); ok('a table from an older Keynote (' + old + ')', /<a:t>Total<\/a:t>/.test(b.s2) && /<a:t>12.5<\/a:t>/.test(b.s2)); }
+  const mg = await open({ 'Index/Document.iwa': deck({ merged: true }) }); ok('cells that are one', /<a:tc gridSpan="2">/.test(mg.s2) && /<a:tc hMerge="1">/.test(mg.s2) && !/<a:t>12.5</.test(mg.s2));
+  const F = mod.shown, d = new Date(Date.UTC(2026, 11, 28, 9, 5)), W1 = [[1234.5, { format_type: 256, decimal_places: 2, thousands: true }, '1,234.50'], [-3, { format_type: 256, decimal_places: 0, negative_style: 2 }, '(3)'], [.256, { format_type: 258, decimal_places: 1 }, '25.6%'], [99.9, { format_type: 257, decimal_places: 2, currency_code: 'EUR' }, '€99.90'], [2.75, { format_type: 262, fraction_accuracy: 4294967295 }, '2 3/4'], [1500, { format_type: 259, decimal_places: 1 }, '1.5E+03'], [255, { format_type: 269, base: 16 }, 'FF'], [d, { format_type: 261, date_time_format: "EEE d MMMM yyyy 'at' HH:mm" }, 'Mon 28 December 2026 at 09:05'], [{ seconds: 3725 }, { format_type: 268, duration_style: 0, largest: 4, smallest: 16 }, '1:02:05'], [3, { format_type: 267 }, '★★★'], [12.5, undefined, '12.5'], [7, { format_type: 999 }, '7']];
+  ok('values as their cells show them', W1.every(([v, f, t]) => F(v, f) === t), W1.map(([v, f, t]) => [F(v, f), t]).filter(([p, q]) => p !== q));
   const c = await open({ 'talk.key/Index.zip': Buffer.from(page.zip({ 'Index/Document.iwa': deck() })) }); ok('a file that was a folder', c.r.slides === 3);
   ok('a password is named', /password/.test(await why({ '.iwph': Buffer.from('x'), 'Index/Document.iwa': Buffer.from('zz') }))); ok('no Keynote file from 2013 or later', /2013/.test(await why({ 'index.apxl': Buffer.from('<a/>') })));
   let seed = 5, odd = []; const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n, good = deck(), t0 = Date.now();
