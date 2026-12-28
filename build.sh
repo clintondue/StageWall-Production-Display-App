@@ -199,7 +199,7 @@ rm -f "$OUT/layout.applescript"
 
 chmod -Rf go-w "$MNT" 2>/dev/null || true
 sync
-hdiutil detach "$MNT" -quiet || hdiutil detach "$MNT" -force -quiet
+hdiutil detach "$MNT" -quiet || again hdiutil detach "$MNT" -force -quiet # (busy for a moment, now and then)
 again hdiutil convert "$RW" -quiet -format UDZO -imagekey zlib-level=9 -ov -o "$DMG"
 rm -rf "$RW" "$STAGE"
 if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then ./sign-mac.sh dmg "$DMG"; ./sign-mac.sh notarize "$DMG"; ./sign-mac.sh verify "$DMG"; fi
