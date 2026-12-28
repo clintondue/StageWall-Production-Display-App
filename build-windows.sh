@@ -39,7 +39,7 @@ fi
 RESEDIT="$(pwd)/$CACHE/resedit" node installer/windows/brand.js "$DIR/$NAME.exe" installer/windows/StageWall.ico "$NAME" "$VERSION"
 rm -f "$DIR/resources/default_app.asar"
 mkdir -p "$DIR/resources/app"
-cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/own.js chromium/readers.js chromium/mpeg.js chromium/alac.js chromium/conv.wasm chromium/slides.js chromium/deck.js chromium/player.js chromium/deckvideo.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
+cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/own.js chromium/readers.js chromium/mpeg.js chromium/mp2.js chromium/alac.js chromium/conv.wasm chromium/slides.js chromium/deck.js chromium/player.js chromium/deckvideo.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
 cp "$PKGJSON" "$DIR/resources/app/package.json"
 cp -R LEDVisualizer/Web "$DIR/resources/app/web"
 [ "$ROLE" = display ] || cp -R chromium/demo "$DIR/resources/app/demo" # the demo show
