@@ -71,7 +71,7 @@ static int compress_texture(AVCodecContext *avctx,'''),
 {
     HapContext *ctx = avctx->priv_data; HapChunk *chunk = &ctx->chunks[i];
     chunk->uncompressed_size = ctx->tex_size / ctx->chunk_count; chunk->uncompressed_offset = i * chunk->uncompressed_size;
-    chunk->compressed_size = ff_happy(ctx->tex_buf + chunk->uncompressed_offset, chunk->uncompressed_size, (uint8_t *)arg + i * ctx->max_happy);
+    chunk->compressed_size = ff_happy(ctx->tex_buf + chunk->uncompressed_offset, chunk->uncompressed_size, (uint8_t *)arg + i * ctx->max_snappy);
     return 0;
 }
 
@@ -79,7 +79,7 @@ static int compress_texture(AVCodecContext *avctx,'''),
  ('    int i, final_size = 0;\n', '    int i, final_size = 0;\n\n    /* every chunk on its own thread, each to its own place in the packet; then they are moved together */\n    avctx->execute2(avctx, sw_happy, dst, NULL, ctx->chunk_count);\n'),
  ('''        chunk->uncompressed_size = ctx->tex_size / ctx->chunk_count;
         chunk->uncompressed_offset = i * chunk->uncompressed_size;
-        chunk->compressed_size = ctx->max_happy;
+        chunk->compressed_size = ctx->max_snappy;
 ''', ''),
  ('''        ret = snappy_compress(chunk_src, chunk->uncompressed_size,
                               chunk_dst, &chunk->compressed_size);
@@ -89,7 +89,7 @@ static int compress_texture(AVCodecContext *avctx,'''),
         }
 ''', ''),
  ('        uint8_t *chunk_src, *chunk_dst;\n        int ret;\n', '        uint8_t *chunk_src, *chunk_dst;\n'),
- ('            chunk->compressor = HAP_COMP_SNAPPY;\n', '            if (i) memmove(chunk_dst, dst + i * ctx->max_happy, chunk->compressed_size);\n            chunk->compressor = HAP_COMP_SNAPPY;\n'),
+ ('            chunk->compressor = HAP_COMP_SNAPPY;\n', '            if (i) memmove(chunk_dst, dst + i * ctx->max_snappy, chunk->compressed_size);\n            chunk->compressor = HAP_COMP_SNAPPY;\n'),
  ('    ff_texturedspenc_init(&dxtc);\n', '''    ff_texturedspenc_init(&dxtc);
     ctx->is_yuv = avctx->pix_fmt != AV_PIX_FMT_RGBA;
     if (ctx->is_yuv && ctx->opt_tex_fmt != HAP_FMT_RGBDXT1) { av_log(avctx, AV_LOG_ERROR, "This format needs RGBA pictures.\\n"); return AVERROR(EINVAL); }
