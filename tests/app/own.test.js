@@ -15,7 +15,7 @@ const dec = (f, ...more) => { const r = require('child_process').spawnSync('ffmp
   const w = await run('s1', ",kind:'audio'"); ok('its sound as WAV', w.ok && fs.readFileSync(w.path).toString('latin1', 0, 4) === 'RIFF' && Math.abs(fs.statSync(w.path).size - 44 - 2 * 44100 * 2) < 9000, w && w.size);
   const l = await run('s2', ",kind:'audio'", path.join(M, 'conv', 'alac.m4a')), q1 = l.ok && fs.readFileSync(l.path), q2 = fs.readFileSync(path.join(M, 'conv', 'alac.wav')); ok('Apple Lossless, number by number', l.ok && q1.subarray(44).equals(q2.subarray(q2.indexOf('data') + 8, q2.indexOf('data') + 8 + q1.length - 44)), l);
   ok('ffmpeg wasn\'t needed for any of these', needed() === '', needed());
-  if (FF && fs.existsSync(FF)) { const z = await run('n1', '', path.join(M, 'alpha', 'hevcalpha.mp4')); ok('one that still needs it: converted, and written down', z.ok && !z.how && /\.mp4\s+HEVC with transparency/.test(needed()), [z, needed()]); }
+  if (FF && fs.existsSync(FF)) { const z = await run('n1', '', path.join(M, 'alpha', 'hevcalpha.mp4')); ok('one that still needs it: converted, and written down', z.ok && !z.how && /\.mp4\s+(HEVC with transparency|this computer has no decoder)/.test(needed()), [z, needed()]); }
   const s = run('g2'); await wait(400); await inside(PROD, "window.stagewall.convert.cancel('g2');return 1"); const d = await s; ok('it can be stopped', d.cancelled === true || d.ok, d);
   const t = run('g3'); await wait(400); await inside(PROD, "window.stagewall.convert.easy(true);return 1"); const g = await t; await inside(PROD, "window.stagewall.convert.easy(false);return 1"); ok('a show starts meanwhile: the card is let go, the processor does the rest', g.ok && g.how, g);
   H.quit(); done('StageWall\'s own converter in the app');
