@@ -147,7 +147,7 @@ Documents/StageWall/Gala Night/
 - **Keyframes:** move a layer, or change its size, opacity or rotation over time. Put the playhead at a moment, press **Add at playhead** under **Keyframes**, move the playhead and change the values: that adds the next keyframe. The diamonds on the timeline are the keyframes; drag them to change their time. The movement to the next keyframe can be **Smooth**, at a **Steady speed**, or a **Jump**.
 - **Rotation, crop and mask:** turn a layer round its middle, cut its edges off in percent, or give it a shape: rectangle, rounded corners, ellipse, diamond or triangle, with a soft edge and inverted if you like. With **Another layer** as mask, a layer shows only where that other layer has a picture, such as a PNG with see-through parts.
 - **Properties in a pop-up window:** double-click a screen's or a layer's name on the timeline. For a layer the window shows only that layer. Drag it by its title; Esc or ✕ closes it.
-- **Live input:** a screen's content can be **Live input (camera, capture card, NDI®)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
+- **Live input:** a screen's content can be **Live input (camera, capture card, NDI®, Spout, Syphon)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
 - **Media formats:** the show runs on HAP video, WAV audio and PNG pictures. Anything else you add is converted by itself. See [Media formats](#media-formats).
 - **NDI sources** on the network can be a Live input too, received by StageWall itself. See [Showing an NDI source](#showing-an-ndi-source).
 - **Number boxes take calculations:** for example `18*0.5`, `3840/128` or `(6+4)*2` (`x`, `×` and `÷` work too). Press **Enter** or leave the box to apply it. **↑ / ↓** step the value, and Shift makes the steps 10× larger.
@@ -214,6 +214,14 @@ Good to know:
 - The source must be in the same network (or set up in NDI Access Manager). On a Mac, allow **Local Network** when macOS asks.
 
 NDI® is a registered trademark of Vizrt NDI AB. More about NDI: [ndi.video](https://ndi.video/).
+
+### Pictures from and to other programs (Spout and Syphon)
+
+Programs on the same computer can share their picture directly: with **Spout** on Windows and **Syphon** on a Mac. Resolume, TouchDesigner, OBS (with its plugin), Notch, MadMapper and many others do. Nothing has to be installed for StageWall.
+
+- **Show another program's picture:** set a screen's content to **Live input**, and under **Input** choose the program from **Other programs on this computer**. Transparency is kept. A display computer takes the picture from the program with that name on that computer.
+- **Give yours to another program:** File → **NDI and Spout Output…** (on a Mac **NDI and Syphon Output…**), add an output, and choose **Spout** or **Syphon** instead of NDI. The composition or one LED screen, up to 60 pictures a second.
+- On a Windows PC with two graphics chips, both programs have to use the same one: Windows Settings → System → Display → Graphics.
 
 ### Slides (PDF, PowerPoint and Keynote)
 

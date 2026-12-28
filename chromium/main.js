@@ -252,7 +252,7 @@ function menu() {
         { label: 'Show Lock', accelerator: 'CmdOrCtrl+Shift+L', click: cmd('lock') },
         { label: 'Phone Remote…', click: cmd('phone') },
         { label: 'User Role…', click: cmd('role') },
-        { label: 'NDI Output…', click: cmd('ndiout') },
+        { label: process.platform === 'darwin' ? 'NDI and Syphon Output…' : 'NDI and Spout Output…', click: cmd('ndiout') },
         { label: 'Audio Channels…', click: cmd('channels') },
         { label: 'Media Library…', click: cmd('library') },
         { label: 'Clear Unused Media…', click: cmd('clearmedia') },

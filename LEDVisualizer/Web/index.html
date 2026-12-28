@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-C9imZky5TcYHkxWeJZtR8mFsboso16PQuqqBMGI0yok='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-Mg9PoC+N1XTOlrtI4U+EkcwRdrv24vRqJ2a8SHFCNFM='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -2739,7 +2739,8 @@ queueMicrotask(()=>pvApply(true));
 /* ---------- Live inputs: capture cards, cameras and NDI sources as a screen's content ----------
    A screen's content can be "Live input": the input of that name on each computer that shows it, so a
    display computer shows the capture card plugged into it (and Production its own, for the preview).
-   An NDI source ("ndi:" and its name) comes over the network to each computer that shows it. */
+   An NDI source ("ndi:" and its name) comes over the network to each computer that shows it. "share:" and a name is a
+   picture another program on the same computer gives out, with Spout on Windows and Syphon on a Mac. */
 var LIVE={els:new Map(),devs:[],asked:false,loading:false};
 async function liveDevices(){
   try{
@@ -2752,21 +2753,25 @@ async function liveDevices(){
 function liveOptions(cur){
   if(!LIVE.devs.length&&!LIVE.loading){LIVE.loading=true;liveDevices().then(()=>{if(LIVE.devs.length&&typeof renderProps==='function')renderProps()})}
   const L=LIVE.devs;
-  const N=ndiOn()?NDI.list:[],nd=cur&&cur.startsWith('ndi:')?cur.slice(4):'';if(ndiOn()&&!NETP)ndiLook();
+  const N=ndiOn()?NDI.list:[],nd=cur&&cur.startsWith('ndi:')?cur.slice(4):'',P=ndiOn()?NDI.share:[],sh=cur&&cur.startsWith('share:')?cur.slice(6):'';if(ndiOn()&&!NETP)ndiLook();
   return `<option value="">First camera or capture card on each computer</option>`+L.map(d=>`<option value="${esc(d.label)}">${esc(d.label)}</option>`).join('')+
-    (cur&&!nd&&!L.some(d=>d.label===cur)?`<option value="${esc(cur)}">${esc(cur)} (not on this computer)</option>`:'')+
-    (ndiOn()||nd?`<optgroup label="NDI sources on the network">${N.map(n=>`<option value="ndi:${esc(n)}">${esc(n)}</option>`).join('')}${nd&&!N.includes(nd)?`<option value="ndi:${esc(nd)}">${esc(nd)} (not on the network now)</option>`:''}${!N.length&&!nd?`<option disabled>${NDI.err==='runtime'?'NDI is not installed':NDI.known?'None found yet':'Looking…'}</option>`:''}</optgroup>`:'');
+    (cur&&!nd&&!sh&&!L.some(d=>d.label===cur)?`<option value="${esc(cur)}">${esc(cur)} (not on this computer)</option>`:'')+
+    (ndiOn()||nd?`<optgroup label="NDI sources on the network">${N.map(n=>`<option value="ndi:${esc(n)}">${esc(n)}</option>`).join('')}${nd&&!N.includes(nd)?`<option value="ndi:${esc(nd)}">${esc(nd)} (not on the network now)</option>`:''}${!N.length&&!nd?`<option disabled>${NDI.err==='runtime'?'NDI is not installed':NDI.known?'None found yet':'Looking…'}</option>`:''}</optgroup>`:'')+
+    (ndiOn()||sh?`<optgroup label="Other programs on this computer (${SHARE})">${P.map(n=>`<option value="share:${esc(n)}">${esc(n)}</option>`).join('')}${sh&&!P.includes(sh)?`<option value="share:${esc(sh)}">${esc(sh)} (not running now)</option>`:''}${!P.length&&!sh?'<option disabled>None found yet</option>':''}</optgroup>`:'');
 }
+const SHARE=/Mac/.test(navigator.platform)?'Syphon':'Spout',netDev=d=>/^(ndi|share):/.test(d||'');
 /* NDI. The helper in chromium/ndi.js receives it; a worker turns its pictures into a video track */
-var NDI={list:[],err:null,known:false,at:0,ids:new Map(),k:0};
+var NDI={list:[],share:[],err:null,known:false,at:0,ids:new Map(),k:0};
 const ndiOn=()=>!!(window.stagewall&&window.stagewall.ndi);
 async function ndiLook(){ // while the list is on the screen
-  if(Date.now()-NDI.at<15000)return;NDI.at=Date.now();try{ndiList(await window.stagewall.ndi.sources())}catch(e){}}
-function ndiList(r){const j=JSON.stringify([NDI.list,NDI.err,NDI.known]);NDI.list=(r.sources||[]).slice().sort((a,b)=>a.localeCompare(b));NDI.err=r.error;NDI.known=!!r.known;
-  if(j!==JSON.stringify([NDI.list,NDI.err,NDI.known])){const e=$('p-dev');if(e&&e!==document.activeElement)renderProps()}}
+  if(Date.now()-NDI.at<15000)return;NDI.at=Date.now();for(const s of [false,true])window.stagewall.ndi.sources(s).then(r=>ndiList(r,s)).catch(()=>{})}
+function ndiList(r,share){const again=()=>{const e=$('p-dev');if(e&&e!==document.activeElement)renderProps()};if(share){const was=NDI.share.join('\n');NDI.share=(r.sources||[]).slice().sort((a,b)=>a.localeCompare(b));if(was!==NDI.share.join('\n'))again();return}
+  const j=JSON.stringify([NDI.list,NDI.err,NDI.known]);NDI.list=(r.sources||[]).slice().sort((a,b)=>a.localeCompare(b));NDI.err=r.error;NDI.known=!!r.known;
+  if(j!==JSON.stringify([NDI.list,NDI.err,NDI.known]))again()}
 setInterval(()=>{if(ndiOn()&&!NETP&&$('p-dev'))ndiLook()},3000);
 const liveNote=s=>liveNote1(s)+(ndiOn()?' <a href="https://ndi.video/" target="_blank" rel="noopener">About NDI®</a>':''); // NDI's licence asks for this link where NDI is chosen
 function liveNote1(s){const nd=(s.dev||'').startsWith('ndi:');
+  if((s.dev||'').startsWith('share:'))return `Each computer that shows this screen takes the picture from a program of its own with this name, over Spout on Windows or Syphon on a Mac. The program has to run on that computer.`;
   if(ndiOn()&&NDI.err==='runtime')return `${nd?'This computer can\'t show it: NDI is not installed here.':'For NDI sources,'} ${nd?'Install':'install'} the free <a href="https://ndi.video/tools/" target="_blank" rel="noopener">NDI Tools</a> on this computer and on every display computer that shows them.`;
   return nd?'Every computer that shows this screen receives the source itself, without sound. Each one needs the free <a href="https://ndi.video/tools/" target="_blank" rel="noopener">NDI Tools</a>.':'Each computer shows its own input of this name: a display computer, the capture card plugged into it.'}
 const NDIW=`onmessage=async e=>{
@@ -2779,8 +2784,8 @@ const NDIW=`onmessage=async e=>{
         h=await fill(h,32);if(!h)break;const v=new DataView(h),W=v.getUint32(4,true),H=v.getUint32(8,true),a=v.getUint32(12,true),n=v.getUint32(24,true);
         if(v.getUint32(0,false)!==0x53574631||n>4e8)break;
         if(!b||b.byteLength!==n)b=new ArrayBuffer(n);b=await fill(b,n);if(!b)break;
-        const m='bt709'; // (what the NDI library makes of RGB, at every size)
-        const f=new VideoFrame(b,{format:a?'I420A':'I420',codedWidth:W,codedHeight:H,timestamp:Math.round(performance.now()*1000),colorSpace:{matrix:m,primaries:m,transfer:m,fullRange:false},transfer:[b]});
+        const m='bt709',rgb=a===2; // (what the NDI library makes of RGB, at every size)
+        const f=new VideoFrame(b,{format:rgb?'BGRA':a?'I420A':'I420',codedWidth:W,codedHeight:H,timestamp:Math.round(performance.now()*1000),colorSpace:rgb?{matrix:'rgb',primaries:m,transfer:'iec61966-2-1',fullRange:true}:{matrix:m,primaries:m,transfer:m,fullRange:false},transfer:[b]});
         if(!b.byteLength)b=null;if(gone){f.close();return}
         w.write(f).catch(()=>{gone=true;f.close()});
       }
@@ -2788,13 +2793,13 @@ const NDIW=`onmessage=async e=>{
     await new Promise(r=>setTimeout(r,400));
   }
 }`;
-function ndiEl(label){
-  const key='ndi:'+label,e={el:document.createElement('video'),ndi:label,on:false,err:null,end(){this.gone=true;NDI.ids.delete(this.id);if(this.id)window.stagewall.ndi.close(this.id);if(this.w)this.w.terminate();if(this.tr)this.tr.stop();this.el.srcObject=null}};
+function ndiEl(key){
+  const share=key.startsWith('share:'),label=key.slice(key.indexOf(':')+1),e={el:document.createElement('video'),ndi:label,on:false,err:null,end(){this.gone=true;NDI.ids.delete(this.id);if(this.id)window.stagewall.ndi.close(this.id);if(this.w)this.w.terminate();if(this.tr)this.tr.stop();this.el.srcObject=null}};
   e.el.muted=true;e.el.playsInline=true;LIVE.els.set(key,e);
   const again=ms=>setTimeout(()=>{if(LIVE.els.get(key)===e){e.end();LIVE.els.delete(key)}},ms);
   (async()=>{
     if(!ndiOn()){e.err='page';return again(60000)}
-    const r=await window.stagewall.ndi.open(label);if(e.gone){if(r.id)window.stagewall.ndi.close(r.id);return}
+    const r=await window.stagewall.ndi.open(label,share);if(e.gone){if(r.id)window.stagewall.ndi.close(r.id);return}
     if(r.error){e.err=r.error;return again(r.error==='runtime'?20000:5000)}
     e.id=r.id;NDI.ids.set(r.id,e);
     e.tr=new MediaStreamTrackGenerator({kind:'video'});e.w=NDI.url?new Worker(NDI.url):new Worker(NDI.url=URL.createObjectURL(new Blob([NDIW],{type:'text/javascript'})));
@@ -2803,20 +2808,20 @@ function ndiEl(label){
 }
 if(ndiOn()){window.stagewall.ndi.reset();window.stagewall.ndi.on(m=>{
   if(m.t==='sent'||m.t==='send-end'){ndoMsg(m);return}
-  if(m.t==='list')return ndiList(m.state);const e=NDI.ids.get(m.id);if(!e)return;
+  if(m.t==='list')return ndiList(m.state,m.share);const e=NDI.ids.get(m.id);if(!e)return;
   if(m.t==='end'){NDI.ids.delete(m.id);e.id=null;if(!e.gone)e.again(2000);return}
   if(m.on!=null){e.on=m.on;if(m.on){e.w0=m.w;e.h0=m.h}if(typeof netStatusPost==='function')netStatusPost()}})}
 // a display computer connects to the NDI sources of all its scenarios ahead, so that they are there at Go (four at most)
 function ndiAhead(){if(!NETP||!ndiOn()||!NET.led||!state)return;const L=[];
-  for(const c of state.scenarios){const S=c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]);for(const s of S)if(s&&s.src==='live'&&(s.dev||'').startsWith('ndi:')&&NET.led.has(String(s.id))&&!L.includes(s.dev))c.id===state.active?L.unshift(s.dev):L.push(s.dev)}
+  for(const c of state.scenarios){const S=c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]);for(const s of S)if(s&&s.src==='live'&&netDev(s.dev)&&NET.led.has(String(s.id))&&!L.includes(s.dev))c.id===state.active?L.unshift(s.dev):L.push(s.dev)}
   for(const d of L.slice(0,4))liveEl(d);NDI.want=L}
 // what this computer reports: every NDI source it needs, and whether its picture comes in
-const ndiState=()=>(NDI.want||[]).map(d=>{const e=LIVE.els.get(d);return {n:d.slice(4),on:!!(e&&e.on),err:e&&e.err||null}});
+const ndiState=()=>(NDI.want||[]).map(d=>{const e=LIVE.els.get(d);return {n:d.slice(d.indexOf(':')+1),share:d.startsWith('share:'),on:!!(e&&e.on),err:e&&e.err||null}});
 // the video of an input (null until it shows a picture)
 function liveEl(label){
   label=label||'';let e=LIVE.els.get(label);
   if(e)return e.el.readyState>=2?e.el:null;
-  if(label.startsWith('ndi:')){ndiEl(label.slice(4));return null}
+  if(netDev(label)){ndiEl(label);return null}
   e={el:document.createElement('video')};e.el.muted=true;e.el.playsInline=true;LIVE.els.set(label,e);
   (async()=>{try{
     const L=await liveDevices(),d=label?L.find(x=>x.label===label):L[0];
@@ -5042,16 +5047,16 @@ function psLook(){
     if(a.bad&&a.bad.length){k='bad';W.push('Could not open '+some(a.bad))}
     if(gone.length){k='bad';W.push('No display connected for '+some(gone.map(([x])=>aoScr(x).name)))}
     if(shut.length){k='bad';W.push('Output is not open: '+some(shut.map(([x])=>aoScr(x).name)))}
-    const nd=s.ndi||[];if(nd.some(x=>x.err==='runtime')){k='bad';W.push('NDI Tools are not installed on it, for '+some(nd.map(x=>x.n)))}else if(nd.some(x=>x.err==='helper')){k='bad';W.push('Its StageWall Display can\'t receive NDI: install the new version on it once by hand')}
+    const nd=s.ndi||[];if(nd.some(x=>x.err==='runtime')){k='bad';W.push('NDI Tools are not installed on it, for '+some(nd.filter(x=>x.err==='runtime').map(x=>x.n)))}else if(nd.some(x=>x.err==='helper')){k='bad';W.push('Its StageWall Display can\'t receive '+(nd.some(x=>x.err==='helper'&&!x.share)?'NDI':'Spout or Syphon')+': install the new version on it once by hand')}
     if(k==='bad'){add(k,nm,W.join(' · '),{b:['retry:'+id,'Try again']});continue}
     if(!mine.length)W.push('No output uses it');
     const r=srGet(),off=(s.displays||[]).filter(d=>mine.some(([,v])=>String(v.display)===String(d.id))&&!d.hzEst&&d.hz&&!srSame(d.hz,r));
     if(off.length)W.push(`Runs at ${[...new Set(off.map(d=>srFmt(d.hz)))].join(' and ')} Hz, the system at ${srFmt(r)} Hz`);
-    const quiet=nd.filter(x=>!x.err&&!x.on);if(quiet.length)W.push('No picture from NDI source '+some(quiet.map(x=>x.n)));
+    const quiet=nd.filter(x=>!x.err&&!x.on);if(quiet.length)W.push('No picture from '+(quiet.some(x=>x.share)?'':'NDI source ')+some(quiet.map(x=>x.n)));
     const D=s.cache&&s.cache.disk;if(D&&D.size&&D.free<5e9)W.push('Low on space: '+netBytes(D.free)+' free');
     if(s.gpu&&s.gpu.temp!=null&&s.gpu.temp>=GPU_HOT)W.push('Graphics card hot: '+Math.round(s.gpu.temp)+' °C');
     const mb=netMyBuild(),b=s.build,old=mb&&b&&b.build!==mb.build;if(old)W.push(`Runs build ${b.build}, Production ${mb.build}`);
-    const live=nd.filter(x=>x.on).length,have=`${a.need===1?'1 file ready':a.need?a.need+' files ready':'Show loaded'}${live?` · ${live} NDI source${live>1?'s':''}`:''}${mine.length?` · ${mine.length} output${mine.length>1?'s':''} open`:''}`;
+    const live=nd.filter(x=>x.on).length,have=`${a.need===1?'1 file ready':a.need?a.need+' files ready':'Show loaded'}${live?` · ${live} live source${live>1?'s':''}`:''}${mine.length?` · ${mine.length} output${mine.length>1?'s':''} open`:''}`;
     if(W.length)add('warn',nm,have+' · '+W.join(' · '),off.length?{b:['rates','Refresh rates…']}:old?{b:['net','Update…']}:{});else add('ok',nm,have);
   }
   if(!ids.size&&!outs.some(s=>OUT.devs[s.id]))add('warn','No display computers','Add them in Screen Deck',{b:['net','Open']});
@@ -7288,15 +7293,15 @@ async function phoneOpen(){
   draw();d.addEventListener('click',async e=>{if(e.target.closest('[data-x]'))d.close();else if(e.target.closest('[data-new]')){I=await A.set({renew:true});draw()}});
   d.addEventListener('change',async e=>{if(e.target.dataset.on!==undefined){I=await A.set({on:e.target.checked});draw()}});d.showModal()}
 
-/* ---------- NDI output ----------
-   Sends the composition or one LED screen as an NDI source from this computer: drawn once more at the size that is sent
+/* ---------- NDI, Spout and Syphon output ----------
+   Sends the composition or one LED screen from this computer, as an NDI source or to other programs on it (o.via 'share'): drawn once more at the size that is sent
    (from the full composition, not from the preview) and handed to the swndi helper, which sends it with the NDI runtime
    installed here. */
 var NDO={L:[],run:new Map(),err:''};
 try{const j=JSON.parse(localStorage.getItem('ledviz-ndiout')||'[]');if(Array.isArray(j))NDO.L=j.slice(0,4)}catch(e){}
 const ndoSave=()=>{try{localStorage.setItem('ledviz-ndiout',JSON.stringify(NDO.L))}catch(e){}};
 const NDO_SZ=[1280,1920,2560,3840],NDO_FPS=[24,25,30,50,60];
-const ndoSay=e=>({helper:'The NDI part is missing. Install StageWall Production again.',runtime:'NDI is not installed on this computer. Install the free NDI Tools or NDI Runtime from ndi.video/tools, then try again.',start:'NDI could not start.',stopped:'NDI stopped.','no answer':'NDI does not answer.'})[e]||String(e||'');
+const ndoSay=(e,o)=>o&&o.via==='share'?({helper:`The ${SHARE} part is missing. Install StageWall Production again.`,start:SHARE+' could not start.',stopped:SHARE+' stopped.','no answer':SHARE+' does not answer.'})[e]||String(e||''):({helper:'The NDI part is missing. Install StageWall Production again.',runtime:'NDI is not installed on this computer. Install the free NDI Tools or NDI Runtime from ndi.video/tools, then try again.',start:'NDI could not start.',stopped:'NDI stopped.','no answer':'NDI does not answer.'})[e]||String(e||'');
 function ndoBox(o){if(!o.src)return {x:0,y:0,w:state.comp.w,h:state.comp.h};const b=aoCompLayout().boxes.get(o.src);return b?{x:b.x,y:b.y,w:b.w,h:b.h}:null}
 // the picture that is sent, on its own canvas
 function ndoDraw(o,R){
@@ -7307,50 +7312,50 @@ function ndoDraw(o,R){
   try{drawComp();q=[KC,CMPX,CMPY]}finally{NDO.rect=null;[cmp,cmpx,KC,CMPX,CMPY,aoCL,cx]=keep}
   const m=masterK();R.g2.globalAlpha=1;R.g2.fillStyle='#000';R.g2.fillRect(0,0,W,H);R.g2.globalAlpha=m;R.g2.drawImage(R.cv,(b.x-q[1])*q[0],(b.y-q[2])*q[0],b.w*q[0],b.h*q[0],0,0,W,H);return true}
 // UYVY (BT.709), as NDI wants it, made on the graphics card: half the data of RGB, and read back without waiting for it
-function ndoGl(R){
+function ndoGl(R,plain){
   const c=document.createElement('canvas'),gl=c.getContext('webgl2',{alpha:true,antialias:false,depth:false,preserveDrawingBuffer:false});if(!gl)return null;
   const sh=(t,x)=>{const s=gl.createShader(t);gl.shaderSource(s,x);gl.compileShader(s);return s},p=gl.createProgram();
   gl.attachShader(p,sh(gl.VERTEX_SHADER,`#version 300 es
 void main(){vec2 v=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(v,0.,1.);}`));
   gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`#version 300 es
-precision highp float;uniform sampler2D t;out vec4 o;const vec3 K=vec3(.2126,.7152,.0722);
+precision highp float;uniform sampler2D t;out vec4 o;${plain?'void main(){o=texelFetch(t,ivec2(gl_FragCoord.xy),0).bgra;}':`const vec3 K=vec3(.2126,.7152,.0722);
 void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 a=texelFetch(t,ivec2(p.x*2,p.y),0).rgb,b=texelFetch(t,ivec2(p.x*2+1,p.y),0).rgb,m=(a+b)*.5;float y=dot(m,K);
-o=vec4((128.+224.*(m.b-y)/1.8556)/255.,(16.+219.*dot(a,K))/255.,(128.+224.*(m.r-y)/1.5748)/255.,(16.+219.*dot(b,K))/255.);}`));
+o=vec4((128.+224.*(m.b-y)/1.8556)/255.,(16.+219.*dot(a,K))/255.,(128.+224.*(m.r-y)/1.5748)/255.,(16.+219.*dot(b,K))/255.);}`}`));
   gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return null;gl.useProgram(p);gl.disable(gl.BLEND);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.PACK_ALIGNMENT,4);const buf=gl.createBuffer();return {gl,c,buf}}
 async function ndoPic(R,fps){
-  const W=R.c2.width,H=R.c2.height,n=W*H*2;if(R.gl===undefined||R.gl&&R.gl.gl.isContextLost())R.gl=ndoGl(R);const G=R.gl;if(!G)throw new Error('no WebGL 2');const gl=G.gl;
-  if(!R.buf||R.buf.byteLength!==n+32)R.buf=new Uint8Array(n+32);if(G.c.width!==W/2||G.c.height!==H){G.c.width=W/2;G.c.height=H}
-  gl.viewport(0,0,W/2,H);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,R.c2);gl.drawArrays(gl.TRIANGLES,0,3);
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER,G.buf);gl.bufferData(gl.PIXEL_PACK_BUFFER,n,gl.STREAM_READ);gl.readPixels(0,0,W/2,H,gl.RGBA,gl.UNSIGNED_BYTE,0);const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
+  const W=R.c2.width,H=R.c2.height,plain=R.o.via==='share',Q=plain?W:W/2,n=Q*H*4;if(R.gl===undefined||R.gl&&R.gl.gl.isContextLost())R.gl=ndoGl(R,plain);const G=R.gl;if(!G)throw new Error('no WebGL 2');const gl=G.gl;
+  if(!R.buf||R.buf.byteLength!==n+32)R.buf=new Uint8Array(n+32);if(G.c.width!==Q||G.c.height!==H){G.c.width=Q;G.c.height=H}
+  gl.viewport(0,0,Q,H);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,R.c2);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER,G.buf);gl.bufferData(gl.PIXEL_PACK_BUFFER,n,gl.STREAM_READ);gl.readPixels(0,0,Q,H,gl.RGBA,gl.UNSIGNED_BYTE,0);const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
   for(let i=0;i<400;i++){const s=gl.clientWaitSync(f,0,0);if(s===gl.ALREADY_SIGNALED||s===gl.CONDITION_SATISFIED)break;if(s===gl.WAIT_FAILED)throw new Error('graphics card');await new Promise(r=>setTimeout(r,1))}gl.deleteSync(f);
   gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,R.buf,32,n);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
-  const d=new DataView(R.buf.buffer);R.buf.set([83,87,70,50]);d.setUint32(4,W,true);d.setUint32(8,H,true);R.buf.set([85,89,86,89],12);d.setUint32(16,fps*1000,true);d.setUint32(20,1000,true);d.setUint32(24,W*2,true);return R.buf}
+  const d=new DataView(R.buf.buffer);R.buf.set([83,87,70,50]);d.setUint32(4,W,true);d.setUint32(8,H,true);R.buf.set(plain?[66,71,82,65]:[85,89,86,89],12);d.setUint32(16,fps*1000,true);d.setUint32(20,1000,true);d.setUint32(24,Q*4,true);return R.buf}
 async function ndoStart(o){
   if(NDO.run.has(o.id)||!ndiOn())return;const R={o,n:0,links:0,fps:0,err:'',at:performance.now()};NDO.run.set(o.id,R);ndoUi();
-  const r=await window.stagewall.ndi.send(o.name||'StageWall');if(NDO.run.get(o.id)!==R){if(r.id)window.stagewall.ndi.close(r.id);return}
-  if(r.error){R.err=ndoSay(r.error);NDO.run.delete(o.id);NDO.bad=NDO.bad||{};NDO.bad[o.id]=R.err;toast(R.err,1);ndoUi();return}
+  const r=await window.stagewall.ndi.send(o.name||'StageWall',o.via==='share');if(NDO.run.get(o.id)!==R){if(r.id)window.stagewall.ndi.close(r.id);return}
+  if(r.error){R.err=ndoSay(r.error,o);NDO.run.delete(o.id);NDO.bad=NDO.bad||{};NDO.bad[o.id]=R.err;toast(R.err,1);ndoUi();return}
   NDO.bad&&delete NDO.bad[o.id];R.id=r.id;let next=performance.now(),cnt=0,t0=next;ndoUi();
   while(NDO.run.get(o.id)===R){
     const step=1000/(o.fps||30),now=performance.now();if(next>now)await new Promise(f=>setTimeout(f,next-now));else if(now-next>500)next=now;next+=step;if(NDO.run.get(o.id)!==R)break;
     try{let ok=false;const go=()=>{ok=ndoDraw(o,R)};LV?withLive(go):go();if(!ok){R.err='This screen is not in the show any more.';ndoUi();await new Promise(z=>setTimeout(z,1000));continue}R.err='';
       if(!await window.stagewall.ndi.frame(R.id,await ndoPic(R,o.fps||30)))throw new Error('send');R.n++;cnt++;R.fail=0
-    }catch(e){if((R.fail=(R.fail||0)+1)>20){R.err=ndoSay('stopped');break}await new Promise(z=>setTimeout(z,200))}
+    }catch(e){if((R.fail=(R.fail||0)+1)>20){R.err=ndoSay('stopped',o);break}await new Promise(z=>setTimeout(z,200))}
     const t=performance.now();if(t-t0>2000){R.fps=Math.round(cnt/(t-t0)*10000)/10;cnt=0;t0=t;ndoUi(true)}}
   if(R.id)window.stagewall.ndi.close(R.id);if(NDO.run.get(o.id)===R){NDO.run.delete(o.id);ndoUi()}}
 function ndoStop(id){const R=NDO.run.get(id);NDO.run.delete(id);if(R&&R.id)window.stagewall.ndi.close(R.id);ndoUi()}
-function ndoMsg(m){for(const R of NDO.run.values())if(R.id===m.id){if(m.t==='sent')R.links=m.links||0;else{const o=R.o;NDO.run.delete(o.id);toast('NDI output '+(o.name||'')+' stopped. Starting it again.');setTimeout(()=>{if(NDO.L.includes(o)&&o.on)ndoStart(o)},3000)}ndoUi(true);return}}
-const ndoState=o=>{const R=NDO.run.get(o.id);if(!R)return NDO.bad&&NDO.bad[o.id]||(o.on?'Starting…':'Off');if(R.err)return R.err;if(!R.id)return 'Starting…';return `Sending${R.c2?' '+R.c2.width+' × '+R.c2.height:''}${R.fps?' at '+R.fps+' pictures a second':''} · ${R.links?R.links+' receiver'+(R.links>1?'s':''):'no receiver yet'}`};
+function ndoMsg(m){for(const R of NDO.run.values())if(R.id===m.id){if(m.t==='sent')R.links=m.links||0;else{const o=R.o;NDO.run.delete(o.id);toast((o.via==='share'?SHARE:'NDI')+' output '+(o.name||'')+' stopped. Starting it again.');setTimeout(()=>{if(NDO.L.includes(o)&&o.on)ndoStart(o)},3000)}ndoUi(true);return}}
+const ndoState=o=>{const R=NDO.run.get(o.id);if(!R)return NDO.bad&&NDO.bad[o.id]||(o.on?'Starting…':'Off');if(R.err)return R.err;if(!R.id)return 'Starting…';return `Sending${R.c2?' '+R.c2.width+' × '+R.c2.height:''}${R.fps?' at '+R.fps+' pictures a second':''}${o.via==='share'&&SHARE==='Spout'?'':' · '+(R.links?R.links+' receiver'+(R.links>1?'s':''):'no receiver yet')}`};
 function ndoUi(soft){const d=$('ndo-dlg');if(!d)return;if(soft){d.querySelectorAll('[data-st]').forEach(e=>{const o=NDO.L.find(x=>x.id===e.dataset.st);if(o)e.textContent=ndoState(o)});return}
-  d.innerHTML=`<h3 style="margin:0 0 4px">NDI output</h3><p style="margin:0 0 10px;opacity:.75">Sends the composition or one LED screen to other programs on the network. The picture only, without sound. It is sent by this computer, so Production has to stay open.</p>
-  ${NDO.L.map(o=>`<div style="border-top:1px solid var(--ln,#2a3140);padding:10px 0" data-o="${esc(o.id)}"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" data-f="name" value="${esc(o.name)}" maxlength="60" aria-label="Name of the NDI source" style="flex:1;min-width:140px"><select data-f="src" aria-label="Picture"><option value="">Composition</option>${state.screens.map(s=>`<option value="${esc(s.id)}"${o.src===s.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select>
-    <select data-f="size" aria-label="Largest side">${NDO_SZ.map(z=>`<option value="${z}"${(o.size||1920)===z?' selected':''}>up to ${z} px</option>`).join('')}</select><select data-f="fps" aria-label="Pictures a second">${NDO_FPS.map(z=>`<option value="${z}"${(o.fps||30)===z?' selected':''}>${z} fps</option>`).join('')}</select><button data-t class="${o.on?'on':''}">${o.on?'On':'Off'}</button><button data-r aria-label="Remove">✕</button></div><p data-st="${esc(o.id)}" style="margin:6px 0 0;font-size:12px;opacity:.8" role="status">${esc(ndoState(o))}</p></div>`).join('')||'<p>No NDI output yet.</p>'}
-  <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px"><button data-add${NDO.L.length>=4?' disabled':''}>+ Add NDI output</button><button data-x>Close</button></div><p style="margin:12px 0 0;font-size:11px;opacity:.6">NDI® is a registered trademark of Vizrt NDI AB. More about NDI: <a href="https://ndi.video/" target="_blank" rel="noopener">ndi.video</a></p>`}
+  d.innerHTML=`<h3 style="margin:0 0 4px">NDI and ${SHARE} output</h3><p style="margin:0 0 10px;opacity:.75">Sends the composition or one LED screen to other programs: with NDI on the whole network, with ${SHARE} on this computer. The picture only, without sound. It is sent by this computer, so Production has to stay open.</p>
+  ${NDO.L.map(o=>`<div style="border-top:1px solid var(--ln,#2a3140);padding:10px 0" data-o="${esc(o.id)}"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" data-f="name" value="${esc(o.name)}" maxlength="60" aria-label="Name of the source" style="flex:1;min-width:140px"><select data-f="via" aria-label="How it is sent"><option value="">NDI</option><option value="share"${o.via==='share'?' selected':''}>${SHARE}</option></select><select data-f="src" aria-label="Picture"><option value="">Composition</option>${state.screens.map(s=>`<option value="${esc(s.id)}"${o.src===s.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select>
+    <select data-f="size" aria-label="Largest side">${NDO_SZ.map(z=>`<option value="${z}"${(o.size||1920)===z?' selected':''}>up to ${z} px</option>`).join('')}</select><select data-f="fps" aria-label="Pictures a second">${NDO_FPS.map(z=>`<option value="${z}"${(o.fps||30)===z?' selected':''}>${z} fps</option>`).join('')}</select><button data-t class="${o.on?'on':''}">${o.on?'On':'Off'}</button><button data-r aria-label="Remove">✕</button></div><p data-st="${esc(o.id)}" style="margin:6px 0 0;font-size:12px;opacity:.8" role="status">${esc(ndoState(o))}</p></div>`).join('')||'<p>No output yet.</p>'}
+  <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px"><button data-add${NDO.L.length>=4?' disabled':''}>+ Add output</button><button data-x>Close</button></div><p style="margin:12px 0 0;font-size:11px;opacity:.6">NDI® is a registered trademark of Vizrt NDI AB. More about NDI: <a href="https://ndi.video/" target="_blank" rel="noopener">ndi.video</a></p>`}
 function ndoOpen(){const d=toolDlg('ndo-dlg',680);ndoUi();
   d.addEventListener('click',e=>{const o=NDO.L.find(x=>x.id===e.target.closest('[data-o]')?.dataset.o);if(e.target.closest('[data-x]')){d.close();return}
     if(e.target.closest('[data-add]')){let n=1;while(NDO.L.some(x=>x.id==='o'+n))n++;NDO.L.push({id:'o'+n,name:'StageWall'+(n>1?' '+n:''),src:'',size:1920,fps:30,on:false})}
     else if(o&&e.target.closest('[data-t]')){o.on=!o.on;if(o.on)ndoStart(o);else ndoStop(o.id)}else if(o&&e.target.closest('[data-r]')){ndoStop(o.id);NDO.L.splice(NDO.L.indexOf(o),1)}else return;ndoSave();ndoUi()});
-  d.addEventListener('change',e=>{const o=NDO.L.find(x=>x.id===e.target.closest('[data-o]')?.dataset.o),f=e.target.dataset.f;if(!o||!f)return;o[f]=f==='size'||f==='fps'?+e.target.value:e.target.value.trim();if(f==='name'){if(!o.name)o.name='StageWall';if(o.on){ndoStop(o.id);ndoStart(o)}}ndoSave();ndoUi()});d.showModal()}
+  d.addEventListener('change',e=>{const o=NDO.L.find(x=>x.id===e.target.closest('[data-o]')?.dataset.o),f=e.target.dataset.f;if(!o||!f)return;o[f]=f==='size'||f==='fps'?+e.target.value:e.target.value.trim();if(f==='name'||f==='via'){if(!o.name)o.name='StageWall';if(o.on){ndoStop(o.id);ndoStart(o)}}ndoSave();ndoUi()});d.showModal()}
 if(!NETP&&ndiOn())setTimeout(()=>{for(const o of NDO.L)if(o.on)ndoStart(o)},4000);
 
 /* resize & loop */

@@ -18,6 +18,8 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `crashlog.test.js` | The crash log and its .zip, that both build scripts pack every part of the app, and use the same Electron |
 | `own.test.js` | StageWall's own converter: file readers, Apple Lossless, the core (ProRes, HAP, DNxHD, Notch LC, DV, DivX/Xvid) with damaged input, and the writer of the .mov |
 | `hap.test.js` | The HAP decoder: the compiled one (`LEDVisualizer/happy.c`) gives the same as the script version, and refuses damaged data |
+| `share.js` | Spout and Syphon for real: one helper sends, another finds and receives it, point by point. Windows and Mac only; every build runs it |
+| `app/share.test.js` | The same in the app, with a stand-in for the helper: the picture comes in and the composition goes out |
 | `keynote.test.js` | The reader of Keynote files, with files made up in the test: slides, text styles, tables old and new, charts, transitions, passwords, damaged files |
 | `net.test.js` | Who gets the show, copied computers, who may command a display computer (copied ids, repeated and passed-on requests, passwords), downloads that are cut, what a display computer reports |
 | `project.test.js` | Saving: media with the same name and size, copies that fail, the .zip export, when an older version is kept |

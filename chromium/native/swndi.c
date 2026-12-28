@@ -13,39 +13,7 @@
    width, height, alpha 0/1, rate numerator, rate denominator, size, sequence) and then the picture as I420, or
    I420 and an alpha plane. A client that is slow gets fewer pictures, never late ones. Both stop when stdin closes.
    NDI® is a registered trademark of Vizrt NDI AB. */
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <time.h>
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <windows.h>
-#include <process.h>
-typedef SOCKET sock; typedef HMODULE lib;
-#define BADSOCK INVALID_SOCKET
-#define closesock closesocket
-#define sym(l, n) ((void *)GetProcAddress(l, n))
-static double now(void) { return GetTickCount64() / 1000.0; }
-#else
-#include <arpa/inet.h>
-#include <dirent.h>
-#include <dlfcn.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <pthread.h>
-#include <signal.h>
-#include <sys/select.h>
-#include <sys/socket.h>
-#include <unistd.h>
-typedef int sock; typedef void *lib;
-#define BADSOCK (-1)
-#define closesock close
-#define sym dlsym
-static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
-#endif
+#include "swpipe.h"
 
 /* what is used of the NDI library */
 typedef struct { const char *name, *url; } Source;
@@ -54,7 +22,6 @@ typedef struct { Source src; int color, bandwidth; bool fields; const char *name
 typedef struct { const char *name, *groups; bool clock_video, clock_audio; } SendSet;
 typedef struct { int w, h; uint32_t fourcc; int rn, rd; float aspect; int format; int64_t timecode; uint8_t *data; int stride; const char *meta; int64_t stamp; } Video;
 enum { FRAME_VIDEO = 1, FASTEST = 100, HIGHEST = 100 };
-#define CC(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
 static bool (*ndi_init)(void);
 static void *(*find_new)(const FindSet *);
 static bool (*find_wait)(void *, uint32_t);
@@ -111,21 +78,6 @@ static bool load(void) {
   return ndi_init();
 }
 
-static void say_str(const char *s) {
-  putchar('"');
-  for (; *s; s++) { unsigned char c = *s; if (c == '"' || c == '\\') printf("\\%c", c); else if (c < 32) printf("\\u%04x", c); else putchar(c); }
-  putchar('"');
-}
-
-/* StageWall closed (or crashed): stop */
-#ifdef _WIN32
-static void __cdecl watch(void *x) { char b[64]; (void)x; while (fread(b, 1, 1, stdin) == 1) {} exit(0); }
-static void watch_parent(void) { _beginthread(watch, 0, 0); }
-#else
-static void *watch(void *x) { char b[64]; (void)x; while (read(0, b, sizeof b) > 0) {} _exit(0); return 0; }
-static void watch_parent(void) { pthread_t t; pthread_create(&t, 0, watch, 0); }
-#endif
-
 static void *finder(void) { FindSet f = { true, 0, getenv("STAGEWALL_NDI_IPS") }; return find_new(&f); }
 
 static int do_list(void) {
@@ -139,12 +91,6 @@ static int do_list(void) {
     first = false;
   }
 }
-
-static int send_all(sock c, const uint8_t *b, size_t n) {
-  while (n) { int k = send(c, (const char *)b, n > (1 << 20) ? (1 << 20) : (int)n, 0); if (k <= 0) return 0; b += k; n -= k; }
-  return 1;
-}
-static void put32(uint8_t *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
 
 /* one line of U Y V Y to a line of Y, and (from two lines) half a line each of U and V */
 static void luma(const uint8_t *restrict s, uint8_t *restrict y, int w) { for (int x = 0; x < w; x++) y[x] = s[2 * x + 1]; }
@@ -169,23 +115,6 @@ static size_t pack(const Video *f, uint8_t **buf, size_t *cap, int *W, int *H, i
   *W = w; *H = h; *A = a; return need;
 }
 
-static int readable(sock s) { fd_set r; struct timeval t = { 0, 0 }; FD_ZERO(&r); FD_SET(s, &r); return select((int)s + 1, &r, 0, 0, &t) > 0; }
-
-/* a port on 127.0.0.1 with a key that is new every time, told to StageWall */
-static sock serve(char key[33]) {
-  { uint8_t k[16] = { 0 };
-#ifdef _WIN32
-    HMODULE adv = LoadLibraryA("advapi32.dll"); BOOLEAN (WINAPI *rnd)(PVOID, ULONG) = adv ? (void *)GetProcAddress(adv, "SystemFunction036") : 0; if (!rnd || !rnd(k, 16)) return BADSOCK;
-#else
-    FILE *u = fopen("/dev/urandom", "rb"); if (!u || fread(k, 1, 16, u) != 16) return BADSOCK; fclose(u);
-#endif
-    for (int i = 0; i < 16; i++) sprintf(key + 2 * i, "%02x", k[i]); }
-  sock l = socket(AF_INET, SOCK_STREAM, 0); struct sockaddr_in a; memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); socklen_t al = sizeof a;
-  if (l == BADSOCK || bind(l, (struct sockaddr *)&a, sizeof a) || listen(l, 4) || getsockname(l, (struct sockaddr *)&a, &al)) return BADSOCK;
-  printf("{\"port\":%d,\"key\":\"%s\"}\n", ntohs(a.sin_port), key); fflush(stdout);
-  return l;
-}
-
 static int do_recv(void) {
   char name[1024]; if (!fgets(name, sizeof name, stdin)) return 1; name[strcspn(name, "\r\n")] = 0; watch_parent();
   char key[33]; sock l = serve(key); if (l == BADSOCK) return 1;
@@ -193,31 +122,7 @@ static int do_recv(void) {
   void *f = finder(); RecvSet rs = { { name, 0 }, FASTEST, HIGHEST, false, "StageWall" }; void *r = recv_new(&rs); if (!r) { puts("{\"error\":\"start\"}"); return 1; }
   sock c = BADSOCK; uint8_t *buf = 0; size_t cap = 0; uint32_t seq = 0; int on = -1, tw = 0, th = 0; double look = 0; char url[512] = ""; uint32_t odd = 0;
   for (;;) {
-    if (readable(l)) { /* a new client takes over from the last one */
-      sock n = accept(l, 0, 0);
-      if (n != BADSOCK) {
-        char q[2048]; int got = 0, good = 0;
-#ifdef _WIN32
-        DWORD t = 1000;
-#else
-        struct timeval t = { 1, 0 };
-#endif
-        setsockopt(n, SOL_SOCKET, SO_RCVTIMEO, (void *)&t, sizeof t);
-        while (got < (int)sizeof q - 1) { int k = recv(n, q + got, sizeof q - 1 - got, 0); if (k <= 0) break; got += k; q[got] = 0; if (strstr(q, "\r\n\r\n")) { good = !strncmp(q, "GET /", 5) && !strncmp(q + 5, key, 32) && q[37] == ' '; break; } }
-        if (good) {
-          static const char *h = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
-          int big = 4 << 20, one = 1;
-#ifdef _WIN32
-          DWORD st = 5000;
-#else
-          struct timeval st = { 5, 0 };
-#endif
-          setsockopt(n, SOL_SOCKET, SO_SNDBUF, (void *)&big, sizeof big); setsockopt(n, IPPROTO_TCP, TCP_NODELAY, (void *)&one, sizeof one); setsockopt(n, SOL_SOCKET, SO_SNDTIMEO, (void *)&st, sizeof st);
-          if (c != BADSOCK) closesock(c);
-          c = n; if (!send_all(c, (const uint8_t *)h, strlen(h))) { closesock(c); c = BADSOCK; }
-        } else { static const char *h = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; send_all(n, (const uint8_t *)h, strlen(h)); closesock(n); }
-      }
-    }
+    c = client(l, c, key); /* a new client takes over from the last one */
     Video v; memset(&v, 0, sizeof v);
     if (recv_get(r, &v, 0, 0, 250) == FRAME_VIDEO) {
       /* only the newest picture counts */
@@ -245,35 +150,16 @@ static int do_recv(void) {
   }
 }
 
-static int take(sock c, uint8_t *b, size_t n) { while (n) { int k = recv(c, (char *)b, n > (1 << 20) ? (1 << 20) : (int)n, 0); if (k <= 0) return 0; b += k; n -= k; } return 1; }
-static uint32_t get32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static void *sender; static int links = -1; static double asked;
+static void ndi_picture(uint8_t *b, int w, int h, int st, uint32_t cc, int rn, int rd) {
+  Video v; memset(&v, 0, sizeof v); v.w = w; v.h = h; v.fourcc = cc; v.rn = rn; v.rd = rd; v.stride = st; v.format = 1; v.timecode = INT64_MAX; v.data = b; send_video(sender, &v);
+  if (now() - asked > 1) { asked = now(); int n = send_links(sender, 0); if (n != links) { links = n; printf("{\"links\":%d}\n", n); fflush(stdout); } }
+}
 static int do_send(void) {
   char name[256]; if (!fgets(name, sizeof name, stdin)) return 1; name[strcspn(name, "\r\n")] = 0; watch_parent();
   SendSet ss = { name, 0, false, false }; void *o = send_new(&ss); if (!o) { puts("{\"error\":\"start\"}"); return 1; }
   char key[33]; sock l = serve(key); if (l == BADSOCK) return 1;
-  static uint8_t q[16384]; uint8_t *pic = 0; size_t cap = 0; int links = -1; double look = 0;
-  static const char *ok = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nAccess-Control-Allow-Origin: *\r\n\r\n", *no = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-  for (;;) {
-    sock c = accept(l, 0, 0); if (c == BADSOCK) continue; int big = 8 << 20, one = 1;
-    setsockopt(c, SOL_SOCKET, SO_RCVBUF, (void *)&big, sizeof big); setsockopt(c, IPPROTO_TCP, TCP_NODELAY, (void *)&one, sizeof one);
-    size_t got = 0;
-    for (;;) { /* one request after the other on the same connection */
-      char *end = 0; while (q[got] = 0, !(end = strstr((char *)q, "\r\n\r\n")) && got < sizeof q - 1) { int k = recv(c, (char *)q + got, (int)(sizeof q - 1 - got), 0); if (k <= 0) goto done; got += k; }
-      if (!end) break;
-      size_t head = end + 4 - (char *)q, len = 0; for (char *p = (char *)q; p < end; p++) if ((p[0] | 32) == 'c' && !(p - 1 >= (char *)q && p[-1] != '\n')) { char w[16] = ""; for (int i = 0; i < 15 && p[i]; i++) w[i] = p[i] | 32; if (!strncmp(w, "content-length:", 15)) len = strtoull(p + 15, 0, 10); }
-      if (strncmp((char *)q, "POST /", 6) || strncmp((char *)q + 6, key, 32) || len < 32 || len > ((size_t)1 << 29)) { send_all(c, (const uint8_t *)no, strlen(no)); break; }
-      if (cap < len) { free(pic); pic = malloc(len); cap = pic ? len : 0; if (!pic) break; }
-      size_t have = got - head; if (have > len) have = len; memcpy(pic, q + head, have); if (!take(c, pic + have, len - have)) break;
-      size_t left = got - head - have; memmove(q, q + head + have, left); got = left;
-      if (memcmp(pic, "SWF2", 4)) break;
-      Video v; memset(&v, 0, sizeof v); v.w = (int)get32(pic + 4); v.h = (int)get32(pic + 8); v.fourcc = get32(pic + 12); v.rn = (int)get32(pic + 16); v.rd = (int)get32(pic + 20); v.stride = (int)get32(pic + 24); v.format = 1; v.timecode = INT64_MAX; v.data = pic + 32;
-      if (v.w < 16 || v.h < 16 || v.w > 16384 || v.h > 16384 || v.stride < v.w * (v.fourcc == CC('U', 'Y', 'V', 'Y') ? 2 : 4) || (size_t)v.stride * v.h > len - 32) break;
-      send_video(o, &v);
-      if (now() - look > 1) { look = now(); int n = send_links(o, 0); if (n != links) { links = n; printf("{\"links\":%d}\n", n); fflush(stdout); } }
-      if (!send_all(c, (const uint8_t *)ok, strlen(ok))) break;
-    }
-    done: closesock(c);
-  }
+  sender = o; posts(l, key, ndi_picture); return 1;
 }
 
 int main(int argc, char **argv) {

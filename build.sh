@@ -96,7 +96,9 @@ build_app(){
   # the NDI receiver: uses the NDI runtime installed on the Mac, brings none
   case "$ARCH" in arm64) NT=arm64-apple-macos11;; *) NT=x86_64-apple-macos10.15;; esac
   if command -v clang >/dev/null 2>&1; then clang -O3 -target "$NT" -o "$RES/app/bin/swndi" chromium/native/swndi.c || echo "  (the NDI receiver didn't build)"
-  else echo "  (no clang: this build can't receive NDI)"; fi
+    # Syphon: pictures from and to other programs on this Mac
+    clang -O3 -fobjc-arc -target "$NT" -framework Foundation -framework IOSurface -o "$RES/app/bin/swshare" chromium/native/swshare.m || echo "  (Syphon didn't build)"
+  else echo "  (no clang: this build can't receive NDI and Syphon)"; fi
   # the presentation player
   case "$ARCH" in arm64) FT=mac-arm64;; *) FT=mac-x64;; esac
   ./build-player.sh $FT; cp -R ".electron-cache/player-$FT" "$RES/player"
@@ -138,7 +140,7 @@ step "Signing the app"
 if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then
   ./sign-mac.sh app "$APP"; ./sign-mac.sh notarize "$APP"; ./sign-mac.sh verify "$APP"
 else
-  for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/swndi" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --sign - "$FF"; done
+  for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/swndi" "$APP/Contents/Resources/app/bin/swshare" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --sign - "$FF"; done
   codesign --force --deep --sign - "$APP"
   echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
 fi
