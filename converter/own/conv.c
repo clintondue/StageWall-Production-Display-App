@@ -3,7 +3,6 @@
 #include "own.h"
 #define memcpy __builtin_memcpy
 #define memset __builtin_memset
-#define av_unused __attribute__((unused))
 static inline void AV_WL32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 typedef struct SwYuv { float ys, yo, rv, gu, gv, bu, co; int sx, sy, wide, mid; } SwYuv;
 uint8_t sw_one5[256][2], sw_one6[256][2];
@@ -104,7 +103,7 @@ static void planes(Pic *p, Src *s, int big) /* room for a picture of 16-bit numb
 }
 static int gw, gh, gd, gf; static uint8_t *last; /* what the file says: width, height, depth, which kind of it; the picture before */
 OUT("about") void about(int w, int h, int d, int f) { gw = w; gh = h; gd = d; gf = f; last = 0; }
-/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12) */
+/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR */
 OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, int pre, int chunks, int matrix, int full, int tw, int th)
 {
     Src s; Pic p; ZERO(&s, sizeof(s)); ZERO(&p, sizeof(p)); got = wrong = 0;
@@ -114,6 +113,7 @@ OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, in
     else if (kind == 4) { uint8_t *o = room((size_t)gw * gh * 4); if (bare(in, n, gw, gh, gf & 15, (gf >> 4) - 1, o, gw * 4) < 0) return 0; s.p.w = gw; s.p.h = gh; s.p.alpha = (gf & 15) == 4; s.packed = 1; s.d[0] = o; s.st[0] = gw * 4; }
     else if (kind == 5) { p.w = gw; p.h = gh; p.sx = 1; p.bits = gf == 3 ? 10 : 8; planes(&p, &s, 48); if (woven(in, n, gf, &p) < 0) return 0; s.wide = 1; }
     else if (kind == 6) { const int cw = (gw + 1) >> 1, ch = (gh + 1) >> 1; const size_t y = (size_t)gw * gh; if (n < y + 2 * (size_t)cw * ch) return 0; s.p.w = gw; s.p.h = gh; s.p.sx = s.p.sy = 1; s.p.bits = 8; s.d[0] = in; s.st[0] = gw; if (gf == 3) { uint8_t *u = room(2 * (size_t)cw * ch); for (size_t i = 0; i < (size_t)cw * ch; i++) { u[i] = in[y + 2 * i]; u[(size_t)cw * ch + i] = in[y + 2 * i + 1]; } s.d[1] = u; s.d[2] = u + (size_t)cw * ch; } else { s.d[gf == 1 ? 1 : 2] = in + y; s.d[gf == 1 ? 2 : 1] = in + y + (size_t)cw * ch; } s.st[1] = s.st[2] = cw; }
+    else if (kind == 7) { if (dnx_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = dnx(in, n, &p); if (wrong < 0) return 0; }
     else return 0;
     if (alpha < 0) alpha = s.p.alpha; return make(&s, alpha, pre, chunks, matrix, full, tw, th);
 }
@@ -126,5 +126,5 @@ OUT("picture") uint8_t *picture(int fmt, int bits, const uint8_t *in, const int 
 OUT("first") void first(void) { last = keep((size_t)gw * gh * 4 + 64); } /* before the first frame of a kind that builds on the one before (3) */
 OUT("head") int head(int kind, const uint8_t *in, size_t n) /* what a frame says about itself: info() has width, height, see-through */
 {
-    Pic p; static uint8_t H[1024] __attribute__((aligned(16))); ZERO(&p, sizeof(p)); if (kind != 1 || prores_head(in, n, &p, H) < 0) return -1; info[0] = p.w; info[1] = p.h; info[2] = p.alpha; info[3] = p.bits; info[4] = p.matrix; return 0;
+    Pic p; static uint8_t H[1024] __attribute__((aligned(16))); ZERO(&p, sizeof(p)); if (kind == 7 ? dnx_head(in, n, &p) < 0 : kind != 1 || prores_head(in, n, &p, H) < 0) return -1; info[0] = p.w; info[1] = p.h; info[2] = p.alpha; info[3] = p.bits; info[4] = p.matrix; return 0;
 }

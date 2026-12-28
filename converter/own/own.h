@@ -13,6 +13,7 @@ typedef float v4 __attribute__((vector_size(16))); typedef int32_t v4i __attribu
 static inline v4 LD16(const int16_t *p) { v4i a = { p[0], p[1], p[2], p[3] }; return __builtin_convertvector(a, v4); }
 static inline void ST16(uint16_t *o, v4 a, v4 b) { for (int i = 0; i < 4; i++) { float v = a[i], w = b[i]; o[i] = v < 0 ? 0 : v > 4095 ? 4095 : (int)v; o[i + 4] = w < 0 ? 0 : w > 4095 ? 4095 : (int)w; } }
 #endif
+#define av_unused __attribute__((unused))
 #define ZERO(p, n) __builtin_memset(p, 0, n)
 #define CPY(d, s, n) __builtin_memcpy(d, s, n)
 static inline uint32_t RB16(const uint8_t *p) { return p[0] << 8 | p[1]; }
@@ -22,6 +23,8 @@ static inline uint32_t RL32(const uint8_t *p) { return (uint32_t)p[3] << 24 | p[
 typedef struct { int w, h, sx, sy, alpha, matrix, full, bits, rgb; uint16_t *d[4]; ptrdiff_t st[4]; } Pic;
 int prores_head(const uint8_t *s, size_t n, Pic *p, void *head);
 int prores(const uint8_t *s, size_t n, Pic *p);
+int dnx_head(const uint8_t *s, size_t n, Pic *p);
+int dnx(const uint8_t *s, size_t n, Pic *p);
 #endif
 #ifndef OWN_PLAIN
 #define OWN_PLAIN
