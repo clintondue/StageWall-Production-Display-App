@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-GUr7YRAfPB8N6pMe1GGAg3wypSx0MWOci8c5MrpQDNA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-C9imZky5TcYHkxWeJZtR8mFsboso16PQuqqBMGI0yok='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -5383,8 +5383,8 @@ function aoTools(){
     h=scrSel+`<button id="aot-arr" title="Pack the pixel maps of the LED screens on this screen, left to right">Auto-arrange</button>`;
   }
   B.innerHTML=h+`<span class="sp"></span><button id="aot-fit" title="Fit the view (double-click the canvas)">Fit</button>`;
-  aoQ('ao-tip').textContent=(AO.tab==='in'?(AO.maskEdit?'Drag the mask points. Double-click an edge to add a point, right-click a point to remove it.':(AO.cdrag!=='sl'?'Drag an LED screen to place it in the composition; its slice follows, and the other screens move out of its way. It snaps to the other screens and the edges.':'Drag a slice to choose which part of the composition it shows; drag its handles to resize (Shift keeps the shape). Slices snap to the LED screens.'))
-    :AO.tab==='out'?(AO.mode==='pt'?'Drag the four corners to warp the slice. Corners snap to the screen\'s and other slices\' corners.':'Each slice shows what it captures in the Composition. Drag a slice to move it, a corner to scale (Shift keeps the shape), the round handle to rotate (Shift snaps to 15°).')
+  aoQ('ao-tip').textContent=(AO.tab==='in'?(AO.maskEdit?'Drag the mask points. Double-click an edge to add a point, right-click a point to remove it.':(AO.cdrag!=='sl'?'Drag an LED screen to place it in the composition; its slice follows, and the other screens move out of its way. It snaps to the other screens and the edges.':'Drag a slice to choose which part of the composition it shows; drag its handles to resize (hold Shift to keep its aspect ratio). Slices snap to the LED screens.'))
+    :AO.tab==='out'?(AO.mode==='pt'?'Drag the four corners to warp the slice. Corners snap to the screen\'s and other slices\' corners.':'Each slice shows what it captures in the Composition. Drag a slice to move it (it snaps to the corners, the edges and the middle), a corner to scale (hold Shift to keep its aspect ratio; Shift also scales when you drag the slice itself), the round handle to rotate (Shift snaps to 15°).')
     :'Drag the dashed boxes to set where each LED screen takes its pixels from this screen, as on the LED processor.')+'  Scroll to pan, ⌘/Ctrl + scroll or pinch to zoom, double-click to fit. Arrow keys nudge, Delete removes a slice.';
 }
 // composition size changes keep every slice on the same part of the picture
@@ -5429,6 +5429,7 @@ function aoSide(){
       <div class="g2">${N('x','X')}${N('y','Y')}${N('w','Width',1,'min="1"')}${N('h','Height',1,'min="1"')}${N('rot','Rotation °',.1)}</div>
       <div class="fl"><label class="ck"><input type="checkbox" data-f="fh">Flip horizontal</label><label class="ck"><input type="checkbox" data-f="fv">Flip vertical</label></div>
       <div class="aor"><button data-do="r90" title="Turn 90° and swap width and height">Rotate 90°</button><button data-do="fill" title="Stretch it over the whole output">Fill screen</button></div>
+      <div class="aor" role="group" aria-label="Place on the output">${[['tl','↖','top left'],['tr','↗','top right'],['mm','●','middle'],['bl','↙','bottom left'],['br','↘','bottom right']].map(([k,t,n])=>`<button data-do="at-${k}" title="Put it in the ${n}${k==='mm'?'':' corner'}" aria-label="${n}">${t}</button>`).join('')}</div>
       <div class="aor"><button data-do="compres" title="Give the slice the width and height it has in the Composition tab. It stays where it is">Match Composition size</button></div>
       <div class="aor"><button data-do="rpin"${sl.pin.some(v=>v)?'':' disabled'}>Reset points</button></div>
       `}
@@ -5480,6 +5481,7 @@ function aoDo(a){
   else if(a==='r90'){const mx=sl.x+sl.w/2,my=sl.y+sl.h/2;[sl.w,sl.h]=[sl.h,sl.w];sl.x=Math.round(mx-sl.w/2);sl.y=Math.round(my-sl.h/2);sl.rot=norm180((sl.rot||0)+90)}
   else if(a==='fill')Object.assign(sl,{x:0,y:0,w:sc.w,h:sc.h,rot:0,pin:[0,0,0,0,0,0,0,0]});
   else if(a==='matchled'){const s=byId(sl.auto);if(s){const r=pmR(s);if(s.feed!==sc.id){aoMoveSlice(sl,aoScr(s.feed))}Object.assign(sl,{x:r.x,y:r.y,w:r.w,h:r.h,rot:0,fh:false,fv:false,pin:[0,0,0,0,0,0,0,0]})}}
+  else if(a.startsWith('at-')){const q=quad(sl),X=q.map(c=>c[0]),Y=q.map(c=>c[1]),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),to=(k,lo,hi,n)=>k==='m'?(n-lo-hi)/2:/[tl]/.test(k)?-lo:n-hi;sl.x=Math.round(sl.x+to(a[4],x0,x1,sc.w));sl.y=Math.round(sl.y+to(a[3],y0,y1,sc.h))}
   else if(a==='compres')aoCompRes([sl]);
   else if(a==='rpin')sl.pin=[0,0,0,0,0,0,0,0];
   else if(a==='mrect'){sl.mask.on=true;sl.mask.pts=aoMaskRect(.1)}
@@ -5570,7 +5572,11 @@ function aoRotH(sl){const q=quad(sl).map(p=>toS(p[0],p[1])),c=[(q[0][0]+q[2][0])
 function snapE(p,sz,T,th){let best=null,bd=th;for(const t of T)for(const off of [0,sz]){const dd=Math.abs(p+off-t);if(dd<bd){bd=dd;best=t-off}}return best??p}
 function snap1(v,T,th){let best=v,bd=th;for(const t of T){const dd=Math.abs(v-t);if(dd<bd){bd=dd;best=t}}return best}
 // like snapE / snap1, and note the snapped line so the editor can draw a guide
-function snapG(p,sz,T,th,ax){let best=null,bd=th,ln=null;for(const t of T)for(const off of [0,sz]){const dd=Math.abs(p+off-t);if(dd<bd){bd=dd;best=t-off;ln=t}}if(ln!=null)AO.guides[ax].push(ln);return best??p}
+function snapG(p,sz,T,th,ax,M=[]){let best=null,bd=th,ln=null;for(const [L,O] of [[T,[0,sz]],[M,[sz/2]]])for(const t of L)for(const off of O){const dd=Math.abs(p+off-t);if(dd<bd){bd=dd;best=t-off;ln=t}} // (M: where its middle can stand)
+  if(ln!=null)AO.guides[ax].push(ln);return best??p}
+// Shift: the shape stays. o: the corner that stands still, [w,h] the size it had, [u,v] which way it grows. → how many times as large, from whichever way the pointer went further, and on a line where one is near
+function snapK(k,o,[w,h],[u,v],TX,TY,th){let bd=th,best=k,ln=null;for(const [ax,L,O,z] of [['x',TX,o[0],w*u],['y',TY,o[1],h*v]])for(const t of L){const q=(t-O)/z;if(q>0&&Math.abs(q-k)*Math.abs(z)<bd){bd=Math.abs(q-k)*Math.abs(z);best=q;ln=[ax,t]}}if(ln)AO.guides[ln[0]].push(ln[1]);return best}
+const mids=(L,a)=>L.map(r=>a==='x'?r.x+r.w/2:r.y+r.h/2);
 function snap1G(v,T,th,ax){const r=snap1(v,T,th);if(r!==v)AO.guides[ax].push(r);return r}
 const edges=(rs,ax)=>rs.flatMap(r=>ax==='x'?[r.x,r.x+r.w]:[r.y,r.y+r.h]);
 // snap targets in the Composition: other slices and the LED screens' real-size areas
@@ -5604,7 +5610,7 @@ function aoCanvasEvents(){
     let d=e.button===0?aoHit(e):null;
     if(!d)d={t:'pan',x:e.clientX,y:e.clientY,ox:AO.view.ox,oy:AO.view.oy};
     else{d.p0=toW(e);
-      if(d.sl){if(!(AO.sel&&AO.sel.id===d.sl.id))aoSelect('sl',d.sl.id);const s=d.sl;d.a0={ix:s.ix,iy:s.iy,iw:s.iw,ih:s.ih,x:s.x,y:s.y,w:s.w,h:s.h,pts:s.mask.pts.map(p=>p.slice())};d.o=baseCorners(s)[((d.i||0)+2)%4]}
+      if(d.sl){if(!(AO.sel&&AO.sel.id===d.sl.id))aoSelect('sl',d.sl.id);const s=d.sl;d.a0={ix:s.ix,iy:s.iy,iw:s.iw,ih:s.ih,x:s.x,y:s.y,w:s.w,h:s.h,pts:s.mask.pts.map(p=>p.slice())};d.o=baseCorners(s)[((d.i||0)+2)%4];if(d.t==='mo')d.c=baseCorners(s);if(d.t==='mi')d.c=[[s.ix,s.iy],[s.ix+s.iw,s.iy],[s.ix+s.iw,s.iy+s.ih],[s.ix,s.iy+s.ih]]}
       if(d.led&&d.t==='cl'){const b=aoFrontBoxes().get(d.led.id);d.a0={x:b.x,y:b.y,w:b.w,h:b.h};if(state.sel!==d.led.id)select(d.led.id);
         const own=aoAllSlices().find(([l])=>l.auto===d.led.id);if(own&&!(AO.sel&&AO.sel.id===own[0].id))aoSelect('sl',own[0].id)}
       else if(d.led){d.a0={fx:d.led.fx,fy:d.led.fy};if(state.sel!==d.led.id)select(d.led.id)}}
@@ -5614,30 +5620,33 @@ function aoCanvasEvents(){
     const d=AO.drag;if(!AO.view||!state.ao)return;
     if(!d){const h=aoHit(e);aoCv.style.cursor=h?CURS[h.t]:'default';return}
     if(d.t==='pan'){AO.view.ox=d.ox+e.clientX-d.x;AO.view.oy=d.oy+e.clientY-d.y;AO.fitted=false;return}
-    d.moved=true;AO.guides={x:[],y:[]};const p=toW(e),th=8/AO.view.k,dx=p[0]-d.p0[0],dy=p[1]-d.p0[1],s=d.sl,a=d.a0,C=state.comp,sc=aoCurScr();
+    d.moved=true;AO.guides={x:[],y:[]};let p=toW(e),t0=d.t,i0=d.i,o0=d.o;const th=8/AO.view.k,dx=p[0]-d.p0[0],dy=p[1]-d.p0[1],s=d.sl,a=d.a0,C=state.comp,sc=aoCurScr();
+    // Shift while the slice itself is dragged: as if the corner nearest to the hand was pulled
+    if(d.c){if(t0==='mo'){s.w=a.w;s.h=a.h}else if(t0==='mi'){s.iw=a.iw;s.ih=a.ih}if(e.shiftKey){const i=d.c.reduce((m,c,j)=>Math.hypot(c[0]-d.p0[0],c[1]-d.p0[1])<Math.hypot(d.c[m][0]-d.p0[0],d.c[m][1]-d.p0[1])?j:m,0);t0=t0==='mo'?'sc':'rs';i0=t0==='rs'?i*2:i;o0=d.c[(i+2)%4];p=[d.c[i][0]+dx,d.c[i][1]+dy]}}
     if(d.t==='cl'){const fb=aoFrontBoxes(),o=[...fb.entries()].filter(([id])=>id!==d.led.id).map(([,r])=>r);
       const x=Math.max(0,Math.round(snapG(a.x+dx,a.w,[0,...edges(o,'x')],th,'x'))),y=Math.max(0,Math.round(snapG(a.y+dy,a.h,[0,...edges(o,'y')],th,'y')));
       d.led.cpos={x,y};aoCL=null;dirty=true;return}
-    if(d.t==='mi'||d.t==='rs')s.follow=false;
-    if(d.t==='mi'){const o=inRects(s);s.ix=Math.round(snapE(a.ix+dx,s.iw,[0,C.w,...edges(o,'x')],th));s.iy=Math.round(snapE(a.iy+dy,s.ih,[0,C.h,...edges(o,'y')],th))}
-    else if(d.t==='rs'){const [u,v]=RH[d.i],o=inRects(s);let l=a.ix,t=a.iy,r=l+a.iw,b=t+a.ih;
+    if(t0==='mi'||t0==='rs')s.follow=false;
+    if(t0==='mi'){const o=inRects(s);s.ix=Math.round(snapG(a.ix+dx,s.iw,[0,C.w/2,C.w,...edges(o,'x')],th,'x',[C.w/2,...mids(o,'x')]));s.iy=Math.round(snapG(a.iy+dy,s.ih,[0,C.h/2,C.h,...edges(o,'y')],th,'y',[C.h/2,...mids(o,'y')]))}
+    else if(t0==='rs'){const [u,v]=RH[i0],o=inRects(s);let l=a.ix,t=a.iy,r=l+a.iw,b=t+a.ih;
       const X=snap1(p[0],[0,C.w,...edges(o,'x')],th),Y=snap1(p[1],[0,C.h,...edges(o,'y')],th);
       if(u<0)l=Math.min(X,r-1);if(u>0)r=Math.max(X,l+1);if(v<0)t=Math.min(Y,b-1);if(v>0)b=Math.max(Y,t+1);
-      if(e.shiftKey&&u&&v){const k=a.iw/a.ih,h=(r-l)/k;if(v<0)t=b-h;else b=t+h}
+      if(e.shiftKey){const px=u<0?a.ix+a.iw-p[0]:p[0]-a.ix,py=v<0?a.iy+a.ih-p[1]:p[1]-a.iy;let k=Math.max(u?px/a.iw:0,v?py/a.ih:0,1/a.iw,1/a.ih);k=snapK(k,[u<0?a.ix+a.iw:a.ix,v<0?a.iy+a.ih:a.iy],[a.iw,a.ih],[u||1,v||1],u?[0,C.w/2,C.w,...edges(o,'x')]:[],v?[0,C.h/2,C.h,...edges(o,'y')]:[],th);
+        const w=a.iw*k,h=a.ih*k;l=u<0?a.ix+a.iw-w:u?a.ix:a.ix+(a.iw-w)/2;t=v<0?a.iy+a.ih-h:v?a.iy:a.iy+(a.ih-h)/2;r=l+w;b=t+h}
       s.ix=Math.round(l);s.iy=Math.round(t);s.iw=Math.max(1,Math.round(r-l));s.ih=Math.max(1,Math.round(b-t))}
     else if(d.t==='mk'){s.mask.pts[d.i]=[Math.max(-.5,Math.min(1.5,(p[0]-s.ix)/s.iw)),Math.max(-.5,Math.min(1.5,(p[1]-s.iy)/s.ih))]}
     else if(d.t==='mp'){const o=ledsOf(sc).filter(t=>t!==d.led).map(pmR),r=pmR(d.led);
       d.led.fx=Math.round(snapE(a.fx+dx,r.w,[0,sc.w,...edges(o,'x')],th));d.led.fy=Math.round(snapE(a.fy+dy,r.h,[0,sc.h,...edges(o,'y')],th));syncScreens();syncInputs();for(const el of aoQ('ao-side').querySelectorAll('[data-led]'))if(el!==el.ownerDocument.activeElement)el.value=d.led[el.dataset.led]}
-    else if(d.t==='mo'){let x=a.x+dx,y=a.y+dy;
+    else if(t0==='mo'){let x=a.x+dx,y=a.y+dy;
       if(!(s.rot%90)&&!s.pin.some(v=>v)){const sw=s.rot%180?s.h:s.w,sh=s.rot%180?s.w:s.h,ex=(s.w-sw)/2,ey=(s.h-sh)/2,os=sc.slices.filter(t=>t!==s).map(t=>({x:t.x,y:t.y,w:t.w,h:t.h}));
-        x=snapG(x+ex,sw,[0,sc.w,...edges(os,'x')],th,'x')-ex;y=snapG(y+ey,sh,[0,sc.h,...edges(os,'y')],th,'y')-ey}
+        x=snapG(x+ex,sw,[0,sc.w/2,sc.w,...edges(os,'x')],th,'x',[sc.w/2,...mids(os,'x')])-ex;y=snapG(y+ey,sh,[0,sc.h/2,sc.h,...edges(os,'y')],th,'y',[sc.h/2,...mids(os,'y')])-ey}
       s.x=Math.round(x);s.y=Math.round(y)}
     else if(d.t==='rot'){let g=deg(Math.atan2(p[1]-(s.y+s.h/2),p[0]-(s.x+s.w/2)))+90;g=e.shiftKey?Math.round(g/15)*15:Math.round(g*10)/10;s.rot=norm180(g)}
-    else if(d.t==='sc'){const t=rad(s.rot||0),co=Math.cos(t),si=Math.sin(t),o=d.o;let px=p[0],py=p[1];
-      if(!(s.rot%90)&&!s.pin.some(v=>v)&&!e.shiftKey){const os=sc.slices.filter(t2=>t2!==s).map(t2=>({x:t2.x,y:t2.y,w:t2.w,h:t2.h}));px=snap1G(px,[0,sc.w,...edges(os,'x')],th,'x');py=snap1G(py,[0,sc.h,...edges(os,'y')],th,'y')}
+    else if(t0==='sc'){const t=rad(s.rot||0),co=Math.cos(t),si=Math.sin(t),o=o0;let px=p[0],py=p[1];
+      const plain=!(s.rot%90)&&!s.pin.some(v=>v),os=plain?sc.slices.filter(t2=>t2!==s).map(t2=>({x:t2.x,y:t2.y,w:t2.w,h:t2.h})):[];if(plain&&!e.shiftKey){px=snap1G(px,[0,sc.w/2,sc.w,...edges(os,'x')],th,'x');py=snap1G(py,[0,sc.h/2,sc.h,...edges(os,'y')],th,'y')}
       const ox=px-o[0],oy=py-o[1];
-      let lx=ox*co+oy*si,ly=-ox*si+oy*co;const w=Math.max(2,Math.abs(lx));let h=Math.max(2,Math.abs(ly));
-      if(e.shiftKey)h=Math.max(2,w*a.h/a.w);lx=(lx<0?-1:1)*w;ly=(ly<0?-1:1)*h;
+      let lx=ox*co+oy*si,ly=-ox*si+oy*co;let w=Math.max(2,Math.abs(lx)),h=Math.max(2,Math.abs(ly));
+      if(e.shiftKey){let k=Math.max(w/a.w,h/a.h,2/a.w,2/a.h);if(plain){const q=s.rot%180!==0;k=snapK(k,o,q?[a.h,a.w]:[a.w,a.h],[Math.sign(ox)||1,Math.sign(oy)||1],[0,sc.w/2,sc.w,...edges(os,'x')],[0,sc.h/2,sc.h,...edges(os,'y')],th)}w=a.w*k;h=a.h*k}lx=(lx<0?-1:1)*w;ly=(ly<0?-1:1)*h;
       const mx=o[0]+(lx*co-ly*si)/2,my=o[1]+(lx*si+ly*co)/2;s.w=Math.round(w);s.h=Math.round(h);s.x=Math.round(mx-s.w/2);s.y=Math.round(my-s.h/2)}
     else if(d.t==='pin'){const b=baseCorners(s)[d.i];let q=p,bd=10/AO.view.k;
       [[0,0],[sc.w,0],[sc.w,sc.h],[0,sc.h],...sc.slices.filter(o=>o!==s).flatMap(o=>quad(o))].forEach(c=>{const dd=Math.hypot(c[0]-p[0],c[1]-p[1]);if(dd<bd){bd=dd;q=c}});
