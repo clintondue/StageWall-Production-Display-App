@@ -10,6 +10,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | File | What it checks |
 |---|---|
 | `show-control.test.js` | OSC and HTTP commands (scenarios, transport, volumes, display audio, blackout, master brightness), sent with Show Captain's own code |
+| `slidexml.test.js` | SlideWall's own XML reader |
 | `timecode.test.js` | MIDI and Art-Net timecode at every rate, the rate warning, drop-frame labels, the Art-Net listener on UDP 6454 |
 | `ltc.test.js` | LTC (timecode as sound) at every rate, with noise, weak and distorted signals |
 | `master.test.js` | Blackout and master brightness fades, what goes to the display computers, the outputs' drawing |

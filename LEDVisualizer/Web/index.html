@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-r6+1+cxjzkNBk7VO17O47MmGFr8u9kSJZRRfWsiQgLg='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-N8KQ0gSS1rhqDbCDlu91pVG+TvzHEG6U031sCCcABdI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -4235,24 +4235,32 @@ function fxMagic(g,a,b,p,W,H,vid){
   for(const [l,s,m] of B){if(!m){s.o*=Math.max(0,p*1.6-.6);fxLayer(g,l,s,W,H,V(l));continue}const [k,q]=m,mix=(x,y)=>x+(y-x)*e,ra=(k.g&&k.g.r||0)+q.r,rb=(l.g&&l.g.r||0)+s.r;let dr=(rb-ra)%360;if(dr>180)dr-=360;if(dr<-180)dr+=360;const t={x:mix(q.x,s.x),y:mix(q.y,s.y),w:mix(q.w,s.w),h:mix(q.h,s.h)};
     const fa=p<.5?1:Math.max(0,2-2*p);fxLayer(g,k,q,W,H,V(k),Object.assign({},t,{r:dr*e,o:fa}));fxLayer(g,l,s,W,H,V(l),Object.assign({},t,{r:dr*(e-1),o:Math.min(1,p*2)}))}}
 /* the pictures: the slide that shows first, then the next ones, as many as fit in memory */
-const FXW=`onmessage=async e=>{const {k,w,W,H,id,c}=e.data;if(c){const o=new OffscreenCanvas(W,H),g=o.getContext('2d',{willReadFrequently:true});g.drawImage(c,0,0);c.close();const D=new Uint32Array(g.getImageData(0,0,W,H).data.buffer);let x0=W,y0=H,x1=-1,y1=-1;for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++)if(D[i]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;y1=y}
-    if(x1<0)postMessage({id});else{const w2=x1-x0+1,h2=y1-y0+1,bmp=await createImageBitmap(o,x0,y0,w2,h2);postMessage({id,bmp,x:x0/W,y:y0/H,w:w2/W,h:h2/H},[bmp])}return}const K=new Uint8Array(k),N=new Uint8Array(w),n=W*H;let x0=W,y0=H,x1=-1,y1=-1;
+const FXW=`onmessage=async e=>{const {k,w,W,H,id}=e.data;const K=new Uint8Array(k),N=new Uint8Array(w),n=W*H;let x0=W,y0=H,x1=-1,y1=-1;
   for(let i=0,p=0;i<n;i++,p+=4){const a=255-Math.max(N[p]-K[p],N[p+1]-K[p+1],N[p+2]-K[p+2],0);if(a<3){K[p+3]=0;continue}K[p+3]=a;if(a<255){const f=255/a;K[p]=Math.min(255,K[p]*f);K[p+1]=Math.min(255,K[p+1]*f);K[p+2]=Math.min(255,K[p+2]*f)}const x=i%W,y=i/W|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
   if(x1<0){postMessage({id});return}const w2=x1-x0+1,h2=y1-y0+1,bmp=await createImageBitmap(new ImageData(new Uint8ClampedArray(K.buffer,K.byteOffset,n*4),W,H),x0,y0,w2,h2);postMessage({id,bmp,x:x0/W,y:y0/H,w:w2/W,h:h2/H},[bmp])}`;
 let fxWk=null,fxId=0;const fxQ=new Map();
-// k, w: the same thing in front of black and of white; or c: a picture that is see-through already. → the part of it that isn't empty, see-through
-function fxAlpha(k,w,W,H,c){if(!fxWk){fxWk=new Worker(URL.createObjectURL(new Blob([FXW],{type:'text/javascript'})));fxWk.onmessage=e=>{const f=fxQ.get(e.data.id);fxQ.delete(e.data.id);if(f)f(e.data)}}return new Promise(r=>{const id=++fxId;fxQ.set(id,r);fxWk.postMessage(c?{c,W,H,id}:{k:k.buffer,w:w.buffer,W,H,id},c?[c]:[k.buffer,w.buffer])})}
+// k, w: the same thing in front of black and of white → the part of it that isn't empty, see-through
+function fxAlpha(k,w,W,H){if(!fxWk){fxWk=new Worker(URL.createObjectURL(new Blob([FXW],{type:'text/javascript'})));fxWk.onmessage=e=>{const f=fxQ.get(e.data.id);fxQ.delete(e.data.id);if(f)f(e.data)}}return new Promise(r=>{const id=++fxId;fxQ.set(id,r);fxWk.postMessage({k:k.buffer,w:w.buffer,W,H,id},[k.buffer,w.buffer])})}
 // a picture of the file at the size it is shown, with its cut, its mirroring and its turn
 async function fxPic(F,l){
   let i;try{i=await createImageBitmap(F.files[l.pic.name],{imageOrientation:'none'})}catch(e){return null}
   const G=l.g,[a,b,c,d]=l.pic.cut,sw=i.width*(1-a-c),sh=i.height*(1-b-d);if(!(sw>0&&sh>0&&G.w>0&&G.h>0)){i.close();return null}const big=Math.max(1,...F.S.flatMap(S=>S.layers.includes(l)?S.groups.flatMap(g=>g.fx.filter(e=>e.o===l.o).flatMap(e=>e.B.filter(b=>b.k==='scale').map(b=>Math.max(...b.by)))):[])),w=Math.max(1,Math.min(4096,Math.round(Math.min(sw,G.w*F.w*big)))),h=Math.max(1,Math.min(4096,Math.round(Math.min(sh,G.h*F.h*big))));
   const t=G.r*Math.PI/180,W2=G.w*F.w,H2=G.h*F.h,k=w/W2,bw=(Math.abs(Math.cos(t))*W2+Math.abs(Math.sin(t))*H2),bh=(Math.abs(Math.sin(t))*W2+Math.abs(Math.cos(t))*H2),C=fxC(Math.ceil(bw*k),Math.ceil(bh*k)),g=C.getContext('2d');g.imageSmoothingQuality='high';
   g.translate(C.width/2,C.height/2);g.rotate(t);g.scale(l.pic.fx?-1:1,l.pic.fy?-1:1);g.drawImage(i,i.width*a,i.height*b,sw,sh,-W2*k/2,-H2*k/2,W2*k,H2*k);i.close();return {bmp:C.transferToImageBitmap(),x:G.x-bw/F.w/2,y:G.y-bh/F.h/2,w:bw/F.w,h:bh/F.h}}
-/* SlideWall, StageWall's own slide renderer (slidewall.mjs), draws a layer; null: it can't draw something in it as it should, then the presentation player does */
-const fxOwn=q=>q.own||(q.own=(async()=>{const m=await import(new URL('slidewall.mjs',document.baseURI).href);return {m,S:await m.openSlides(await zipRead(new Blob([q.data])),zipGet)}})());
+/* SlideWall, StageWall's own slide renderer (slidewall.mjs), on a thread of its own: a slow slide never holds up the videos */
+const SLW={w:null,no:0,wait:new Map(),decks:new Map()};
+function slideAsk(q,m){
+  if(!SLW.w){const w=SLW.w=new Worker(new URL('slidewall.mjs',document.baseURI),{type:'module'});w.onerror=e=>{SLW.w=null;w.terminate();for(const f of SLW.wait.values())f({err:'SlideWall stopped: '+(e.message||'')});SLW.wait.clear()};
+    w.onmessage=async e=>{const r=e.data;if(r.id){const f=SLW.wait.get(r.id);SLW.wait.delete(r.id);if(f)f(r);return}
+      // it asks for a part of a file
+      let o;try{const D=SLW.decks.get(r.deck),d=D&&D.deref();if(!d)throw new Error('the presentation is closed');const Z=await (d.zip=d.zip||zipRead(new Blob([d.data])));if(r.what==='names')o={r:[...Z.keys()]};else if(r.what==='bytes'){const f=Z.get(r.name);o={r:f?(await zipGet(f)).slice():new Uint8Array(0)}}else{const u=URL.createObjectURL(new Blob([r.b],{type:'image/svg+xml'})),i=new Image();try{i.src=u;await i.decode();const c=fxC(i.naturalWidth||512,i.naturalHeight||512);c.getContext('2d').drawImage(i,0,0,c.width,c.height);o={r:c.transferToImageBitmap()}}finally{URL.revokeObjectURL(u)}}}catch(x){o={err:String(x&&x.message||x)}}
+      w.postMessage({ask:r.ask,...o},!o.r?[]:o.r instanceof Uint8Array?[o.r.buffer]:Array.isArray(o.r)?[]:[o.r])}}
+  if(!q.sw){q.sw=++SLW.no;SLW.decks.set(q.sw,new WeakRef(q));for(const [k,v] of SLW.decks)if(!v.deref())SLW.decks.delete(k)}
+  return new Promise(f=>{const id=++SLW.no,w=SLW.w,t=setTimeout(()=>{if(SLW.wait.has(id)&&SLW.w===w)w.onerror({message:'no answer'})},60000);SLW.wait.set(id,r=>{clearTimeout(t);f(r)});w.postMessage({id,deck:q.sw,...m})})}
+// a layer; null: it can't draw something in it as it should, then the presentation player does. loose: without what it can't draw
 async function fxDrawn(F,S,l,loose){
-  let o;try{o=await fxOwn(F.q);const c=await o.S.draw(l.k,F.w,F.h,{back:!!l.flat,num:S.num,loose});return l.flat?{bmp:c.transferToImageBitmap(),x:0,y:0,w:1,h:1}:await fxAlpha(0,0,F.w,F.h,c.transferToImageBitmap())}
-  catch(e){const why=o&&e instanceof o.m.Skip?e.message:'error: '+(e&&e.message||e);F.other=F.other||new Set();if(!F.other.has(why)){F.other.add(why);dkNote(`slide ${S.num}: drawn by the presentation player (${why})`);if(!(o&&e instanceof o.m.Skip))console.error('SlideWall',e)}return null}}
+  const r=await slideAsk(F.q,{part:l.k,w:F.w,h:F.h,back:!!l.flat,num:S.num,loose}).catch(e=>({err:String(e)}));if(!r.skip&&!r.err)return r;
+  const why=r.skip||'error: '+r.err;F.other=F.other||new Set();if(!F.other.has(why)){F.other.add(why);dkNote(`slide ${S.num}: drawn by the presentation player (${why})`);if(r.err)console.error('SlideWall',r.err)}return null}
 const FXMEM=4e8,fxBytes=S=>S.layers.reduce((n,l)=>n+(l.img&&l.img.bmp?l.img.bmp.width*l.img.bmp.height*4:0),0),fxReady=S=>!!S&&S.layers.every(l=>l.img!==undefined);
 async function fxLoad(r){
   const F=r.fx;if(F.busy)return;F.busy=true;try{for(;;){if(r.dead)return;const n=F.S.length,c=F.steps[F.k].s,want=[c,...(F.from?[F.S.indexOf(F.from.S)]:[]),c+1,c-1];for(let i=2;i<n;i++)want.push(c+i);let mem=0,S=null;const have=new Set();
