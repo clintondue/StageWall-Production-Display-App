@@ -6,6 +6,7 @@ const safe = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>
 export class El {
   constructor(name, attrs) { this.name = name; const p = name.indexOf(':'); this.localName = p < 0 ? name : name.slice(p + 1); this.attrs = attrs || new Map(); this.kids = []; this.firstElementChild = this.nextElementSibling = this.last = null; }
   add(k) { this.kids.push(k); if (typeof k !== 'string') { if (this.last) this.last.nextElementSibling = k; else this.firstElementChild = k; this.last = k; } return k; }
+  copy() { const e = new El(this.name, new Map(this.attrs)); for (const k of this.kids) e.add(typeof k === 'string' ? k : k.copy()); return e; }
   getAttribute(n) { return this.attrs.get(n) ?? null; }
   setAttribute(n, v) { this.attrs.set(n, String(v)); }
   // an attribute of another vocabulary, whatever letters the file has for it (r:id)

@@ -2,7 +2,7 @@
 // Such a file is a list of drawing commands: they are done again on a canvas. drawMeta(bytes, longest side in pixels) → canvas. Throws at what isn't known here
 const RAD = Math.PI / 180, SETS = { 128: 'shift_jis', 129: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250' };
 // the font Symbol, letter by letter
-const SYM = {}; [[0x41, 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ'], [0x61, 'αβχδεφγηιϕκλμνοπθρστυϖωξψζ'], [0x22, '∀'], [0x24, '∃'], [0x27, '∍'], [0x2a, '∗'], [0x2d, '−'], [0x40, '≅'], [0x5c, '∴'], [0x5e, '⊥'], [0x7e, '∼'], [0xa1, 'ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…⏐⎯↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊〈®©™∑⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪'], [0xf1, '〉∫⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭']].forEach(([a, s]) => [...s].forEach((c, i) => (SYM[a + i] = c)));
+export const SYM = {}; [[0x41, 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ'], [0x61, 'αβχδεφγηιϕκλμνοπθρστυϖωξψζ'], [0x22, '∀'], [0x24, '∃'], [0x27, '∍'], [0x2a, '∗'], [0x2d, '−'], [0x40, '≅'], [0x5c, '∴'], [0x5e, '⊥'], [0x7e, '∼'], [0xa1, 'ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…⏐⎯↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊〈®©™∑⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪'], [0xf1, '〉∫⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭']].forEach(([a, s]) => [...s].forEach((c, i) => (SYM[a + i] = c)));
 const rgb = (c) => `rgb(${c & 255},${c >> 8 & 255},${c >> 16 & 255})`, canvas = (w, h) => new OffscreenCanvas(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
 
 // a bitmap without a file round it: the head and what follows, or head and pixels apart. alpha: its see-through parts count
@@ -153,26 +153,4 @@ async function emf(b, V, side) {
     }
   }
   if (plus && !any) throw new Error('only the newer kind of commands (EMF+)'); return B.c;
-}
-
-// TIFF: the first picture in it. 8 or 16 bits, grey, colour, with a palette or for printing (CMYK); plain, or packed as LZW, PackBits or Deflate
-export async function drawTiff(b) {
-  const V = new DataView(b.buffer, b.byteOffset, b.byteLength), le = b[0] === 0x49; if (!(le || b[0] === 0x4d) || V.getUint16(2, le) !== 42) throw new Error('not such a file'); const u16 = (o) => V.getUint16(o, le), u32 = (o) => V.getUint32(o, le), T = new Map(), d = u32(4), SZ = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
-  for (let i = 0; i < u16(d); i++) { const o = d + 2 + i * 12, ty = u16(o + 2), n = u32(o + 4), q = (SZ[ty] || 1) * n > 4 ? u32(o + 8) : o + 8; if (n < 1e7) T.set(u16(o), Array.from({ length: n }, (_, j) => (ty === 3 ? u16(q + j * 2) : ty === 4 ? u32(q + j * 4) : b[q + j]))); }
-  const g = (t, v) => (T.get(t) || [v])[0], W = g(256, 0), H = g(257, 0), bits = g(258, 1), pack = g(259, 1), ph = g(262, 1), S = g(277, 1), pre = g(317, 1), tiled = T.has(322), tw = tiled ? g(322) : W, th = tiled ? g(323) : Math.min(H, g(278, H)), at = T.get(tiled ? 324 : 273), len = T.get(tiled ? 325 : 279); if (!(W > 0 && H > 0 && W * H < 2e8 && at)) throw new Error('damaged'); if (!/^(8|16|1)$/.test(bits) || g(284, 1) === 2 && S > 1 || ph > 5 || !/^(1|5|8|32946|32773)$/.test(pack)) throw new Error('a rare kind');
-  const I = new ImageData(W, H), D = I.data, B = bits >> 3, row = bits === 1 ? Math.ceil(tw * S / 8) : tw * S * B, pal = T.get(320), extra = S - (ph === 2 ? 3 : ph === 5 ? 4 : 1), kind = g(338, 0), across = Math.ceil(W / tw);
-  for (let k = 0; k < at.length; k++) {
-    const x0 = k % across * tw, y0 = Math.floor(k / across) * th; if (y0 >= H) break; const need = row * (tiled ? th : Math.min(th, H - y0)), raw = b.subarray(at[k], at[k] + (len ? len[k] : need)); let p = raw;
-    if (pack === 32773) { p = new Uint8Array(need); for (let i = 0, o = 0; i < raw.length && o < need;) { const n = raw[i++]; if (n < 128) { p.set(raw.subarray(i, i + Math.min(n + 1, need - o)), o); i += n + 1; o += n + 1; } else if (n > 128) { p.fill(raw[i++], o, o + 257 - n); o += 257 - n; } } }
-    else if (pack === 5) p = lzw(raw, need); else if (pack !== 1) p = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
-    if (pre === 2 && B) { p = p.slice(); const rd = (o) => (B === 1 ? p[o] : le ? p[o] | p[o + 1] << 8 : p[o] << 8 | p[o + 1]); for (let y = 0; (y + 1) * row <= p.length; y++) for (let i = S * B, o = y * row; i < row; i += B) { const v = rd(o + i) + rd(o + i - S * B); if (B === 1) p[o + i] = v; else { p[o + i + (le ? 0 : 1)] = v; p[o + i + (le ? 1 : 0)] = v >> 8; } } } else if (pre > 1) throw new Error('a rare kind');
-    const hi = B === 2 && le ? 1 : 0; for (let y = 0; y < th && y0 + y < H; y++) for (let x = 0; x < tw && x0 + x < W; x++) { const o = ((y0 + y) * W + x0 + x) * 4, c = (i) => (bits === 1 ? (p[y * row + (x * S + i >> 3)] >> (7 - (x * S + i & 7)) & 1) * 255 : p[y * row + (x * S + i) * B + hi]); let R, G, L; if (ph === 2) [R, G, L] = [c(0), c(1), c(2)]; else if (ph === 3 && pal) { const n = 1 << bits, v = bits === 1 ? c(0) & 1 : c(0); [R, G, L] = [pal[v] >> 8, pal[v + n] >> 8, pal[v + 2 * n] >> 8]; } else if (ph === 5) { const K = 255 - c(3); [R, G, L] = [0, 1, 2].map((i) => (255 - c(i)) * K / 255); } else R = G = L = ph === 0 ? 255 - c(0) : c(0);
-      const a = extra && kind ? c(S - extra) : 255, m = kind === 1 && a ? 255 / a : 1; D[o] = R * m; D[o + 1] = G * m; D[o + 2] = L * m; D[o + 3] = a; }
-  }
-  return createImageBitmap(I);
-}
-function lzw(s, need) {
-  const o = new Uint8Array(need), P = new Uint16Array(4097), C = new Uint8Array(4097), N = new Uint16Array(4097); let n = 0, w = 9, next = 258, was = -1, buf = 0, have = 0, i = 0; for (let k = 0; k < 256; k++) { C[k] = k; N[k] = 1; }
-  while (n < need) { while (have < w && i < s.length) { buf = (buf << 8 | s[i++]) & 0xffffff; have += 8; } if (have < w) break; const c = buf >> (have - w) & (1 << w) - 1; have -= w; if (c === 257) break; if (c === 256) { w = 9; next = 258; was = -1; continue; } if (c > next || c >= 256 && c < 258) break;
-    let q = c === next ? was : c; if (q < 0) break; const l = N[q] + (c === next ? 1 : 0); let e = n + N[q] - 1; while (q >= 0) { if (e < need) o[e] = C[q]; e--; if (N[q] === 1) break; q = P[q]; } if (c === next && n + l - 1 < need) o[n + l - 1] = o[n]; if (was >= 0 && next < 4096) { P[next] = was; C[next] = o[n]; N[next] = N[was] + 1; next++; if (next + 1 >= 1 << w && w < 12) w++; } n += l; was = c; } return o;
 }
