@@ -1,4 +1,4 @@
-// Charts of a presentation, for StageWall's slide renderer (slideplayer.mjs). Copyright (C) 2026 Clinton Due.
+// Charts of a presentation, for SlideWall (slidewall.mjs). Copyright (C) 2026 Clinton Due.
 // Column, bar, line, area, pie, doughnut, radar and scatter charts, also in 3D, from the values that are kept in the file. drawChart(where, chart, slide, [x, y, w, h], tools)
 
 const NUMS = { General: 1 };

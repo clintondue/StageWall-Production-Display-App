@@ -1,4 +1,4 @@
-// StageWall's own slide renderer. Copyright (C) 2026 Clinton Due.
+// SlideWall: StageWall's own slide renderer. Copyright (C) 2026 Clinton Due.
 // Draws the slides of a prepared presentation (pptxSteps in index.html; Keynote files come through there too) as pictures: backgrounds, shapes,
 // pictures, text, tables, charts, SmartArt. The page moves them. What it can't draw as it should, it says (Skip): then the other engine draws that part.
 //   const S = await openSlides(files, bytes);  const canvas = await S.draw(part, width, height, {back: false, num: 3, loose: false})
@@ -266,7 +266,7 @@ export async function openSlides(files, bytes) {
   async function thing(g, e, x, d, G, grp) {
     await breathe(); if (!d.loose) return one(g, e, x, d, G, grp);
     // loose: goes on without what can't be drawn
-    const c = canvas(d.w, d.h); try { await one(c.getContext('2d'), e, x, d, G, grp); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0); g.restore(); } catch (o) { if (!(o instanceof Skip)) console.error('slide renderer', o); }
+    const c = canvas(d.w, d.h); try { await one(c.getContext('2d'), e, x, d, G, grp); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0); g.restore(); } catch (o) { if (!(o instanceof Skip)) console.error('SlideWall', o); }
   }
   async function one(g, e, x, d, G, grp) {
     const n = e.localName, nv = kids(e)[0], c = kid(nv, 'cNvPr'); if (c && yes(at(c, 'hidden'))) return;

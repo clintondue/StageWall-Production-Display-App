@@ -1,4 +1,4 @@
-// SmartArt that comes without its finished drawing (some programs leave it out), for StageWall's slide renderer (slideplayer.mjs). Copyright (C) 2026 Clinton Due.
+// SmartArt that comes without its finished drawing (some programs leave it out), for SlideWall (slidewall.mjs). Copyright (C) 2026 Clinton Due.
 // Lays the words out in the way of its kind (rows, columns, matrix, circle, tree, pyramid…), not exactly as PowerPoint would. smart(data, w, h, tools) → shapes as XML
 const A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
 export function smart(data, w, h, { kids, kid, at }) {

@@ -1,4 +1,4 @@
-// The shapes of a presentation, for StageWall's slide renderer (slideplayer.mjs). Copyright (C) 2026 Clinton Due.
+// The shapes of a presentation, for SlideWall (slidewall.mjs). Copyright (C) 2026 Clinton Due.
 // shape(name, w, h, adj) → {paths: [{d: Path2D, fill, stroke}], box: [l, t, r, b] where its text goes, ends: [first, last] for arrow heads}
 // or null: a shape that isn't known here. adj: the yellow handles of the file, {adj1: 50000, …}. w and h in any unit.
 

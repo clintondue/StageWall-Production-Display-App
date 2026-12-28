@@ -1,4 +1,4 @@
-// StageWall's own slide renderer (slideplayer.mjs) in the real app: it draws the slides and each thing that moves alone, see-through; what it can't draw is
+// SlideWall, StageWall's own slide renderer (slidewall.mjs), in the real app: it draws the slides and each thing that moves alone, see-through; what it can't draw is
 // left to the presentation player. Needs Linux with Xvfb, openbox, ELECTRON and python3
 const { ok, done } = require('../lib'), H = require('./harness'), { inside, until, wait } = H, PROD = 9671, fs = require('fs'), os = require('os'), path = require('path'), M = path.join(__dirname, 'media');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-slides-')), fx = path.join(T, 'effects.pptx'), py = (...a) => require('child_process').execFileSync('python3', a);
@@ -38,5 +38,5 @@ o.writestr('ppt/media/x.wmf',b'\\xd7\\xcd\\xc6\\x9a'+b'\\0'*60);o.close()`, path
   const l = await inside(PROD, `const E=await zzD('${b64(fx)}');let n=0,none=0,big=0;for(const S of E.F.S)for(const l of S.layers){if(l.none||l.pic)continue;n++;const d=await fxDrawn(E.F,S,l);if(!d)none++;else if(!l.flat&&d.bmp){if(d.w>.6&&d.h>.6)big++}}return [n,none,big]`);
   ok('things that move alone: each by itself, cut to its size', l[0] > 6 && l[1] === 0 && l[2] === 0, l);
   ok('a damaged file doesn\'t stop anything', await inside(PROD, 'return await fxDrawn({q:{data:new Uint8Array(99)},w:9,h:9},{num:1},{k:0})===null'));
-  await H.quit?.(); fs.rmSync(T, { recursive: true, force: true }); done('slide renderer');
+  await H.quit?.(); fs.rmSync(T, { recursive: true, force: true }); done('SlideWall');
 })().catch((e) => { console.error(e); process.exit(1); });

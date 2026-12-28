@@ -1,4 +1,4 @@
-// Pictures in the old formats of Windows (WMF and EMF), for StageWall's slide renderer (slideplayer.mjs). Copyright (C) 2026 Clinton Due.
+// Pictures in the old formats of Windows (WMF and EMF), for SlideWall (slidewall.mjs). Copyright (C) 2026 Clinton Due.
 // Such a file is a list of drawing commands: they are done again on a canvas. drawMeta(bytes, longest side in pixels) → canvas. Throws at what isn't known here
 const RAD = Math.PI / 180, SETS = { 128: 'shift_jis', 129: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250' };
 // the font Symbol, letter by letter
