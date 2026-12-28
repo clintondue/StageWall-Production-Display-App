@@ -16,7 +16,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `master.test.js` | Blackout and master brightness fades, what goes to the display computers, the outputs' drawing |
 | `page.test.js` | The page loads; display audio commands do what the buttons do; `/status` |
 | `crashlog.test.js` | The crash log and its .zip, that both build scripts pack every part of the app, and use the same Electron |
-| `own.test.js` | StageWall's own converter: file readers, Apple Lossless, the core (ProRes, HAP) with damaged input, and the writer of the .mov |
+| `own.test.js` | StageWall's own converter: file readers, Apple Lossless, the core (ProRes, HAP, DNxHD, Notch LC, DV, DivX/Xvid) with damaged input, and the writer of the .mov |
 | `hap.test.js` | The HAP decoder: the compiled one (`LEDVisualizer/happy.c`) gives the same as the script version, and refuses damaged data |
 | `keynote.test.js` | The reader of Keynote files, with files made up in the test: slides, text styles, tables old and new, charts, transitions, passwords, damaged files |
 | `net.test.js` | Who gets the show, copied computers, who may command a display computer (copied ids, repeated and passed-on requests, passwords), downloads that are cut, what a display computer reports |

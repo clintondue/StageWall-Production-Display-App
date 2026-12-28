@@ -25,6 +25,13 @@ int prores_head(const uint8_t *s, size_t n, Pic *p, void *head);
 int prores(const uint8_t *s, size_t n, Pic *p);
 int dnx_head(const uint8_t *s, size_t n, Pic *p);
 int dnx(const uint8_t *s, size_t n, Pic *p);
+int mpeg4_open(int w, int h, const uint8_t *head, size_t n, void *(*keep)(size_t));
+int mpeg4(const uint8_t *s, size_t n, int id);
+int mpeg4_last(void);
+size_t mpeg4_rest(void);
+uint8_t *mpeg4_made(int *id, int *bad);
+int dv_head(const uint8_t *s, size_t n, Pic *p);
+int dv(const uint8_t *s, size_t n, Pic *p);
 int notch_head(const uint8_t *s, size_t n, int w, int h, Pic *p);
 int notch(const uint8_t *s, size_t n, Pic *p, void *(*room)(size_t));
 #endif

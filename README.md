@@ -636,7 +636,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   own.js                       StageWall's own converter: video to HAP, sound to WAV, without ffmpeg
   readers.js                   Reads MP4, MOV, MKV, WebM, AVI, WAV, AIFF … for it
   alac.js                      Apple Lossless
-  conv.wasm                    ProRes, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
+  conv.wasm                    ProRes, DNxHD, Notch LC, DV, DivX/Xvid, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
   slides.js                    PowerPoint and Keynote files to PDF, for still pages
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer

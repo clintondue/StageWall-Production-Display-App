@@ -103,7 +103,7 @@ static void planes(Pic *p, Src *s, int big) /* room for a picture of 16-bit numb
 }
 static int gw, gh, gd, gf; static uint8_t *last; /* what the file says: width, height, depth, which kind of it; the picture before */
 OUT("about") void about(int w, int h, int d, int f) { gw = w; gh = h; gd = d; gf = f; last = 0; }
-/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR, 8: Notch LC */
+/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR, 8: Notch LC, 9: DV */
 OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, int pre, int chunks, int matrix, int full, int tw, int th)
 {
     Src s; Pic p; ZERO(&s, sizeof(s)); ZERO(&p, sizeof(p)); got = wrong = 0;
@@ -115,6 +115,7 @@ OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, in
     else if (kind == 6) { const int cw = (gw + 1) >> 1, ch = (gh + 1) >> 1; const size_t y = (size_t)gw * gh; if (n < y + 2 * (size_t)cw * ch) return 0; s.p.w = gw; s.p.h = gh; s.p.sx = s.p.sy = 1; s.p.bits = 8; s.d[0] = in; s.st[0] = gw; if (gf == 3) { uint8_t *u = room(2 * (size_t)cw * ch); for (size_t i = 0; i < (size_t)cw * ch; i++) { u[i] = in[y + 2 * i]; u[(size_t)cw * ch + i] = in[y + 2 * i + 1]; } s.d[1] = u; s.d[2] = u + (size_t)cw * ch; } else { s.d[gf == 1 ? 1 : 2] = in + y; s.d[gf == 1 ? 2 : 1] = in + y + (size_t)cw * ch; } s.st[1] = s.st[2] = cw; }
     else if (kind == 7) { if (dnx_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = dnx(in, n, &p); if (wrong < 0) return 0; }
     else if (kind == 8) { if (notch_head(in, n, gw, gh, &p) < 0) return 0; planes(&p, &s, 16); wrong = notch(in, n, &p, room); if (wrong < 0) return 0; }
+    else if (kind == 9) { if (dv_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = dv(in, n, &p); if (wrong < 0) return 0; }
     else return 0;
     if (alpha < 0) alpha = s.p.alpha; return make(&s, alpha, pre, chunks, matrix, full, tw, th);
 }
@@ -129,3 +130,10 @@ OUT("head") int head(int kind, const uint8_t *in, size_t n) /* what a frame says
 {
     Pic p; static uint8_t H[1024] __attribute__((aligned(16))); ZERO(&p, sizeof(p)); if (kind == 7 ? dnx_head(in, n, &p) < 0 : kind != 1 || prores_head(in, n, &p, H) < 0) return -1; info[0] = p.w; info[1] = p.h; info[2] = p.alpha; info[3] = p.bits; info[4] = p.matrix; return 0;
 }
+/* a video whose pictures build on each other, one worker for all of them: opened with what the file says about it, then packet by packet. made: the picture, as YUV 4:2:0; info has which packet it is from */
+static uint8_t about_[4096];
+OUT("vopen") int vopen(int w, int h, const uint8_t *in, size_t n) { if (n > sizeof(about_)) n = sizeof(about_); memcpy(about_, in, n); return mpeg4_open(w, h, about_, n, keep); }
+OUT("vframe") int vframe(const uint8_t *in, size_t n, int id) { return mpeg4(in, n, id); }
+OUT("vrest") int vrest(void) { return (int)mpeg4_rest(); }
+OUT("vlast") int vlast(void) { return mpeg4_last(); }
+OUT("vmade") uint8_t *vmade(void) { return mpeg4_made(info, info + 1); }
