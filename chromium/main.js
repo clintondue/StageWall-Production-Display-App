@@ -177,6 +177,11 @@ function createWindow() {
         width: 1180, height: 780, minWidth: 820, minHeight: 520, title: 'Wall Patch',
         backgroundColor: '#0b0d12', webPreferences: { backgroundThrottling: false, spellcheck: false } } };
     }
+    // Weight & Power, in its own window
+    if (frameName === 'stagewall-panels' && (url === 'about:blank' || url === '')) {
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 620, height: 760, minWidth: 440, minHeight: 400, title: 'Weight & Power',
+        backgroundColor: '#0e1015', autoHideMenuBar: true, webPreferences: { spellcheck: false } } };
+    }
     // remote control of a display computer
     if (frameName.startsWith('stagewall-remote') && (url === 'about:blank' || url === '')) {
       return { action: 'allow', overrideBrowserWindowOptions: { width: 1280, height: 820, minWidth: 640, minHeight: 420, title: 'Remote control',
@@ -258,6 +263,7 @@ function menu() {
         { label: 'Clear Unused Media…', click: cmd('clearmedia') },
         { label: 'Prepare Show…', click: cmd('prepare') },
         { label: 'Export Pixel Maps…', click: cmd('pixelmaps') },
+        { label: 'Weight && Power…', click: cmd('panels') },
         { label: 'Export Stage Report…', click: cmd('report') },
         ...(PRJ ? [{ label: 'Show Project Folder', click: () => { const d = PRJ.current() || PRJ.root(); try { require('fs').mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }] : []),
         ]),

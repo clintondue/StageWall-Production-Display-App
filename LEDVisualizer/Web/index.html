@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-WS3QmlcnwqBAf3ywUXrvPSqxcspieJwzkP1RGLQ/2Lk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-3GQCP9uhBsp/Aa0YvgFSMFnu01MIZbkE5/qcqfyFtl8='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -329,6 +329,18 @@ const mk=o=>Object.assign({id:'s'+(uid++),name:'Screen',pw:8,ph:4,panW:500,panH:
 const ppx=s=>Math.max(1,Math.round(s.panW/s.pitch)), ppy=s=>Math.max(1,Math.round(s.panH/s.pitch));
 const resW=s=>s.pw*ppx(s), resH=s=>s.ph*ppy(s);
 const mW=s=>s.pw*s.panW/1000, mH=s=>s.ph*s.panH/1000;
+// real figures of one panel, typed in Weight & Power (StageWall Production) and kept in the show by panel size and pitch: {id,name,kg,max,avg}.
+// {est:1}: the estimate was chosen. pnMine(key) gives the figures saved on this computer; StageWall Previz has none and uses the show's
+let pnMine=null;
+const pnKey=s=>`${+s.panW}x${+s.panH}p${+s.pitch}`,pnFull=p=>!!p&&[p.kg,p.max,p.avg].every(v=>+v>0&&isFinite(+v));
+function pnOf(s){
+  const k=pnKey(s),P=state.panels&&typeof state.panels==='object'?state.panels:{};let p=Object.hasOwn(P,k)?P[k]:null;if(p&&p.est)return null;
+  if(!pnFull(p)){p=pnMine&&pnMine(k);if(p)state.panels={...P,[k]:p}} // (a panel that is known fills itself in)
+  return p||null}
+// a screen's weight in kg and power in W; p: the panel they come from, or null for an estimate
+function scrFig(s){const p=pnOf(s),n=s.pw*s.ph,a=mW(s)*mH(s);return p?{p,kg:p.kg*n,max:p.max*n,avg:p.avg*n}:{p,kg:KG_M2*a,max:WMAX_M2*a,avg:WAVG_M2*a}}
+// the whole show; note: how much of it is an estimate, for beside a label
+function figSum(){const F=state.screens.map(scrFig),e=F.filter(f=>!f.p).length,t=k=>F.reduce((a,f)=>a+f[k],0);return {kg:t('kg'),max:t('max'),avg:t('avg'),est:e,note:!e?'':e===F.length?', estimate':', partly estimate'}}
 
 function sample(){
   uid=1;
@@ -1174,8 +1186,10 @@ const fmt=n=>n.toLocaleString('en-US');
 function renderStats(){
   const L=state.screens;let pan=0,px=0,area=0;
   L.forEach(s=>{pan+=s.pw*s.ph;px+=resW(s)*resH(s);area+=mW(s)*mH(s)});
-  const it=[['Screens',L.length],['Panels',fmt(pan)],['Pixels',(px/1e6).toFixed(2)+' MP'],['Area',area.toFixed(1)+' m²'],['Power max / avg',(area*WMAX_M2/1000).toFixed(1)+' / '+(area*WAVG_M2/1000).toFixed(1)+' kW'],['Weight',fmt(Math.round(area*KG_M2))+' kg']];
+  const F=figSum(),est=F.est?' (est.)':'';
+  const it=[['Screens',L.length],['Panels',fmt(pan)],['Pixels',(px/1e6).toFixed(2)+' MP'],['Area',area.toFixed(1)+' m²'],['Power max / avg'+est,(F.max/1000).toFixed(1)+' / '+(F.avg/1000).toFixed(1)+' kW'],['Weight'+est,fmt(Math.round(F.kg))+' kg']];
   $('stats').innerHTML=it.map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('');
+  if(PN.win)pnDraw(false);
 }
 
 /* ---------- UI ---------- */
@@ -1328,9 +1342,9 @@ function wireLayers(s){
 }
 function renderCalc(){
   const s=cur(),c=$('calc');if(!s||!c)return;lyBoxFill();
-  const area=mW(s)*mH(s);
-  const rows=[['Size',`${mW(s).toFixed(2)} × ${mH(s).toFixed(2)} m`],['Panel',`${ppx(s)}×${ppy(s)} px`],['Panels',fmt(s.pw*s.ph)],['Area',area.toFixed(2)+' m²'],['Power max / avg',`${fmt(Math.round(area*WMAX_M2))} / ${fmt(Math.round(area*WAVG_M2))} W`],['Weight',fmt(Math.round(area*KG_M2))+' kg'],['Min viewing',`${s.pitch.toFixed(1)} m`],['Ideal viewing',`${(s.pitch*3).toFixed(1)} m+`]];
-  c.innerHTML=`<div class="big">${resW(s)} × ${resH(s)} px</div>`+rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')+`<dt style="grid-column:1/-1;font-size:11px;margin-top:4px">Power and weight use typical cabinet figures: ${KG_M2} kg/m², ${WMAX_M2} W/m² max.</dt>`;
+  const area=mW(s)*mH(s),f=scrFig(s);
+  const rows=[['Size',`${mW(s).toFixed(2)} × ${mH(s).toFixed(2)} m`],['Panel',`${ppx(s)}×${ppy(s)} px`],['Panels',fmt(s.pw*s.ph)],['Area',area.toFixed(2)+' m²'],['Power max / avg',`${fmt(Math.round(f.max))} / ${fmt(Math.round(f.avg))} W`],['Weight',fmt(Math.round(f.kg))+' kg'],['Min viewing',`${s.pitch.toFixed(1)} m`],['Ideal viewing',`${(s.pitch*3).toFixed(1)} m+`]];
+  c.innerHTML=`<div class="big">${resW(s)} × ${resH(s)} px</div>`+rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')+`<dt style="grid-column:1/-1;font-size:11px;margin-top:4px">${f.p?'Power and weight use the figures of '+esc(f.p.name)+'.':`Power and weight use typical cabinet figures: ${KG_M2} kg/m², ${WMAX_M2} W/m² max.`}</dt>`;
 }
 function syncInputs(){
   const s=cur();if(!s)return;
@@ -1570,7 +1584,8 @@ function stageDraw(h,v,flip,title){
 function reportHtml(name,by,reads='',maps=''){
   const L=state.screens,n1=v=>(Math.round(v*100)/100).toFixed(2),A=s=>mW(s)*mH(s),sum=f=>L.reduce((a,s)=>a+f(s),0),area=sum(A),row=a=>`<tr>${a.map(v=>`<td>${v}</td>`).join('')}</tr>`,head=a=>`<thead><tr>${a.map(v=>`<th>${v}</th>`).join('')}</tr></thead>`;
   const nm=s=>`<b>${L.indexOf(s)+1}</b>&nbsp; `+esc(s.name)+(s.vis?'':' (hidden)'),curve=s=>scrType(s)!=='curve'&&!s.curve?'Flat':multiCurve(s)?`${s.curves.length} sections, ${s.curves.reduce((a,c)=>a+(+c.a||0),0)}°`:+s.curve?+s.curve+'°':'Flat',B=new Map(L.map(s=>[s.id,msBox(s)]));
-  const pic=stageShot();
+  const pic=stageShot(),F=figSum(),typ=` from typical panels: ${KG_M2} kg, ${WMAX_M2} W maximum and ${WAVG_M2} W average per m²`,ex=s=>pnOf(s)?'':' (estimate)';
+  const own=[...new Map(L.map(s=>[pnKey(s),pnOf(s)])).values()].filter(Boolean).map(p=>`${esc(p.name)}: ${+p.kg} kg, ${fmt(+p.max)} W maximum, ${fmt(+p.avg)} W average`);
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(name)} stage report</title><style>
 @page{size:A4 landscape;margin:12mm 12mm 15mm}*{box-sizing:border-box}body{margin:0;font:10pt/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#14171f;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 h1{font-size:22pt;line-height:1.15;margin:0;overflow-wrap:anywhere}h2{font-size:13pt;margin:0 0 6px;break-after:avoid}.sub{color:#555c6b;margin:2px 0 10px}section{margin-top:18px}.page{break-before:page;margin-top:0}
@@ -1580,12 +1595,12 @@ table{border-collapse:collapse;width:100%;font-size:9pt}th{text-align:left;backg
 figure{margin:0;break-inside:avoid}figure img{display:block;margin:0 auto;max-width:100%;border-radius:6px}figure svg{display:block;width:100%;height:74mm;border:1px solid #cfd4de;border-radius:6px}figcaption{color:#555c6b;font-size:8.5pt;margin-top:3px}.big img{max-height:112mm}.two{display:grid;gap:8px}.map img{max-height:112mm}
 @media screen{body{max-width:1100px;margin:24px auto;padding:0 16px}}</style></head><body>
 <h1>${esc(name)}</h1><p class="sub">Stage report · ${esc(new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}))} · ${by}</p>
-<div class="tot">${[['Screens',L.length],['Panels',fmt(sum(s=>s.pw*s.ph))],['Pixels',fmt(sum(s=>resW(s)*resH(s)))],['Area',area.toFixed(1)+' m²'],['Weight, estimate',fmt(Math.round(area*KG_M2))+' kg'],['Power max, estimate',(area*WMAX_M2/1000).toFixed(1)+' kW'],['Power average, estimate',(area*WAVG_M2/1000).toFixed(1)+' kW']].map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-<p class="warn"><b>Weight and power are estimates</b> from typical panels: ${KG_M2} kg, ${WMAX_M2} W maximum and ${WAVG_M2} W average per m². They leave out frames, bumpers, cables, processors and rigging. Before rigging or ordering power, use the panel maker's figures and have a qualified person check them.</p>
+<div class="tot">${[['Screens',L.length],['Panels',fmt(sum(s=>s.pw*s.ph))],['Pixels',fmt(sum(s=>resW(s)*resH(s)))],['Area',area.toFixed(1)+' m²'],['Weight'+F.note,fmt(Math.round(F.kg))+' kg'],['Power max'+F.note,(F.max/1000).toFixed(1)+' kW'],['Power average'+F.note,(F.avg/1000).toFixed(1)+' kW']].map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+<p class="warn">${F.est===L.length?'<b>Weight and power are estimates</b>':F.est?'<b>Weight and power are partly estimates.</b>':'<b>Weight and power use the panel figures entered for this show.</b>'}${own.length?` Figures per panel: ${own.join('; ')}.`:''}${F.est===L.length?typ+'.':F.est?` Estimated: ${L.filter(s=>!pnOf(s)).map(s=>esc(s.name)).join(', ')},${typ}.`:''} They leave out frames, bumpers, cables, processors and rigging. Before rigging or ordering power, ${F.est?"use the panel maker's figures and ":''}have a qualified person check them.</p>
 ${pic?`<figure class="big"><img src="${pic}" alt=""></figure>`:''}
-<section class="page"><h2>Screens</h2><table>${head(['Screen','Width × height','Panels','Panel','Pitch','Pixels','Curve','Area'])}<tbody>${L.map(s=>row([nm(s),`${n1(mW(s))} × ${n1(mH(s))} m`,`${s.pw} × ${s.ph} (${fmt(s.pw*s.ph)})`,`${+s.panW} × ${+s.panH} mm`,+s.pitch+' mm',`${resW(s)} × ${resH(s)}`,curve(s),n1(A(s))+' m²'])).join('')}</tbody></table>
+<section class="page"><h2>Screens</h2><table>${head(['Screen','Width × height','Panels','Panel','Pitch','Pixels','Curve','Area'])}<tbody>${L.map(s=>row([nm(s),`${n1(mW(s))} × ${n1(mH(s))} m`,`${s.pw} × ${s.ph} (${fmt(s.pw*s.ph)})`,(pnOf(s)?esc(pnOf(s).name)+'<br>':'')+`${+s.panW} × ${+s.panH} mm`,+s.pitch+' mm',`${resW(s)} × ${resH(s)}`,curve(s),n1(A(s))+' m²'])).join('')}</tbody></table>
 <p class="sub" style="margin-top:4px">The width of a curved screen is measured along the curve.</p></section>
-<section><h2>Position, weight and power</h2><table>${head(['Screen','Across (X)','Depth (Z)','Bottom edge','Top edge','Tilt / yaw / roll','Weight, estimate','Power max / average, estimate'])}<tbody>${L.map(s=>{const b=B.get(s.id),a=A(s);return row([nm(s),n1(s.x)+' m',n1(s.z)+' m',n1(b.min.y)+' m',n1(b.max.y)+' m',`${+s.rx}° / ${+s.ry}° / ${+s.rz}°`,fmt(Math.round(a*KG_M2))+' kg',`${fmt(Math.round(a*WMAX_M2))} / ${fmt(Math.round(a*WAVG_M2))} W`])}).join('')}</tbody></table>
+<section><h2>Position, weight and power</h2><table>${head(['Screen','Across (X)','Depth (Z)','Bottom edge','Top edge','Tilt / yaw / roll','Weight','Power max / average'])}<tbody>${L.map(s=>{const b=B.get(s.id),f=scrFig(s);return row([nm(s),n1(s.x)+' m',n1(s.z)+' m',n1(b.min.y)+' m',n1(b.max.y)+' m',`${+s.rx}° / ${+s.ry}° / ${+s.rz}°`,fmt(Math.round(f.kg))+' kg'+ex(s),`${fmt(Math.round(f.max))} / ${fmt(Math.round(f.avg))} W${ex(s)}`])}).join('')}</tbody></table>
 <p class="sub" style="margin-top:4px">X is the middle of the screen from the centre line, plus to the right as the audience sees it. Z is plus towards the audience. Edges are heights above the stage floor in the 3D view.</p></section>${reads}
 <section class="page"><h2>Drawings</h2><div class="two">${stageDraw('x','y',-1,'From the front, the line is the stage floor')}${stageDraw('x','z',1,'From above, the audience is at the bottom')}</div></section>${maps}</body></html>`}
 
@@ -2059,7 +2074,7 @@ const noSel=j=>{j=j.replace(/"sel":(?:null|"[^"]*"),|"pg":\d+,?/g,'');return sta
 function commit(go){scrPosSync();if(AO.open)aoWarn();if(LV){LV.st=null;LV.dirty=true}if(!NETP){lySplit();const a=act();if(a)a.snap=snap()}const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];const same=h&&mediaSame(h.m,m);if(same&&h.j===j)return;if(h&&(go===true||same&&noSel(h.j)===noSel(j))){h.j=j;h.m=m;save();netState();return}const gone=hist.splice(hi+1);hist.push({j,m,at:state.active});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save();netState()}
 // a show comes from a file or the network: numbers have to be numbers, and only names and texts (which are always written with esc())
 // may hold characters that mean something in a page
-const SHOW_NUM=new Set('pw ph panW panH pitch curve x y z rx ry rz fx fy bright w h p a ix iy iw ih rot op br ct r g b t gam soft tin tout avol fade speed pages pg n scale unit0 in out dur t0 l0 mi mf cl cr ctp cb vol'.split(' ')),SHOW_TEXT=new Set(['name','text','deck','dev','label','title','note']);
+const SHOW_NUM=new Set('pw ph panW panH pitch curve x y z rx ry rz fx fy bright w h p a ix iy iw ih rot op br ct r g b t gam kg max avg soft tin tout avol fade speed pages pg n scale unit0 in out dur t0 l0 mi mf cl cr ctp cb vol'.split(' ')),SHOW_TEXT=new Set(['name','text','deck','dev','label','title','note']);
 function showClean(v,k){
   if(typeof v==='string'){if(SHOW_NUM.has(k)&&v.trim()!==''&&isFinite(+v))return +v;return SHOW_TEXT.has(k)?v:/[<>"`]/.test(v)?v.replace(/[<>"`]/g,''):v}
   if(Array.isArray(v)){for(let i=0;i<v.length;i++)v[i]=showClean(v[i],k);return v}
@@ -4944,10 +4959,91 @@ function hwDraw(){const d=$('hwt');if(!d||!d.open)return;const H=HW,L=H?H.P:hwPl
       :`<label>Measure for <select id="hwt-len">${HW_LEN.map(([v,t])=>`<option value="${v}"${String(v)===keep?' selected':''}>${t}</option>`).join('')}</select></label><button class="on" data-h="go"${why?' disabled':''}>Start</button>`}<button data-h="x">Close</button></div>`}
 setInterval(()=>{const d=$('hwt');if(d&&d.open&&!HW&&!d.contains(document.activeElement&&document.activeElement.tagName==='SELECT'?document.activeElement:null))hwDraw()},1500);
 
+/* ---------- Weight & Power (StageWall Production) ----------
+   File ▸ Weight & Power: what one panel weighs and uses, typed once per kind of panel and kept on this computer for every show.
+   A copy goes with the show, so its totals and its report stay the same on another computer. */
+const PN={win:null,list:[],use:{},edit:null,msg:'',undo:null,html:''};
+const pnNum=v=>{const n=parseFloat(String(v).replace(',','.'));return n>0&&isFinite(n)?n:0},pnCopy=q=>({id:q.id,name:q.name,kg:q.kg,max:q.max,avg:q.avg}),pnSame=(a,b)=>a.name===b.name&&+a.kg===b.kg&&+a.max===b.max&&+a.avg===b.avg;
+const pnGet=id=>PN.list.find(q=>q.id===id),pnFor=k=>PN.list.filter(q=>q.key===k);
+// from this computer's storage, or a file: only what can be a panel
+function pnRead(o){
+  const L=[],ids=new Set();for(const q of Array.isArray(o&&o.list)?o.list.slice(0,1000):[]){if(!q||typeof q!=='object'||!pnFull(q)||!/^[\d.]+x[\d.]+p[\d.]+$/.test(q.key))continue;const id=String(q.id||'').replace(/[^\w-]/g,'').slice(0,40);if(!id||ids.has(id))continue;ids.add(id);
+    L.push({id,key:q.key,name:String(q.name||'Panel').slice(0,60),kg:+q.kg,max:+q.max,avg:+q.avg})}
+  const use={};for(const [k,id] of Object.entries(o&&o.use||{}))if(L.some(q=>q.id===id&&q.key===k))use[k]=id;return {list:L,use}}
+try{Object.assign(PN,pnRead(JSON.parse(localStorage.getItem('stagewall-panels')||'{}')))}catch(e){}
+function pnStore(){try{localStorage.setItem('stagewall-panels',JSON.stringify({list:PN.list,use:PN.use}));return true}catch(e){PN.msg='Your panels couldn\'t be saved on this computer: '+(e.message||e);return false}}
+if(!NETP)pnMine=k=>{const q=pnGet(PN.use[k])||pnFor(k)[0];return q?pnCopy(q):null};
+const pnType=k=>{const [,w,h,p]=/^([\d.]+)x([\d.]+)p([\d.]+)$/.exec(k)||[];return `${w} × ${h} mm, ${PITCH_NAME[p]||'P'+p}`};
+function pnSet(k,p){state.panels={...state.panels,[k]:p};renderStats();renderCalc();commit()}
+function pnOpen(){
+  if(PN.win&&!PN.win.closed){PN.win.focus();return}
+  let w=null;try{w=window.open('','stagewall-panels','width=620,height=760');if(w)w.document.body}catch(e){w=null}
+  if(!w){toast('The Weight & Power window couldn\'t open.',1);return}
+  const d=w.document;d.open();d.write('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Weight &amp; Power</title></head><body class="pn-win"><main id="pn"></main><p id="pn-msg" role="status"></p></body></html>');d.close();
+  document.querySelectorAll('link[rel=stylesheet],style').forEach(n=>d.head.appendChild(d.importNode(n,true)));
+  const st=d.createElement('style');st.textContent=`body.pn-win{display:block;height:auto;min-height:0;overflow:auto;padding:18px;background:var(--bg)}
+.pn-win main{display:block;height:auto}.pn-win h2{font:600 16px/1.2 'Space Grotesk',sans-serif;margin:22px 0 4px}.pn-win h2:first-child{margin-top:0}.pn-win .s{color:var(--mu);font-size:13px;margin:0 0 10px;line-height:1.45}
+.pnc{background:var(--pn);border:1px solid var(--ln);border-radius:9px;padding:12px 14px;margin-bottom:10px}.pnh{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.pnh>div{flex:1;overflow-wrap:anywhere}.pnh b{font-weight:600}
+.pnt{flex:none;font-size:12px;border-radius:6px;padding:3px 9px;background:#3a2a12;color:#ffcf8a}.pnt.ok{background:#17392d;color:#8fe3c0}.pnr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.pnr select{flex:1;min-width:180px}
+.pnf{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.pnf label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu)}.pnf .e{grid-column:1/-1;color:#ff9a9a;font-size:13px;margin:0;min-height:18px}
+.pnk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}.pnk div{border:1px solid var(--ln);border-radius:8px;padding:8px 11px;color:var(--mu);font-size:12px}.pnk b{display:block;color:var(--ink);font-size:17px;font-weight:600}#pn-msg{position:sticky;bottom:0;margin:12px 0 0;font-size:13px;color:var(--ink)}#pn-msg:not(:empty){background:var(--pn2);border:1px solid #3a4254;border-radius:8px;padding:9px 13px}#pn-msg button{margin-left:10px}`;d.head.appendChild(st);
+  PN.win=w;PN.edit=null;PN.msg='';PN.html='';d.addEventListener('click',pnClick);d.addEventListener('change',pnChange);d.addEventListener('submit',pnSubmit);
+  d.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='escape'&&PN.edit){PN.edit=null;pnDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'&&!e.target.closest('input')&&!pnNo()){e.preventDefault();e.shiftKey?redo():undo()}});
+  w.addEventListener('pagehide',()=>{if(PN.win===w)PN.win=null});pnDraw();w.focus()}
+addEventListener('pagehide',()=>{if(PN.win&&!PN.win.closed)PN.win.close()});
+const pnFigs=q=>`${+q.kg} kg, ${fmt(+q.max)} W max, ${fmt(+q.avg)} W average per panel`;
+const pnForm=(k,q)=>`<form class="pnf" data-k="${esc(k)}" data-id="${q?esc(q.id):''}" novalidate><label>Panel name<input name="name" type="text" maxlength="60" value="${q?esc(q.name):''}"></label>${[['kg','Weight, kg'],['max','Max power, W'],['avg','Average power, W']].map(([n,l])=>`<label>${l}<input name="${n}" type="text" inputmode="decimal" autocomplete="off" value="${q?+q[n]:''}"></label>`).join('')}<p class="e" role="alert"></p><button class="on" type="submit">Save to My Panels</button><button type="button" data-a="cancel">Cancel</button></form>`;
+// drawn again when the show changes, but never while something is being typed
+function pnDraw(force=true){
+  const w=PN.win;if(!w||w.closed)return;const d=w.document,M=d.getElementById('pn');if(!M)return;pnMsg(d);if(!force&&PN.edit)return;
+  const T=new Map();for(const s of state.screens){const k=pnKey(s),t=T.get(k)||{k,L:[],n:0,kg:0,max:0,p:null};const f=scrFig(s);t.L.push(s.name);t.n+=s.pw*s.ph;t.kg+=f.kg;t.max+=f.max;t.p=f.p;T.set(k,t)}
+  const S=figSum(),card=t=>{const p=t.p,own=pnFor(t.k),q=p&&pnGet(p.id),here=p&&!q,E=PN.edit&&PN.edit.k===t.k&&PN.edit.at==='show';
+    const O=[...own.map(o=>[o.id,o.name]),...here?[['show',p.name+' (from this show)']]:[],['est','Estimate']],v=!p?'est':here?'show':p.id;
+    return `<div class="pnc"><div class="pnh"><div><b>${esc(pnType(t.k))}</b><p class="s" style="margin:2px 0 0">${fmt(t.n)} panels: ${t.L.map(esc).join(', ')}</p></div><span class="pnt ${p?'ok':''}">${p?'Filled in':'Estimate'}</span></div>
+<p class="s" style="margin:8px 0 0;color:var(--ink)">${p?esc(p.name)+': '+pnFigs(p)+'<br>':''}${fmt(Math.round(t.kg))} kg, ${(t.max/1000).toFixed(1)} kW max in this show</p>
+${E?pnForm(t.k,PN.edit.id?pnGet(PN.edit.id):null):`<div class="pnr">${O.length>1?`<select data-k="${esc(t.k)}" aria-label="Panel for ${esc(pnType(t.k))}">${O.map(([i,n])=>`<option value="${esc(i)}"${i===v?' selected':''}>${esc(n)}</option>`).join('')}</select>`:''}${q&&!pnSame(p,q)?`<button data-a="update" data-k="${esc(t.k)}" title="${esc(pnFigs(q))}">Update to My Panels</button>`:''}${here?`<button data-a="keep" data-k="${esc(t.k)}">Save to My Panels</button>`:''}<button data-a="add" data-k="${esc(t.k)}" class="${p||own.length?'':'on'}">${p||own.length?'Add another':'Add figures'}</button></div>`}</div>`};
+  const html=`<h2>In this show</h2><p class="s">Screens with the same panel size and pitch share one entry.</p>${T.size?[...T.values()].map(card).join(''):'<p class="s">There are no screens on the stage yet.</p>'}
+<div class="pnk"><div>Weight${S.note}<b>${fmt(Math.round(S.kg))} kg</b></div><div>Power max${S.note}<b>${(S.max/1000).toFixed(1)} kW</b></div><div>Power average${S.note}<b>${(S.avg/1000).toFixed(1)} kW</b></div></div>
+<p class="s" style="margin-top:8px">Without frames, bumpers, cables, processors and rigging. Check each figure against the panel maker's data sheet: a wrong one goes into every new show.</p>
+<h2>My panels</h2><p class="s">Saved on this computer and filled in by themselves in every show.</p>${PN.list.map(q=>`<div class="pnc"><div class="pnh"><div><b>${esc(q.name)}</b><p class="s" style="margin:2px 0 0">${esc(pnType(q.key))}<br>${pnFigs(q)}</p></div>${PN.edit&&PN.edit.at==='list'&&PN.edit.id===q.id?'':`<button data-a="edit" data-id="${esc(q.id)}" aria-label="Edit ${esc(q.name)}">Edit</button><button data-a="del" data-id="${esc(q.id)}" aria-label="Delete ${esc(q.name)}">Delete</button>`}</div>${PN.edit&&PN.edit.at==='list'&&PN.edit.id===q.id?pnForm(q.key,q):''}</div>`).join('')||'<p class="s">None yet. Press Add figures on a panel above.</p>'}
+<div class="pnr"><button data-a="export">Export…</button><span class="file"><button tabindex="-1">Import…</button><input type="file" id="pn-file" accept=".json,application/json" aria-label="Import panels"></span></div>`;
+  if(html!==PN.html){PN.html=html;M.innerHTML=html;if(PN.edit)M.querySelector('form input')?.focus()}}
+function pnMsg(d){const m=d.getElementById('pn-msg');if(m.dataset.t!==PN.msg+!!PN.undo){m.dataset.t=PN.msg+!!PN.undo;m.textContent=PN.msg;if(PN.undo){const b=d.createElement('button');b.dataset.a='undel';b.textContent='Undo';m.append(b)}}}
+// Show Lock: the window can be read, not changed
+const pnNo=()=>{if(!SLK.on)return false;pnSay('The show is locked. Unlock it in the main window first.');pnDraw(false);return true};
+function pnSay(t,undo=null){PN.msg=t;PN.undo=undo}
+function pnClick(e){
+  const b=e.target.closest('[data-a]');if(!b||pnNo())return;const a=b.dataset.a,k=b.dataset.k,id=b.dataset.id;
+  if(a!=='undel')pnSay('');
+  if(a==='add')PN.edit={k,at:'show',id:''};
+  else if(a==='edit')PN.edit={k:pnGet(id).key,at:'list',id};
+  else if(a==='cancel')PN.edit=null;
+  else if(a==='update'){const q=pnGet(state.panels[k].id);if(q)pnSet(k,pnCopy(q))}
+  else if(a==='keep'){const p=state.panels[k];PN.list.push({id:String(p.id||aid('p')).replace(/[^\w-]/g,'')||aid('p'),key:k,name:String(p.name||'Panel'),kg:+p.kg,max:+p.max,avg:+p.avg});PN.use[k]=PN.list.at(-1).id;if(pnStore())pnSay('Saved '+p.name+' to My Panels.');if(p.id!==PN.use[k])pnSet(k,pnCopy(PN.list.at(-1)))}
+  else if(a==='del'){const q=pnGet(id),was=JSON.stringify({list:PN.list,use:PN.use});PN.list=PN.list.filter(o=>o!==q);if(PN.use[q.key]===id)delete PN.use[q.key];if(pnStore())pnSay('Deleted '+q.name+'. Shows that use it keep their figures.',was)}
+  else if(a==='undel'){Object.assign(PN,pnRead(JSON.parse(PN.undo)));pnSay('');pnStore()}
+  else if(a==='export'){if(!PN.list.length)pnSay('There are no panels to export yet.');else nativeDl().save({filename:'StageWall panels.json',data:new Blob([JSON.stringify({stagewallPanels:1,list:PN.list,use:PN.use},null,1)],{type:'application/json'})})}
+  pnDraw()}
+async function pnChange(e){
+  const t=e.target;if(t.matches('select[data-k]')){const k=t.dataset.k,v=t.value;if(pnNo()){PN.html='';pnDraw();return}pnSay('');
+    if(v==='est')pnSet(k,{est:1});else if(v!=='show'){PN.use[k]=v;pnStore();pnSet(k,pnCopy(pnGet(v)))}pnDraw()}
+  if(t.id==='pn-file'&&t.files[0]){const f=t.files[0];t.value='';if(pnNo())return;let o=null;try{if(f.size<5e6)o=JSON.parse(await f.text())}catch(x){}
+    const R=pnRead(o);if(!R.list.length){pnSay(f.name+' has no StageWall panels in it.');pnDraw();return}
+    for(const q of R.list){const i=PN.list.findIndex(x=>x.id===q.id);if(i<0)PN.list.push(q);else PN.list[i]=q}PN.use={...R.use,...PN.use};
+    for(const [k,id] of Object.entries(PN.use))if(pnGet(id)?.key!==k)delete PN.use[k];
+    if(pnStore())pnSay(`Imported ${R.list.length} panel${R.list.length>1?'s':''}.`);renderStats();renderCalc();commit();pnDraw()}}
+function pnSubmit(e){
+  e.preventDefault();if(pnNo())return;const f=e.target,k=f.dataset.k,g=n=>f.elements[n].value.trim(),say=(t,n)=>{f.querySelector('.e').textContent=t;f.elements[n].focus()},q={id:f.dataset.id||aid('p'),key:k,name:g('name'),kg:pnNum(g('kg')),max:pnNum(g('max')),avg:pnNum(g('avg'))};
+  if(!q.name)return say('Give the panel a name.','name');for(const n of ['kg','max','avg'])if(!q[n]||!/^\d*[.,]?\d+$/.test(g(n)))return say('Type a number above 0, for example 8.6.',n);
+  if(q.avg>q.max)return say('Average power is higher than max power.','avg');
+  const i=PN.list.findIndex(o=>o.id===q.id);if(i<0){PN.list.push(q);PN.use[k]=q.id}else PN.list[i]=q;
+  PN.edit=null;if(pnStore())pnSay('Saved '+q.name+'. Every new show with this panel fills it in by itself.');
+  if(i<0?state.screens.some(s=>pnKey(s)===k):state.panels?.[k]?.id===q.id)pnSet(k,pnCopy(q));else{renderStats();renderCalc();commit()}pnDraw()}
+
 /* ---------- The app's own menus ----------
    The menu lives outside the page and can't see the page's functions, so it calls these by name. */
 window.stagewallMenu=name=>{
-  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,demo:demoOpen,hardware:hwOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,report:stageReport,password:netPassDialog,lock:slkToggle,sound:sndOpen,phone:phoneOpen,role:roleOpen,ndiout:ndoOpen,channels:audOpen}[name];
+  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,demo:demoOpen,hardware:hwOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,report:stageReport,panels:pnOpen,password:netPassDialog,lock:slkToggle,sound:sndOpen,phone:phoneOpen,role:roleOpen,ndiout:ndoOpen,channels:audOpen}[name];
   const bad=e=>{console.error('menu '+name,e);toast("That didn't work: "+(e&&e.message||e))};
   if(!F){bad(new Error('unknown command '+name));return false}
   if(SLK.on&&!['hardware','previz','pixelmaps','report','password','lock','phone','role'].includes(name)){slkSay();return true}
