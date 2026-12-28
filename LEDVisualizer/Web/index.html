@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-b2ChRUA5A6pRRCtKID6RSQ2cWAdAx1XomSXCzKML6PQ='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-+OX0GhUftBAS9N8tfGgSQbpc0Vcq3S5kVtCVHAfx0V8='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -4141,7 +4141,7 @@ function fxState(g,E,T){
   const f0=E.find(e=>e.cls==='entr'||e.cls==='exit');if(f0&&f0.cls==='entr')s.on=false;
   for(const e of E){const t=T(e);if(t<0)continue;const len=fxSpan(e,12);if(e.cls==='entr'){s.on=true;s.f=[];s.o=1}if(e.cls==='exit'&&t>=len){s.on=false;continue}if(!e.keep&&t>=len)continue;
     const k=e.by?len/Math.max(1,e.dur):1; // letter by letter: the whole takes longer
-    for(const b of e.B){let q=(t/k-b.at)/b.dur;if(q<0){if(e.cls!=='entr')continue;q=0}const cyc=b.rev?2:1,rep=b.rep||1;let p;if(q>=cyc*rep)p=b.rev?0:1;else{p=q%cyc;if(p>1)p=2-p}p=fxEase(p,b.acc||0,b.dec||0);
+    for(const b of e.B){let q=(t/k-b.at)/b.dur;if(q<0){if(e.cls!=='entr')continue;q=0}const cyc=b.rev?2:1,rep=b.rep||1;let p;if(q>=cyc*rep)p=b.rev?0:1;else{p=q%cyc;if(p>1)p=2-p}p=b.bz?fxBez(p,b.bz):fxEase(p,b.acc||0,b.dec||0);
       if(b.k==='v'){const K=b.keys;let i=1;while(i<K.length-1&&p>K[i][0])i++;const A=K[i-1],Z=K[i]||A,u=Z[0]>A[0]?Math.max(0,Math.min(1,(p-A[0])/(Z[0]-A[0]))):1;env.t=p;let v;if(K.length===1)v=fxNum(A[1])(env);else if(b.step)v=fxNum((p>=Z[0]?Z:A)[1])(env);else v=fxNum(A[1])(env)*(1-u)+fxNum(Z[1])(env)*u;
         if(A[2]){env.t=v;v=fxNum(A[2])(env)}if(b.p==='r')tr=v;else s[b.p]=v}
       else if(b.k==='path'){let i=1;const P=b.pts;while(i<P.length-1&&p>P[i][0])i++;const A=P[i-1],Z=P[i],u=Z[0]>A[0]?(p-A[0])/(Z[0]-A[0]):1;px=A[1]+(Z[1]-A[1])*u;py=A[2]+(Z[2]-A[2])*u}
@@ -4210,7 +4210,7 @@ function fxTrans(g,A,B,t,p,W,H){
   if(/flip|^switch|page|swing|pivot|twirl|spin|^airplane|^origami/.test(n)){black();const V=!DX,a=e*Math.PI,f=Math.abs(Math.cos(a)),z=1+.35*Math.sin(a),s=(V?DY:DX)>0?1:-1;tilt(e<.5?A:B,.5-f/2,.5+f/2,(e<.5?s:-s)>0?z:1,(e<.5?s:-s)>0?1:z,Math.sin(a)*.45,V);return}
   if(/swap|gallery/.test(n)){black();const k=Math.sin(p*Math.PI),z=1-.25*k,o=k*.5*DX,q=(i,s)=>{g.drawImage(i,W*((1-z)/2+s),H*(1-z)/2,W*z,H*z)};if(p<.5){q(B,o);q(A,-o)}else{q(A,-o);q(B,o)}return}
   if(/scale|zoom|^warp/.test(n)){const out=/out/.test(d);if(out){put(B,0,0);g.globalAlpha=1-e;g.drawImage(A,-W*e,-H*e,W*(1+2*e),H*(1+2*e))}else{put(A,0,0);g.globalAlpha=Math.min(1,e*1.5);g.drawImage(B,W*(1-e)/2,H*(1-e)/2,W*e,H*e)}g.globalAlpha=1;return}
-  put(A,0,0);put(B,0,0,p)}
+  put(A,0,0);put(B,0,0,t.kn&&n==='dissolve'?fxBez(p,[.42,0,.58,1]):p)}
 // Magic Move and Morph: what is on both slides goes from one place to the other, the rest fades
 function fxMagic(g,a,b,p,W,H,vid){
   const e=fxEase(p,.4,.4),SA=a.S.layers,SB=b.S.layers,A=new Map(),sa=l=>fxAt(a.S,l,a.g,1e9),sb=l=>fxAt(b.S,l,0,0);fxLayer(g,SA[0],{on:true,o:1},W,H);g.globalAlpha=p;g.drawImage(SB[0].img.bmp,0,0,W,H);g.globalAlpha=1;
@@ -4461,12 +4461,14 @@ function knTrans(t,adv,notes){
   if(!t&&adv===null)return '';const id0=t?knId(t.effectId):'none',id=KNT[id0]||id0,ms=t?Math.max(100,Math.round((t.duration||1)*1000)):0;if(t&&!FXT.test(id)&&id&&!/^none/.test(id))notes.add(`the ${t.effect} transition (a fade instead)`);
   return `<p:transition xmlns:p14="${PX.P14}" spd="slow"${ms?` p14:dur="${ms}"`:''}${adv===null?'':` advTm="${adv}"`} fxn="${knX(id||'none')}" fxd="${t&&KN_DIR[t.direction]||''}"><p:fade/></p:transition>`}
 // what a build of Keynote does. d: its time in ms, dir: 'left'… where it comes from
-function knFx(id,dir,out,d,notes,name){
+// a curve like CSS's cubic-bezier(x1,y1,x2,y2)
+function fxBez(p,[a,b,c,d]){if(p<=0||p>=1)return p<=0?0:1;const f=(u,m,n)=>3*u*(1-u)**2*m+3*u*u*(1-u)*n+u**3;let l=0,h=1;for(let i=0;i<24;i++){const m=(l+h)/2;f(m,a,c)<p?l=m:h=m}return f((l+h)/2,b,d)}
+function knFx(id,dir,out,d,notes,name,far1){
   id=id.replace(/^(bc|bi|ca)-/,'').replace(/^text-/,'').replace(/-/g,' ');if(/iris/.test(id))id='iris';else if(/^revolve$/.test(id))id='flip';
   const v=(p,keys,o)=>Object.assign({k:'v',p,keys,at:0,dur:d,acc:0,dec:.7},o),f=(n,o)=>Object.assign({k:'f',f:n,at:0,dur:d,acc:0,dec:0,out:false},o),D=dir||'left',H=/left|right/.test(D),P=H?'x':'y',Z='#ppt_'+P,S='#ppt_'+(H?'w':'h');
   const far=/left|up/.test(D)?`0-${S}/2`:`1+${S}/2`,sg=/left|up/.test(D)?'-':'+',size=(K,o)=>[v('w',K.map(([t,x])=>[t,'#ppt_w*'+x]),o),v('h',K.map(([t,x])=>[t,'#ppt_h*'+x]),o)],fade=o=>f('fade',o);let B;
   if(!id||/^(none|appear)/.test(id))return [];
-  if(/fade.?and.?move/.test(id))B=[v(P,[[0,`${Z}${sg}.08`],[1,Z]]),fade()];else if(/fade.?and.?scale|fade.?scale/.test(id))B=[...size([[0,.6],[1,1]]),fade()];
+  if(/fade.?and.?move/.test(id))B=[v(P,[[0,`${Z}${sg}${+((far1||.16)/2).toFixed(5)}`],[1,Z]],{bz:[.311,.208,.2013,1]}),fade({bz:[.7028,0,.3007,.9992]})];/* numbers from Keynote's own web export: a distance of 100% is half the slide's width (shortcut: up and down is taken as half its height, not yet seen in an export) */else if(/fade.?and.?scale|fade.?scale/.test(id))B=[...size([[0,.6],[1,1]]),fade()];
   else if(/dissolve|^fade/.test(id))B=[fade()];else if(/wipe/.test(id))B=[f(`wipe(${D})`)];else if(/blinds/.test(id))B=[f(`blinds(${H?'vertical':'horizontal'})`)];
   else if(/typewriter|keyboard|trace/.test(id))B=[f('wipe(left)',{hard:1})];else if(/iris/.test(id))B=[f('circle(out)')];else if(/blur/.test(id))B=[v('b',[[0,.02],[1,0]]),fade()];
   else if(/pop/.test(id))B=[...size([[0,0],[.45,1.18],[.7,.93],[.86,1.03],[1,1]],{dec:0}),fade({dur:d*.3})];
@@ -4478,7 +4480,7 @@ function knFx(id,dir,out,d,notes,name){
   else if(/scale|zoom|grow|expand/.test(id))B=size([[0,0],[1,1]]);else if(/compress|stretch/.test(id))B=[v(H?'w':'h',[[0,`${S}*0`],[1,S]])];
   else if(/swoosh|skid|comet/.test(id))B=[v(P,[[0,far],[.7,`${Z}${sg==='-'?'+':'-'}.02`],[1,Z]])];else if(/move|fly|slide|push|crawl/.test(id))B=[v(P,[[0,far],[1,Z]])];
   else{notes.add(`the ${name} build (a fade instead)`);B=[fade()]}
-  if(out)for(const b of B){if(b.k==='f')b.out=true;else b.keys=b.keys.map(([t,x])=>[1-t,x]).reverse();if(b.dur<d)b.at=d-b.dur;[b.acc,b.dec]=[b.dec,b.acc]}
+  if(out)for(const b of B){if(b.k==='f')b.out=true;else b.keys=b.keys.map(([t,x])=>[1-t,x]).reverse();if(b.dur<d)b.at=d-b.dur;[b.acc,b.dec]=[b.dec,b.acc];if(b.bz)b.bz=[1-b.bz[2],1-b.bz[3],1-b.bz[0],1-b.bz[1]]}
   return B}
 // what an action of Keynote does (move, rotate, scale, opacity, and the emphasis ones)
 function knAct(id,at,d,h,notes,name){
@@ -4502,7 +4504,7 @@ function knTiming(A,S,get,h,notes){
     if(steps>1&&lv){const full=lv.map((l,i)=>l<0?-1:i).filter(i=>i>=0),i=ix;let g;if(full.length===steps)g=full.map(q=>[q,q]);else{g=[];for(const q of full)if(lv[q]===0||!g.length)g.push([q,q]);else g[g.length-1][1]=q}if(g.length===steps)para=g[i];else if(i>0)continue}else if(steps>1&&ix>0)continue;
     const nm=knId(a.effect),fid=nm,dv={2:'word',3:'char'}[at.custom_textDelivery]||String(at.custom_textDelivery??'').toLowerCase();
     if(kd==='action'){const B=knAct(fid,at,dur,h,notes,nm);if(B)E.push({start,delay,dur,sp,para,cls:'emph',B});continue}
-    E.push({start,delay,dur,sp,para,cls:kd==='out'?'exit':'entr',B:knFx(fid,DN[a.direction],kd==='out',dur,notes,nm),by:/char|letter/.test(dv)?'lt':/word/.test(dv)?'wd':''})}
+    E.push({start,delay,dur,sp,para,cls:kd==='out'?'exit':'entr',B:knFx(fid,DN[a.direction],kd==='out',dur,notes,nm,+at.custom_travel_distance),by:/char|letter/.test(dv)?'lt':/word/.test(dv)?'wd':''})}
   const at0=S.media.filter(m=>!E.some(e=>e.cmd&&e.sp===m.id));
   if(!E.length&&!S.media.length)return '';let n=2;const id=()=>++n,cond=d=>`<p:stCondLst><p:cond delay="${d}"/></p:stCondLst>`,W=[];
   // click groups, each a row of moments

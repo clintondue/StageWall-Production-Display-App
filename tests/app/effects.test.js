@@ -42,6 +42,9 @@ b.close()`, file, zf]);
     const x=knTiming({buildChunks:[{identifier:3},{identifier:4}]},{ids:new Map([[11,2],[12,3]]),media:[],levels:new Map()},r=>O[r.identifier],(m,k)=>!!m&&k in m,new Set());return [...(typeof x==='string'?x:JSON.stringify(x)).matchAll(/delay="(300|400|100)"/g)].map(m=>m[1])`);
   ok('"with" in Keynote starts from the one it goes with', wi.includes('300') && wi.includes('400') && !wi.includes('100'), wi);
   ok('a font that is not here is seen as such', await inside(PROD, "return !knHas('No Such Font 1')&&knFont('HelveticaNeue-Italic').i===true"));
+  // Fade and Move as Keynote's own web export has it: 20 % is a tenth of the slide, with these curves
+  const fm = await inside(PROD, "const B=knFx('fade and move character','right',false,1200,new Set(),'',.2),O=knFx('fade and move character','right',true,1200,new Set(),'',.2),E=q=>fxBez(q,B[0].bz);return [B[0].keys[0][1],B[1].f,O[0].keys[1][1],E(0),E(1),+E(.25).toFixed(2),+E(.5).toFixed(2)]");
+  ok('Fade and Move goes as far, and as fast, as in Keynote', JSON.stringify(fm.slice(0, 5)) === '["#ppt_x+0.1","fade","#ppt_x+0.1",0,1]' && fm[5] > .3 && fm[6] > fm[5] + .2 && fm[6] < 1, fm);
   // a see-through ProRes video: the slide shows behind it, never a grey box
   const pf = path.join(dir, 'alpha.pptx'); require('child_process').execFileSync('python3', ['-c', `
 import zipfile,sys
