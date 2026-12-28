@@ -1,7 +1,7 @@
-// The Snappy decoder that unpacks HAP video in the page (LEDVisualizer/Web/index.html, HAPSN), as WebAssembly.
+// HAP-py, the decoder (of the Snappy format) that unpacks HAP video in the page (LEDVisualizer/Web/index.html, HAPSN), as WebAssembly.
 // After a change, build it and put the text it prints in HAPSN, then run  node tests/csp.js  and  node tests/run.js  (tests/hap.test.js
 // checks the one in the page against the script version beside it):
-//   clang --target=wasm32 -O3 -mbulk-memory -nostdlib -Wl,--no-entry -Wl,--strip-all -Wl,-z,stack-size=1024 -o /tmp/snappy.wasm LEDVisualizer/snappy.c && base64 -w0 /tmp/snappy.wasm
+//   clang --target=wasm32 -O3 -mbulk-memory -nostdlib -Wl,--no-entry -Wl,--strip-all -Wl,-z,stack-size=1024 -o /tmp/happy.wasm LEDVisualizer/happy.c && base64 -w0 /tmp/happy.wasm
 // The page puts the packed pieces at heap() and grows the memory itself.
 typedef unsigned char u8; typedef unsigned int u32; typedef unsigned long long u64;
 #define EXPORT(n) __attribute__((export_name(n)))

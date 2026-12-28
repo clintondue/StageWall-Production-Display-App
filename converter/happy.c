@@ -1,5 +1,5 @@
 /*
- * Snappy compression for StageWall's converter: packs the textures of HAP video. Copyright (C) 2026 Clinton Due.
+ * HAP-py: StageWall's own compressor for its converter, writes the Snappy format. Packs the textures of HAP video. Copyright (C) 2026 Clinton Due.
  * LGPL 2.1 or later, like the FFmpeg it is built into.
  *
  * Looks for the last place where the same four bytes stood, up to 64 KB back, and writes "copy n bytes from there"; what repeats nothing
@@ -11,7 +11,7 @@
 #define BITS 14
 #define HASH(x) ((x) * 0x9E3779B1u >> (32 - BITS))
 
-size_t ff_swsnappy_max(size_t n) { return 32 + n + n / 6; }
+size_t ff_happy_max(size_t n) { return 32 + n + n / 6; }
 
 static uint8_t *plain(uint8_t *o, const uint8_t *s, size_t n) /* bytes as they are */
 {
@@ -30,8 +30,8 @@ static uint8_t *copy(uint8_t *o, size_t back, size_t n) /* 4 bytes or more, from
     return o;
 }
 
-/* n bytes (less than 4 GB) of src into dst, which has room for ff_swsnappy_max(n). Gives the packed size */
-size_t ff_swsnappy(const uint8_t *src, size_t n, uint8_t *dst)
+/* n bytes (less than 4 GB) of src into dst, which has room for ff_happy_max(n). Gives the packed size */
+size_t ff_happy(const uint8_t *src, size_t n, uint8_t *dst)
 {
     uint32_t last[1 << BITS]; uint8_t *o = dst; size_t p = 1, from = 0, look = 32, v = n;
     while (v > 127) { *o++ = v | 128; v >>= 7; }

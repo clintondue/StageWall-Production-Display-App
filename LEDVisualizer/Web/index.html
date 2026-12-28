@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-LXrhTSe5Fr3sUE5ro6gkBLxmWLoOUZshjT28QvpdwxU='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-d60lBZdBhQknb76LD5bKiToEwm1UhZtMVjfuPc3pTjI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -2844,7 +2844,7 @@ setInterval(()=>{try{ndiAhead()}catch(e){}},2000);
    (Hap Q's YCoCg colour is turned into RGB there). The player stands in for a <video> element: currentTime,
    duration, paused, play(), pause(), playbackRate, loop, readyState, seeking, videoWidth/Height and
    getVideoPlaybackQuality() behave the same, so sync, preloading and scenarios work unchanged. */
-// WASM: LEDVisualizer/snappy.c, compiled (about ten times the speed of the script version, which stays as the fallback)
+// WASM: LEDVisualizer/happy.c, compiled (about ten times the speed of the script version, which stays as the fallback)
 const HAPSN='AGFzbQEAAAABDQJgAAF/YAR/f39/AX8DAwIAAQQFAXABAQEFAwEAAQYHAX8BQYAQCwcXAwZtZW1vcnkCAARoZWFwAAADZGVjAAEKjQoCCABBgJCAgAALgQoBC39BACEEAkACQCABQQBMDQAgACwAACIEQf8AcSEFAkACQCAEQQBODQACQCABQQFHDQBBAA8LIAAsAAEiBEH/AHFBB3QgBXIhBQJAIARBf0wNACAAQQJqIQYMAgsCQCABQQNODQBBAA8LIAAsAAIiBEH/AHFBDnQgBXIhBQJAIARBf0wNACAAQQNqIQYMAgsCQCABQQNHDQBBAA8LIAAsAAMiBEH/AHFBFXQgBXIhBQJAIARBf0wNACAAQQRqIQYMAgsCQCABQQVODQBBAA8LQQAhBCAALAAEIgdBAEgNAiAAQQVqIQYgB0EcdCAFciEFDAELIABBAWohBgsCQCADQQBODQBBAA8LQQAhBCAFIANLDQAgAiAFaiEIAkACQCAGIAAgAWoiCUkNACACIQcMAQsCQCAFQQFODQAgAiEHDAELIAIhBwNAIAggB2shCiAGQQFqIQECQAJAAkACQAJAAkAgBi0AACIAQQNxDgMAAQIDCyAAQQJ2IQsCQAJAIABB7QFPDQAgCyEADAELAkAgCSABayALQUVqIgBPDQBBAA8LAkAgAA0AQQAhAAwBCyAAQQNxIQxBACENAkACQCALQURqQQNPDQBBACEADAELIABBfHEhDkEAIQ1BGCEEQQAhAANAIAEgDWoiA0EDai0AACAEdCADQQJqLQAAIARBeGp0IANBAWotAAAgBEFwanQgACADLQAAcnJyciEAIARBIGohBCAOIA1BBGoiDUcNAAsgASANaiEBCwJAIAxFDQAgDUEDdCEEA0AgAS0AACAEdCAAciEAIARBCGohBCABQQFqIQEgDEF/aiIMDQALCyAAQX9GDQkgBkFGaiALaiEBC0EAIQQgACAJIAFrIgNPDQcgACAKTw0HIABBAWohDgJAIABBD0sNACAKQRBJDQAgA0EQSA0AIAcgASkAADcAACAHIAEpAAg3AAggASAOaiEGDAULIAcgASAO/AoAACABIA5qIQYMBAsCQCAJIAFrQQFODQBBAA8LIABBA3RBgA5xIAEtAAByIQtBAiEBIABBAnZBB3FBBGohDgwCCwJAIAkgAWtBAk4NAEEADwsgAEECdkEBaiEOIAZBAWovAAAhC0EDIQEMAQsCQCAJIAFrQQRODQBBAA8LIABBAnZBAWohDiABKAAAIQtBBSEBC0EAIQQgC0F/aiAHIAJrTw0DIA4gCksNAyAGIAFqIQYgByALayENAkACQCALQQhJDQAgCiAOQQhqTw0BCyAOQQNxIQNBACEBAkAgDkEESQ0AIA5B/ABxIQxBACEBA0AgByABaiIAIA0gAWoiBC0AADoAACAAQQFqIARBAWotAAA6AAAgAEECaiAEQQJqLQAAOgAAIABBA2ogBEEDai0AADoAACAMIAFBBGoiAUcNAAsLIANFDQFBACALayEAIAcgAWohAQNAIAEgASAAai0AADoAACABQQFqIQEgA0F/aiIDDQAMAgsLIAcgDSkAADcAACAOQQlJDQAgByANKQAINwAIIA5BEUkNACAHIA0pABA3ABAgDkEZSQ0AIAcgDSkAGDcAGCAOQSFJDQAgByANKQAgNwAgIA5BKUkNACAHIA0pACg3ACggDkExSQ0AIAcgDSkAMDcAMCAOQTlJDQAgByANKQA4NwA4CyAHIA5qIQcgBiAJTw0BIAcgCEkNAAsLIAVBACAHIAhGGyEECyAEDwtBAAs=';
 const HAPW=`
 let WX=null;try{const bin=atob('${HAPSN}'),a=new Uint8Array(bin.length);for(let i=0;i<a.length;i++)a[i]=bin.charCodeAt(i);WX=new WebAssembly.Instance(new WebAssembly.Module(a),{}).exports}catch(e){WX=null}
@@ -2853,7 +2853,7 @@ function room(n){const h=WX.heap(),need=h+n+64-WX.memory.buffer.byteLength;if(ne
 function wsnap(list,total){let n=0;for(const c of list)n+=c.length;const h=room(n+total),M=new Uint8Array(WX.memory.buffer);let i=h,o=h+n;
   for(const c of list){M.set(c,i);const w=WX.dec(i,c.length,o,h+n+total-o);if(!w)throw new Error('damaged HAP frame');i+=c.length;o+=w}
   return M.subarray(h+n,h+n+total)}
-function snappy(src,out,o){let p=0,len=0,sh=0,c;do{c=src[p++];len|=(c&127)<<sh;sh+=7}while(c&128);
+function happy(src,out,o){let p=0,len=0,sh=0,c;do{c=src[p++];len|=(c&127)<<sh;sh+=7}while(c&128);
   if(!out){out=new Uint8Array(len);o=0}
   const end=o+len;
   while(p<src.length&&o<end){const tag=src[p++],t=tag&3;
@@ -2878,14 +2878,14 @@ function complex(b){
   for(let i=0;i<n;i++){const st=offs?offs[i]:pos,ch=data.subarray(st,st+sizes[i]);const l=comps[i]===0x0B?snLen(ch):ch.length;lens.push(l);total+=l;pos=st+sizes[i]}
   if(WX&&comps.every(c=>c===0x0B)){const L=[];pos=0;for(let i=0;i<n;i++){const st=offs?offs[i]:pos;L.push(data.subarray(st,st+sizes[i]));pos=st+sizes[i]}return wsnap(L,total)}
   const out=new Uint8Array(total);let w=0;pos=0;
-  for(let i=0;i<n;i++){const st=offs?offs[i]:pos,ch=data.subarray(st,st+sizes[i]);if(comps[i]===0x0B)snappy(ch,out,w);else out.set(ch,w);w+=lens[i];pos=st+sizes[i]}
+  for(let i=0;i<n;i++){const st=offs?offs[i]:pos,ch=data.subarray(st,st+sizes[i]);if(comps[i]===0x0B)happy(ch,out,w);else out.set(ch,w);w+=lens[i];pos=st+sizes[i]}
   return out}
 // the parts of a texture that are shown on this computer (in pixels, on 4 pixel blocks), or all of it
 function cut(d,fmt,W,H,R){const bb=fmt===0xB||fmt===1?8:16,row=W/4*bb,need=row*H/4;if(d.length<need)throw new Error('a HAP frame is too short');
   if(!R)return [{x:0,y:0,w:W,h:H,data:d.slice(0,need)}];
   return R.map(r=>{const n=r.w/4*bb,m=r.h/4,o=new Uint8Array(n*m),x=r.x/4*bb;let p=r.y/4*row+x;for(let i=0;i<m;i++,p+=row)o.set(d.subarray(p,p+n),i*n);return {x:r.x,y:r.y,w:r.w,h:r.h,data:o}})}
 function tex(u,o,W,H,R){const s=sec(u,o),comp=s.type>>4,fmt=s.type&15,b=u.subarray(o+s.hdr,o+s.hdr+s.size);
-  const data=comp===0xA?b:comp===0xB?(WX?wsnap([b],snLen(b)):snappy(b).out):comp===0xC?complex(b):null;
+  const data=comp===0xA?b:comp===0xB?(WX?wsnap([b],snLen(b)):happy(b).out):comp===0xC?complex(b):null;
   if(!data)throw new Error('unknown HAP compressor '+comp);return {fmt,parts:cut(data,fmt,W,H,R)}}
 // frames read ahead, still packed: player|frame -> their bytes, or the promise of them
 const F=new Map();

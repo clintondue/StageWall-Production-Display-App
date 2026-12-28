@@ -1,6 +1,6 @@
-// The HAP decoder in the page: the compiled one (LEDVisualizer/snappy.c) and the script version give the same, and damaged data is refused.
+// The HAP decoder in the page: the compiled one (LEDVisualizer/happy.c) and the script version give the same, and damaged data is refused.
 const vm = require('vm'), { ok, done, html } = require('./lib'), src = html(), wasm = process.env.HAPSN || /const HAPSN='([^']+)'/.exec(src)[1];
-const js = vm.runInNewContext(/^function snappy\([\s\S]*?\n  return \{out,len\}\}/m.exec(src)[0] + ';snappy', { Uint8Array });
+const js = vm.runInNewContext(/^function happy\([\s\S]*?\n  return \{out,len\}\}/m.exec(src)[0] + ';happy', { Uint8Array });
 const W = new WebAssembly.Instance(new WebAssembly.Module(Buffer.from(wasm, 'base64')), {}).exports; W.memory.grow(100);
 const dec = (b, cap) => { const h = W.heap(), M = new Uint8Array(W.memory.buffer), o = h + b.length; M.set(b, h); M.fill(0xEE, o + cap, o + cap + 64); const n = W.dec(h, b.length, o, cap); return { n, out: Buffer.from(M.subarray(o, o + n)), clean: M.subarray(o + cap, o + cap + 64).every((x) => x === 0xEE) }; };
 let seed = 7; const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n, varint = (n) => { const r = []; do { r.push((n & 127) | (n > 127 ? 128 : 0)); n >>>= 7; } while (n); return r; };

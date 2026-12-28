@@ -640,7 +640,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
 downloads/                     The public downloads page, and what is copied there with each release
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
 LEDVisualizer/Web/             The app's page (index.html), its reader of Keynote files (keynote.mjs), three.js, pdf.js and fonts
-LEDVisualizer/                 Also the app's icon, its version for the Mac (Info.plist), and snappy.c, the page's HAP decoder
+LEDVisualizer/                 Also the app's icon, its version for the Mac (Info.plist), and happy.c (HAP-py), the page's HAP decoder
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg
 build-windows.sh               Builds the Windows Setup.exe and portable .zip
