@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-YYFHe+cXSQ0qVNbZklvLV/Ahk7o36Pklrdx5MB3P44M='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-r6+1+cxjzkNBk7VO17O47MmGFr8u9kSJZRRfWsiQgLg='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -137,7 +137,7 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
   #loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mu)}
   </style>
   <section id="vpw">
-    <div id="loading">Loading the 3D engine…</div>
+    <div id="loading">Loading Ash View…</div>
     <div id="vp"></div>
     <div id="msgs"><button id="snd" hidden>🔊 Click to turn on sound</button><div id="errs" role="alert"></div><div id="errx" hidden><button id="errm"></button><button id="errc">Close all</button></div><div id="hud" role="status"></div></div>
     <div id="drop">Drop to play on the screens</div>
@@ -2729,7 +2729,7 @@ function pvBadge(){
 }
 const pvText=()=>PV.mode==='auto'?(PV.eff==='light'?'Light (display computers connected)':'Full'):PV.mode==='off'?'Off (still while playing; move the view to refresh)':pvLabel[PV.mode];
 function pvControls(){
-  return `<label class="lim" title="How much of this computer's graphics card the 3D stage uses. Auto: Light while a display computer is connected">Virtual Stage<select id="netp-pv">${['auto','full','light','off'].map(m=>`<option value="${m}"${m===PV.mode?' selected':''}>${m==='auto'?'Auto (Light with displays)':m==='light'?'Light (30 fps, lower resolution)':m==='off'?'Off while playing':'Full'}</option>`).join('')}</select></label>`;
+  return `<label class="lim" title="How much of this computer's graphics card Ash View, the 3D view of the stage, uses. Auto: Light while a display computer is connected">Ash View (3D)<select id="netp-pv">${['auto','full','light','off'].map(m=>`<option value="${m}"${m===PV.mode?' selected':''}>${m==='auto'?'Auto (Light with displays)':m==='light'?'Light (30 fps, lower resolution)':m==='off'?'Off while playing':'Full'}</option>`).join('')}</select></label>`;
 }
 orbit.addEventListener('change',()=>{PV.camAt=performance.now();PV.need=true});
 try{tc.addEventListener('change',()=>{PV.camAt=performance.now();PV.need=true})}catch(e){}

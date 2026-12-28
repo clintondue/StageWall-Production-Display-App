@@ -1,5 +1,5 @@
 // Media conversion (StageWall Production): video becomes HAP (.mov), audio becomes WAV and pictures become PNG,
-// with the ffmpeg this app carries (bin/ffmpeg, built by build-ffmpeg.sh). One file at a time, below normal
+// with the ffmpeg this app carries (bin/ffmpeg, built by build-ffmpeg.sh); the usual videos on the graphics card (hapgpu.js). One file at a time, below normal
 // priority. The HAP encoder is StageWall's own faster one (converter/): it takes the usual YUV pictures as they are. While a show plays on this same computer ("easy") it uses a single thread for
 // each step and only the time nothing else wants, and the page can hold it for a few seconds when frames are dropped. Files are written next to their final
 // place as .part files and renamed once complete.
@@ -49,9 +49,9 @@ foreach($q in $P.Values){ $q.Kill() }`;
       try { if (WIN) { const h = holder(); if (!h) return; h.stdin.write((on ? 'S ' : 'R ') + p.pid + '\n'); } else { if (on) watchdog(p); p.kill(on ? 'SIGSTOP' : 'SIGCONT'); } if (on) held.add(p); else held.delete(p); } catch (e) {}
     }
   }
-  ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; for (const p of all) rank(p); if (!v) hold(false); else if (WIN && all.size) holder(); });
+  ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; if (v) for (const k of cards) k.kill(); for (const p of all) rank(p); if (!v) hold(false); else if (WIN && all.size) holder(); });
   ipcMain.on('conv-hold', (_e, v) => hold(!!v && easy));
-  const kids = new Map(), cancelled = new Set(); let jobs = 0; // a video's sound is read alongside a conversion
+  const kids = new Map(), cancelled = new Set(), cards = new Set(); let jobs = 0; // a video's sound is read alongside a conversion
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
   const cleanParts = (d) => { try { for (const n of fs.readdirSync(d)) if (/\.converting\.(mov|wav|png)$/.test(n)) fs.rmSync(path.join(d, n), { force: true }); } catch (e) {} };
   cleanParts(SHARED);
@@ -82,7 +82,7 @@ foreach($q in $P.Values){ $q.Kill() }`;
       const w = s ? +s[1] : 0, h = s ? +s[2] : 0, pix = pf ? pf[1] : '';
       video = { w: turn ? h : w, h: turn ? w : h, pix, fps, codec: (/Video: (\w+)/.exec(vl) || [])[1] || '',
         alpha: /^(yuva|gbrap|rgba|bgra|argb|abgr|ya8|ya16|pal8)/.test(pix) || (/alpha_mode\s*:\s*1/.test(err)), vpxAlpha: /alpha_mode\s*:\s*1/.test(err),
-        matrix: /bt709|bt470bg|smpte170m|bt2020|fcc|smpte240m|gbr/.test(vl), rgb: /^(rgb|bgr|gbr|argb|abgr|pal8|gray|ya)/.test(pix) };
+        matrix: /bt709|bt470bg|smpte170m|bt2020|fcc|smpte240m|gbr/.test(vl), space: (/ [a-z0-9]+\((?:(?:tv|pc)(?:, |\)))?([a-z0-9]+)/.exec(vl.slice(vl.indexOf('Video:') + 6).replace(/^ \w+(?: \([^)]*\))*/, '')) || [])[1] || '', full: /\(pc[,)]/.test(vl), rgb: /^(rgb|bgr|gbr|argb|abgr|pal8|gray|ya)/.test(pix) };
     }
     if (al) audio = { bits: /s32|s24|\(24 bit\)|flt[^p]|dbl/.test(al) && /pcm|flac|alac|wavpack|tta/.test(al) ? 24 : 16, codec: (/Audio: (\w+)/.exec(al) || [])[1] || '' };
     return { dur, video, audio };
@@ -167,8 +167,16 @@ foreach($q in $P.Values){ $q.Kill() }`;
       if (hevc && hevc.vf) vf.push(hevc.vf.slice(0, -1)); if (!direct) vf.push('format=rgba');
       if (pw !== v.w || ph !== v.h) vf.push(`pad=${pw}:${ph}`, `fillborders=right=${pw - v.w}:bottom=${ph - v.h}:mode=smear`);
       part = path.join(W.dir, id + '.converting.mov');
-      const mp = pw * ph / 1e6, th = String(each()), r = await run(['-y', '-threads', th, '-i', p.src, '-map', '0:v:0', '-an', '-sn', '-dn', '-filter_threads', th, ...(direct ? ['-yuvmatrix', v.matrix ? '2' : hd ? '1' : '6'] : ['-vf', vf.join(',')]), '-fps_mode', 'cfr', '-r', rate(v.fps),
-        '-c:v', 'hap', '-format', v.alpha ? 'hap_alpha' : 'hap', '-chunks', String(mp > 16 ? 16 : mp > 4 ? 8 : 4), '-threads', th, '-map_metadata', '-1', '-progress', 'pipe:1', '-f', 'mov', part], prog, id);
+      const mp = pw * ph / 1e6, chunks = mp > 16 ? 16 : mp > 4 ? 8 : 4, space = { bt709: 1, bt470bg: 5, smpte170m: 6, bt2020nc: 9 }[v.space] || (v.matrix ? 0 : hd ? 1 : 6);
+      // on the graphics card where that can be done, but never while a show plays here: that needs the card
+      if (!easy && !v.alpha && !v.rgb && space && /^(h264|hevc|vp9|av1)$/.test(v.codec) && !process.env.STAGEWALL_NO_GPU_CONVERT) {
+        const ac = new AbortController(), k = { kill: () => ac.abort() }, R = rate(v.fps).split('/').map(Number); if (R.length < 2) R[1] = 1; while (R[0] % 1) { R[0] = Math.round(R[0] * 1e4) / 1e3; R[1] *= 10; } kids.set(id, k); cards.add(k);
+        try { const g = await require('./hapgpu.js').run({ src: p.src, out: part, chunks, rate: R, matrix: space, full: v.full }, { progress: tell, signal: ac.signal }); console.log(`converted on the graphics card: ${v.w}×${v.h} ${g.codec}, ${g.frames} pictures in ${g.seconds.toFixed(1)} s (${g.card})`);
+          const n = place(W.dir, stemOf(p.name), '.mov', new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null; return fin(done(W, n, { type: 'video/quicktime', card: g.frames / g.seconds })); }
+        catch (x) { if (cancelled.has(id)) return fin({ cancelled: true }); console.log('not converted on the graphics card: ' + x.message); tell(0); } finally { kids.delete(id); cards.delete(k); }
+      }
+      const th = String(each()), r = await run(['-y', '-threads', th, '-i', p.src, '-map', '0:v:0', '-an', '-sn', '-dn', '-filter_threads', th, ...(direct ? ['-yuvmatrix', v.matrix ? '2' : hd ? '1' : '6'] : ['-vf', vf.join(',')]), '-fps_mode', 'cfr', '-r', rate(v.fps),
+        '-c:v', 'hap', '-format', v.alpha ? 'hap_alpha' : 'hap', '-chunks', String(chunks), '-threads', th, '-map_metadata', '-1', '-progress', 'pipe:1', '-f', 'mov', part], prog, id);
       if (cancelled.has(id)) return fin({ cancelled: true }); if (r.code !== 0) return fin({ error: why(r.err) });
       if (pw !== v.w || ph !== v.h) setSize(part, v.w, v.h);
       const n = place(W.dir, stemOf(p.name), '.mov', new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null;

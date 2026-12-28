@@ -133,7 +133,7 @@ Documents/StageWall/Gala Night/
 
 ### Screens and media
 
-- **Load media in the 3D view:** double-click a screen and choose **Load media…** (or **Add media as a layer…**), or drag a file from your computer onto the screen. The view shows which screen it will load on; dropped beside the screens, it goes to the selected one.
+- **Load media in Ash View, the 3D view of your stage:** double-click a screen and choose **Load media…** (or **Add media as a layer…**), or drag a file from your computer onto the screen. The view shows which screen it will load on; dropped beside the screens, it goes to the selected one.
 - Load media per screen: select a screen and use **Load media for this screen** in the inspector, or drop an image or video onto the 3D view. Drop an OBJ file to import a 3D model. A screen left on **Default** shows the show's default content.
 - **Screens are shared by all scenarios.** Adding, duplicating, deleting or renaming a screen, changing its size (panels, panel size, pixel pitch, curve), or moving or turning it applies to every scenario. Each scenario keeps its own content and media for each screen.
 - **Several screens at once:** Ctrl-click (Cmd on a Mac) screens in the list or the 3D view, Shift-click in the list for all in between, or press **Select several** above the list and click them. **Ctrl/Cmd+A** selects all, **Esc** goes back to one. Drag the handles to move or turn them together. The inspector moves them by a distance, lines them up with the main one, spaces them evenly or with a fixed gap, and gives them all the same panels, panel size or pitch. **Delete** removes them all. **Undo** takes each step back.
@@ -419,7 +419,7 @@ The window says **Ready for the show**, or lists what to fix with a button that 
 - **Read ahead:** HAP is read half a second ahead in the background, so a disk that is busy for a moment doesn't stop the picture.
 - **One clip on several screens** is read and unpacked once for all of them.
 - **Only what changed is drawn:** a small logo that moves over a picture redraws only its own place.
-- **Virtual Stage:** the 3D view is drawn only when something in it changes. While you move the view it is drawn coarser and at most 30 times a second, and it is sharp again as soon as it rests. While a display computer is connected it also uses a lower resolution. What the display computers show doesn't change.
+- **Ash View** (the 3D view of your stage) is drawn only when something in it changes. While you move the view it is drawn coarser and at most 30 times a second, and it is sharp again as soon as it rests. While a display computer is connected it also uses a lower resolution. What the display computers show doesn't change.
 - **The 3D preview pauses by itself** when StageWall Display runs on the same computer and drops frames. Production says so, and tries again after 30 seconds. Moving the view still shows the stage of that moment.
 
 ### Health and safety nets
@@ -633,6 +633,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   phone.js                     the phone remote's page and its key
   gpu.js                       Graphics-card temperature and load
   convert.js                   Converting media to HAP, WAV and PNG
+  hapgpu.js                    The usual videos to HAP on the graphics card, without ffmpeg
   slides.js                    PowerPoint and Keynote files to PDF, for still pages
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer

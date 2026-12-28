@@ -74,7 +74,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Close Production while playing: displays keep playing; reopen it: it lines up with no jump.
 - [ ] Minimize Production: displays keep playing; restore it: it follows them.
 - [ ] Minimize StageWall Display: it leaves the screen, its outputs keep playing smoothly.
-- [ ] Task Manager / Activity Monitor: GPU use on the Production computer drops while a display computer is connected (light Virtual Stage).
+- [ ] Task Manager / Activity Monitor: GPU use on the Production computer drops while a display computer is connected (light Ash View).
 
 ## 5. Reliability
 

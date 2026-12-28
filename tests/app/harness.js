@@ -22,12 +22,12 @@ function assemble(name, role = 'prod', root = ROOT, real = false) {
   fs.writeFileSync(w, h.slice(0, at) + '\nwindow.__in=c=>eval(c);' + h.slice(at)); return d;
 }
 // starts one; docs is its Documents folder. first: extra code run before the app's own (stand-ins for the system's windows)
-function launch(dir, port, { user = 'ud-' + port, docs = 'docs-' + port, more = {}, first = '' } = {}) {
+function launch(dir, port, { user = 'ud-' + port, docs = 'docs-' + port, more = {}, first = '', args = [] } = {}) {
   const D = path.join(TMP, docs), U = path.join(TMP, user); fs.mkdirSync(D, { recursive: true });
   const pk = path.join(dir, 'package.json'), j = JSON.parse(fs.readFileSync(pk, 'utf8')); if (j.main !== 'test-main.js') { j.main = 'test-main.js'; fs.writeFileSync(pk, JSON.stringify(j)); }
   fs.writeFileSync(path.join(dir, 'test-main.js'), `const E=require('electron'),{app}=E;app.setPath('documents',process.env.T_DOCS);app.setPath('downloads',process.env.T_DOCS);${first};require('./main.js');`);
   const log = fs.openSync(path.join(TMP, 'log-' + port + '.txt'), 'a');
-  const p = spawn(ELECTRON, ['--no-sandbox', '--enable-unsafe-swiftshader', `--remote-debugging-port=${port}`, `--user-data-dir=${U}`, dir], { env: Object.assign({}, env, { T_DOCS: D }, more), stdio: ['ignore', log, log] });
+  const p = spawn(ELECTRON, ['--no-sandbox', '--enable-unsafe-swiftshader', `--remote-debugging-port=${port}`, `--user-data-dir=${U}`, ...args, dir], { env: Object.assign({}, env, { T_DOCS: D }, more), stdio: ['ignore', log, log] });
   procs.push(p); return Object.assign(p, { port, docs: path.join(D, 'StageWall'), downloads: D, user: U, log: () => fs.readFileSync(path.join(TMP, 'log-' + port + '.txt'), 'utf8') });
 }
 async function page(port, js) {
