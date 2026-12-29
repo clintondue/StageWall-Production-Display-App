@@ -54,7 +54,7 @@ jobs:
             *) # a new version on main is a release
                if [ "$GITHUB_REF" = refs/heads/main ] && ! gh api "repos/$DOWNLOADS/releases/tags/v$V" >/dev/null 2>&1; then
                  [ "$HAS_TOKEN" = true ] || { echo "::error::The secret DOWNLOADS_TOKEN is missing, so v$V can't be published"; exit 1; }
-                 publish=yes; [ "$SIGN_MAC" != on ] || mac=real; [ "$SIGN_WINDOWS" != on ] || windows=real; fi;;
+                 publish=yes; try=yes; [ "$SIGN_MAC" != on ] || mac=real; [ "$SIGN_WINDOWS" != on ] || windows=real; fi;;
           esac
           build=$publish; [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || build=yes
           echo "v$V · build: $build · Mac: $mac · Windows: $windows · publish: $publish"
@@ -262,9 +262,10 @@ jobs:
     uses: ./.github/workflows/tests.yml
     permissions:
       contents: read
+  # (the try-out on Windows has to pass first. The one on Apple silicon runs beside it: GitHub often has no such Mac free for hours)
   release:
     name: Release (when the version is new)
-    needs: [plan, mac, windows, tests]
+    needs: [plan, mac, windows, tests, try-windows]
     if: needs.plan.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     steps:
@@ -279,7 +280,7 @@ jobs:
           ls -la dist
           [ "$(ls dist | wc -l)" = 10 ] || { echo "10 installers expected"; exit 1; }
           V=$(node -p "require('./chromium/package.json').version")
-          mkdir -p /tmp/b/web && cp chromium/*.js /tmp/b/ && cp LEDVisualizer/Web/index.html /tmp/b/web/
+          mkdir -p /tmp/b/web && cp chromium/*.js chromium/conv.wasm /tmp/b/ && cp LEDVisualizer/Web/*.html LEDVisualizer/Web/*.mjs LEDVisualizer/Web/*.js /tmp/b/web/
           BUILD=$(node -p "require('/tmp/b/build.js').of('/tmp/b').build")
           { echo "Build $BUILD"; echo; git log -1 --format=%b | grep -v '^Co-Authored-By:' || true; } > /tmp/notes.md
           echo "TAG=v$V" >> "$GITHUB_ENV"
