@@ -15,10 +15,11 @@ process.env.STAGEWALL_PLAYER = dir; const P = require('../chromium/player.js'), 
 const api = { here: async () => true, part: async (id, b, first) => { if (first) parts.set(id, []); parts.get(id).push(Buffer.from(b)); }, hold: async () => {}, stop: async (id) => P.stop(id), on: (f) => (api.tell = f),
   start: (p) => { starts++; p.parts = parts.get(p.id) || [Buffer.from('ppt ')]; return P.start(p, (m, px) => { if (!px) api.tell(m); }); } };
 const none = () => {}, c = sandbox([cut(src, 'var DK={can', '\n'), cut(src, 'const dkGet=', '\n'), cut(src, 'const dkApi=', '\n'), cut(src, 'function dkOff(', '\n/* files opened ahead'), cut(src, 'const dkFid=', 'function dkFrame('), cut(src, '  dkApi().on(m=>', '\n'),
-  "dkPrep.set('h',Promise.resolve({slides:2,media:[],files:new Map(),scene:[],steps:[{slide:1},{slide:2}],data:new Uint8Array(4)}));this.f={dkOff,dkRun,dkGet,DK}"].join('\n'),
-{ console: { error: (...a) => log.push(a.join(' ')) }, performance, setTimeout, clearTimeout, Blob, window: { stagewall: { deck: api } }, document: { createElement: () => ({ getContext: none }) }, screenMedia: new Map([['K', { el: { _file: { h: 'h', name: 'a.pptx', size: 4 } } }]]),
-  LV: null, NETP: false, dkE: () => 'play', dkApp: () => 'StageWall', dkFrom: () => 1, dkLive: () => new Map(), dkMe: () => 'prod', resW: () => 1920, resH: () => 1080, dkWays: none, dkRan: none, dkMedia: none, dkMix: none, dkAt: none, fxStep: none }).f;
-const open = (deck = 'a.pptx') => c.dkRun('K', {}, { deck }), fresh = async (x) => { c.dkOff('K'); await wait(300); c.DK.crash.clear(); log.length = starts = 0; fs.writeFileSync(how, x); };
+  "dkPrep.set('h',Promise.resolve({slides:2,media:[],files:new Map(),scene:[],steps:[{slide:1},{slide:2}],data:new Uint8Array(4)}));const P0=dkPrep.get('h');this.f={dkOff,dkRun,dkGet,DK,prep:(ok)=>{const p=ok?P0:Promise.reject(new Error('unreadable'));p.catch(()=>{});dkPrep.set('h',p)}}"].join('\n'),
+{ console: { error: (...a) => a[0] === 'deck prepare' || log.push(a.join(' ')) }, performance, setTimeout, clearTimeout, Blob, window: { stagewall: { deck: api } }, document: { createElement: () => ({ getContext: none }) }, screenMedia: new Map([['K', { el: { _file: { h: 'h', name: 'a.pptx', size: 4 } } }]]),
+  LV: null, NETP: false, dkE: () => 'play', dkApp: () => 'StageWall', dkFrom: () => 1, dkLive: () => new Map(), dkMe: () => 'prod', dkNote: none, resW: () => 1920, resH: () => 1080, dkWays: none, dkRan: none, dkMedia: none, dkMix: none, dkAt: none, fxStep: none }).f;
+// (a.ppt: one that StageWall can't read itself, so that the engine gets it)
+const open = (deck = 'a.pptx') => (c.prep(deck === 'a.pptx'), c).dkRun('K', {}, { deck }), fresh = async (x) => { c.dkOff('K'); await wait(300); c.DK.crash.clear(); log.length = starts = 0; fs.writeFileSync(how, x); };
 (async () => {
   await fresh(''); open(); await wait(200); c.dkOff('K'); open(); await wait(1500);
   ok('opened again while it was still opening: it opens', starts === 2 && c.dkGet('K')?.ok && P.has('K') && !log.length, [starts, c.dkGet('K')?.say, log]);

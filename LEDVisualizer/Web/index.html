@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-hSzvXwkSWodznS4duxsybdj6QLqKJPaaZY7aHAEe2pY='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-1OhgJkSD4+XpA7S7NwMBdIMz76SAzDNERzwKDcarwvo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -4058,7 +4058,7 @@ function pxBeh(ef,top){
 // the click animations of a slide, in order
 function pxEffects(timing){
   const seq=xAll(timing,'cTn').find(c=>c.getAttribute('nodeType')==='mainSeq'),R=[];if(!seq)return R;let click=0;
-  for(const g of xKids(xKid(seq,'childTnLst'),'par')){const gc=xKid(g,'cTn'),conds=xKids(xKid(gc,'stCondLst'),'cond'),begin=conds.some(c=>c.getAttribute('evt')==='onBegin');
+  for(const g of xKids(xKid(seq,'childTnLst'),'par')){const gc=xKid(g,'cTn'),conds=xKids(xKid(gc,'stCondLst'),'cond'),begin=conds.some(c=>c.getAttribute('evt')==='onBegin')||conds.length>0&&conds.every(c=>!c.getAttribute('evt')&&/^\d+$/.test(c.getAttribute('delay')||''));
     if(!begin)click++; // else: starts with the slide
     for(const sub of xKids(xKid(gc,'childTnLst'),'par')){const sc=xKid(sub,'cTn'),t0=pxMs(xKid(sc,'stCondLst','cond')?.getAttribute('delay')??'0')||0;
       for(const ef of xKids(xKid(sc,'childTnLst'),'par')){const c=xKid(ef,'cTn'),cls=c.getAttribute('presetClass');if(!cls)continue;const d=pxMs(xKid(c,'stCondLst','cond')?.getAttribute('delay')??'0')||0;
@@ -4666,17 +4666,21 @@ async function dkRun(key,s,l,warm){
   }catch(e){fail(String(e&&e.message||e))}}
 /* StageWall's own player (chromium/player.js): the file is prepared here, its pictures arrive one by one, and videos and sounds are added on top */
 const dkPrep=new Map();
+// an old PowerPoint file (.ppt, .pps) or an OpenDocument one (.odp) as the parts of a .pptx (ppt.mjs, odp.mjs); null for a .pptx with the wrong name
+async function oldToPptx(src,name){const M=new Map(),done=O=>{for(const [k,v] of O)M.set(k,v.how===undefined?zipNew(v):v);return {Z:M,notes:O.notes||[]}};
+  if(/\.odp$/i.test(name)){const Z=await zipRead(src,/\.(mp4|m4v|mov|qt|wmv|asf|avi|mpe?g|mkv|webm|3gp|m?ts|m2ts|mp3|m4a|wav|wma|aac|aiff?|ogg|flac)$/i),O=await (await import('./odp.mjs')).openOdp(Z,zipGet);for(const [k,v] of O)if(v.pic&&v.out)O.set(k,await zipOut(v.out));return done(O)}
+  const b=new Uint8Array(typeof src==='string'?await (await fetch(src)).arrayBuffer():await src.arrayBuffer());return b[0]===80&&b[1]===75?null:done(await (await import('./ppt.mjs')).openPpt(b))}
 async function dkPlay(r,key,s,l,f,fail){
-  const name=l.deck||f.name,key_=/\.key$/i.test(name),x=key_||/\.(pptx|ppsx)$/i.test(name),at=f.h?{hash:f.h}:{path:f.__path||window.stagewall.filePath(f)};
+  const name=l.deck||f.name,key_=/\.key$/i.test(name),x=/\.(pptx|ppsx)$/i.test(name),old=!key_&&!x,at=f.h?{hash:f.h}:{path:f.__path||window.stagewall.filePath(f)};
   // where it is read from: the file itself, by its address on this computer
   const src=f instanceof Blob?f:f.h?`http://127.0.0.1:47812/cache/${f.h}`:f.__url;if(!await dkApi().here(at))return fail('Waiting for the file…',true);if(r.dead)return;
   let q=null;const id=f.h||(f.__path||f.name)+'|'+f.size+'|'+f.lastModified;
-  if(x){r.prep=id;
+  {r.prep=id;
     // (once for all who ask: a large file takes a while, and the scenario can change meanwhile)
-    if(!dkPrep.has(id)){dkPrep.set(id,(async()=>{const k=key_?await keynoteToPptx(src):null,q=await pptxSteps(k?k.Z:src,(n,of)=>{for(const o of [...DK.on.values(),...DK.warm.values()])if(o.prep===id&&!o.ok&&!o.err)o.say=`Opening in StageWall… (picture ${n} of ${of})`});if(k&&k.notes.length)q.note='different from Keynote: '+k.notes.join(', ');
+    if(!dkPrep.has(id)){dkPrep.set(id,(async()=>{const k=key_?await keynoteToPptx(src):old?await oldToPptx(src,name):null,q=await pptxSteps(k?k.Z:src,(n,of)=>{for(const o of [...DK.on.values(),...DK.warm.values()])if(o.prep===id&&!o.ok&&!o.err)o.say=`Opening in StageWall… (picture ${n} of ${of})`});if(k&&k.notes.length)q.note=(key_?'different from Keynote: ':'left out: ')+k.notes.join(', ');
       // for the report: what was read, slide by slide (no texts)
-      dkNote(`StageWall ${window.stagewall.build?.version||''} ${window.stagewall.build?.build||''}, presentation (${key_?'Keynote':'PowerPoint'}, ${q.slides} slides): `+q.scene.map(S=>`${S.num}:${S.trans.n}${S.trans.dur?' '+S.trans.dur:''}${S.trans.adv===null?'':' auto '+S.trans.adv}`+S.groups.map((g,i)=>g.fx.length?` [${i?'click':'auto'} ${g.fx.map(e=>`${e.cls} ${e.at}+${e.dur} ${e.B.map(b=>b.k+(b.f||b.p||'')).join('+')}`).join(', ')}]`:i?' [click]':'').join('')).join(' | ').slice(0,5000)+(q.note?' — '+q.note:'')+(k&&k.raw?' — starts: '+k.raw.slice(0,1500):''));return q})());if(dkPrep.size>4)dkPrep.delete(dkPrep.keys().next().value)}
-    {try{q=await dkPrep.get(id)}catch(e){dkPrep.delete(id);console.error('deck prepare',e);if(key_)return fail(/keynote.*folder|central|zip|damaged|not a/i.test(String(e.message))?'This Keynote file can\'t be read. Open it in Keynote, save it again and add it once more':'This Keynote file can\'t be read ('+(e.message||e)+')');if(f.size>1e9)return fail('This large presentation can\'t be read ('+(e.message||e)+')');r.note='click animations are left out'}}if(q)r.note=[q.fonts&&q.fonts.length?'fonts missing on this computer: '+q.fonts.slice(0,6).join(', '):'',q.note||''].filter(Boolean).join(' · ');if(r.dead)return}
+      dkNote(`StageWall ${window.stagewall.build?.version||''} ${window.stagewall.build?.build||''}, presentation (${key_?'Keynote':/\.odp$/i.test(name)?'OpenDocument':old?'old PowerPoint':'PowerPoint'}, ${q.slides} slides): `+q.scene.map(S=>`${S.num}:${S.trans.n}${S.trans.dur?' '+S.trans.dur:''}${S.trans.adv===null?'':' auto '+S.trans.adv}`+S.groups.map((g,i)=>g.fx.length?` [${i?'click':'auto'} ${g.fx.map(e=>`${e.cls} ${e.at}+${e.dur} ${e.B.map(b=>b.k+(b.f||b.p||'')).join('+')}`).join(', ')}]`:i?' [click]':'').join('')).join(' | ').slice(0,5000)+(q.note?' — '+q.note:'')+(k&&k.raw?' — starts: '+k.raw.slice(0,1500):''));return q})());if(dkPrep.size>4)dkPrep.delete(dkPrep.keys().next().value)}
+    {try{q=await dkPrep.get(id)}catch(e){dkPrep.delete(id);console.error('deck prepare',e);if(key_)return fail(/keynote.*folder|central|zip|damaged|not a/i.test(String(e.message))?'This Keynote file can\'t be read. Open it in Keynote, save it again and add it once more':'This Keynote file can\'t be read ('+(e.message||e)+')');if(f.size>1e9)return fail('This large presentation can\'t be read ('+(e.message||e)+')');r.note='click animations are left out';if(old)dkNote(`${name}: read by LibreOffice (${e.message||e})`)}}if(q)r.note=[q.fonts&&q.fonts.length?'fonts missing on this computer: '+q.fonts.slice(0,6).join(', '):'',q.note||''].filter(Boolean).join(' · ');if(r.dead)return}
   // it moves at 1080p at most; a slide that stands still is drawn at the size of the screen
   const R=q&&q.ratio||16/9,box=(W,H)=>{const w=Math.min(W,H*R);return [Math.round(w/2)*2,Math.round(w/R/2)*2]},W=resW(s),H=resH(s),k=Math.max(1,1280/W/1,0),lo=box(Math.min(1920,Math.max(1280,W*k)),1080),hi=box(Math.min(4096,W),Math.min(2304,Math.max(H,W/R)));
   r.from=at;r.media=(q&&q.media||[]).map(m=>Object.assign({},m));r.base=document.createElement('canvas');r.cv=document.createElement('canvas');r.g=r.cv.getContext('2d',{alpha:false});
@@ -4685,7 +4689,7 @@ async function dkPlay(r,key,s,l,f,fail){
   // (in pieces: the page can't hand over more than 1 GB at once. Without steps the player reads the file itself)
   if(q&&q.data.length>1.8e9)return fail('This presentation is too large, also without its videos: make its pictures smaller in PowerPoint (Compress Pictures)');
   if(q)for(let o=0;o<q.data.length;o+=33554432){await dkApi().part(key,q.data.slice(o,o+33554432),!o);if(r.dead)return}
-  const ahead=r.warm,a=await dkApi().start({id:key,kind:'play',from:q?null:at,format:x?'pptx':/\.odp$/i.test(name)?'odp':'ppt',steps:q&&q.steps,slides:q&&q.slides,scene:!!q,w:lo[0],h:lo[1],big:hi[0]>lo[0]*1.1?hi:null,at:ahead?1:dkFrom(key,l),hold:ahead});
+  const ahead=r.warm,a=await dkApi().start({id:key,kind:'play',from:q?null:at,format:q||x?'pptx':/\.odp$/i.test(name)?'odp':'ppt',steps:q&&q.steps,slides:q&&q.slides,scene:!!q,w:lo[0],h:lo[1],big:hi[0]>lo[0]*1.1?hi:null,at:ahead?1:dkFrom(key,l),hold:ahead});
   if(r.dead){if(dkGet(key)?.mode!=='run')dkApi().stop(key);return}if(!a||!a.ok)return fail('It couldn\'t be opened: '+(a&&a.error||'the player didn\'t start'));
   r.ok=true;r.say='';r.video=r.cv;dkWays(r);if(!r.warm){dkApi().hold(key,false);dkRan(key,ahead?dkFrom(key,(dkLive().get(key)||{l}).l):0)} // (Go came while it was opening)
   for(const [k,w] of DK.want)if(w.key===key){DK.want.delete(k);dkOffer(w.from,key)}}

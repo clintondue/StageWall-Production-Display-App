@@ -16,7 +16,7 @@ async function dib(head, bits, alpha) {
 }
 
 // what is drawn on: coordinates as the file has them, through M onto the canvas
-class Board {
+export class Board {
   constructor(c) { this.c = c; this.g = c.getContext('2d'); this.M = new DOMMatrix(); this.s = { pen: { st: 0, w: 0, c: 0 }, brush: { st: 0, c: 0xffffff }, font: { h: -12, w: 0, esc: 0, bold: false, it: false, u: false, k: false, set: 0, face: 'Arial' }, tc: 0, bk: 0xffffff, clear: false, al: 0, even: true, rop: 13, x: 0, y: 0, clip: [] }; this.stack = []; this.path = null; this.done = null; this.mask = null; }
   save() { this.stack.push([{ ...this.s }, this.M, this.more && this.more.get()]); }
   back(n) { let q; for (n = n < 0 ? -n : this.stack.length - n + 1; n > 0 && this.stack.length; n--) q = this.stack.pop(); if (q) { this.s = q[0]; this.M = q[1]; if (this.more) this.more.set(q[2]); } }
@@ -81,12 +81,13 @@ async function wmf(b, V, side) {
   let org = [0, 0], ext = null; const first = (f) => E.find((e) => e[0] === f), e0 = first(0x20c), o0 = first(0x20b); if (e0) ext = [s16(e0[1] + 2), s16(e0[1])]; if (o0) org = [s16(o0[1] + 2), s16(o0[1])]; if (F && F[0] !== F[2] && F[1] !== F[3]) { if (!ext) { org = [F[0], F[1]]; ext = [F[2] - F[0], F[3] - F[1]]; } } if (!ext || !ext[0] || !ext[1]) throw new Error('a picture without a size');
   const w0 = Math.abs(F && F[2] - F[0] || ext[0]), h0 = Math.abs(F && F[3] - F[1] || ext[1]), z = side / Math.max(w0, h0), W = w0 * z, H = h0 * z, B = new Board(canvas(W, H)), O = [], put = (v) => { let i = O.findIndex((q) => q === undefined); if (i < 0) i = O.length; O[i] = v; };
   // (the window of the file fills the picture, whichever way its axes go)
-  const map = () => { B.M = new DOMMatrix([W / (ext[0] || 1), 0, 0, H / (ext[1] || 1), -org[0] * W / (ext[0] || 1), -org[1] * H / (ext[1] || 1)]); }; map(); B.more = { get: () => [org, ext], set: ([p, q]) => { org = p; ext = q; } };
+  let vw = W, vh = H; const map = () => { const x = vw / (ext[0] || 1), y = vh / (ext[1] || 1); B.M = new DOMMatrix([x, 0, 0, y, -org[0] * x, -org[1] * y]); }; map(); B.more = { get: () => [org, ext, vw, vh], set: ([p, q, u, v]) => { org = p; ext = q; vw = u; vh = v; } };
   const pts = (o, n) => Array.from({ length: n }, (_, i) => [s16(o + i * 4), s16(o + i * 4 + 2)]), box = (o) => [s16(o + 6), s16(o + 4), s16(o + 2), s16(o)], S = () => B.s;
   for (const [f, p, end] of E) switch (f) {
     case 0x1e: B.save(); break; case 0x127: B.back(s16(p)); break;
     case 0x20b: org = [s16(p + 2), s16(p)]; map(); break; case 0x20c: ext = [s16(p + 2), s16(p)]; map(); break; case 0x20f: org = [org[0] + s16(p + 2), org[1] + s16(p)]; map(); break;
     case 0x410: { const [yd, yn, xd, xn] = [0, 2, 4, 6].map((q) => s16(p + q)); ext = [ext[0] * xn / (xd || 1), ext[1] * yn / (yd || 1)]; map(); break; }
+    case 0x412: { const [yd, yn, xd, xn] = [0, 2, 4, 6].map((q) => s16(p + q)); vw *= xn / (xd || 1); vh *= yn / (yd || 1); map(); break; }
     case 0x201: S().bk = u32(p) & 0xffffff; break; case 0x209: S().tc = u32(p) & 0xffffff; break; case 0x102: S().clear = u16(p) === 1; break; case 0x104: S().rop = u16(p); break; case 0x106: S().even = u16(p) !== 2; break; case 0x12e: S().al = u16(p); break;
     case 0x2fa: put({ pen: { st: u16(p), w: Math.abs(s16(p + 2)), c: u32(p + 6) & 0xffffff } }); break;
     case 0x2fc: put({ brush: { st: u16(p), c: u32(p + 2) & 0xffffff, h: u16(p + 6) } }); break;

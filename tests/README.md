@@ -37,6 +37,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/slides.test.js` | SlideWall (StageWall's own slide renderer) in the real app: shapes, tables, right-to-left text, things that move alone; what it can't draw goes to the presentation player |
 | `reopen.test.js` | A presentation that is opened again while it is still opening opens; an engine that stops, while opening or later, leaves its reason in the crash log |
 | `alphavideo.test.js` | Videos with transparency keep it when converted: ProRes 4444 and 4444 XQ, HEVC, HAP Alpha, Notch LC, QuickTime Animation. Needs the converter |
+| `app/oldslides.test.js` | Old PowerPoint files (.ppt) and OpenDocument (.odp), read by StageWall itself: slide changes, animations, what is drawn |
 | `app/pdf.test.js` | PDF pages in the app: colours, pictures, letters and lines where they should be, without pdf.js |
 | `app/ash.test.js` | Ash View, the 3D view: drawing, handles, walking round, choosing, models, a lost graphics card |
 | `app/pictures.test.js` | The same in the app: added to a screen they become PNG without ffmpeg |
