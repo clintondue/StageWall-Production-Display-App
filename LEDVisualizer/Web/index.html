@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NE4vhm/LkrFB+fww/dp/lfs+ox9JkUTKnX26mu42xZ0=' 'sha256-PofvYeiHlwENzxHsTUi6IAAHTB4qkZquV+z4ltVzDmk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-J70hmB8ZRE0oWhDUEDLslu5vvsuH51NqELByv4CKTKk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -304,17 +304,7 @@ dialog textarea{width:100%;height:260px;background:#0f1218;color:var(--ink);bord
 </dialog>
 <datalist id="pitches"><option value="1.5"><option value="1.95"><option value="2.6"><option value="2.97"><option value="3.91"><option value="4.63"><option value="5.9"><option value="10.4"></datalist>
 
-<script src="vendor/three/three.min.js"></script>
-<script src="vendor/three/OrbitControls.js"></script>
-<script src="vendor/three/TransformControls.js"></script>
-<script src="vendor/three/OBJLoader.js"></script>
-<script>
-/* bundled 3D files missing or blocked: fall back to loading them online */
-if(!window.THREE||!THREE.OrbitControls||!THREE.TransformControls||!THREE.OBJLoader){
-  var b='https://cdn.jsdelivr.net/npm/three@0.128.0/';
-  document.write(['build/three.min.js','examples/js/controls/OrbitControls.js','examples/js/controls/TransformControls.js','examples/js/loaders/OBJLoader.js'].map(function(f){return '<script src="'+b+f+'"><\/script>'}).join(''));
-}
-</script>
+<script src="ash.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -404,7 +394,7 @@ let MS=new Set(),MANY=false;
 const selSet=()=>{const L=MS.size>1&&MS.has(state.sel)?state.screens.filter(s=>MS.has(s.id)):[];if(L.length>1)return L;const s=cur();return s?[s]:[]};
 const byId=id=>state.screens.find(s=>s.id===id);
 
-/* ---------- three.js scene ---------- */
+/* ---------- the stage in 3D: Ash View (ash.js) ---------- */
 const vp=$('vp');
 // Some Macs hand out a WebGL context that is already lost, especially right at startup.
 // Try WebGL 2, then WebGL 1, then without antialiasing; if all fail, reload and try again.
@@ -416,7 +406,7 @@ function makeRenderer(){
       const gl=c.getContext(kind,{alpha:false,antialias:aa,depth:true,stencil:true,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:false});
       if(!gl){why.push(kind+': not available');continue}
       if(gl.isContextLost()||!gl.getShaderPrecisionFormat(gl.VERTEX_SHADER,gl.HIGH_FLOAT)){why.push(kind+(aa?'':' (no antialias)')+': context lost');continue}
-      return new THREE.WebGLRenderer({canvas:c,context:gl,antialias:aa});
+      return new ASH.WebGLRenderer({canvas:c,context:gl,antialias:aa});
     }catch(e){why.push(kind+': '+(e&&e.message||e))}
   }
   const n=+((location.hash.match(/glretry=(\d)/)||[])[1]||0);
@@ -443,21 +433,21 @@ renderer.domElement.addEventListener('webglcontextlost',e=>e.preventDefault());
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 vp.appendChild(renderer.domElement);
 $('loading').remove();
-const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x0b0d12);
-scene.fog=new THREE.Fog(0x0b0d12,40,120);
-const camera=new THREE.PerspectiveCamera(45,1,0.05,500);
+const scene=new ASH.Scene();
+scene.background=new ASH.Color(0x0b0d12);
+scene.fog=new ASH.Fog(0x0b0d12,40,120);
+const camera=new ASH.PerspectiveCamera(45,1,0.05,500);
 camera.position.set(0,4,24);
-const orbit=new THREE.OrbitControls(camera,renderer.domElement);
+const orbit=new ASH.OrbitControls(camera,renderer.domElement);
 orbit.target.set(0,3.5,-1);orbit.enableDamping=true;orbit.update();
-scene.add(new THREE.HemisphereLight(0x8899bb,0x101010,0.55));
-const dl=new THREE.DirectionalLight(0xffffff,0.5);dl.position.set(5,12,10);scene.add(dl);
+scene.add(new ASH.HemisphereLight(0x8899bb,0x101010,0.55));
+const dl=new ASH.DirectionalLight(0xffffff,0.5);dl.position.set(5,12,10);scene.add(dl);
 
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshStandardMaterial({color:0x101319,roughness:.95}));
+const ground=new ASH.Mesh(new ASH.PlaneGeometry(400,400),new ASH.MeshStandardMaterial({color:0x101319,roughness:.95}));
 ground.rotation.x=-Math.PI/2;scene.add(ground);
-const grid=new THREE.GridHelper(80,80,0x2a3142,0x181c26);grid.position.y=.003;scene.add(grid);
+const grid=new ASH.GridHelper(80,80,0x2a3142,0x181c26);grid.position.y=.003;scene.add(grid);
 
-const people=new THREE.Group();scene.add(people);
+const people=new ASH.Group();scene.add(people);
 /* people for scale: jointed low-poly figures, one InstancedMesh per body part so a full crowd stays cheap.
    The audience either stands (concert) or sits in rows of seats (theatre); performers always stand. */
 let peopleMode=null;
@@ -465,22 +455,22 @@ const seatRows=()=>Math.max(1,Math.min(50,Math.round(state?.seatRows||13))),seat
 const seatSX=()=>Math.max(.5,Math.min(2,+(state?.seatSX||.6))),seatSZ=()=>Math.max(.7,Math.min(3,+(state?.seatSZ||.95)));
 const peopleKey=()=>(state?.audience||'stand')==='seat'?`seat|${seatRows()}|${seatCols()}|${seatSX()}|${seatSZ()}`:'stand';
 const PG={
-  shoe:new THREE.BoxGeometry(.11,.08,.27),
-  leg:new THREE.CylinderGeometry(.075,.06,.82,8),
-  thigh:new THREE.CylinderGeometry(.08,.07,.46,8),
-  shin:new THREE.CylinderGeometry(.065,.055,.46,8),
-  hip:new THREE.BoxGeometry(.36,.18,.22),
-  torso:new THREE.CylinderGeometry(.2,.165,.56,10),
-  neck:new THREE.CylinderGeometry(.05,.055,.1,8),
-  head:new THREE.SphereGeometry(.11,12,10),
-  hair:new THREE.SphereGeometry(.117,12,8,0,Math.PI*2,0,Math.PI*.55),
-  arm:new THREE.CylinderGeometry(.055,.045,.62,8).translate(0,-.31,0),
-  hand:new THREE.SphereGeometry(.05,8,6).translate(0,-.66,0),
-  seat:new THREE.BoxGeometry(.5,.08,.46),
-  back:new THREE.BoxGeometry(.5,.55,.06),
-  side:new THREE.BoxGeometry(.05,.62,.5)
+  shoe:new ASH.BoxGeometry(.11,.08,.27),
+  leg:new ASH.CylinderGeometry(.075,.06,.82,8),
+  thigh:new ASH.CylinderGeometry(.08,.07,.46,8),
+  shin:new ASH.CylinderGeometry(.065,.055,.46,8),
+  hip:new ASH.BoxGeometry(.36,.18,.22),
+  torso:new ASH.CylinderGeometry(.2,.165,.56,10),
+  neck:new ASH.CylinderGeometry(.05,.055,.1,8),
+  head:new ASH.SphereGeometry(.11,12,10),
+  hair:new ASH.SphereGeometry(.117,12,8,0,Math.PI*2,0,Math.PI*.55),
+  arm:new ASH.CylinderGeometry(.055,.045,.62,8).translate(0,-.31,0),
+  hand:new ASH.SphereGeometry(.05,8,6).translate(0,-.66,0),
+  seat:new ASH.BoxGeometry(.5,.08,.46),
+  back:new ASH.BoxGeometry(.5,.55,.06),
+  side:new ASH.BoxGeometry(.05,.62,.5)
 };
-const peopleMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85,metalness:0});
+const peopleMat=new ASH.MeshStandardMaterial({color:0xffffff,roughness:.85,metalness:0});
 function buildPeople(mode){
   peopleMode=peopleKey();
   for(const c of [...people.children]){people.remove(c);if(c.isInstancedMesh)c.dispose?.()}
@@ -507,8 +497,8 @@ function buildPeople(mode){
     }
   }
   const N=crowd.length,meshes={};
-  for(const k in PG){meshes[k]=new THREE.InstancedMesh(PG[k],peopleMat,N*2);meshes[k].userData.n=0}
-  const M=new THREE.Matrix4(),L=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),P=new THREE.Vector3(),Sc=new THREE.Vector3(),C=new THREE.Color(),W=new THREE.Matrix4();
+  for(const k in PG){meshes[k]=new ASH.InstancedMesh(PG[k],peopleMat,N*2);meshes[k].userData.n=0}
+  const M=new ASH.Matrix4(),L=new ASH.Matrix4(),q=new ASH.Quaternion(),e=new ASH.Euler(),P=new ASH.Vector3(),Sc=new ASH.Vector3(),C=new ASH.Color(),W=new ASH.Matrix4();
   const put=(k,x,y,z,rx,ry,rz,sx,sy,sz,col)=>{e.set(rx,ry,rz);q.setFromEuler(e);L.compose(P.set(x,y,z),q,Sc.set(sx,sy,sz));const m=meshes[k],i=m.userData.n++;m.setMatrixAt(i,W.multiplyMatrices(M,L));m.setColorAt(i,C.set(col))};
   crowd.forEach(p=>{
     if(p.chair){
@@ -543,17 +533,17 @@ function buildPeople(mode){
   });
   for(const k in meshes){const m=meshes[k];m.count=m.userData.n;if(!m.count){m.dispose?.();continue}m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;people.add(m)}
   // a cool back light from the stage outlines the crowd like show lighting
-  const rim=new THREE.DirectionalLight(0x7aa2ff,.55);rim.position.set(0,7,-12);people.add(rim);
+  const rim=new ASH.DirectionalLight(0x7aa2ff,.55);rim.position.set(0,7,-12);people.add(rim);
 }
 buildPeople('stand');
 
 /* ---------- content canvas (the output feed raster) ---------- */
 const cc=document.createElement('canvas'),cx0=cc.getContext('2d');let cx=cx0;
 const sp=document.createElement('canvas'),spx=sp.getContext('2d');
-const tex=new THREE.CanvasTexture(cc);
-tex.minFilter=THREE.LinearFilter;tex.magFilter=THREE.LinearFilter;tex.generateMipmaps=false;
+const tex=new ASH.CanvasTexture(cc);
+tex.minFilter=ASH.LinearFilter;tex.magFilter=ASH.LinearFilter;tex.generateMipmaps=false;
 const pcv=document.createElement('canvas'),pcx=pcv.getContext('2d');pcv.width=pcv.height=2;
-const prevTex=new THREE.CanvasTexture(pcv);prevTex.minFilter=THREE.LinearFilter;prevTex.generateMipmaps=false;
+const prevTex=new ASH.CanvasTexture(pcv);prevTex.minFilter=ASH.LinearFilter;prevTex.generateMipmaps=false;
 let prev=null,holdNext=false;
 let S=1,AW=1,AH=1,atlasKey='';const atlas=new Map();
 // screens' pixels are packed automatically into one internal texture
@@ -595,11 +585,11 @@ void main(){
   col*=1.0-seam*0.45*led;
   gl_FragColor=vec4(col*bright,1.0);
 }`;
-const makeMat=()=>new THREE.ShaderMaterial({uniforms:{map:{value:tex},pmap:{value:prevTex},prect:{value:new THREE.Vector4()},fade:{value:1},rect:{value:new THREE.Vector4()},res:{value:new THREE.Vector2(1,1)},panels:{value:new THREE.Vector2(1,1)},bright:{value:1},led:{value:1}},vertexShader:VS,fragmentShader:FS,side:THREE.DoubleSide,extensions:{derivatives:true}});
+const makeMat=()=>new ASH.ShaderMaterial({uniforms:{map:{value:tex},pmap:{value:prevTex},prect:{value:new ASH.Vector4()},fade:{value:1},rect:{value:new ASH.Vector4()},res:{value:new ASH.Vector2(1,1)},panels:{value:new ASH.Vector2(1,1)},bright:{value:1},led:{value:1}},vertexShader:VS,fragmentShader:FS,side:ASH.DoubleSide,extensions:{derivatives:true}});
 
 // multi-point curve: each section has its own panel count and angle, so curvature changes along the screen
 function buildMultiGeo(s){
-  const W=mW(s),H=mH(s),pm=s.panW/1000,seg=Math.max(8,s.pw*4),g=new THREE.PlaneGeometry(W,H,seg,1);
+  const W=mW(s),H=mH(s),pm=s.panW/1000,seg=Math.max(8,s.pw*4),g=new ASH.PlaneGeometry(W,H,seg,1);
   const B=[];let acc=0;
   for(const c of s.curves){const L=Math.max(1,Math.round(c.p))*pm;B.push({s1:acc+L,k:rad(Math.max(-180,Math.min(180,+c.a||0)))/L});acc+=L}
   const kAt=t=>{for(const b of B)if(t<b.s1)return b.k;return B[B.length-1].k};
@@ -617,20 +607,20 @@ const canMulti=s=>scrType(s)==='curve';
 function buildGeo(s){
   if(multiCurve(s))return buildMultiGeo(s);
   const W=mW(s),H=mH(s),a=rad(s.curve),seg=Math.abs(a)>1e-4?Math.max(8,s.pw*3):1;
-  const g=new THREE.PlaneGeometry(W,H,seg,1);
+  const g=new ASH.PlaneGeometry(W,H,seg,1);
   if(seg>1){const R=W/a,p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i);p.setX(i,R*Math.sin(x/R));p.setZ(i,R*(1-Math.cos(x/R)))}if(Math.abs(s.curve)>=360)g.translate(0,0,-R);g.computeVertexNormals()}
   return g;
 }
 
-const screenGroup=new THREE.Group();scene.add(screenGroup);
-const modelGroup=new THREE.Group();scene.add(modelGroup);
+const screenGroup=new ASH.Group();scene.add(screenGroup);
+const modelGroup=new ASH.Group();scene.add(modelGroup);
 const models=[];let mid=1;
 const modelById=id=>models.find(m=>m.id===id);
 const UNITS={mm:.001,cm:.01,m:1,in:.0254,ft:.3048};
-const modelMat=new THREE.MeshStandardMaterial({color:0x8a909c,roughness:.7,metalness:.1,side:THREE.DoubleSide});
+const modelMat=new ASH.MeshStandardMaterial({color:0x8a909c,roughness:.7,metalness:.1,side:ASH.DoubleSide});
 const meshes=new Map();
-const box=new THREE.BoxHelper(undefined,0x4f7bff);box.visible=false;scene.add(box);
-const tc=new THREE.TransformControls(camera,renderer.domElement);tc.setSize(.8);scene.add(tc);
+const box=new ASH.BoxHelper(undefined,0x4f7bff);box.visible=false;scene.add(box);
+const tc=new ASH.TransformControls(camera,renderer.domElement);tc.setSize(.8);scene.add(tc);
 tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;msGrab(e.value);if(!e.value)commit()});
 tc.addEventListener('objectChange',()=>{
   const o=tc.object;
@@ -648,7 +638,7 @@ function syncScreens(){
   layoutAtlas();
   for(const s of state.screens){
     let m=meshes.get(s.id);
-    if(!m){m=new THREE.Mesh(new THREE.BufferGeometry(),makeMat());m.userData.id=s.id;m.rotation.order='YXZ';screenGroup.add(m);meshes.set(s.id,m)}
+    if(!m){m=new ASH.Mesh(new ASH.BufferGeometry(),makeMat());m.userData.id=s.id;m.rotation.order='YXZ';screenGroup.add(m);meshes.set(s.id,m)}
     const key=[s.pw,s.ph,s.panW,s.panH,s.curve,multiCurve(s)?JSON.stringify(s.curves):''].join();
     if(m.userData.key!==key){m.geometry.dispose();m.geometry=buildGeo(s);m.userData.key=key}
     m.position.set(s.x,s.y,s.z);m.rotation.set(rad(s.rx),rad(s.ry),rad(s.rz));m.visible=s.vis;
@@ -689,7 +679,7 @@ function testCard(s,i){
   if(h>fs*3){cx.font=`500 ${fs*.42}px Inter,sans-serif`;cx.fillText(`${w}×${h} px · ${s.pitch} mm · ${s.pw}×${s.ph} panels`,x+w/2,y+h/2+fs*.5)}
   cx.textAlign='left';cx.strokeStyle='#fff';cx.lineWidth=4;cx.strokeRect(x+2,y+2,w-4,h-4);
 }
-const wb=new THREE.Box3();
+const wb=new ASH.Box3();
 function drawContent(){drawInto();tex.needsUpdate=true}
 function drawInto(){
   cx.setTransform(S,0,0,S,0,0);if(!(NETP&&adv())){cx.fillStyle='#000';cx.fillRect(0,0,AW,AH)}
@@ -823,7 +813,7 @@ function aoRenderOutputs(g,k){
   finally{g.restore();cx=kc;S=ks}
 }
 // floors and ceilings face up or down and barely show from the front
-function aoIsFlat(s){const m=meshes.get(s.id);if(!m)return false;const n=new THREE.Vector3(0,0,1).applyQuaternion(m.getWorldQuaternion(new THREE.Quaternion()));return Math.abs(n.y)>.7&&Math.abs(s.curve||0)<180}
+function aoIsFlat(s){const m=meshes.get(s.id);if(!m)return false;const n=new ASH.Vector3(0,0,1).applyQuaternion(m.getWorldQuaternion(new ASH.Quaternion()));return Math.abs(n.y)>.7&&Math.abs(s.curve||0)<180}
 // The composition layout: every LED screen at its real pixel size (resW x resH), arranged as the stage is
 // seen from the front. Distances use the finest pixel density, so screens never overlap; floors and
 // ceilings, which can't be seen from the front, sit in a row underneath.
@@ -1250,7 +1240,7 @@ function renderModelProps(md,R){
   <dl id="mcalc" class="calc"></dl>
   <div class="row"><button id="b-mfloor">Sit on floor</button><button id="b-mdel" class="danger">Remove</button></div>`;
   for(const el of R.querySelectorAll('[data-mk]')){const k=el.dataset.mk;if(el.type==='checkbox')el.checked=md[k];else el.value=md[k]}
-  $('b-mfloor').onclick=()=>{md.pivot.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(md.pivot);md.y=+(md.y-bb.min.y).toFixed(3);applyModel(md);renderProps()};
+  $('b-mfloor').onclick=()=>{md.pivot.updateMatrixWorld(true);const bb=new ASH.Box3().setFromObject(md.pivot);md.y=+(md.y-bb.min.y).toFixed(3);applyModel(md);renderProps()};
   $('b-mdel').onclick=()=>askRemoveModel(md);
   renderMCalc(md);
 }
@@ -1263,15 +1253,15 @@ function renderModels(){
   $('mlist').innerHTML=models.map(m=>`<button data-id="${esc(m.id)}" class="${m.id===state.sel?'on':''} ${m.vis?'':'off'}"><i style="background:#8a909c"></i><span>${esc(m.name)}</span><small>OBJ</small></button>`).join('');
 }
 function addModel(name,text){
-  const obj=new THREE.OBJLoader().parse(text);
+  const obj=new ASH.OBJLoader().parse(text);
   let tris=0;
   obj.traverse(o=>{if(o.isMesh){o.material=modelMat;const g=o.geometry;if(!g.attributes.normal)g.computeVertexNormals();tris+=(g.index?g.index.count:g.attributes.position.count)/3}});
-  const bb=new THREE.Box3().setFromObject(obj);
+  const bb=new ASH.Box3().setFromObject(obj);
   if(bb.isEmpty())throw new Error('empty');
-  const size=bb.getSize(new THREE.Vector3()),c=bb.getCenter(new THREE.Vector3());
+  const size=bb.getSize(new ASH.Vector3()),c=bb.getCenter(new ASH.Vector3());
   obj.position.set(-c.x,-bb.min.y,-c.z);
   const max=Math.max(size.x,size.y,size.z);
-  const pivot=new THREE.Group();pivot.add(obj);pivot.rotation.order='YXZ';
+  const pivot=new ASH.Group();pivot.add(obj);pivot.rotation.order='YXZ';
   const m={id:'m'+(mid++),name:name.replace(/\.obj$/i,''),pivot,unit:max>500?'mm':max>60?'cm':'m',scale:1,x:0,y:0,z:0,rx:0,ry:0,rz:0,vis:true,size,tris};
   pivot.userData.model=m.id;modelGroup.add(pivot);models.push(m);applyModel(m);select(m.id);
   return m;
@@ -1507,7 +1497,7 @@ const selHow=e=>e.shiftKey?'to':e.ctrlKey||e.metaKey||MANY?'add':'';
 function manySet(on){MANY=on;const b=$('b-many');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=on?'Done':'Select several';if(!on)select(state.sel)}
 $('b-many').onclick=()=>manySet(!MANY);
 // a screen's own size on the stage, turned and curved as it is
-function msBox(s){const m=meshes.get(s.id),b=new THREE.Box3(),v=new THREE.Vector3(),p=m.geometry.attributes.position;m.updateMatrixWorld(true);for(let i=0;i<p.count;i++)b.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld));return b}
+function msBox(s){const m=meshes.get(s.id),b=new ASH.Box3(),v=new ASH.Vector3(),p=m.geometry.attributes.position;m.updateMatrixWorld(true);for(let i=0;i<p.count;i++)b.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld));return b}
 const mm=v=>Math.round(v*1000)/1000;
 function msDone(){syncScreens();dirty=true;renderList();renderStats();commit()}
 function msMove(d){for(const s of selSet())for(const k of ['x','y','z'])s[k]=mm(s[k]+(d[k]||0));msDone()}
@@ -1543,21 +1533,21 @@ let MG=null;const msB=[];
 function msGrab(on){MG=null;const L=selSet(),m=meshes.get(state.sel);if(!on||L.length<2||!m||tc.object!==m)return;m.updateMatrixWorld(true);
   MG={inv:m.matrixWorld.clone().invert(),turn:tc.getMode()==='rotate',o:L.filter(s=>s.id!==state.sel).map(s=>{const q=meshes.get(s.id);q.updateMatrixWorld(true);return {s,q,m:q.matrixWorld.clone()}})}}
 function msDrag(){if(!MG)return;const m=meshes.get(state.sel);m.updateMatrixWorld(true);const d=m.matrixWorld.clone().multiply(MG.inv);
-  for(const o of MG.o){const p=new THREE.Vector3(),r=new THREE.Quaternion(),z=new THREE.Vector3();d.clone().multiply(o.m).decompose(p,r,z);
+  for(const o of MG.o){const p=new ASH.Vector3(),r=new ASH.Quaternion(),z=new ASH.Vector3();d.clone().multiply(o.m).decompose(p,r,z);
     o.q.position.copy(p);o.s.x=mm(p.x);o.s.y=mm(p.y);o.s.z=mm(p.z);if(MG.turn){o.q.quaternion.copy(r);o.s.rx=+deg(o.q.rotation.x).toFixed(1);o.s.ry=+deg(o.q.rotation.y).toFixed(1);o.s.rz=+deg(o.q.rotation.z).toFixed(1)}}
   msFrames()}
-function msFrames(){const S=selSet(),L=S.length>1?S.filter(s=>s.id!==state.sel):[];while(msB.length<L.length){const b=new THREE.BoxHelper(undefined,0x9db4ff);scene.add(b);msB.push(b)}
+function msFrames(){const S=selSet(),L=S.length>1?S.filter(s=>s.id!==state.sel):[];while(msB.length<L.length){const b=new ASH.BoxHelper(undefined,0x9db4ff);scene.add(b);msB.push(b)}
   msB.forEach((b,i)=>{const m=L[i]&&meshes.get(L[i].id);b.visible=!!(m&&m.visible);if(b.visible)b.setFromObject(m)})}
 
 /* ---------- Stage report ----------
    What a client or a rigging crew needs, as a PDF: pictures of the stage, every screen's size, pixels, place, weight and power, and the pixel maps. */
 function stageShot(){
   const c=renderer.domElement,P=camera.position.clone(),Q=camera.quaternion.clone(),hid=[tc,box,...msB].map(o=>[o,o.visible]);if(!c.width||!c.height)return '';
-  try{hid.forEach(([o])=>{o.visible=false});drawContent();const v=viewOf(new THREE.Vector3(...CAMS.wide));camera.position.copy(v.p);camera.lookAt(v.t);camera.updateMatrixWorld(true);renderer.render(scene,camera);return c.toDataURL('image/jpeg',.88)
+  try{hid.forEach(([o])=>{o.visible=false});drawContent();const v=viewOf(new ASH.Vector3(...CAMS.wide));camera.position.copy(v.p);camera.lookAt(v.t);camera.updateMatrixWorld(true);renderer.render(scene,camera);return c.toDataURL('image/jpeg',.88)
   }finally{camera.position.copy(P);camera.quaternion.copy(Q);camera.updateMatrixWorld(true);hid.forEach(([o,v])=>{o.visible=v});dirty=true}}
 // a drawing to scale, on a grid in metres. h, v: the axes across and up the page; the numbers are those in the tables
 function stageDraw(h,v,flip,title){
-  const L=state.screens,P=L.map(s=>{const m=meshes.get(s.id),g=m.geometry,p=g.attributes.position,t=new THREE.Vector3(),a=[];m.updateMatrixWorld(true);for(let i=0;i<p.count;i++){t.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);a.push([t[h],flip*t[v]])}return {a,ix:g.index?g.index.array:a.map((_,i)=>i)}});
+  const L=state.screens,P=L.map(s=>{const m=meshes.get(s.id),g=m.geometry,p=g.attributes.position,t=new ASH.Vector3(),a=[];m.updateMatrixWorld(true);for(let i=0;i<p.count;i++){t.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);a.push([t[h],flip*t[v]])}return {a,ix:g.index?g.index.array:a.map((_,i)=>i)}});
   let x0=1e9,x1=-1e9,y0=v==='y'?0:1e9,y1=v==='y'?0:-1e9;for(const {a} of P)for(const [x,y] of a){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
   const w=x1-x0,d=y1-y0,big=Math.max(w,d),st=big>60?10:big>25?5:1,f=n=>+n.toFixed(3),fs=Math.max(w,d*1.3)/42+.12;
   x0=Math.floor((x0-fs)/st)*st;x1=Math.ceil((x1+fs)/st)*st;y0=Math.floor((y0-fs)/st)*st;y1=Math.ceil((y1+fs)/st)*st;
@@ -1900,26 +1890,26 @@ const CAMS={foh:[0,.12,1],wide:[.62,.42,.66],side:[1,.1,.04],top:[0,1,.002]};
 let tw=null;
 // from where, and at what, the camera sees all that is on the stage
 function viewOf(dir){
-  const bb=new THREE.Box3();
+  const bb=new ASH.Box3();
   state.screens.forEach(s=>{const m=meshes.get(s.id);if(m&&s.vis)bb.expandByObject(m)});
   models.forEach(m=>{if(m.vis)bb.expandByObject(m.pivot)});
-  if(bb.isEmpty())bb.set(new THREE.Vector3(-5,0,-5),new THREE.Vector3(5,5,5));
+  if(bb.isEmpty())bb.set(new ASH.Vector3(-5,0,-5),new ASH.Vector3(5,5,5));
   if(!dir){dir=camera.position.clone().sub(orbit.target);if(dir.lengthSq()<1e-6)dir.set(0,.12,1)}
-  const d=dir.clone().normalize(),c=bb.getCenter(new THREE.Vector3());
-  const up=Math.abs(d.y)>.99?new THREE.Vector3(0,0,-1):new THREE.Vector3(0,1,0);
-  const rx=new THREE.Vector3().crossVectors(up,d).normalize(),ry=new THREE.Vector3().crossVectors(d,rx);
+  const d=dir.clone().normalize(),c=bb.getCenter(new ASH.Vector3());
+  const up=Math.abs(d.y)>.99?new ASH.Vector3(0,0,-1):new ASH.Vector3(0,1,0);
+  const rx=new ASH.Vector3().crossVectors(up,d).normalize(),ry=new ASH.Vector3().crossVectors(d,rx);
   const tv=Math.tan(rad(camera.fov/2)),th=tv*camera.aspect;let dist=1;
-  for(let i=0;i<8;i++){const p=new THREE.Vector3(i&1?bb.max.x:bb.min.x,i&2?bb.max.y:bb.min.y,i&4?bb.max.z:bb.min.z).sub(c);
+  for(let i=0;i<8;i++){const p=new ASH.Vector3(i&1?bb.max.x:bb.min.x,i&2?bb.max.y:bb.min.y,i&4?bb.max.z:bb.min.z).sub(c);
     const z=p.dot(d);dist=Math.max(dist,z+Math.abs(p.dot(rx))/th,z+Math.abs(p.dot(ry))/tv)}
   dist*=1.08;
   return {p:c.clone().addScaledVector(d,dist),t:c};
 }
 function fitView(dir){const v=viewOf(dir);tw={p0:camera.position.clone(),t0:orbit.target.clone(),p1:v.p,t1:v.t,s:performance.now()}}
-$('cam').onchange=e=>{const v=e.target.value;e.target.value='';if(v==='fit')fitView();else if(CAMS[v])fitView(new THREE.Vector3(...CAMS[v]))};
+$('cam').onchange=e=>{const v=e.target.value;e.target.value='';if(v==='fit')fitView();else if(CAMS[v])fitView(new ASH.Vector3(...CAMS[v]))};
 addEventListener('keydown',e=>{if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey&&!e.target.closest('input,textarea,select,dialog'))fitView()});
 
 /* picking */
-const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();let down=null;
+const ray=new ASH.Raycaster(),ndc=new ASH.Vector2();let down=null;
 renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
 renderer.domElement.addEventListener('pointerup',e=>{
   if(!down)return;const d=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;
@@ -2113,7 +2103,7 @@ function newProject(){
   clearAllMedia();inspAudio=false;
   uid=1;load(blankShow());commit();
   lastName='';T=0;playing=true;$('b-play').textContent='❚❚';
-  fitView(new THREE.Vector3(...CAMS.foh));toast('New project');
+  fitView(new ASH.Vector3(...CAMS.foh));toast('New project');
 }
 $('b-new').onclick=()=>$('nw').showModal();
 $('nw-x').onclick=()=>$('nw').close();
@@ -2427,7 +2417,7 @@ async function demoOpen(){
   let fresh=false;if(await PRJAPI.demoHas()){const a=await swAsk({title:'Open the demo show',text:'You have opened the demo show before. Go on with your copy, or start again with a new one? Your copy stays in Documents/StageWall.',ok:'Open My Copy',extra:'Start Again',extraV:'again',cancel:'Cancel'});if(!a)return;fresh=a==='again'}
   const f=await PRJAPI.demo(fresh);if(!f||f.error){toast((f&&f.error)||'The demo show couldn\'t be opened',1);return}
   if(!await prjLeave())return;const rd=await PRJAPI.read(f.file);if(!rd||rd.error){toast('The demo show couldn\'t be opened');return}
-  await prjOpenRead(rd);playing=true;$('b-play').textContent='❚❚';syncVideos();fitView(new THREE.Vector3(...CAMS.foh));
+  await prjOpenRead(rd);playing=true;$('b-play').textContent='❚❚';syncVideos();fitView(new ASH.Vector3(...CAMS.foh));
   toast('Demo show: press 1, 2 or 3 to change the scene, Space to pause, and drag to look around')}
 function welcomeOpen(){
   const d=document.createElement('dialog');d.id='welcome';d.style.width='min(520px,92vw)';
@@ -3803,6 +3793,18 @@ async function slLib(){
   const b=new URL('vendor/pdf/',location.href).href,mod=async n=>URL.createObjectURL(new Blob([await (await fetch(b+n)).text()],{type:'text/javascript'}));
   const P=await import(await mod('pdf.min.mjs'));P.GlobalWorkerOptions.workerPort=new Worker(await mod('pdf.worker.min.mjs'),{type:'module'});
   return SL.lib={P,b}}
+// the pages of a PDF as PNG pictures, by our own reader (pdf.mjs, a worker). What it can't do goes to pdf.js, and is written down: until that list stays empty, pdf.js can't go
+async function pdfPages(name,data){
+  let w=null,old=null;const need=e=>{console.warn('pdf.js was needed for '+name+': '+e.message);const n=window.stagewall&&window.stagewall.slides&&window.stagewall.slides.needed;if(n)n({name,why:e.message})};
+  const ask=(m,most)=>new Promise((yes,no)=>{const t=setTimeout(()=>no(new Error('too slow')),most);w.onmessage=e=>{clearTimeout(t);const d=e.data;if(d.err)no(Object.assign(new Error(d.err),{locked:d.locked}));else yes(d)};w.onerror=e=>{clearTimeout(t);no(new Error(e.message||'the reader stopped'))};w.postMessage(m)});
+  const was=async()=>{if(!old){const {P,b}=await slLib();old=P.getDocument({data:data.slice(),isEvalSupported:false,cMapUrl:b+'cmaps/',cMapPacked:true,standardFontDataUrl:b+'standard_fonts/',verbosity:0})}try{return await old.promise}catch(e){throw new Error(e&&e.name==='PasswordException'?'it\'s protected with a password. Save a copy without one':'this PDF can\'t be read')}};
+  const D={pages:0,close(){if(w)w.terminate();if(old)old.destroy()},
+    async png(i,{W,H,most,clear}){if(w)try{return (await ask({page:i,W,H,most,clear},60000)).png}catch(e){need(e);if(e.message==='too slow'||e.message==='the reader stopped'){w.terminate();w=null}}
+      const pg=await (await was()).getPage(i),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(W/v.width,H/v.height,most||Infinity)}),c=document.createElement('canvas');c.width=Math.max(1,Math.round(vp.width));c.height=Math.max(1,Math.round(vp.height));
+      // (hidden or minimized, Chromium stops the frames that pdf.js waits for between steps; printing doesn't wait)
+      await pg.render({canvasContext:c.getContext('2d',{alpha:!!clear}),viewport:vp,background:clear?'rgba(0,0,0,0)':'#ffffff',intent:document.hidden?'print':'display'}).promise;pg.cleanup();const f=await new Promise(r=>c.toBlob(r,'image/png'));c.width=c.height=0;if(!f)throw new Error('page '+i+' couldn\'t be drawn');return f.arrayBuffer()}};
+  try{w=new Worker(new URL('pdf.mjs',document.baseURI),{type:'module',name:'pdf'});D.pages=(await ask({open:data.slice()},30000)).pages}catch(e){if(w)w.terminate();w=null;if(e.locked)throw e;need(e);D.pages=(await was()).numPages}
+  return D}
 function slSay(t){const h=$('hud');clearTimeout(toast.t);h.textContent=t}
 // add a file to a screen: as a new layer, or in the layer l
 function slLoad(s,l,file,still,cid=state.active){
@@ -3821,10 +3823,8 @@ async function slRun(cid,sid,lid,file){
   if(/\.pdf$/i.test(file.name))data=new Uint8Array(await file.arrayBuffer());
   else{
     const r=await slConvert(file,'pdf');data=r.data;rough=r.rough}
-  slSay('Opening '+file.name+'…');const {P,b}=await slLib();
-  const task=P.getDocument({data,isEvalSupported:false,cMapUrl:b+'cmaps/',cMapPacked:true,standardFontDataUrl:b+'standard_fonts/',verbosity:0});let doc;
-  try{doc=await task.promise}catch(e){throw new Error(e&&e.name==='PasswordException'?'it\'s protected with a password. Save a copy without one':'this PDF can\'t be read')}
-  let K=null;const files=[],n=Math.min(doc.numPages,1000),stem=file.name.replace(/\.[^.]+$/,'');
+  slSay('Opening '+file.name+'…');const doc=await pdfPages(file.name,data);
+  let K=null;const files=[],n=Math.min(doc.pages,1000),stem=file.name.replace(/\.[^.]+$/,'');
   try{
     // the file itself is kept in the project's pdf, ppt or keynote folder, and its pages in a folder beside it
     const kind=/\.pdf$/i.test(file.name)?'pdf':/\.key$/i.test(file.name)?'keynote':'ppt',src=api.filePath?api.filePath(file):'';
@@ -3832,14 +3832,10 @@ async function slRun(cid,sid,lid,file){
     const s0=byId(sid)||{},W=Math.min(8192,Math.max(1920,s0.id?resW(s0):1920)),H=Math.min(8192,Math.max(1080,s0.id?resH(s0):1080));
     for(let i=1;i<=n;i++){
       slSay(`${file.name}: page ${i} of ${n}`);
-      const pg=await doc.getPage(i),v=pg.getViewport({scale:1}),k=Math.min(W/v.width,H/v.height),vp=pg.getViewport({scale:k}),c=document.createElement('canvas');
-      c.width=Math.max(1,Math.round(vp.width));c.height=Math.max(1,Math.round(vp.height));
-      // (hidden or minimized, Chromium stops the frames that pdf.js waits for between steps; printing doesn't wait)
-      await pg.render({canvasContext:c.getContext('2d',{alpha:false}),viewport:vp,background:'#ffffff',intent:document.hidden?'print':'display'}).promise;pg.cleanup();
-      const png=await new Promise(r=>c.toBlob(r,'image/png'));c.width=c.height=0;if(!png)throw new Error('page '+i+' couldn\'t be drawn');
-      const r=await api.convert.png(stem+' '+String(i).padStart(String(n).length<2?2:String(n).length,'0'),await png.arrayBuffer(),K.sub);if(!r||!r.ok)throw new Error(r&&r.error||'the pages couldn\'t be saved');
+      const png=await doc.png(i,{W,H});
+      const r=await api.convert.png(stem+' '+String(i).padStart(String(n).length<2?2:String(n).length,'0'),png,K.sub);if(!r||!r.ok)throw new Error(r&&r.error||'the pages couldn\'t be saved');
       const f=mcFile(r,null,{kind:'image'});f.__sub=K.sub;if(i===1&&!K.prj)f.__deck={rel:K.rel,src:K.path};files.push(f)}
-  }finally{task.destroy()}
+  }finally{doc.close()}
   // the scenario it was added to may not be the open one any more
   const c=state.scenarios.find(x=>x.id===cid),open=cid===state.active,S=c&&(open?state.screens:c.snap&&c.snap.screens||[]).find(x=>x.id===sid);if(!S)return;
   S.layers=Array.isArray(S.layers)?S.layers:[];let L=lid&&S.layers.find(x=>x.id===lid);if(lid&&!L)return;
@@ -4497,7 +4493,7 @@ function knBox(E,n){const P=E.filter(e=>e.points&&e.points.length);if(P.length<4
 function knFont(n){const m=/^\.?([^-]+)(?:-(.+))?$/.exec(n)||[,n,''],s=m[2]||'',K={HelveticaNeue:'Helvetica Neue',SFPro:'SF Pro',SFProDisplay:'SF Pro Display',SFProText:'SF Pro Text',ArialMT:'Arial',TimesNewRomanPSMT:'Times New Roman',TimesNewRomanPS:'Times New Roman',CourierNewPSMT:'Courier New',GillSans:'Gill Sans',AvenirNext:'Avenir Next',AvenirNextCondensed:'Avenir Next Condensed',DINAlternate:'DIN Alternate',DINCondensed:'DIN Condensed',TrebuchetMS:'Trebuchet MS',ComicSansMS:'Comic Sans MS',BodoniSvtyTwoITCTT:'Bodoni 72',PingFangSC:'PingFang SC'};
   let f=K[m[1]]||(/\s/.test(m[1])?m[1]:m[1].replace(/MT$|PS$/,'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2')),b=/bold|heavy|black/i.test(s)&&!/semi|demi/i.test(s)||/demibold|semibold/i.test(s),i=/italic|oblique/i.test(s);const x=/(UltraLight|Thin|Light|Medium|Condensed)/i.exec(s);if(x&&!b&&/^(Helvetica Neue|Avenir Next|SF Pro|Gill Sans)/.test(f))f+=' '+x[1];return {n:f,b,i}}
 async function knImage(b,name){try{const u=URL.createObjectURL(new Blob([b],{type:/\.svg$/i.test(name)?'image/svg+xml':''})),i=new Image();i.src=u;await i.decode();const c=document.createElement('canvas'),k=Math.min(1,4096/Math.max(i.naturalWidth,i.naturalHeight,1));c.width=Math.max(1,i.naturalWidth*k);c.height=Math.max(1,i.naturalHeight*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);return new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer())}catch(e){return null}}
-async function knPdf(b){try{const {P,b:u}=await slLib(),d=await P.getDocument({data:b.slice(),isEvalSupported:false,cMapUrl:u+'cmaps/',cMapPacked:true,standardFontDataUrl:u+'standard_fonts/',verbosity:0}).promise,pg=await d.getPage(1),v=pg.getViewport({scale:1}),k=Math.min(6,2400/Math.max(v.width,v.height)),vp=pg.getViewport({scale:k}),c=document.createElement('canvas');c.width=Math.max(1,vp.width);c.height=Math.max(1,vp.height);await pg.render({canvasContext:c.getContext('2d'),viewport:vp,background:'rgba(0,0,0,0)'}).promise;d.destroy?.();return new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer())}catch(e){return null}}
+async function knPdf(b){let d=null;try{d=await pdfPages('a picture in a Keynote file',b);return new Uint8Array(await d.png(1,{W:2400,H:2400,most:6,clear:true}))}catch(e){return null}finally{if(d)d.close()}}
 /* transitions */
 const KN_DIR={11:'r',12:'l',13:'d',14:'u'}; // from the left: it moves right
 // transitions that StageWall draws like Keynote, or nearly; the others are a fade, and the layer says so
@@ -7361,7 +7357,7 @@ function ndoOpen(){const d=toolDlg('ndo-dlg',680);ndoUi();
 if(!NETP&&ndiOn())setTimeout(()=>{for(const o of NDO.L)if(o.on)ndoStart(o)},4000);
 
 /* resize & loop */
-const vpBox=$('vp'),ro=new ResizeObserver(()=>{const w=vpBox.clientWidth,h=vpBox.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(needFit&&state){needFit=false;fitView(new THREE.Vector3(...CAMS.foh));tw.s=-1e4}});
+const vpBox=$('vp'),ro=new ResizeObserver(()=>{const w=vpBox.clientWidth,h=vpBox.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(needFit&&state){needFit=false;fitView(new ASH.Vector3(...CAMS.foh));tw.s=-1e4}});
 let needFit=true;
 ro.observe(vpw);ro.observe(vpBox);
 let last=performance.now(),lastTc=0;

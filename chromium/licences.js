@@ -22,7 +22,7 @@ function listHtml(md) {
 function texts({ dir, res, exe }) {
   const L = [], v = path.join(dir, 'web', 'vendor'), bin = path.join(dir, 'bin'), first = (...f) => f.find((x) => fs.existsSync(x)), add = (t, f) => { if (f && fs.existsSync(f)) L.push([t, f]); };
   add('Electron', first(path.join(res, 'electron-LICENSE.txt'), path.join(exe, 'LICENSE.electron.txt'), path.join(exe, 'LICENSE')));
-  add('three.js', path.join(v, 'three', 'LICENSE')); add('PDF.js', path.join(v, 'pdf', 'LICENSE')); add('PDF.js: character maps by Adobe', path.join(v, 'pdf', 'cmaps', 'LICENSE'));
+  add('PDF.js', path.join(v, 'pdf', 'LICENSE')); add('PDF.js: character maps by Adobe', path.join(v, 'pdf', 'cmaps', 'LICENSE'));
   add('Foxit fonts', path.join(v, 'pdf', 'standard_fonts', 'LICENSE_FOXIT')); add('Liberation fonts', path.join(v, 'pdf', 'standard_fonts', 'LICENSE_LIBERATION'));
   add('Inter', path.join(v, 'fonts', 'LICENSE-Inter')); add('Space Grotesk', path.join(v, 'fonts', 'LICENSE-SpaceGrotesk'));
   add('FFmpeg, and the libraries in it', path.join(bin, 'ffmpeg-LICENSE.txt'));

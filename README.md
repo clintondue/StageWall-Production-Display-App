@@ -611,10 +611,6 @@ The app's page is `LEDVisualizer/Web/index.html`, built from the same page as St
 
 | Web version | StageWall Production |
 |---|---|
-| `https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js` | `vendor/three/three.min.js` |
-| `…/examples/js/controls/OrbitControls.js` | `vendor/three/OrbitControls.js` |
-| `…/examples/js/controls/TransformControls.js` | `vendor/three/TransformControls.js` |
-| `…/examples/js/loaders/OBJLoader.js` | `vendor/three/OBJLoader.js` |
 | Google Fonts stylesheet link | `vendor/fonts/fonts.css` |
 
 ### Testing on real hardware
@@ -652,7 +648,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   player.js                    StageWall's presentation player (drives LibreOffice's slide engine)
 downloads/                     The public downloads page, and what is copied there with each release
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
-LEDVisualizer/Web/             The app's page (index.html), its reader of Keynote files (keynote.mjs), three.js, pdf.js and fonts
+LEDVisualizer/Web/             The app's page (index.html), its reader of Keynote files (keynote.mjs), the 3D view (Ash View, ash.js), the reader of PDF files (pdf.mjs, pdffonts.mjs, jbig2.mjs; pdf.js as its backup) and fonts
 LEDVisualizer/                 Also the app's icon, its version for the Mac (Info.plist), and happy.c (HAP-py), the page's HAP decoder
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg

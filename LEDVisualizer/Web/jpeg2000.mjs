@@ -6,7 +6,7 @@ const QE = [0x5601, 1, 1, 1, 0x3401, 2, 6, 0, 0x1801, 3, 9, 0, 0x0AC1, 4, 12, 0,
 const up = (a, b) => Math.ceil(a / b), up2 = (a, n) => Math.ceil(a / 2 ** n), down2 = (a, n) => Math.floor(a / 2 ** n);
 
 // the arithmetic decoder
-class MQ {
+export class MQ {
   constructor() { this.I = new Uint8Array(19); this.M = new Uint8Array(19); this.reset(); }
   reset() { this.I.fill(0); this.M.fill(0); this.I[0] = 4; this.I[17] = 3; this.I[18] = 46; }
   start(b, p, e) { this.b = b; this.p = p; this.e = e; this.c = (p < e ? b[p] : 255) << 16; this.ct = 0; this.more(); this.c <<= 7; this.ct -= 7; this.a = 0x8000; }
@@ -53,7 +53,7 @@ class Tree {
   read(x, y, most, bit) { let low = 0; for (let l = this.L.length - 1; l >= 0; l--) { const T = this.L[l], i = (y >> l) * T.w + (x >> l); if (T.v[i] < low) T.v[i] = low; while (!T.done[i] && T.v[i] < most) if (bit()) T.done[i] = 1; else T.v[i]++; low = T.v[i]; } const T = this.L[0], i = y * T.w + x; return T.done[i] ? T.v[i] : Infinity; }
 }
 
-export function jpeg2000(b) {
+export function jpeg2000(b, plain) { // plain: its numbers, without its own list of colours
   const V = new DataView(b.buffer, b.byteOffset, b.byteLength), u16 = (p) => V.getUint16(p), u32 = (p) => V.getUint32(p); let p = 0, cs = 0, pal = null, cmap = null, cdef = null;
   if (u32(0) === 12 || u32(4) === 0x6a502020) { let at = -1; const walk = (q, e) => { while (q + 8 <= e) { let n = u32(q); const t = u32(q + 4); let h = 8; if (n === 1) { n = u32(q + 8) * 2 ** 32 + u32(q + 12); h = 16; } if (n === 0) n = e - q; if (n < h || q + n > e) n = e - q; const o = q + h;
     if (t === 0x6a703263 && at < 0) at = o; else if (t === 0x6a703268) walk(o, q + n); else if (t === 0x636f6c72 && b[o] === 1 && !cs) cs = u32(o + 3); else if (t === 0x70636c72) { const c = u16(o), k = b[o + 2], B = [...b.subarray(o + 3, o + 3 + k)]; let r = o + 3 + k; pal = { k, B, T: [] }; for (let i = 0; i < c; i++) for (let j = 0; j < k; j++) { const two = (B[j] & 127) > 7; pal.T.push(two ? u16(r) : b[r]); r += two ? 2 : 1; } } else if (t === 0x636d6170) { cmap = []; for (let r = o; r + 4 <= q + n; r += 4) cmap.push([u16(r), b[r + 2], b[r + 3]]); } else if (t === 0x63646566) { cdef = []; for (let i = 0, r = o + 2; i < u16(o); i++, r += 6) cdef.push([u16(r), u16(r + 2), u16(r + 4)]); }
@@ -109,10 +109,10 @@ export function jpeg2000(b) {
   }
   // numbers of the colours → RGBA
   let ch = out.map((o, i) => ({ o, bits: Q.c[i].bits, neg: Q.c[i].neg, dx: Q.c[i].dx, dy: Q.c[i].dy })); const take = (c, x, y) => { const o = c.o, a = Math.max(0, Math.min(o.w - 1, Math.floor((x + Q.XO) / c.dx) - o.x0)), e = Math.max(0, Math.min(o.h - 1, Math.floor((y + Q.YO) / c.dy) - o.y0)); return o.d[e * o.w + a] + (c.neg ? 0 : 2 ** (c.bits - 1)); };
-  const get = pal && cmap ? cmap.map(([c, m, k]) => { const most = 2 ** ((pal.B[k] & 127) + 1) - 1, n = pal.T.length / pal.k; return m ? (x, y) => pal.T[Math.max(0, Math.min(n - 1, Math.round(take(ch[c], x, y)))) * pal.k + k] * 255 / most : (x, y) => take(ch[c], x, y) * 255 / (2 ** ch[c].bits - 1); }) : ch.map((c) => { const k = 255 / (2 ** c.bits - 1), add = c.neg ? 2 ** (c.bits - 1) : 0; return (x, y) => (take(c, x, y) + add) * k; });
+  const get = pal && cmap && !plain ? cmap.map(([c, m, k]) => { const most = 2 ** ((pal.B[k] & 127) + 1) - 1, n = pal.T.length / pal.k; return m ? (x, y) => pal.T[Math.max(0, Math.min(n - 1, Math.round(take(ch[c], x, y)))) * pal.k + k] * 255 / most : (x, y) => take(ch[c], x, y) * 255 / (2 ** ch[c].bits - 1); }) : ch.map((c) => { const k = 255 / (2 ** c.bits - 1), add = c.neg ? 2 ** (c.bits - 1) : 0; return (x, y) => (take(c, x, y) + add) * k; });
   let order = get.map((_, i) => i), al = -1; if (cdef) { for (const [n, ty, as] of cdef) if (ty === 1 && n < get.length) al = n; else if (ty === 0 && as && as <= 3) order[as - 1] = n; } else if (get.length === 4 || get.length === 2) al = get.length - 1; const grey = get.length < 3, d = new Uint8ClampedArray(w * h * 4), yuv = cs === 18;
   for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { let r = get[order[0]](x, y), g = grey ? r : get[order[1]](x, y), e = grey ? r : get[order[2]](x, y); if (yuv && !grey) { const u = g - 128, v = e - 128; e = r + 1.772 * u; g = r - .344136 * u - .714136 * v; r += 1.402 * v; } d[o] = r; d[o + 1] = g; d[o + 2] = e; d[o + 3] = al >= 0 ? get[al](x, y) : 255; }
-  return { w, h, d };
+  return { w, h, d, most: 2 ** Q.c[0].bits - 1 };
 }
 // one size and its three kinds of details → the next larger size
 function join(a, R, whole) {

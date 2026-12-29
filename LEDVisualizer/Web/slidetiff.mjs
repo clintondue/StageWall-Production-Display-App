@@ -49,23 +49,23 @@ const BLACK = '0000110111 010 11 10 011 0011 0010 00011 000101 000100 0000100 00
 const MORE = '00000001000 00000001100 00000001101 000000010010 000000010011 000000010100 000000010101 000000010110 000000010111 000000011100 000000011101 000000011110 000000011111';
 const tree = (q, more = 1) => { const M = new Map(), put = (c, v) => M.set(c.length << 14 | parseInt(c, 2), v); q.split(' ').forEach((c, i) => put(c, i < 64 ? i : (i - 63) * 64)); if (more) MORE.split(' ').forEach((c, i) => put(c, 1792 + i * 64)); return M; };
 const RUNS = [tree(WHITE), tree(BLACK)], WAYS = new Map([['0001', 'P'], ['001', 'H'], ['1', 0], ['011', 1], ['000011', 2], ['0000011', 3], ['010', -1], ['000010', -2], ['0000010', -3]].map(([c, v]) => [c.length << 14 | parseInt(c, 2), v]));
-export function fax(s, w, h, pack, opt = 0) {
+export function fax(s, w, h, pack, opt = 0, even = false) { // even: every line starts at a whole byte
   const row = w + 7 >> 3, o = new Uint8Array(row * h), end = s.length * 8; let p = 0; const bit = () => (p < end ? s[p >> 3] >> (7 - (p++ & 7)) & 1 : (p++, 0));
   const code = (M, most) => { let v = 0; for (let n = 1; n <= most; n++) { v = v << 1 | bit(); const r = M.get(n << 14 | v); if (r !== undefined) return r; } return null; }, run = (c) => { let t = 0; for (;;) { const r = code(RUNS[c], 13); if (r === null) return -1; t += r; if (r < 64) return t; } };
   const eol = () => { const q = p; let z = 0; while (p < end && !bit()) z++; if (z >= 11 && p <= end) return true; p = q; return false; }; // (zeros, then a one: the mark between two lines)
   let was = [w, w]; for (let y = 0; y < h && p < end; y++) {
-    let two = pack === 4; if (pack === 2) p = p + 7 & ~7; else if (pack === 3) { while (eol()) { if (opt & 1) two = !bit(); } if (y === 0 && !(opt & 1)) two = false; }
+    let two = pack === 4; if (pack === 2 || even) p = p + 7 & ~7; if (pack === 3) { while (eol()) { if (opt & 1) two = !bit(); } if (y === 0 && !(opt & 1)) two = false; }
     const now = []; let a = 0, c = 0, ok = true; // now: where the colour changes, in this line
     if (!two) while (a < w) { const r = run(c); if (r < 0) { ok = false; break; } a += r; now.push(Math.min(a, w)); c ^= 1; }
     else { let first = true; while (a < w) { let i = c; while (i < was.length && (first ? was[i] < a : was[i] <= a)) i += 2; const b1 = was[i] ?? w, b2 = was[i + 1] ?? w, m = code(WAYS, 7); if (m === null) { ok = false; break; } if (m === 'P') { a = b2; first = false; } else if (m === 'H') { const r = run(c), t = run(c ^ 1); if (r < 0 || t < 0) { ok = false; break; } now.push(Math.min(w, a + r), Math.min(w, a + r + t)); a += r + t; first = false; } else { a = Math.max(0, Math.min(w, b1 + m)); now.push(a); c ^= 1; first = false; } } }
     if (!ok && pack === 4) break; if (!ok && pack === 3) { let z = 0; while (p < end) { if (bit()) { if (z >= 11) { p -= 12; break; } z = 0; } else z++; } }
     for (let i = 0; i < now.length; i += 2) for (let x = now[i], e = now[i + 1] ?? w; x < e; x++) o[y * row + (x >> 3)] |= 128 >> (x & 7); was = now.concat(w, w);
-  } return o;
+  } o.at = p; return o;
 }
-function lzw(s, need) {
+export function lzw(s, need, upto) { // upto: only as much as there is
   const o = new Uint8Array(need), P = new Uint16Array(4097), C = new Uint8Array(4097), N = new Uint16Array(4097); let n = 0, w = 9, next = 258, was = -1, buf = 0, have = 0, i = 0; for (let k = 0; k < 256; k++) { C[k] = k; N[k] = 1; }
   while (n < need) { while (have < w && i < s.length) { buf = (buf << 8 | s[i++]) & 0xffffff; have += 8; } if (have < w) break; const c = buf >> (have - w) & (1 << w) - 1; have -= w; if (c === 257) break; if (c === 256) { w = 9; next = 258; was = -1; continue; } if (c > next || c >= 256 && c < 258) break;
-    let q = c === next ? was : c; if (q < 0) break; const l = N[q] + (c === next ? 1 : 0); let e = n + N[q] - 1; while (q >= 0) { if (e < need) o[e] = C[q]; e--; if (N[q] === 1) break; q = P[q]; } if (c === next && n + l - 1 < need) o[n + l - 1] = o[n]; if (was >= 0 && next < 4096) { P[next] = was; C[next] = o[n]; N[next] = N[was] + 1; next++; if (next + 1 >= 1 << w && w < 12) w++; } n += l; was = c; } return o;
+    let q = c === next ? was : c; if (q < 0) break; const l = N[q] + (c === next ? 1 : 0); let e = n + N[q] - 1; while (q >= 0) { if (e < need) o[e] = C[q]; e--; if (N[q] === 1) break; q = P[q]; } if (c === next && n + l - 1 < need) o[n + l - 1] = o[n]; if (was >= 0 && next < 4096) { P[next] = was; C[next] = o[n]; N[next] = N[was] + 1; next++; if (next + 1 >= 1 << w && w < 12) w++; } n += l; was = c; } return upto ? o.subarray(0, Math.min(n, need)) : o;
 }
 // a damaged PNG: what can still be read of it, written again
 export async function mend(b) {

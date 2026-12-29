@@ -9,8 +9,7 @@ StageWall is made with the software below. It belongs to its authors and is used
 | [Electron](https://www.electronjs.org) 45.8.2 | Runs the apps | MIT |
 | [Chromium](https://www.chromium.org) and [Node.js](https://nodejs.org), with their own components | Part of Electron: draws the pages, plays media | BSD, MIT and others |
 | [LibreOffice](https://www.libreoffice.org) 26.8, prebuilt as [libreoffice-kit](https://github.com/deepseek-ai/dsh-libreoffice-kit) 0.2.4 by DeepSeek | Plays PowerPoint files | MPL 2.0; its components have their own licences |
-| [three.js](https://threejs.org) r128 | 3D view | MIT |
-| [PDF.js](https://mozilla.github.io/pdf.js/) 4.10.38 | Shows PDF files | Apache 2.0 |
+| [PDF.js](https://mozilla.github.io/pdf.js/) 4.10.38 | Shows the PDF files that StageWall's own reader can't | Apache 2.0 |
 | Foxit fonts (from PDFium) and [Liberation fonts](https://github.com/liberationfonts/liberation-fonts) | Fonts for PDF files that don't bring their own | BSD; SIL Open Font License 1.1 |
 | [Inter](https://github.com/rsms/inter) and [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | Fonts of the apps | SIL Open Font License 1.1 |
 | [Microsoft Visual C++ Runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 14.51.36247 | Needed by LibreOffice, in the Windows versions. Unchanged, from Microsoft's own download | [Microsoft Software License Terms](https://visualstudio.microsoft.com/license-terms/) |

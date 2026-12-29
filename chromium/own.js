@@ -173,7 +173,7 @@ if (process.type === 'renderer') { const { ipcRenderer } = require('electron'), 
 else {
   const open = new Set(); exports.Mov = Mov; exports.hold = (v) => { for (const w of open) if (!w.isDestroyed()) w.webContents.send('own-hold', v); };
   // every time ffmpeg had to do it after all is written down here: until this list stays empty, it can't go
-  exports.needed = (app, file, why) => { console.log(`ffmpeg was needed for ${path.basename(String(file))}: ${why}`); try { fs.appendFileSync(path.join(app.getPath('userData'), 'ffmpeg-needed.txt'), `${new Date().toISOString()}  ${path.extname(String(file)) || '?'}  ${why}\n`); } catch (e) {} };
+  exports.needed = (app, file, why, what = 'ffmpeg') => { console.log(`${what} was needed for ${path.basename(String(file))}: ${why}`); try { fs.appendFileSync(path.join(app.getPath('userData'), `${what.replace('.', '')}-needed.txt`), `${new Date().toISOString()}  ${path.extname(String(file)) || '?'}  ${why}\n`); } catch (e) {} };
   exports.run = (p, { progress, signal, begun } = {}) => new Promise((yes, bad) => {
     const { app, BrowserWindow, ipcMain } = require('electron'), file = path.join(app.getPath('userData'), 'converter.html'); fs.writeFileSync(file, `<!DOCTYPE html><meta charset="utf-8"><script>require(${JSON.stringify(__filename)})</script>`);
     const w = new BrowserWindow({ show: false, webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false } }), id = w.webContents.id; let over = false, t = null; open.add(w);
