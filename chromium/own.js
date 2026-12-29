@@ -97,7 +97,7 @@ const OWN = { prores: 1, hap: 2, animation: 3, raw: 4, yuv: 5, dnx: 7, notch: 8,
 const HUFF = Buffer.from('/8QBogAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoLAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+hEAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6', 'base64');
 const jpeg = (b) => { for (let p = 2; p + 4 < b.length && b[p] === 0xff;) { if (b[p + 1] === 0xc4) return b; if (b[p + 1] === 0xda) return Buffer.concat([b.subarray(0, p), HUFF, b.subarray(p)]); p += 2 + b.readUInt16BE(p + 2); } return b; };
 
-/* Windows' own decoder (native/swmedia.c), for what only Microsoft knows: Windows Media sound, Windows Media Video 7 and 8, and interlaced video of theirs.
+/* Windows' own decoder (native/swmedia.c), for what only Microsoft knows: Windows Media sound, and Windows Media Video 7 and 8.
    It gives { head: [a, b, c], next() → { t: seconds, b: bytes }, or null at the end, stop() } */
 const HELPER = process.env.STAGEWALL_SWMEDIA || (process.platform === 'win32' ? path.join(__dirname, 'bin', 'swmedia.exe') : ''), THEIRS = /^(wma|wmapro|wav-(10|352|353|354|355|356)|wmv1|wmv2|wmv|wmva|wvp2|mss1|mss2|mp43|mp42|mpg4)$/i;
 async function windows(what, src) {
