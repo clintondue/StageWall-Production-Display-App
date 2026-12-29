@@ -123,7 +123,7 @@ class Show {
     }
   }
   clean() { const d = this.dir; this.dir = null; if (d) setTimeout(() => fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }, () => {}), 500); }
-  close() { clearTimeout(this.auto); if (this.dead) return; this.dead = true; const k = this.kid; this.wake(); this.ack(); if (!k) return this.clean(); try { k.stdin.end(); } catch (e) {} setTimeout(() => { if (k.exitCode === null) k.kill('SIGKILL'); }, 1500); }
+  close() { clearTimeout(this.auto); if (this.dead) return; this.dead = true; const k = this.kid; this.wake(); this.ack(); if (!k || k.exitCode !== null || k.signalCode !== null) return this.clean(); try { k.stdin.end(); } catch (e) {} setTimeout(() => { if (k.exitCode === null) k.kill('SIGKILL'); }, 1500); }
 }
 const shows = new Map();
 // what a crash left behind, a day later

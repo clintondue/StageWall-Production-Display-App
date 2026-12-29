@@ -4,7 +4,7 @@
 // each step and only the time nothing else wants, and the page can hold it for a few seconds when frames are dropped. Files are written next to their final
 // place as .part files and renamed once complete.
 const fs = require('fs'), os = require('os'), path = require('path');
-const own = require('./own.js'), readers = require('./readers.js'), { spawn } = require('child_process'), { seeThrough } = require('./deckvideo.js');
+const own = require('./own.js'), { spawn } = require('child_process'), { seeThrough } = require('./deckvideo.js');
 
 module.exports = ({ app, ipcMain, prj }) => {
   const WIN = process.platform === 'win32';
@@ -49,7 +49,7 @@ foreach($q in $P.Values){ $q.Kill() }`;
       try { if (WIN) { const h = holder(); if (!h) return; h.stdin.write((on ? 'S ' : 'R ') + p.pid + '\n'); } else { if (on) watchdog(p); p.kill(on ? 'SIGSTOP' : 'SIGCONT'); } if (on) held.add(p); else held.delete(p); } catch (e) {}
     }
   }
-  ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; if (v) for (const k of cards) k.gentle(); for (const p of all) rank(p); if (!v) hold(false); else if (WIN && all.size) holder(); });
+  ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; if (v) for (const k of cards) k.gentle(); for (const p of all) rank(p); if (!v) { hold(false); own.hold(false); } else if (WIN && all.size) holder(); });
   ipcMain.on('conv-hold', (_e, v) => { hold(!!v && easy); own.hold(!!v && easy); });
   const kids = new Map(), cancelled = new Set(), cards = new Set(); let jobs = 0; // a video's sound is read alongside a conversion
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
@@ -144,7 +144,7 @@ foreach($q in $P.Values){ $q.Kill() }`;
     try {
       if (!p.src || !fs.existsSync(p.src)) return fin({ error: 'the file isn\'t on this computer any more' });
       const said = (f) => { try { e.sender.send('conv-progress', { id, p: Math.max(0, Math.min(1, f)) }); } catch (x) {} };
-      if (p.kind !== 'picture') { let L = null; try { L = readers.open(p.src, true); } catch (x) { own.needed(app, p.name || p.src, x.message); }
+      if (p.kind !== 'picture') { let L = null; const ac = new AbortController(); kids.set(id, { kill: () => ac.abort() }); try { L = await own.look(p.src, ac.signal); } catch (x) { if (!cancelled.has(id)) own.needed(app, p.name || p.src, x.message); } finally { kids.delete(id); } if (cancelled.has(id)) return fin({ cancelled: true });
         if (L && p.kind === 'audio' && !L.audio) return fin({ error: 'it has no sound in it', silent: true });
         if (L && (p.kind === 'audio' ? L.audio : L.video)) { const snd = p.kind === 'audio', W = where(snd ? 'audio' : 'video'), v = L.video, ext = snd ? '.wav' : '.mov';
           if (!snd) { const est = v.w * v.h * v.fps * v.dur * (v.depth === 32 || v.alpha || /^(ap4h|ap4x|png )$/.test(v.four) ? .6 : .35); if (est > free(W.dir) - 1e9) return fin({ error: `it needs about ${gb(est)} and the drive has ${gb(free(W.dir))} free` }); }
