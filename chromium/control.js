@@ -13,7 +13,7 @@
 //                      /stagewall/master 0.6 [fade s]   (every output's brightness, 0–1 or 0–100)
 //   HTTP also          /blackout/on  /blackout/off  /blackout/toggle  /blackout/on/2.5 (fade s)  /master/60  /master/60/2
 //   Art-Net timecode (ArtTimeCode, UDP port 6454), only while Show Control's timecode source is Art-Net
-// Off until it is switched on in Production (File ▸ Show Control). Only computers on the local network are answered. The page does the work (the same as its buttons).
+// Off until it is switched on in Production (File ▸ Preferences ▸ Show Control). Only computers on the local network are answered. The page does the work (the same as its buttons).
 const http = require('http'), dgram = require('dgram'), os = require('os');
 const HTTP_PORT = 47815, OSC_PORT = 47816, ARTNET_PORT = 6454;
 

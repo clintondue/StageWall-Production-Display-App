@@ -30,5 +30,8 @@ process.env.STAGEWALL_PLAYER = dir; const P = require('../chromium/player.js'), 
     const from = []; let far = 0, part = 0; await P.start({ id: 'y', format: 'pptx', w: 100, h: 1, at: 1, slides: 2, steps: [{ slide: 1 }, { slide: 2, dur: 1000 }, { slide: 2, auto: 50, first: true, dur: 1000 }], parts: [Buffer.from('x')] }, (m, px) => { if (!px) return; if (px[0] !== part) { from.push([part, far]); part = px[0]; } far = px[1]; setTimeout(() => P.ack('y'), slow); });
     await wait(600); await P.cmd('y', 'next'); await wait(5000); ok((slow ? 'a slow computer: ' : '') + 'a build that comes by itself waits for the transition', from.length === 2 && from[1][0] === 1 && from[1][1] === 100 && part === 2 && far === 100, [from, part, far]); P.stop('y'); await wait(200);
   }
+  // its copy of the presentation is taken away, also when the engine crashed before
+  { const T = path.join(dir, 'tmp'), was = os.tmpdir; fs.mkdirSync(T); os.tmpdir = () => T; fs.writeFileSync(path.join(dir, 'bin', 'dsoffice'), '#!/bin/sh\nexit 3\n'); await P.start({ id: 'z', scene: true, format: 'pptx', w: 100, h: 1, at: 1, steps: [{ slide: 1 }], parts: [Buffer.from('x')] }, () => {}); const there = fs.readdirSync(T).length;
+    await Promise.race([P.paint('z', 0, 100, 1), wait(3000)]); P.stop('z'); await wait(2500); os.tmpdir = was; ok('the copy of a presentation is taken away, also after a crash', there === 1 && fs.readdirSync(T).length === 0, [there, fs.readdirSync(T)]); }
   fs.rmSync(dir, { recursive: true, force: true }); done('presentation player');
 })();

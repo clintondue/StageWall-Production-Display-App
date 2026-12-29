@@ -83,7 +83,7 @@ build_app(){
   cp "$OUT/electron/LICENSE" "$RES/electron-LICENSE.txt"; cp "$OUT/electron/LICENSES.chromium.html" "$RES/"; rm -rf "$OUT/electron" # (Help ▸ Licences)
   rm -f "$RES/default_app.asar"
   mkdir -p "$RES/app"
-  cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/slides.js chromium/deck.js chromium/player.js chromium/deckvideo.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
+  cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/own.js chromium/readers.js chromium/mpeg.js chromium/mp2.js chromium/ac3.js chromium/ac3vq.js chromium/alac.js chromium/conv.wasm chromium/slides.js chromium/deck.js chromium/player.js chromium/deckvideo.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi
   cp -R "$SRC/Web" "$RES/app/web"
   [ "$ROLE" = display ] || cp -R chromium/demo "$RES/app/demo" # the demo show
@@ -96,7 +96,9 @@ build_app(){
   # the NDI receiver: uses the NDI runtime installed on the Mac, brings none
   case "$ARCH" in arm64) NT=arm64-apple-macos11;; *) NT=x86_64-apple-macos10.15;; esac
   if command -v clang >/dev/null 2>&1; then clang -O3 -target "$NT" -o "$RES/app/bin/swndi" chromium/native/swndi.c || echo "  (the NDI receiver didn't build)"
-  else echo "  (no clang: this build can't receive NDI)"; fi
+    # Syphon: pictures from and to other programs on this Mac
+    clang -O3 -fobjc-arc -target "$NT" -framework Foundation -framework IOSurface -o "$RES/app/bin/swshare" chromium/native/swshare.m || echo "  (Syphon didn't build)"
+  else echo "  (no clang: this build can't receive NDI and Syphon)"; fi
   # the presentation player
   case "$ARCH" in arm64) FT=mac-arm64;; *) FT=mac-x64;; esac
   ./build-player.sh $FT; cp -R ".electron-cache/player-$FT" "$RES/player"
@@ -138,7 +140,7 @@ step "Signing the app"
 if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then
   ./sign-mac.sh app "$APP"; ./sign-mac.sh notarize "$APP"; ./sign-mac.sh verify "$APP"
 else
-  for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/swndi" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --sign - "$FF"; done
+  for FF in "$APP/Contents/Resources/app/bin/swhz" "$APP/Contents/Resources/app/bin/swndi" "$APP/Contents/Resources/app/bin/swshare" "$APP/Contents/Resources/app/bin/ffmpeg" "$APP/Contents/Resources/player/bin/dsoffice"; do [ -f "$FF" ] && codesign --force --sign - "$FF"; done
   codesign --force --deep --sign - "$APP"
   echo "  signed ad-hoc (runs on this Mac; see README for other Macs)"
 fi
@@ -197,7 +199,7 @@ rm -f "$OUT/layout.applescript"
 
 chmod -Rf go-w "$MNT" 2>/dev/null || true
 sync
-hdiutil detach "$MNT" -quiet || hdiutil detach "$MNT" -force -quiet
+hdiutil detach "$MNT" -quiet || again hdiutil detach "$MNT" -force -quiet # (busy for a moment, now and then)
 again hdiutil convert "$RW" -quiet -format UDZO -imagekey zlib-level=9 -ov -o "$DMG"
 rm -rf "$RW" "$STAGE"
 if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then ./sign-mac.sh dmg "$DMG"; ./sign-mac.sh notarize "$DMG"; ./sign-mac.sh verify "$DMG"; fi

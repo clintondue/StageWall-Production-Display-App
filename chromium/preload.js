@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld('stagewall', {
   deck: { can: () => ipcRenderer.invoke('deck-can'), start: (p) => ipcRenderer.invoke('deck-start', p), cmd: (id, c) => ipcRenderer.invoke('deck-cmd', id, c), stop: (id) => ipcRenderer.invoke('deck-stop', id),
     hold: (id, on) => ipcRenderer.invoke('deck-hold', id, on), video: (p) => ipcRenderer.invoke('deck-video', p), note: (t) => ipcRenderer.send('log-note', t), paint: (id, part, w, h) => ipcRenderer.invoke('deck-paint', id, part, w, h), here: (p) => ipcRenderer.invoke('deck-here', p), part: (id, b, first) => ipcRenderer.invoke('deck-part', id, b, first), onFrame: (cb) => { ipcRenderer.on('deck-frame', (_e, m, px) => { try { cb(m, px); } finally { ipcRenderer.send('deck-ack', m.id); } }); },
     source: (id) => ipcRenderer.invoke('deck-source', id), on: (cb) => { ipcRenderer.on('deck', (_e, m) => cb(m)); } },
-  slides: { pdf: (p) => ipcRenderer.invoke('slides-pdf', p), can: () => ipcRenderer.invoke('slides-can') },
+  slides: { pdf: (p) => ipcRenderer.invoke('slides-pdf', p), can: () => ipcRenderer.invoke('slides-can'), needed: (p) => ipcRenderer.send('pdf-needed', p) },
   prj: {
     has: (rel) => ipcRenderer.invoke('prj-has', rel),
     any: () => ipcRenderer.invoke('prj-any'),
@@ -58,12 +58,12 @@ contextBridge.exposeInMainWorld('stagewall', {
   },
   // phone remote (phone.js)
   phone: { info: () => ipcRenderer.invoke('phone-info'), set: (o) => ipcRenderer.invoke('phone-set', o) },
-  // NDI sources (ndi.js)
+  // NDI sources, and with `share` those of Spout or Syphon (ndi.js)
   ndi: {
-    sources: () => ipcRenderer.invoke('ndi-sources'),
-    open: (name) => ipcRenderer.invoke('ndi-open', name),
+    sources: (share) => ipcRenderer.invoke('ndi-sources', !!share),
+    open: (name, share) => ipcRenderer.invoke('ndi-open', name, !!share),
     close: (id) => ipcRenderer.send('ndi-close', id),
-    send: (name) => ipcRenderer.invoke('ndi-send', name),
+    send: (name, share) => ipcRenderer.invoke('ndi-send', name, !!share),
     frame: (id, pic) => ipcRenderer.invoke('ndi-frame', id, pic),
     reset: () => ipcRenderer.send('ndi-reset'),
     on: (cb) => { ipcRenderer.removeAllListeners('ndi'); ipcRenderer.on('ndi', (_e, m) => cb(m)); },

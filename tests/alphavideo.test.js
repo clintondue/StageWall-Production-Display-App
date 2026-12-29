@@ -1,6 +1,6 @@
 // See-through videos inside a presentation keep their transparency, whatever they are made with: ProRes 4444 and 4444 XQ, Animation, HAP Alpha,
 // Notch LC and HEVC. Needs the converter (STAGEWALL_FFMPEG, or built by build-ffmpeg.sh linux). hevcalpha.mp4 is from the WebKit project's tests
-const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process'), { png } = require('./lib');
 const BIN = process.env.STAGEWALL_FFMPEG || path.join(__dirname, '..', '.ffmpeg', 'linux', 'ffmpeg'), M = path.join(__dirname, 'app', 'media', 'alpha');
 if (!fs.existsSync(BIN)) { console.log('skipped: no converter'); process.exit(0); }
 process.env.STAGEWALL_FFMPEG = BIN; const D = fs.mkdtempSync(path.join(os.tmpdir(), 'swalpha-')); let bad = 0;
@@ -18,13 +18,6 @@ const video = require('../chromium/deckvideo.js')({ app: { getPath: () => D, on(
     const px = png(fs.readFileSync(pic)); for (const [x, y, ...c] of want) { const o = (y * w + x) * 4, g = [...px.subarray(o, o + 4)]; if (Math.abs(g[3] - c[3]) > 6 || c[3] && c.slice(0, 3).some((v, i) => Math.abs(g[i] - v) > 30)) left.push([x, y, g, c]); }
     ok(f + ' keeps its transparency', !left.length, left);
   }
+  { const z = path.join(D, 'animation.mov.zip'), a = await Promise.all([1, 2, 1].map((crc) => video({ id: 'x', at: z, h: 0, cs: fs.statSync(z).size - 30, crc, how: 0, w: 4096 }))); ok('another video of the same size is another one', a.every((x) => x.ok) && a[0].url !== a[1].url && a[0].url === a[2].url, a); }
   fs.rmSync(D, { recursive: true, force: true }); console.log(bad ? bad + ' FAILED' : 'all see-through video checks passed'); process.exit(bad ? 1 : 0);
 })();
-// the pixels of an RGBA PNG
-function png(b) {
-  let o = 8, w = 0, h = 0; const Z = []; while (o < b.length) { const n = b.readUInt32BE(o), t = b.toString('latin1', o + 4, o + 8); if (t === 'IHDR') { w = b.readUInt32BE(o + 8); h = b.readUInt32BE(o + 12); } if (t === 'IDAT') Z.push(b.subarray(o + 8, o + 8 + n)); o += n + 12; }
-  const r = require('zlib').inflateSync(Buffer.concat(Z)), s = w * 4, q = Buffer.alloc(s * h);
-  for (let y = 0; y < h; y++) for (let i = 0, f = r[y * (s + 1)]; i < s; i++) { const a = i > 3 ? q[y * s + i - 4] : 0, u = y ? q[(y - 1) * s + i] : 0, c = i > 3 && y ? q[(y - 1) * s + i - 4] : 0, e = a + u - c, pa = Math.abs(e - a), pb = Math.abs(e - u), pc = Math.abs(e - c);
-    q[y * s + i] = r[y * (s + 1) + 1 + i] + [0, a, u, a + u >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? u : c][f]; }
-  return q;
-}

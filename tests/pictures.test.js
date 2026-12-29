@@ -1,0 +1,8 @@
+// Pictures that browsers can't read (LEDVisualizer/Web/pictures.mjs, jpeg2000.mjs): Photoshop, OpenEXR, DPX, Targa, JPEG 2000. All show the same: grey above, red on the left, blue on the right
+const fs = require('fs'), path = require('path'), { ROOT, ok, done } = require('./lib'), M = path.join(__dirname, 'app', 'media', 'pictures');
+(async () => {
+  const { readPicture } = await import('file://' + path.join(ROOT, 'LEDVisualizer', 'Web', 'pictures.mjs')), F = fs.readdirSync(M);
+  for (const f of F) { const r = await readPicture(new Uint8Array(fs.readFileSync(path.join(M, f)))), at = (x, y) => [...r.d.subarray((y * r.w + x) * 4, (y * r.w + x) * 4 + 4)], near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < (/lossy/.test(f) ? 14 : 2)), see = /exr|tga/.test(f); ok(f, r.w === 160 && r.h === 90 && near(at(80, 8), [128, 128, 128, 255]) && near(at(30, 60), [220, 40, 30, 255]) && near(at(100, 60), [30, 60, 210, 255]) && at(150, 60)[3] === (see ? 0 : 255), [at(80, 8), at(30, 60), at(100, 60), at(150, 60)]); }
+  ok('what isn\'t a picture', await readPicture(new Uint8Array(400).fill(77)) === null);
+  let seed = 9, odd = 0; const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n, t0 = Date.now(); for (const f of F) { const X = new Uint8Array(fs.readFileSync(path.join(M, f))); for (let i = 0; i < 40; i++) { const b = X.slice(); for (let k = 0; k < 4; k++) b[rnd(i & 1 ? Math.min(400, b.length) : b.length)] = rnd(256); try { await readPicture(b); } catch (e) { if (!(e instanceof Error)) odd++; } } } ok('damaged ones: refused or drawn, none hangs', !odd && Date.now() - t0 < 120000, Date.now() - t0); done('Pictures');
+})().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });

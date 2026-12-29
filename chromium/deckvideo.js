@@ -35,10 +35,10 @@ module.exports = ({ app, fileAt, send }) => {
     try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) {} p.stdout.on('data', (d) => { for (const l of String(d).split('\n')) if (onLine) onLine(l); }); p.stderr.on('data', (d) => { err = (err + d).slice(-60000); });
     p.on('error', (e) => { kids.delete(p); res({ code: -1, err: String(e.message) }); }); p.on('close', (code) => { kids.delete(p); res({ code, err }); }); });
   const out = (n) => { const r = { ok: true, url: `http://127.0.0.1:${port}/${token}/${n}.mov` }, now = new Date(); try { fs.utimesSync(path.join(DIR, n + '.mov'), now, now); } catch (e) {} if (fs.existsSync(path.join(DIR, n + '.wav'))) r.audio = `http://127.0.0.1:${port}/${token}/${n}.wav`; return r; };
-  // p: {at: the presentation, h: where the entry begins in it, cs: its size there, how: 8 when packed, ext, w: the widest it is ever drawn}
+  // p: {at: the presentation, h: where the entry begins in it, cs: its size there, crc: its checksum (another video can have the same size), how: 8 when packed, ext, w: the widest it is ever drawn}
   async function make(p, tell, early) {
     const src = fileAt(p.at); if (!src) return { error: 'the file isn\'t on this computer' }; const st = fs.statSync(src), w0 = Math.max(16, Math.min(4096, Math.ceil(p.w || 4096)));
-    const n = crypto.createHash('sha1').update([st.size, p.h, p.cs, w0, p.hevc ? 'v1h' : 'v1'].join('|')).digest('hex'), to = path.join(DIR, n + '.mov'); await up; if (fs.existsSync(to)) return out(n); if (!bin()) return { error: 'this computer has no converter: install StageWall again with its setup' };
+    const n = crypto.createHash('sha1').update([st.size, p.h, p.cs, p.crc, w0, p.hevc ? 'v1h' : 'v1'].join('|')).digest('hex'), to = path.join(DIR, n + '.mov'); await up; if (fs.existsSync(to)) return out(n);
     fs.mkdirSync(DIR, { recursive: true }); bad.delete(n);
     // the first picture is there: the page can begin
     let told = false; const begun = async () => { const L = !told && lockOf(n); if (L && live(n, 0).sizes?.length && !told) { told = true; early(Object.assign(out(n), { live: L })); } };
@@ -49,18 +49,21 @@ module.exports = ({ app, fileAt, send }) => {
       const hd = Buffer.alloc(30), fd = fs.openSync(src, 'r'); fs.readSync(fd, hd, 0, 30, p.h); fs.closeSync(fd); if (hd.readUInt32LE(0) !== 0x04034b50) return { error: 'the file is damaged' };
       const a = p.h + 30 + hd.readUInt16LE(26) + hd.readUInt16LE(28), room = (() => { try { const s = fs.statfsSync(DIR); return s.bavail * s.bsize; } catch (e) { return Infinity; } })(); if (p.cs * 1.5 > room - 1e9) return { error: 'the drive is full' };
       await pipeline([fs.createReadStream(src, { start: a, end: a + p.cs - 1, highWaterMark: 1 << 20 }), ...(p.how === 8 ? [zlib.createInflateRaw()] : []), fs.createWriteStream(files[0])]);
+      // our own converter first; ffmpeg only for what it can't do yet
+      const own = require('./own.js'), stand = (w, h, fps, n1, codec) => { fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, w, h, fps, n: n1, codec })); if (!look) look = setInterval(begun, 200); }, home = async () => { for (let k = 0; ; k++) try { fs.renameSync(files[1], to); break; } catch (e) { if (k > 20) throw e; await new Promise((r) => setTimeout(r, 250)); } }; // (Windows: the page or a virus scanner can be reading it at this moment)
+      if (!process.env.STAGEWALL_NO_OWN) try { const L = await own.look(files[0]); if (!L.video) return { error: 'its format isn\'t supported' }; if (L.audio) try { await own.run({ src: files[0], out: files[2], kind: 'audio' }); fs.renameSync(files[2], path.join(DIR, n + '.wav')); } catch (e) { if (bin()) await run(['-y', '-i', files[0], '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', '-f', 'wav', files[2]]).then((r) => { if (r.code === 0) fs.renameSync(files[2], path.join(DIR, n + '.wav')); }); own.needed(app, p.at + (p.ext ? '.' + p.ext : ''), e.message); }
+        await own.run({ src: files[0], out: files[1], kind: 'video', room: w0 }, { progress: tell, begun: (b) => stand(b.w, b.h, b.fps, b.n, b.codec) }); await home(); return out(n); } catch (e) { own.needed(app, p.at + (p.ext ? '.' + p.ext : ''), e.message); clearInterval(look); look = null; fs.rmSync(files[1], { force: true }); if (!bin()) return { error: 'its format isn\'t supported' }; }
       const { err } = await run(['-i', files[0]]), vl = err.split('\n').find((l) => /Stream #0.*Video:/.test(l) && !/attached pic/.test(l)); if (!vl) return { error: 'its format isn\'t supported' };
       const s = / (\d{2,6})x(\d{2,6})[ ,\n]/.exec(vl + '\n'), pix = (/Video: [^,]+(?:\([^)]*\))?, ([a-z0-9]+)/.exec(vl) || [])[1] || '', f = /([\d.]+)(k?) fps/.exec(vl) || /([\d.]+)(k?) tbr/.exec(vl), D = /Duration: (\d+):(\d+):([\d.]+)/.exec(err), dur = D ? +D[1] * 3600 + +D[2] * 60 + +D[3] : 0;
       let fps = f ? +f[1] * (f[2] ? 1000 : 1) : 25; if (!(fps > 0 && fps <= 120)) fps = 30; const rate = [24, 30, 48, 60, 120].find((k) => Math.abs(fps - k / 1.001) < 0.012), W = +s[1], H = +s[2], k = Math.min(1, w0 / W), w = Math.max(4, Math.round(W * k / 4) * 4), h = Math.max(4, Math.round(H * k / 4) * 4);
       const hevc = await seeThrough(run, files[0], vl), alpha = !!hevc || /^(yuva|gbrap|rgba|bgra|argb|abgr|ya8|ya16|pal8)/.test(pix), rgb = /^(rgb|bgr|gbr|argb|abgr|pal8|gray|ya)/.test(pix), said = /bt709|bt470bg|smpte170m|bt2020|fcc|smpte240m|gbr/.test(vl), mp = w * h / 1e6, prog = (l) => { const m = /^out_time_(?:us|ms)=(\d+)/.exec(l); if (m && dur > 0) tell(Math.min(1, +m[1] / 1e6 / dur)); };
       // (the sound first: it is there when the picture begins)
       if (/Stream #0.*Audio:/.test(err) && (await run(['-y', '-i', files[0], '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', '-f', 'wav', files[2]])).code === 0) fs.renameSync(files[2], path.join(DIR, n + '.wav'));
-      const F = rate ? rate / 1.001 : fps; if (dur > 0) fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, w, h, fps: F, n: Math.max(1, Math.round(dur * F)), codec: alpha ? 'Hap5' : 'Hap1' })); look = setInterval(begun, 200);
+      const F = rate ? rate / 1.001 : fps; if (dur > 0) stand(w, h, F, Math.max(1, Math.round(dur * F)), alpha ? 'Hap5' : 'Hap1');
       const r = await run(['-y', '-i', files[0], '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', `scale=${w}:${h}:${rgb || said ? '' : `in_color_matrix=${H >= 720 || W >= 1280 ? 'bt709' : 'bt601'}:`}flags=accurate_rnd+full_chroma_int+bicubic,${hevc ? hevc.vf : ''}format=rgba`, '-fps_mode', 'cfr', '-r', rate ? `${rate * 1000}/1001` : String(fps),
         '-c:v', 'hap', '-format', alpha ? 'hap_alpha' : 'hap', '-chunks', String(mp > 4 ? 8 : 4), '-map_metadata', '-1', '-progress', 'pipe:1', '-f', 'mov', files[1]], prog);
       if (r.code !== 0) return { error: /No space left/i.test(r.err) ? 'the drive is full' : 'its format isn\'t supported' };
-      // (Windows: the page or a virus scanner can be reading it at this moment)
-      for (let k = 0; ; k++) try { fs.renameSync(files[1], to); break; } catch (e) { if (k > 20) throw e; await new Promise((r) => setTimeout(r, 250)); }
+      await home();
       return out(n);
     } catch (e) { return { error: e.code === 'ENOSPC' ? 'the drive is full' : String(e.message || e) }; } finally { clearInterval(beat); clearInterval(look); for (const x of [...files, lock]) try { fs.rmSync(x, { force: true }); } catch (e) {} }
   }
@@ -71,7 +74,7 @@ module.exports = ({ app, fileAt, send }) => {
   let Q = [], on = 0; const next = () => { if (!on && Q[0]) go(Q[0]); };
   const go = (J) => { if (J.on) return; J.on = true; Q = Q.filter((x) => x !== J); on++; const { p } = J;
     make(p, (f) => send({ t: 'video', id: p.id, h: p.h, p: f }), J.done).catch((e) => ({ error: String(e.message || e) })).then((r) => { if (r.error && J.n) bad.set(J.n, r.error); J.done(r); jobs.delete(J.id); on--; next(); }); };
-  return (p) => { const id = JSON.stringify([p.at, p.h, p.w]); let J = jobs.get(id); if (!J) { J = { id, p }; J.ready = new Promise((r) => { J.done = (a) => { if (a.url) J.n = /([0-9a-f]{40})\.mov$/.exec(a.url)[1]; r(a); }; }); jobs.set(id, J); Q.push(J); } if (p.now) go(J); else next(); return J.ready; };
+  return (p) => { const id = JSON.stringify([p.at, p.h, p.crc, p.w]); let J = jobs.get(id); if (!J) { J = { id, p }; J.ready = new Promise((r) => { J.done = (a) => { if (a.url) J.n = /([0-9a-f]{40})\.mov$/.exec(a.url)[1]; r(a); }; }); jobs.set(id, J); Q.push(J); } if (p.now) go(J); else next(); return J.ready; };
 };
 
 // See-through HEVC keeps its transparency in a second layer, which FFmpeg's description of the file doesn't tell: one picture does.

@@ -217,6 +217,10 @@ jobs:
         run: SHOTS=dist-shots node tests/app/built.test.js "$PROGRAMFILES/StageWall Production/StageWall Production.exe"
         env:
           STAGEWALL_PLAYER: C:\Program Files\StageWall Display\resources\player
+      - name: Spout, sent and received
+        timeout-minutes: 3
+        shell: pwsh
+        run: node tests/share.js "$env:ProgramFiles\StageWall Production\resources\app\bin\swshare.exe"
       - name: Uninstall
         shell: pwsh
         run: |
@@ -244,6 +248,9 @@ jobs:
       - name: Run the installed app
         timeout-minutes: 14
         run: SHOTS=dist-shots node tests/app/built.test.js "/Applications/StageWall Production.app"
+      - name: Syphon, sent and received
+        timeout-minutes: 3
+        run: node tests/share.js "/Applications/StageWall Production.app/Contents/Resources/app/bin/swshare"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { retention-days: 1, name: Mac-AppleSilicon-test-pictures, path: dist-shots/*, if-no-files-found: ignore }

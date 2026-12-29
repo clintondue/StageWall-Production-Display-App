@@ -10,6 +10,8 @@
 #include <immintrin.h>
 #elif defined(__aarch64__)
 #include <arm_neon.h>
+#elif defined(__wasm__)
+#include <wasm_simd128.h>
 #endif
 typedef float   vf __attribute__((vector_size(4 * VW)));
 typedef int32_t vi __attribute__((vector_size(4 * VW)));
@@ -20,7 +22,11 @@ typedef int32_t vi __attribute__((vector_size(4 * VW)));
 #define F(x) ((vf){0} + (float)(x))
 #define SEL(m, a, b) ((vf)(((m) & (vi)(a)) | (~(m) & (vi)(b))))
 #define SELI(m, a, b) (((m) & (a)) | (~(m) & (b)))
+#if defined(__wasm__) /* (numbers that fit: the quick way) */
+#define TOI(x) ((vi)wasm_i32x4_relaxed_trunc_f32x4((v128_t)(x)))
+#else
 #define TOI(x) __builtin_convertvector((x), vi)
+#endif
 #define TOF(x) __builtin_convertvector((x), vf)
 /* smaller and larger of two in one instruction, where the processor has it */
 #if defined(__x86_64__) && VW == 8
@@ -32,6 +38,9 @@ typedef int32_t vi __attribute__((vector_size(4 * VW)));
 #elif defined(__aarch64__)
 #define VMIN(a, b) ((vf)vminq_f32((float32x4_t)(a), (float32x4_t)(b)))
 #define VMAX(a, b) ((vf)vmaxq_f32((float32x4_t)(a), (float32x4_t)(b)))
+#elif defined(__wasm__)
+#define VMIN(a, b) ((vf)wasm_f32x4_relaxed_min((v128_t)(a), (v128_t)(b)))
+#define VMAX(a, b) ((vf)wasm_f32x4_relaxed_max((v128_t)(a), (v128_t)(b)))
 #else
 #define VMIN(a, b) SEL((a) < (b), a, b)
 #define VMAX(a, b) SEL((a) > (b), a, b)
@@ -177,6 +186,10 @@ static void FN(dxt_row)(const uint8_t *src, ptrdiff_t stride, uint8_t *out, int 
                 l += 3; continue;
             }
 #endif
+#if defined(__wasm__)
+            if (!l && m == VW) { const v128_t a = wasm_v128_load(q), b = wasm_v128_load(q + 16), c = wasm_v128_load(q + 32), d = wasm_v128_load(q + 48), e = wasm_i32x4_shuffle(a, b, 0, 4, 1, 5), f = wasm_i32x4_shuffle(c, d, 0, 4, 1, 5), g = wasm_i32x4_shuffle(a, b, 2, 6, 3, 7), h = wasm_i32x4_shuffle(c, d, 2, 6, 3, 7);
+                wasm_v128_store(t[y * 4], wasm_i64x2_shuffle(e, f, 0, 2)); wasm_v128_store(t[y * 4 + 1], wasm_i64x2_shuffle(e, f, 1, 3)); wasm_v128_store(t[y * 4 + 2], wasm_i64x2_shuffle(g, h, 0, 2)); wasm_v128_store(t[y * 4 + 3], wasm_i64x2_shuffle(g, h, 1, 3)); break; }
+#endif
             for (int k = 0; k < 4; k++) memcpy(&t[y * 4 + k][l], q + k * 4, 4);
         }
         for (int p = 0; p < 16; p++) { vi v; memcpy(&v, t[p], sizeof(v)); px[0][p] = TOF(v & 255); px[1][p] = TOF((v >> 8) & 255); px[2][p] = TOF((v >> 16) & 255); }
@@ -216,6 +229,8 @@ static void FN(yuv_line)(const SwYuv *c, const uint8_t *Y, const uint8_t *const 
         vi a, b, d, R, G, B, o; vf fy, fu, fv; av_unused int32_t A[VW], Bb[VW], D[VW];
 #if defined(__x86_64__) && VW == 8
         a = (vi)_mm256_cvtepi16_epi32(_mm_loadu_si128((const __m128i *)(y + i))); b = (vi)_mm256_cvtepi16_epi32(_mm_loadu_si128((const __m128i *)(u + i))); d = (vi)_mm256_cvtepi16_epi32(_mm_loadu_si128((const __m128i *)(v + i)));
+#elif defined(__wasm__)
+        a = (vi)wasm_i32x4_load16x4(y + i); b = (vi)wasm_i32x4_load16x4(u + i); d = (vi)wasm_i32x4_load16x4(v + i);
 #else
         for (int l = 0; l < VW; l++) { A[l] = y[i + l]; Bb[l] = u[i + l]; D[l] = v[i + l]; }
         memcpy(&a, A, sizeof(a)); memcpy(&b, Bb, sizeof(b)); memcpy(&d, D, sizeof(d));

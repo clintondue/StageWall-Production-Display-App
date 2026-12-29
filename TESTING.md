@@ -74,7 +74,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Close Production while playing: displays keep playing; reopen it: it lines up with no jump.
 - [ ] Minimize Production: displays keep playing; restore it: it follows them.
 - [ ] Minimize StageWall Display: it leaves the screen, its outputs keep playing smoothly.
-- [ ] Task Manager / Activity Monitor: GPU use on the Production computer drops while a display computer is connected (light Virtual Stage).
+- [ ] Task Manager / Activity Monitor: GPU use on the Production computer drops while a display computer is connected (light Ash View).
 
 ## 5. Reliability
 
@@ -137,6 +137,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] File ▸ Media Library: sizes and uses are right; Show in Folder works; a missing file can be found again.
 - [ ] Select three screens (Cmd/Ctrl-click, then Shift-click, then **Select several**): drag the handles, align, space, set one size, Delete, Undo.
 - [ ] File ▸ Export Stage Report: the PDF opens; its sizes match the inspector and its pixel maps match Wall Patch.
+- [ ] File ▸ Weight & Power: type one panel's figures, quit, start again, make a new show with that panel: the figures are there, and the totals and the report use them. The window moves to another display.
 - [ ] File ▸ Export Pixel Maps: one picture per output and Slices.csv match Wall Patch.
 - [ ] Mac: macOS asks for camera access the first time a Live input is used.
 

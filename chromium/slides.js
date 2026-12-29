@@ -82,5 +82,5 @@ end run`;
 let one = null;
 module.exports = { of: (app) => one || (one = make(app)), setup: ({ app, ipcMain }) => {
   const S = module.exports.of(app);
-  ipcMain.handle('slides-can', () => S.can()); ipcMain.handle('slides-pdf', (_e, p) => S.run(p));
+  ipcMain.handle('slides-can', () => S.can()); ipcMain.on('pdf-needed', (_e, p) => require('./own.js').needed(app, p && p.name, String(p && p.why).slice(0, 300), 'pdf.js')); ipcMain.handle('slides-pdf', (_e, p) => S.run(p));
 } };

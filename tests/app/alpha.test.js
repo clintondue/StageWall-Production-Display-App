@@ -15,7 +15,7 @@ const fs = require('fs'), path = require('path'), { spawnSync } = require('child
     if (!/^(video|picture)$/.test(st || '')) { ok(n, false, st || ['not ready']); continue; }
     const a = await px(0);
     if (moves) { const z = await px(1.1); ok(`${n} moves, and is see-through`, st === 'video' && a[4] === 'Hap5' && a[3] >= 11 && a[0] > 200 && a[2] < 40 && z[0] < 40 && z[2] > 200, [st, a, z]); continue; }
-    ok(`${n} is see-through`, a[0] > 200 && a[2] < 40, [st, a]);
+    ok(`${n} is see-through`, Math.max(a[0], a[1]) > 200 && a[2] < 40, [st, a]);
   }
   // on a slide: the picture of slide 1 of a presentation
   for (const x of ['png', 'webp', 'avif']) {

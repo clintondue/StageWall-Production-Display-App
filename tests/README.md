@@ -10,23 +10,37 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | File | What it checks |
 |---|---|
 | `show-control.test.js` | OSC and HTTP commands (scenarios, transport, volumes, display audio, blackout, master brightness), sent with Show Captain's own code |
+| `slidexml.test.js` | SlideWall's own XML reader |
 | `timecode.test.js` | MIDI and Art-Net timecode at every rate, the rate warning, drop-frame labels, the Art-Net listener on UDP 6454 |
 | `ltc.test.js` | LTC (timecode as sound) at every rate, with noise, weak and distorted signals |
 | `master.test.js` | Blackout and master brightness fades, what goes to the display computers, the outputs' drawing |
 | `page.test.js` | The page loads; display audio commands do what the buttons do; `/status` |
 | `crashlog.test.js` | The crash log and its .zip, that both build scripts pack every part of the app, and use the same Electron |
-| `hap.test.js` | The HAP decoder: the compiled one (`LEDVisualizer/snappy.c`) gives the same as the script version, and refuses damaged data |
+| `pdf.test.js` | StageWall's own PDF reader: files packed, locked and damaged, letters of fonts, scanned pages |
+| `pictures.test.js` | Pictures browsers can't read: Photoshop, OpenEXR, DPX, Targa, JPEG 2000, with damaged input |
+| `own.test.js` | StageWall's own converter: file readers, Apple Lossless, the core (ProRes, HAP, DNxHD, Notch LC, DV, DivX/Xvid, WMV 9, VC-1, MPEG-1 and 2) with damaged input, and the writer of the .mov |
+| `hap.test.js` | The HAP decoder: the compiled one (`LEDVisualizer/happy.c`) gives the same as the script version, and refuses damaged data |
+| `share.js` | Spout and Syphon for real: one helper sends, another finds and receives it, point by point. Windows and Mac only; every build runs it |
+| `app/share.test.js` | The same in the app, with a stand-in for the helper: the picture comes in and the composition goes out |
+| `keynote.test.js` | The reader of Keynote files, with files made up in the test: slides, text styles, tables old and new, charts, transitions, passwords, damaged files |
 | `net.test.js` | Who gets the show, copied computers, who may command a display computer (copied ids, repeated and passed-on requests, passwords), downloads that are cut, what a display computer reports |
 | `project.test.js` | Saving: media with the same name and size, copies that fail, the .zip export, when an older version is kept |
 | `remote.test.js` | Remote control: mouse buttons and keys are let go when the connection is lost |
 | `app/clips.test.js` | One video on two screens with different start times: Production and a display computer play each from its own start |
 | `app/videosound.test.js` | A display computer plays the sound of every video, also of screens it doesn't show; the ✕ that removes a video's sound, Undo and opening again; one file as main sound and extra track |
 | `app/stage.test.js` | Selecting, moving, aligning, spacing, sizing and deleting several screens at once, and the stage report as a PDF |
+| `app/panels.test.js` | Weight & Power: figures typed once, filled in by themselves, kept in the show, corrected, exported and read back, and what the report says about them |
 | `app/cable.test.js` | A pulled network cable: the display plays on by itself, both sides notice, and they find each other again |
 | `app/wave.test.js` | The waveform of a long sound is drawn without loading the whole file: hours of sound cost next to no memory |
 | `app/deck.test.js` | A PowerPoint file with gigabytes of video: the videos stay in the file and play from there, and memory stays low. With `STAGEWALL_PLAYER` it also opens in the presentation player |
+| `app/own.test.js` | The same in the real app; stopping it, a show that starts meanwhile, and the list of what still needed ffmpeg |
+| `app/slides.test.js` | SlideWall (StageWall's own slide renderer) in the real app: shapes, tables, right-to-left text, things that move alone; what it can't draw goes to the presentation player |
 | `reopen.test.js` | A presentation that is opened again while it is still opening opens; an engine that stops, while opening or later, leaves its reason in the crash log |
 | `alphavideo.test.js` | Videos with transparency keep it when converted: ProRes 4444 and 4444 XQ, HEVC, HAP Alpha, Notch LC, QuickTime Animation. Needs the converter |
+| `app/oldslides.test.js` | Old PowerPoint files (.ppt) and OpenDocument (.odp), read by StageWall itself: slide changes, animations, what is drawn |
+| `app/pdf.test.js` | PDF pages in the app: colours, pictures, letters and lines where they should be, without pdf.js |
+| `app/ash.test.js` | Ash View, the 3D view: drawing, handles, walking round, choosing, models, a lost graphics card |
+| `app/pictures.test.js` | The same in the app: added to a screen they become PNG without ffmpeg |
 | `app/alpha.test.js` | The same in the app, and animated PNG, WebP and AVIF move, in the media library and on a slide |
 | `licences.test.js` | Every library in the app is on the list with its licence text; Microsoft's files come from Microsoft |
 | `update.test.js` | Which installer belongs to which computer, which versions are newer, going back on a Mac |

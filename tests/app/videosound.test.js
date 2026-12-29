@@ -29,6 +29,11 @@ const clip = fs.readFileSync(path.join(__dirname, 'media', 'clip-hap.mov')).toSt
   ok('and can tell Production so', await inside(DISP, "return netSounds().v.filter(k=>k.startsWith(state.active+':')).length") === 3);
   await inside(PROD, "document.querySelector('[data-vam=\"'+state.screens[0].id+'\"]').click();return 1"); ok('Mute on the timeline silences one', await is('v2.wav,v3.wav'), await hear());
   await inside(PROD, "document.querySelector('[data-vam=\"'+state.screens[0].id+'\"]').click();return 1"); ok('and Unmute brings it back', await is('v1.wav,v2.wav,v3.wav'), await hear());
+  // pan, set on Production, on the display: a video it shows and one it doesn't
+  await inside(PROD, 'state.screens[0].apan=-1;state.screens[2].apan=.5;lyDirty();commit();netState();return 1'); const PANS = "const f=n=>audAll().values().find(a=>a._f&&a._f.name===n)||{},q=n=>(f(n).sides||[]).map(g=>+g.gain.value.toFixed(2)).join();return [q('v1.wav'),q('v3.wav')].join(' ')";
+  ok('pan goes to the display', await until(async () => await inside(DISP, PANS) === '1,0 0.5,1', 15000), await inside(DISP, PANS));
+  await inside(PROD, 'delete state.screens[0].apan;delete state.screens[2].apan;lyDirty();commit();netState();return 1'); ok('and back to the centre', await until(async () => await inside(DISP, PANS) === '1,1 1,1', 15000), await inside(DISP, PANS));
+  ok('a volume counts once, also after pan', await inside(PROD, "const a=makeAudio(tone('w.wav',300,2),true);setVol(a,.5);audCh(a,'',.5);const x=a.gain.gain.value*a.el.volume;setVol(a,.5);return [x,a.gain.gain.value*a.el.volume].every(v=>Math.abs(v-.5)<.01)"));
   console.log('Removing a sound:');
   await inside(PROD, "renderTracks();return 1"); const rows = () => inside(PROD, "return document.querySelectorAll('#tl-tracks [data-vax]').length"), n = await rows(); ok('every video has an x', n === 3, n);
   const h0 = await inside(PROD, 'return hist.length'); await inside(PROD, "document.querySelector('[data-vax=\"'+state.screens[1].id+'\"]').click();return 1"); ok('x takes the row away', await rows() === 2);

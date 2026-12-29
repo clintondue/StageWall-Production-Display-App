@@ -1,7 +1,6 @@
 // What a presentation says about its animations is what plays: which thing moves, when, how long, by a click or by itself.
-// Needs Linux with Xvfb, openbox, ELECTRON, python3 and STAGEWALL_PLAYER
+// Needs Linux with Xvfb, openbox, ELECTRON, python3 (not the presentation player: the page draws these slides itself)
 const fs = require('fs'), path = require('path'), { ok, done } = require('../lib'), H = require('./harness'), { inside, until, wait } = H, PROD = 9661, M = path.join(__dirname, 'media');
-if (!process.env.STAGEWALL_PLAYER) { console.log('skipped: STAGEWALL_PLAYER is not set'); process.exit(0); }
 (async () => {
   await H.screen(); const p = H.launch(H.assemble('prod'), PROD); await H.ready(PROD); await wait(1500);
   await inside(PROD, "try{localStorage.setItem('stagewall-welcomed','1')}catch(e){}document.getElementById('welcome')?.close();demoOpen();return 1"); await until(() => inside(PROD, "return PRJ&&PRJ.name==='StageWall Demo'")); await wait(5000);
