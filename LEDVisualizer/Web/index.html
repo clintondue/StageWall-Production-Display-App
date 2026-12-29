@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-WIrxTpiBK6QazSbcFNnyFKwyRkOtK2OI08OqRrkA8lg='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-2F0SHY/0Y84IJg5r7ZS1jFmE39Z9RM0zvFp8Nql+ADg='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -1887,9 +1887,12 @@ function videoAudios(scn,pre){
     if(s.src==='media'){const e=baseEntry(s,pre);if(e?.au)out.push({au:e.au,video:e.el,muted:!!s.vmute||!s.vis,ch:s.ach,pan:s.apan})}
     for(const l of s.layers||[])if(l.src==='media'&&!l.hide){const e=layerEntry(s,l,pre);if(e?.au)out.push({au:e.au,video:e.el,muted:!!l.vmute||!s.vis,ch:l.ach,pan:l.apan})}
   }
-  for(const x of out)x.muted=!out.some(y=>y.au===x.au&&!y.muted); // one clip on several screens can share its sound: silent only when all are muted
-  return out;
+  // one clip on several screens can share its sound: silent only when all are muted, and the first that isn't says where it plays
+  return out.map(x=>{const g=out.filter(y=>y.au===x.au),f=g.find(y=>!y.muted)||g[0];return {...x,muted:f.muted,ch:f.ch,pan:f.pan}});
 }
+// pan and channels of a video's sound, changed on one screen: the same on every screen that shares it
+function auSame(o){const L=state.screens.flatMap(s=>[[s,baseEntry(s)],...(s.layers||[]).map(l=>[l,layerEntry(s,l)])]),au=L.find(x=>x[0]===o)?.[1]?.au;
+  if(au)for(const [q,e] of L)if(q!==o&&e?.au===au)for(const k of ['ach','apan'])if(o[k])q[k]=o[k];else delete q[k]}
 function loadScreenMedia(s,file){
   if(!file||!s)return;if(slIs(file)){slLoad(s,null,file);return} // slides go on a layer of their own
   const key=mk2(s.id);mediaDrop(k=>k===key);
@@ -7281,7 +7284,7 @@ function audOpen(){
   d._draw=draw;draw();d.addEventListener('click',e=>{if(e.target.closest('[data-x]'))d.close()});
   d.addEventListener('input',e=>{const k=e.target.dataset.av;if(!k)return;const o=get(k),v=+e.target.value;if(k==='main'){state.avol=v;state.amute=false;setVol(curAudio(),v)}else if(o){o.vol=v;delete o.mute}lyDirty()});
   d.addEventListener('change',async e=>{const t=e.target;if(t.id==='xa-file'){const f=t.files[0];t.value='';if(f){await xaLoad(f);draw()}return}
-    if(t.dataset.ac){const k=t.dataset.ac,o=get(k),f=k[0]==='x'?'ch':'ach';if(o){if(t.value)o[f]=t.value;else delete o[f]}lyDirty();commit();renderTracks()}else if(t.dataset.av){commit();renderTracks()}});
+    if(t.dataset.ac){const k=t.dataset.ac,o=get(k),f=k[0]==='x'?'ch':'ach';if(o){if(t.value)o[f]=t.value;else delete o[f];auSame(o)}lyDirty();commit();renderTracks();draw()}else if(t.dataset.av){commit();renderTracks()}});
   d.showModal()}
 // any file with sound (a video too): the same way in as the scenario's own audio
 async function xaLoad(f){if(mcOn()){xaAdd(f);return}toast('Reading the sound of '+f.name+'…');
@@ -7953,9 +7956,9 @@ function renderAudioProps(R){
   if(v)$('ap-v').onchange=()=>{commit();renderTracks()};
   $('ap-m').onchange=e=>{mute(e.target.checked);syncVideos();lyDirty();commit();renderTracks()};
   const pan=()=>{const e=$('ap-p');let n=+e.value;if(e.matches(':active')&&Math.abs(n)<8)e.value=n=0; // (dragged, it catches in the middle; the arrow keys go through)
-    if(n)o[p]=n/100;else if(main)o[p]=0;else delete o[p];$('ap-pt').textContent=said(n);e.parentNode.style=bar(n);e.parentNode.classList.toggle('mid',!n);lyDirty()};
+    if(n)o[p]=n/100;else if(main)o[p]=0;else delete o[p];auSame(o);$('ap-pt').textContent=said(n);e.parentNode.style=bar(n);e.parentNode.classList.toggle('mid',!n);lyDirty()};
   $('ap-p').oninput=pan;$('ap-p').onchange=()=>commit();$('ap-p').ondblclick=()=>{$('ap-p').value=0;pan();commit()};
-  $('ap-c').onchange=e=>{if(e.target.value)o[c]=e.target.value;else if(main)o[c]='';else delete o[c];lyDirty();commit();renderTracks();renderProps();$('ap-c').focus()};
+  $('ap-c').onchange=e=>{if(e.target.value)o[c]=e.target.value;else if(main)o[c]='';else delete o[c];auSame(o);lyDirty();commit();renderTracks();renderProps();$('ap-c').focus()};
   if(main)$('ap-rep').onclick=()=>$('au-file').click();
   $('ap-x').onclick=()=>{const k=inspAudio;if(PW.on)pwClose();inspAudio=false;if(main)$('au-x')?.click();else if(k[0]==='x')xaDel(k.slice(1));else vaDel(k.slice(1));renderProps()};
   $('ap-wav').onclick=()=>dlWav(au);

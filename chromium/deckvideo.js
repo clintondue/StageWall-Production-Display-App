@@ -29,7 +29,7 @@ module.exports = ({ app, fileAt, send }) => {
     let n = 0; try { n = fs.statSync(f).size; } catch (e) { r.writeHead(404, cors); return r.end(); }
     const g = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), a = g ? +g[1] : 0, b = g && g[2] ? Math.min(+g[2], n - 1) : n - 1; if (a >= n) { r.writeHead(416, Object.assign({ 'Content-Range': `bytes */${n}` }, cors)); return r.end(); }
     r.writeHead(g ? 206 : 200, Object.assign({ 'Content-Type': m[2] === 'mov' ? 'video/quicktime' : 'audio/wav', 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, g ? { 'Content-Range': `bytes ${a}-${b}/${n}` } : {}, cors));
-    if (q.method === 'HEAD') return r.end(); fs.createReadStream(f, { start: a, end: b, highWaterMark: 1 << 20 }).on('error', () => r.destroy()).pipe(r);
+    if (q.method === 'HEAD') return r.end(); pipeline(fs.createReadStream(f, { start: a, end: b, highWaterMark: 1 << 20 }), r).catch(() => {}); // (closes the file when the page stops reading, too)
   }); const up = new Promise((r) => srv.listen(0, '127.0.0.1', () => { port = srv.address().port; r(); }));
   const run = (args, onLine) => new Promise((res) => { let err = '', p; try { p = spawn(bin(), ['-hide_banner', '-nostdin', ...args], { windowsHide: true }); } catch (e) { return res({ code: -1, err: String(e.message) }); } kids.add(p);
     try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) {} p.stdout.on('data', (d) => { for (const l of String(d).split('\n')) if (onLine) onLine(l); }); p.stderr.on('data', (d) => { err = (err + d).slice(-60000); });

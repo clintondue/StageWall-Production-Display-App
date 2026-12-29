@@ -32,7 +32,7 @@ module.exports = ({ app, ipcMain }) => {
 };
 
 const HEAD = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="theme-color" content="#0e1015"><title>StageWall Remote</title>';
-const OFF = HEAD + '<style>body{background:#0e1015;color:#e8ecf5;font:17px system-ui,sans-serif;padding:32px}</style></head><body><h1 style="font-size:22px">Phone remote is off</h1><p>Turn it on in StageWall Production: File, Phone Remote.</p></body></html>';
+const OFF = HEAD + '<style>body{background:#0e1015;color:#e8ecf5;font:17px system-ui,sans-serif;padding:32px}</style></head><body><h1 style="font-size:22px">Phone remote is off</h1><p>Turn it on in StageWall Production: File, Preferences, Phone Remote.</p></body></html>';
 const PAGE = HEAD + `<style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;background:#0e1015;color:#e8ecf5;font:16px system-ui,-apple-system,sans-serif}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overscroll-behavior:none;user-select:none;-webkit-user-select:none}

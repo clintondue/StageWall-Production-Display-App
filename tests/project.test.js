@@ -29,5 +29,9 @@ const call = (c, ...a) => H[c]({ sender: { send() {} } }, ...a); fs.mkdirSync(pa
   ok('a show that can be read is never replaced', !!(await call('prj-recover', p.file)).error);
   process.env.STAGEWALL_TEST_SAVE = path.join(TMP, 'out.zip'); r = await call('prj-export', { name: 'Gala', json: '{"a":1}', files: [{ path: path.join(src, 'mix.wav'), zip: 'media/0_mix.wav', name: 'mix.wav' }] });
   ok('the exported .zip is right', r.ok && execFileSync('python3', ['-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip(),z.namelist())', r.file]).toString().trim() === "None ['show.json', 'media/0_mix.wav']", r);
+  if (process.platform === 'linux') { // a video that is jumped around in: requests stop half way
+    const d = path.join(src, 'Jumps'), f = path.join(d, 'video', 'long.mov'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, ''); fs.truncateSync(f, 1e8); fs.writeFileSync(path.join(d, 'Jumps.json'), JSON.stringify({ screens: [], project: { files: [{ path: 'video/long.mov' }] } })); const { base } = await call('prj-read', path.join(d, 'Jumps.json'));
+    for (let i = 0; i < 20; i++) await new Promise((go) => { const q = require('http').get(base + 'video/long.mov', { headers: i & 1 ? { Range: 'bytes=5-' } : {} }, (a) => a.once('data', () => { q.destroy(); go(); })); q.on('error', () => {}); });
+    const open = () => fs.readdirSync('/proc/self/fd').filter((n) => { try { return fs.readlinkSync('/proc/self/fd/' + n) === fs.realpathSync(f); } catch (e) { return false; } }).length; for (let i = 0; i < 30 && open(); i++) await new Promise((go) => setTimeout(go, 100)); ok('the file is closed when the page stops reading', open() === 0, open()); }
   done('project'); // (the media server keeps running: done() ends it)
 })().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });

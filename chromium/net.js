@@ -8,7 +8,7 @@
 const http = require('http'), dgram = require('dgram'), os = require('os'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFile } = require('child_process');
 const HTTP_PORT = +process.env.STAGEWALL_TEST_HTTP_PORT || 47810, BEACON_PORT = 47811, DISPLAY_PORT = 47812; // the test setting runs two Productions on one computer
 
-const PAIR = require('./pair.js'), GET = require('./transfer.js');
+const { pipeline } = require('stream'), PAIR = require('./pair.js'), GET = require('./transfer.js');
 // what another computer reports goes into Production's windows: numbers become numbers, and text can't hold markup
 const NUM = new Set(['width', 'height', 'hz', 'rates', 'bpc', 'scale', 'lw', 'lh', 'fps', 'drop', 'err', 'vol', 'tvol', 'num', 'temp', 'load', 'adelay', 'lvl', 'bo', 'rev', 'files', 'done', 'bytes', 'total', 'speed', 'unused', 'n', 'free', 'size', 'cores', 'ram', 'T', 'vT', 'vD', 'need', 'ok', 'req', 'deleted']);
 function plain(v, k, deep = 0) {
@@ -140,7 +140,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         const f = updManifest().files.find((x) => x.p === u.searchParams.get('p'));
         if (!f) { res.writeHead(404, cors); res.end(); return; }
         res.writeHead(200, Object.assign({ 'Content-Type': 'application/octet-stream', 'Content-Length': f.size }, cors));
-        fs.createReadStream(path.join(__dirname, f.p)).pipe(res); return;
+        pipeline(fs.createReadStream(path.join(__dirname, f.p)), res, () => {}); return;
       }
       if (u.pathname === '/events') {
         const id = String(u.searchParams.get('id') || '').slice(0, 40);
@@ -546,8 +546,8 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
         const { a: a0, size, type } = GET.partOf(u, fs.statSync(f).size, String(u.searchParams.get('type') || 'application/octet-stream').replace(/[^\w/.+-]/g, '')), rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
         if (rg) { const a = rg[1] ? +rg[1] : 0, b = rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
           if (a >= size) { res.writeHead(416, Object.assign({ 'Content-Range': `bytes */${size}` }, cors)); res.end(); return; }
-          res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); fs.createReadStream(f, { start: a0 + a, end: a0 + b, highWaterMark: 1 << 20 }).pipe(res); }
-        else { res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); if (req.method === 'HEAD' || !size) res.end(); else fs.createReadStream(f, { start: a0, end: a0 + size - 1 }).pipe(res); }
+          res.writeHead(206, Object.assign({ 'Content-Type': type, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1 }, cors)); pipeline(fs.createReadStream(f, { start: a0 + a, end: a0 + b, highWaterMark: 1 << 20 }), res, () => {}); } // (closes the file when the page stops reading, too)
+        else { res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors)); if (req.method === 'HEAD' || !size) res.end(); else pipeline(fs.createReadStream(f, { start: a0, end: a0 + size - 1 }), res, () => {}); }
         return;
       }
       if (req.method === 'GET' && u.pathname === '/screen.mjpg') { remote.stream(req, res, u.searchParams); return; }

@@ -47,8 +47,8 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
       if (b === 'next' || b === 'prev' || b === 'first' || b === 'last') return run('slides', b);
       const n = Math.round(parseFloat(b)); return isFinite(n) && n > 0 ? run('slides', n) : null;
     }
-    if (a === 'volume' && b != null) return run('volume', num(b));
-    if (a === 'display' && b != null && c === 'volume' && d != null) return run('display-volume', num(d), { display: +b });
+    if (a === 'volume' && b != null) { const v = num(b); return isFinite(v) ? run('volume', v) : null; }
+    if (a === 'display' && b != null && c === 'volume' && d != null) { const v = num(d); return isFinite(v) ? run('display-volume', v, { display: +b }) : null; }
     if (a === 'blackout' && b != null) {
       const v = audioArg(b); if (v == null) return null;
       const f = fadeArg(c); if (f === false) return null;
@@ -90,7 +90,7 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
     let u, parts; try { u = new URL(req.url, 'http://x'); parts = u.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x)); } catch (e) { res.writeHead(400, cors); res.end('{"error":"This address isn\'t written correctly. Write % as %25"}'); return; }
     // the phone remote (phone.js): its volume is always in percent
     if (phone && phone.handle(req, res, parts, () => status, (p) => fromPath(p, (v) => Math.max(0, Math.min(1, (parseFloat(v) || 0) / 100))))) return;
-    if (!on) { refuse(); res.writeHead(403, cors); res.end('{"error":"Show control is off. Switch it on in StageWall Production: File, Show Control"}'); return; }
+    if (!on) { refuse(); res.writeHead(403, cors); res.end('{"error":"Show control is off. Switch it on in StageWall Production: File, Preferences, Show Control"}'); return; }
     if (!parts.length || parts[0] === 'status') { res.writeHead(200, cors); res.end(JSON.stringify(status)); return; }
     // volume and brightness are always in percent here: 1 is 1 %. (OSC: 0–1)
     const r = fromPath(parts, (v) => parseFloat(v) / 100);
