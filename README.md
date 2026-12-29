@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.4.12 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.5.0 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz**, for designing and showing a s
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.4.12-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.4.12-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.5.0-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.5.0-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Installers:** [StageWall-Downloads ▸ latest release](https://github.com/clintondue/StageWall-Downloads/releases/latest).
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. They are kept for one day. You need to be signed in to GitHub to download artifacts.
@@ -194,7 +194,7 @@ Good to know:
 - HDR video isn't tone-mapped, so convert it to SDR first.
 - HEIC photos aren't supported: save them as JPEG or PNG.
 
-The converter is a separate program, [ffmpeg](https://ffmpeg.org) (LGPL 2.1), included in StageWall Production. Its licence is next to it in the app's `bin` folder.
+What StageWall doesn't convert itself goes through a separate program, [ffmpeg](https://ffmpeg.org) (LGPL 2.1), included in StageWall Production. Its licence is next to it in the app's `bin` folder.
 
 ### Showing an NDI source
 
@@ -229,7 +229,7 @@ Add a **PDF**, **PowerPoint** or **Keynote** file (.pdf, .pptx, .ppt, .ppsx, .pp
 
 Change slides with **← →**, **Page Up / Page Down** (most presenter clickers), the **‹ 3 / 24 ›** buttons by the play button, the layer's own buttons in the inspector, or show control. While slides are on the outputs, **Shift + ← →** moves the timeline.
 
-**PowerPoint files play inside StageWall. PowerPoint doesn't have to be installed.** StageWall has its own presentation player (LibreOffice's slide engine), without a window of its own. Every display computer plays the file itself, and all of them stay on the same step.
+**PowerPoint files play inside StageWall. PowerPoint doesn't have to be installed.** StageWall draws the slides itself; LibreOffice's slide engine is included as a backup, without a window of its own. Every display computer plays the file itself, and all of them stay on the same step.
 
 - **The animations and transitions in the file play as they are written there**: what moves, from where, how long, and whether it waits for a click or starts by itself. That goes for .pptx, .ppsx and .key files. Each thing on a slide is drawn once and then moved by the graphics card.
 - **→ goes to the next click**, as in PowerPoint. Slides with a time go on by themselves.
