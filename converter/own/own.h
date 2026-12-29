@@ -40,6 +40,10 @@ int mpeg2_last(void);
 uint8_t *mpeg2_made(int *id, int *bad, int *tall);
 int dv_head(const uint8_t *s, size_t n, Pic *p);
 int dv(const uint8_t *s, size_t n, Pic *p);
+int cfhd_head(const uint8_t *s, size_t n, Pic *p);
+int cfhd_two(const uint8_t *s, size_t n);
+void cfhd_ready(void *p, size_t bytes);
+int cfhd(const uint8_t *s, size_t n, Pic *p, void *(*room)(size_t));
 int notch_head(const uint8_t *s, size_t n, int w, int h, Pic *p);
 int notch(const uint8_t *s, size_t n, Pic *p, void *(*room)(size_t));
 #endif

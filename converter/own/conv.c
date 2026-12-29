@@ -102,8 +102,8 @@ static void planes(Pic *p, Src *s, int big) /* room for a picture of 16-bit numb
     s->p = *p; s->wide = 1; for (int k = 0; k < 4; k++) { s->d[k] = (const uint8_t *)p->d[k]; s->st[k] = p->st[k] * 2; }
 }
 static int gw, gh, gd, gf; static uint8_t *last; /* what the file says: width, height, depth, which kind of it; the picture before */
-OUT("about") void about(int w, int h, int d, int f) { gw = w; gh = h; gd = d; gf = f; last = 0; }
-/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR, 8: Notch LC, 9: DV */
+OUT("about") void about(int w, int h, int d, int f) { gw = w; gh = h; gd = d; gf = f; last = 0; cfhd_ready(0, 0); }
+/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR, 8: Notch LC, 9: DV, 10: CineForm */
 OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, int pre, int chunks, int matrix, int full, int tw, int th)
 {
     Src s; Pic p; ZERO(&s, sizeof(s)); ZERO(&p, sizeof(p)); got = wrong = 0;
@@ -116,6 +116,7 @@ OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, in
     else if (kind == 7) { if (dnx_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = dnx(in, n, &p); if (wrong < 0) return 0; }
     else if (kind == 8) { if (notch_head(in, n, gw, gh, &p) < 0) return 0; planes(&p, &s, 16); wrong = notch(in, n, &p, room); if (wrong < 0) return 0; }
     else if (kind == 9) { if (dv_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = dv(in, n, &p); if (wrong < 0) return 0; }
+    else if (kind == 10) { if (cfhd_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = cfhd(in, n, &p, room); if (wrong < 0) return 0; }
     else return 0;
     if (alpha < 0) alpha = s.p.alpha; return make(&s, alpha, pre, chunks, matrix, full, tw, th);
 }
@@ -125,10 +126,10 @@ OUT("picture") uint8_t *picture(int fmt, int bits, const uint8_t *in, const int 
     Src s; ZERO(&s, sizeof(s)); s.p.w = w; s.p.h = h; s.p.bits = bits; s.p.alpha = alpha > 0; s.p.sx = fmt == 1 || fmt == 2; s.p.sy = fmt == 1; s.wide = bits > 8; s.packed = !fmt; for (int k = 0; k < 4; k++) { s.d[k] = in + o[k]; s.st[k] = l[k]; } got = wrong = 0;
     return make(&s, alpha, pre, chunks, matrix, full, tw, th);
 }
-OUT("first") void first(void) { last = keep((size_t)gw * gh * 4 + 64); } /* before the first frame of a kind that builds on the one before (3) */
+OUT("first") void first(void) { last = keep((size_t)gw * gh * 4 + 64); cfhd_ready(last, (size_t)gw * gh * 4); } /* before the first frame of a kind that builds on the one before (3, and 10 when its frames lie in pairs) */
 OUT("head") int head(int kind, const uint8_t *in, size_t n) /* what a frame says about itself: info() has width, height, see-through */
 {
-    Pic p; static uint8_t H[1024] __attribute__((aligned(16))); ZERO(&p, sizeof(p)); if (kind == 7 ? dnx_head(in, n, &p) < 0 : kind != 1 || prores_head(in, n, &p, H) < 0) return -1; info[0] = p.w; info[1] = p.h; info[2] = p.alpha; info[3] = p.bits; info[4] = p.matrix; return 0;
+    Pic p; static uint8_t H[1024] __attribute__((aligned(16))); ZERO(&p, sizeof(p)); if (kind == 10) info[5] = cfhd_two(in, n); if (kind == 10 ? cfhd_head(in, n, &p) < 0 : kind == 7 ? dnx_head(in, n, &p) < 0 : kind != 1 || prores_head(in, n, &p, H) < 0) return -1; info[0] = p.w; info[1] = p.h; info[2] = p.alpha; info[3] = p.bits; info[4] = p.matrix; return 0;
 }
 /* a video whose pictures build on each other, one worker for all of them: opened with what the file says about it, then packet by packet. made: the picture, as YUV 4:2:0; info has which packet it is from. kind: 0 MPEG-4, 1 WMV 9, 2 VC-1 Advanced, 3 MPEG-1 and 2 */
 static uint8_t about_[4096]; static int sort;
