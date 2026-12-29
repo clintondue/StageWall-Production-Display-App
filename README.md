@@ -146,7 +146,7 @@ Documents/StageWall/Gala Night/
 - **Layer fades:** set **Fade in** and **Fade out** in seconds for each layer. The timeline shows them as slopes.
 - **Keyframes:** move a layer, or change its size, opacity or rotation over time. Put the playhead at a moment, press **Add at playhead** under **Keyframes**, move the playhead and change the values: that adds the next keyframe. The diamonds on the timeline are the keyframes; drag them to change their time. The movement to the next keyframe can be **Smooth**, at a **Steady speed**, or a **Jump**.
 - **Rotation, crop and mask:** turn a layer round its middle, cut its edges off in percent, or give it a shape: rectangle, rounded corners, ellipse, diamond or triangle, with a soft edge and inverted if you like. With **Another layer** as mask, a layer shows only where that other layer has a picture, such as a PNG with see-through parts.
-- **Properties in a pop-up window:** double-click a screen's or a layer's name on the timeline, or a sound's name or wave. For a layer the window shows only that layer. For a sound it shows its length, format, volume (type it in percent if you like), mute and **pan** (left to right; it snaps to the centre, which a line marks) and the output channels it plays on; that goes for the scenario's audio, extra tracks and the sound of a video. Drag it by its title; Esc or ✕ closes it.
+- **Properties in a pop-up window:** double-click a screen's or a layer's name on the timeline, or a sound's name or wave. For a layer the window shows only that layer. For a sound it shows its length, format, volume (type it in percent if you like), mute and **pan** (left to right; it snaps to the centre, which a line marks) and the output channels it plays on; that goes for the scenario's audio, extra tracks and the sound of a video. Drag it by its title; Esc or ✕ closes it. A clip on several screens has one sound, so what you set on one screen goes for all of them.
 - **Live input:** a screen's content can be **Live input (camera, capture card, NDI®, Spout, Syphon)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
 - **Media formats:** the show runs on HAP video, WAV audio and PNG pictures. Anything else you add is converted by itself. See [Media formats](#media-formats).
 - **NDI sources** on the network can be a Live input too, received by StageWall itself. See [Showing an NDI source](#showing-an-ndi-source).
@@ -293,7 +293,7 @@ NDI® is a registered trademark of Vizrt NDI AB. More about NDI: [ndi.video](htt
 
 ### Wall Patch
 
-Click **Wall Patch** in the top bar to open it in its own window. The **3D stage shows the Composition**: each LED screen shows its own real-size area of it. The **outputs** are what goes to your devices.
+Click **Wall Patch** in the top bar to open it in its own window. Like every window StageWall opens, except the outputs, it stays in front of the main window; move it aside, or to another monitor. The **3D stage shows the Composition**: each LED screen shows its own real-size area of it. The **outputs** are what goes to your devices.
 
 - **Screens (outputs):** add as many as you need with **+ Screen**. Each one has:
   - its own resolution;

@@ -32,7 +32,7 @@ const UPD = require('./update.js')({ app, name: NAME, version: PKG.version, buil
 // NDI's licence asks for this line in the About box
 const COPYRIGHT = 'Copyright 2026 Clinton Due';
 const NDI_LINE = 'NDI® is a registered trademark of Vizrt NDI AB. ndi.video';
-const licences = require('./licences.js')({ app, getWin: () => win });
+const licences = require('./licences.js')({ app, getWin: () => over() });
 function showAbout() {
   const { dialog } = require('electron');
   dialog.showMessageBox(win || undefined, { type: 'info', noLink: true, title: 'About ' + NAME, message: NAME,
@@ -126,6 +126,9 @@ async function closing(e) {
   } catch (x) { console.error('closing', x); go(); }
 }
 
+// a window of its own that stays in front of the main one, also when that is clicked (not in front of other programs). Outputs don't: they have to stay when Production is minimized
+const over = () => (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? win : undefined);
+
 function createWindow() {
   mayClose = false;
   win = new BrowserWindow({
@@ -173,18 +176,18 @@ function createWindow() {
   wc.setWindowOpenHandler(({ url, frameName, features }) => {
     // the Wall Patch editor opens in its own window
     if (frameName === 'stagewall-ao' && (url === 'about:blank' || url === '')) {
-      return { action: 'allow', overrideBrowserWindowOptions: {
+      return { action: 'allow', overrideBrowserWindowOptions: { parent: over(),
         width: 1180, height: 780, minWidth: 820, minHeight: 520, title: 'Wall Patch',
         backgroundColor: '#0b0d12', webPreferences: { backgroundThrottling: false, spellcheck: false } } };
     }
     // Weight & Power, in its own window
     if (frameName === 'stagewall-panels' && (url === 'about:blank' || url === '')) {
-      return { action: 'allow', overrideBrowserWindowOptions: { width: 620, height: 760, minWidth: 440, minHeight: 400, title: 'Weight & Power',
+      return { action: 'allow', overrideBrowserWindowOptions: { parent: over(), width: 620, height: 760, minWidth: 440, minHeight: 400, title: 'Weight & Power',
         backgroundColor: '#0e1015', autoHideMenuBar: true, webPreferences: { spellcheck: false } } };
     }
     // remote control of a display computer
     if (frameName.startsWith('stagewall-remote') && (url === 'about:blank' || url === '')) {
-      return { action: 'allow', overrideBrowserWindowOptions: { width: 1280, height: 820, minWidth: 640, minHeight: 420, title: 'Remote control',
+      return { action: 'allow', overrideBrowserWindowOptions: { parent: over(), width: 1280, height: 820, minWidth: 640, minHeight: 420, title: 'Remote control',
         backgroundColor: '#000000', autoHideMenuBar: true, webPreferences: { backgroundThrottling: false, spellcheck: false } } };
     }
     // video output: full screen on a chosen display, or a plain window
@@ -281,7 +284,7 @@ function menu() {
         { label: 'Check for Updates Automatically', type: 'checkbox', checked: UPD.auto(), click: (mi) => UPD.setAuto(mi.checked) },
         { label: 'Go Back to a Previous Version…', click: () => UPD.back() }, { type: 'separator' },
         { label: 'Open the Demo Show', click: cmd('demo') }, { label: 'Hardware Test…', click: cmd('hardware') }]), { label: 'Save Crash Report…', click: () => CRASH.save() }, { type: 'separator' }, { label: 'Licences', click: () => licences() }, { label: 'Open the Web Version', click: () => shell.openExternal(WEB_VERSION) },
-      { label: 'Graphics Info', click: () => { const w = new BrowserWindow({ width: 980, height: 820, title: 'Graphics Info', backgroundColor: '#ffffff' }); w.setMenuBarVisibility(false); w.loadURL('chrome://gpu'); } }] }
+      { label: 'Graphics Info', click: () => { const w = new BrowserWindow({ parent: over(), width: 980, height: 820, title: 'Graphics Info', backgroundColor: '#ffffff' }); w.setMenuBarVisibility(false); w.loadURL('chrome://gpu'); } }] }
   ]);
 }
 

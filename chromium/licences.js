@@ -51,13 +51,13 @@ module.exports = ({ app, getWin }) => {
   return function open() {
     if (w && !w.isDestroyed()) { w.show(); w.focus(); return w; }
     const file = path.join(app.getPath('userData'), 'licences.html'); fs.writeFileSync(file, page({ dir: __dirname, res: process.resourcesPath, exe: path.dirname(process.execPath) }));
-    const p = getWin(); w = new BrowserWindow({ width: 940, height: 760, minWidth: 480, minHeight: 360, title: 'Licences', backgroundColor: '#151820', autoHideMenuBar: true, webPreferences: { sandbox: true, javascript: false } });
+    w = new BrowserWindow({ parent: getWin(), width: 940, height: 760, minWidth: 480, minHeight: 360, title: 'Licences', backgroundColor: '#151820', autoHideMenuBar: true, webPreferences: { sandbox: true, javascript: false } });
     if (process.platform !== 'darwin') w.setMenuBarVisibility(false);
     const out = (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); };
     w.webContents.setWindowOpenHandler(({ url }) => { out(url); return { action: 'deny' }; });
     // a licence collection opens in a window of its own; everything on the web in the browser
     w.webContents.on('will-navigate', (e, u) => { e.preventDefault(); if (!u.startsWith('file:')) return out(u);
-      const b = new BrowserWindow({ width: 940, height: 760, title: 'Licences', autoHideMenuBar: true, backgroundColor: '#ffffff', webPreferences: { sandbox: true, javascript: false } }); b.webContents.on('will-navigate', (x, y) => { if (!y.startsWith('file:')) { x.preventDefault(); out(y); } }); b.webContents.setWindowOpenHandler(({ url }) => { out(url); return { action: 'deny' }; }); b.loadURL(u); });
+      const b = new BrowserWindow({ parent: getWin(), width: 940, height: 760, title: 'Licences', autoHideMenuBar: true, backgroundColor: '#ffffff', webPreferences: { sandbox: true, javascript: false } }); b.webContents.on('will-navigate', (x, y) => { if (!y.startsWith('file:')) { x.preventDefault(); out(y); } }); b.webContents.setWindowOpenHandler(({ url }) => { out(url); return { action: 'deny' }; }); b.loadURL(u); });
     w.loadFile(file); return w;
   };
 };
