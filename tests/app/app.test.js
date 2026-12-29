@@ -108,7 +108,7 @@ async function crashes(prod) {
   start(ELECTRON, ['--no-sandbox', `--remote-debugging-port=${PROD}`, `--user-data-dir=${path.join(TMP, 'ud-prod')}`, prod]);
   await until(() => page(PROD, 'return !!NET&&PRJREADY'), 40000); await wait(1000); await page(PROD, "document.getElementById('welcome')?.close();return 1");
   ok('show control is off at first', /is off/.test((await status()).error || ''));
-  await page(PROD, "stagewallMenu('control');await new Promise(r=>setTimeout(r,600));document.querySelector('#ctl-dlg [data-s=remote]').click();document.querySelector('#ctl-dlg [data-x]').click();return 1");
+  await page(PROD, "stagewallMenu('prefs');await new Promise(r=>setTimeout(r,600));document.querySelector('#ctl-dlg [data-s=remote]').click();document.querySelector('#pref-dlg [data-prefx]').click();return 1");
   const st = await until(async () => { const s = await status(); return s.displays && s.displays.length && s.displays[0].online && s; }, 40000);
   ok('Production started, found StageWall Display and added it as Display 1', st && st.displays[0].number === 1, st);
   if (!st) done('app');
