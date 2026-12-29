@@ -30,7 +30,7 @@ const pieces = [/function netAudioMap\(\)\{[^\n]*\}/, /function netAudioOn\(id\)
   .map((re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0]; }).join('\n');
 const store = {}, sent = [], toasts = [];
 const ctx = sandbox(pieces, { NETP: false, LV: null, state: { scenarios: [], active: null }, NET: { api: { send: (m) => sent.push(m) } }, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = v) },
-  netAdopted: () => ['pcA', 'pcB'], netNum: (id) => ({ pcA: 1, pcB: 2 })[id] || 0, netRender() {}, toast: (t) => toasts.push(t), ctlLive: () => null, ctlWake() {}, ctlArtnet() {}, masterSet() {}, MASTER: { bo: { to: 0 } } });
+  foAs: () => [], netAdopted: () => ['pcA', 'pcB'], netNum: (id) => ({ pcA: 1, pcB: 2 })[id] || 0, netRender() {}, toast: (t) => toasts.push(t), ctlLive: () => null, ctlWake() {}, ctlArtnet() {}, masterSet() {}, MASTER: { bo: { to: 0 } } });
 const on = (id) => vm.runInContext(`netAudioOn(${JSON.stringify(id)})`, ctx), run = (m) => vm.runInContext(`ctlRun(${JSON.stringify(m)})`, ctx);
 ok('display audio is on by default', on('pcB'));
 run({ cmd: 'display-audio', arg: 'off', display: 2 }); ok('off: Display 2 off, Display 1 untouched', !on('pcB') && on('pcA'));
