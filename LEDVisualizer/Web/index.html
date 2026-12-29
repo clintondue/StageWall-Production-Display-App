@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-qGcIbG0y95x63WYZ1a3QBiihqkr/R33fHJm/dkLf7BI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-YKhXRxYO0RQfFNg6DxNbBC5OJad/Kh+kvC9j5BXqvF0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -7938,9 +7938,10 @@ function renderAudioProps(R){
   <label class="chk"><input id="ap-m" type="checkbox" ${o[m]?'checked':''}>Mute</label>
   <h3 style="display:flex;justify-content:space-between">Pan <span id="ap-pt" style="font:500 13px Inter,sans-serif;opacity:.75">${said(Math.round((o[p]||0)*100))}</span></h3>
   <div style="display:flex;gap:10px;align-items:center"><span>L</span><label class="rng pan ${o[p]?'':'mid'}"><i></i><input id="ap-p" type="range" min="-100" max="100" step="1" value="${Math.round((o[p]||0)*100)}" ${flat?'disabled':''} aria-label="Pan, left to right" title="Double-click for the centre"></label><span>R</span></div>
-  ${flat?`<p class="note" style="margin-top:6px">${o[c]==='all'?'This sound plays on the file\'s own channels, so it has no pan.':'This sound plays on one channel, so it has no pan.'} Change it under Audio channels.</p>`:''}
-  <h3>Download</h3>
-  <div style="display:flex;flex-direction:column;gap:6px"><button id="ap-wav" class="on">${standalone?'Download as WAV':'Download as WAV (.zip)'}</button></div>
+  ${flat?`<p class="note" style="margin-top:6px">${o[c]==='all'?'This sound plays on the file\'s own channels, so it has no pan.':'This sound plays on one channel, so it has no pan.'}</p>`:''}
+  <h3 style="display:flex;justify-content:space-between;align-items:center">Output <select id="ap-c" aria-label="Output channels of this sound" style="width:auto;max-width:170px;font:500 13px Inter,sans-serif">${chOpts(o[c])}</select></h3>
+  ${Math.max(0,...audPair(o[c])||[])>AUD.n?`<p class="note" style="margin-top:6px">The sound output of this computer has ${AUD.n} channels, so here it plays on 1–2.</p>`:''}
+  <div style="display:flex;flex-direction:column;gap:6px;margin-top:16px"><button id="ap-wav" class="on">${standalone?'Download as WAV':'Download as WAV (.zip)'}</button></div>
   <p id="p-dlmsg" class="note" style="margin-top:6px">${standalone?'':'WAV files can\'t be downloaded here directly, so the WAV comes inside a .zip. Unzip it to get the .wav.'}</p>
   <div class="row">${main?'<button id="ap-rep">Replace audio</button>':''}<button id="ap-x" class="danger">Remove</button></div>`;
   const mute=on=>{if(on||main)o[m]=on;else delete o[m]};
@@ -7952,6 +7953,7 @@ function renderAudioProps(R){
   const pan=()=>{const e=$('ap-p');let n=+e.value;if(e.matches(':active')&&Math.abs(n)<8)e.value=n=0; // (dragged, it catches in the middle; the arrow keys go through)
     if(n)o[p]=n/100;else if(main)o[p]=0;else delete o[p];$('ap-pt').textContent=said(n);$('ap-p').parentNode.classList.toggle('mid',!n);lyDirty()};
   $('ap-p').oninput=pan;$('ap-p').onchange=()=>commit();$('ap-p').ondblclick=()=>{$('ap-p').value=0;pan();commit()};
+  $('ap-c').onchange=e=>{if(e.target.value)o[c]=e.target.value;else if(main)o[c]='';else delete o[c];lyDirty();commit();renderTracks();renderProps();$('ap-c').focus()};
   if(main)$('ap-rep').onclick=()=>$('au-file').click();
   $('ap-x').onclick=()=>{const k=inspAudio;if(PW.on)pwClose();inspAudio=false;if(main)$('au-x')?.click();else if(k[0]==='x')xaDel(k.slice(1));else vaDel(k.slice(1));renderProps()};
   $('ap-wav').onclick=()=>dlWav(au);
