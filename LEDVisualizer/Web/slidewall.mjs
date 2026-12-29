@@ -110,7 +110,7 @@ function stroke(g, s, p) {
 /* text */
 const met = new Map(); // of a font: where its letters stand in a line, for a size of 1. A line is 1.2 high with every font: so PowerPoint measures its text boxes
 function metrics(font) { let m = met.get(font); if (m) return m; const g = g0(); g.font = font.replace(/[\d.]+px/, '200px'); g.letterSpacing = '0px'; const q = g.measureText('x'), a = q.fontBoundingBoxAscent, d = q.fontBoundingBoxDescent; m = { h: 1.2, a: a / (a + d || 1) * 1.2 }; if (met.size > 500) met.clear(); met.set(font, m); return m; }
-const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/, CJK = /[\u1100-\u11ff\u2e80-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef]/, NEUTRAL = /^[\s\d.,:;!?()[\]{}"'«»\-–—/\\+*=%€$£&@#|<>…·•]*$/;
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/, CJK = /[\u1100-\u11ff\u2e80-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef]/;
 const SYM = { '\u00a7': '▪', '\u00d8': '➢', '\u00fc': '✓', '\u00fb': '✗', q: '❑', v: '❖', l: '●', n: '■', u: '◆', '\u00e0': '➔', '\u00e8': '➔', '\u00f0': '⇨', '\u00b7': '•', o: '□', p: '□', '\u00a8': '◻', w: '⬥', s: '⬧', J: '☺', '\u009f': '•', '\u0077': '⬥' };
 const roman = (n) => { let s = ''; for (const [v, t] of [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]) while (n >= v) { s += t; n -= v; } return s; }, letter = (n) => String.fromCharCode(97 + (n - 1) % 26).repeat(Math.floor((n - 1) / 26) + 1);
 const count = (t, n) => { let s = /^alpha/.test(t) ? letter(n) : /^roman/.test(t) ? roman(n) : String(n); if (/Uc/.test(t)) s = s.toUpperCase(); return /ParenBoth/.test(t) ? `(${s})` : /ParenR/.test(t) ? s + ')' : /Period/.test(t) ? s + '.' : /Minus/.test(t) ? `- ${s} -` : s; };
@@ -190,11 +190,26 @@ function lines(P, width, k, z, zl, wrap) {
     const m = big(L[L.length - 1]); if (pi < P.length - 1) y += pts(p.aft) + pct(p.aft) * m.h; });
   return { L: out, h: y, w: out.reduce((m, l) => Math.max(m, l.x0 + l.tw), 0) };
 }
-// the order in which the pieces of a line stand, when some of it is written from right to left
-function visual(L, rtl) {
-  if (!rtl && !L.some((o) => o.t && RTL.test(o.t))) return L; const lev = L.map((o) => (o.t && RTL.test(o.t) ? 1 : o.t && !NEUTRAL.test(o.t) ? (rtl ? 2 : 0) : o.t && /\d/.test(o.t) ? 2 : -1));
-  for (let i = 0; i < lev.length; i++) if (lev[i] < 0) { let a = i - 1, b = i; while (b < lev.length && lev[b] < 0) b++; const l = a >= 0 ? lev[a] : rtl ? 1 : 0, r = b < lev.length ? lev[b] : rtl ? 1 : 0, v = l === r ? l : rtl ? 1 : 0; for (let j = i; j < b; j++) lev[j] = v; i = b - 1; }
-  const R = L.map((o, i) => [o, lev[i]]); for (let l = Math.max(...lev); l > 0; l--) for (let i = 0; i < R.length; i++) if (R[i][1] >= l) { let j = i; while (j < R.length && R[j][1] >= l) j++; R.splice(i, j - i, ...R.slice(i, j).reverse()); i = j; } return R.map((r) => r[0]);
+// which way each letter of a line goes, after the rules of Unicode (UAX 9): odd numbers go from right to left. rtl: the paragraph does
+// shortcut: each line is looked at alone, and the signs that switch the direction (U+202A…U+2069) aren't followed, when a presentation needs them
+const PAIRS = { '(': ')', '[': ']', '{': '}' }, KIND = (c) => (/[\u0660-\u0669\u066b\u066c\u06dd]/.test(c) ? 'AN' : /\d/.test(c) || /[\u06f0-\u06f9]/.test(c) ? 'EN' : /\p{M}/u.test(c) ? 'M' : RTL.test(c) ? (/[\u0590-\u05ff\ufb1d-\ufb4f]/.test(c) ? 'R' : /\p{L}|[\u061b\u061e\u061f\u066d\u06d4]/u.test(c) ? 'AL' : c === '\u060c' ? 'CS' : c === '\u066a' ? 'ET' : 'N') : /\p{L}/u.test(c) ? 'L' : /[+\-]/.test(c) ? 'ES' : /[,.:/\u00a0]/.test(c) ? 'CS' : /[#%°‰]|\p{Sc}/u.test(c) ? 'ET' : c === '\t' ? 'S' : 'N');
+export function levels(C, rtl) {
+  const K = C.map(KIND), n = K.length, e = rtl ? 'R' : 'L', dir = (k) => (k === 'L' ? 'L' : /^(R|AL|AN|EN)$/.test(k) ? 'R' : ''); let last = e;
+  for (let i = 0; i < n; i++) { if (K[i] === 'M') K[i] = i ? K[i - 1] : 'N'; if (/^(L|R|AL)$/.test(K[i])) last = K[i]; else if (K[i] === 'EN' && last === 'AL') K[i] = 'AN'; } for (let i = 0; i < n; i++) if (K[i] === 'AL') K[i] = 'R';
+  for (let i = 1; i < n - 1; i++) if (K[i - 1] === K[i + 1] && (K[i] === 'CS' && /^[AE]N$/.test(K[i - 1]) || K[i] === 'ES' && K[i - 1] === 'EN')) K[i] = K[i - 1];
+  for (let i = 0; i < n; i++) if (K[i] === 'ET') { let j = i; while (K[j] === 'ET') j++; if (K[i - 1] === 'EN' || K[j] === 'EN') K.fill('EN', i, j); i = j - 1; }
+  last = e; for (let i = 0; i < n; i++) if (K[i] === 'L' || K[i] === 'R') last = K[i]; else if (K[i] === 'EN' && last === 'L') K[i] = 'L'; else if (/^(ES|ET|CS)$/.test(K[i])) K[i] = 'N';
+  // brackets go with what is in them
+  const open = [], pairs = []; for (let i = 0; i < n; i++) if (K[i] === 'N') { if (PAIRS[C[i]]) open.push(i); else { let j = open.length - 1; while (j >= 0 && PAIRS[C[open[j]]] !== C[i]) j--; if (j >= 0) { pairs.push([open[j], i]); open.length = j; } } }
+  for (const [a, b] of pairs.sort((p, q) => p[0] - q[0])) { const D = new Set(K.slice(a + 1, b).map(dir)); let d = ''; if (D.has(e)) d = e; else if (D.has(rtl ? 'L' : 'R')) { let i = a - 1; while (i >= 0 && !dir(K[i])) i--; d = i < 0 ? e : dir(K[i]) === e ? e : rtl ? 'L' : 'R'; } if (d) K[a] = K[b] = d; }
+  for (let i = 0; i < n; i++) if (!dir(K[i])) { let j = i; while (j < n && !dir(K[j])) j++; const a = i ? dir(K[i - 1]) : e; K.fill(a === (j < n ? dir(K[j]) : e) ? a : e, i, j); i = j - 1; }
+  const V = K.map((k) => (rtl ? (k === 'R' ? 1 : 2) : k === 'L' ? 0 : k === 'R' ? 1 : 2)), base = rtl ? 1 : 0; for (let i = n - 1, end = true; i >= 0; i--) { if (C[i] === '\t') { V[i] = base; end = true; } else if (end && /\s/.test(C[i])) V[i] = base; else end = false; } return V;
+}
+// the pieces of a line in the order in which they stand, when some of it is written from right to left. A piece that goes both ways is cut; size: measures one again
+function visual(L, rtl, size) {
+  if (!rtl && !L.some((o) => o.t && RTL.test(o.t))) return L; const T = L.map((o) => (o.tab ? ['\t'] : [...o.t])), V = levels(T.flat(), rtl), R = []; let at = 0;
+  L.forEach((o, i) => { const C = T[i]; for (let a = 0; a < C.length;) { let b = a + 1; while (b < C.length && V[at + b] === V[at + a]) b++; R.push([a || b < C.length ? size({ ...o, t: C.slice(a, b).join('') }) : o, V[at + a]]); a = b; } at += C.length; });
+  for (let l = Math.max(0, ...V); l > 0; l--) for (let i = 0; i < R.length; i++) if (R[i][1] >= l) { let j = i; while (j < R.length && R[j][1] >= l) j++; R.splice(i, j - i, ...R.slice(i, j).reverse()); i = j; } return R.map(([o, l]) => (l & 1 ? { ...o, odd: true } : o));
 }
 // writes them. X, Y: where the text begins
 async function write(g, M, X, Y, x, k, z, ph) {
@@ -202,13 +217,13 @@ async function write(g, M, X, Y, x, k, z, ph) {
   const ink = async (s, b) => (s.fill ? s.fill.c ? css(s.fill.c) : s.fill.st ? css(color(s.fill.e, x) || [0, 0, 0, 1]) : await paint(s.fill.e, x, g, b, ph) : '#000'), box = [X, Y, Math.max(1, M.L[0] ? M.L[0].width : 1), Math.max(1, M.h)];
   for (const l of M.L) {
     const y = Y + l.y; if (l.mark) { if (l.mark.pic) { g.drawImage(l.mark.pic, X + l.mx, y - l.mark.h, l.mark.w, l.mark.h); } else { const c = await ink(l.mark.s, box); if (c) { set(g, l.mark, 0); g.fillStyle = c; g.fillText(l.mark.t, X + l.mx, y); } } }
-    const V = visual(l.W.filter((o) => !o.br), l.rtl), J = []; let p = X + l.x; if (l.rtl) p = X + l.x - l.x0;
+    const V = visual(l.W.filter((o) => !o.br), l.rtl, (o) => { set(g0(), o, z * k); o.w = g0().measureText(o.t).width; return o; }), J = []; let p = X + l.x; if (l.rtl) p = X + l.x - l.x0;
     // (pieces that belong together are written in one go, so that letters join)
-    for (const o of V) { const w = o.w + (o.sp ? l.gap : 0), a = J[J.length - 1]; if (a && !o.tab && !a.tab && a.o.s === o.s && a.o.f === o.f && !l.gap && !RTL.test(a.t) && !RTL.test(o.t)) { a.t += o.t; a.w += w; } else J.push({ o, t: o.t, x: p, w, tab: o.tab }); p += w; }
+    for (const o of V) { const w = o.w + (o.sp ? l.gap : 0), a = J[J.length - 1]; if (a && !o.tab && !a.tab && a.o.s === o.s && a.o.f === o.f && !l.gap && !a.o.odd && !o.odd) { a.t += o.t; a.w += w; } else J.push({ o, t: o.t, x: p, w, tab: o.tab }); p += w; }
     for (const { o, t, x: px, w } of J) {
       const s = o.s, up = -s.base * s.sz * z * k * .9, by = y + (s.base > 0 ? -s.sz * z * k * Math.min(.45, s.base) : s.base < 0 ? -s.sz * z * k * Math.max(-.3, s.base) : 0); void up; if (s.hl) { const m = metrics(o.f); g.fillStyle = css(s.hl); g.fillRect(px, by - m.a * o.px, w, m.h * o.px); }
-      const c = await ink(s, s.fill && s.fill.e && /grad|blip|patt/.test(s.fill.e.localName) ? [px, by - o.px * .8, Math.max(1, w), o.px] : box); set(g, o, z * k); g.direction = RTL.test(t) ? 'rtl' : 'ltr'; g.save(); if (s.fx) for (const e of kids(s.fx)) if (e.localName === 'outerShdw' || e.localName === 'glow') shade(g, e, x); 
-      const put = (f) => { if (M.still) { let u = px; for (const c of t) { const cw = g.measureText(c).width; if (M.still === 'all' || CJK.test(c)) { g.save(); g.translate(u + cw / 2, by - o.px * .36); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g[f](c, 0, o.px * .36); g.restore(); } else g[f](c, u, by); u += cw; } return; } g[f](t, RTL.test(t) ? px + w : px, by); }; if (RTL.test(t)) g.textAlign = 'right'; if (c && t && !/^\s*$/.test(t)) { g.fillStyle = c; put('fillText'); } g.shadowColor = 'transparent'; if (s.ln && t.trim()) { const q = await paint(fillOf(s.ln.e), x, g, box, ph); if (q) { g.strokeStyle = q; g.lineWidth = Math.max(.5, s.ln.w * x.px); g.lineJoin = 'round'; put('strokeText'); } } g.restore();
+      const c = await ink(s, s.fill && s.fill.e && /grad|blip|patt/.test(s.fill.e.localName) ? [px, by - o.px * .8, Math.max(1, w), o.px] : box); set(g, o, z * k); g.direction = o.odd ? 'rtl' : 'ltr'; g.save(); if (s.fx) for (const e of kids(s.fx)) if (e.localName === 'outerShdw' || e.localName === 'glow') shade(g, e, x); 
+      const put = (f) => { if (M.still) { let u = px; for (const c of t) { const cw = g.measureText(c).width; if (M.still === 'all' || CJK.test(c)) { g.save(); g.translate(u + cw / 2, by - o.px * .36); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g[f](c, 0, o.px * .36); g.restore(); } else g[f](c, u, by); u += cw; } return; } g[f](t, o.odd ? px + w : px, by); }; if (o.odd) g.textAlign = 'right'; if (c && t && !/^\s*$/.test(t)) { g.fillStyle = c; put('fillText'); } g.shadowColor = 'transparent'; if (s.ln && t.trim()) { const q = await paint(fillOf(s.ln.e), x, g, box, ph); if (q) { g.strokeStyle = q; g.lineWidth = Math.max(.5, s.ln.w * x.px); g.lineJoin = 'round'; put('strokeText'); } } g.restore();
       if (c && (s.u || s.strike) && w > 0) { g.fillStyle = c; const t0 = Math.max(1, o.px * (/heavy/i.test(s.uStyle) ? .1 : .055)); if (s.u) { g.fillRect(px, by + o.px * .1, w, t0); if (/dbl/.test(s.uStyle)) g.fillRect(px, by + o.px * .1 + t0 * 2, w, t0); } if (s.strike) { if (s.dbl) { g.fillRect(px, by - o.px * .32, w, t0); g.fillRect(px, by - o.px * .2, w, t0); } else g.fillRect(px, by - o.px * .27, w, t0); } }
     }
   }

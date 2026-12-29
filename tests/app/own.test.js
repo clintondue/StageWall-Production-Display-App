@@ -21,5 +21,11 @@ const dec = (f, ...more) => { const r = require('child_process').spawnSync('ffmp
   if (FF && fs.existsSync(FF)) { const z = await run('n1', '', path.join(M, 'alpha', 'hevcalpha.mp4')); ok('one that still needs it: converted, and written down', z.ok && !z.how && /\.mp4\s+(HEVC with transparency|this computer has no decoder)/.test(needed()), [z, needed()]); }
   const s = run('g2'); await wait(400); await inside(PROD, "window.stagewall.convert.cancel('g2');return 1"); const d = await s; ok('it can be stopped', d.cancelled === true || d.ok, d);
   const t = run('g3'); await wait(400); await inside(PROD, "window.stagewall.convert.easy(true);return 1"); const g = await t; await inside(PROD, "window.stagewall.convert.easy(false);return 1"); ok('a show starts meanwhile: the card is let go, the processor does the rest', g.ok && g.how, g);
+  // the show ends while the converter waits for it: the page only says that the show is over
+  await inside(PROD, "window.C=window.stagewall.convert;C.easy(true);return 1"); const u = run('g4', '', path.join(M, 'conv', 'prores.mov')); await wait(150); await inside(PROD, "C.hold(true);return 1"); await wait(1500); await inside(PROD, "C.easy(false);return 1");
+  const v = await Promise.race([u, wait(25000).then(() => 'still waiting')]); ok('a show that ends lets a waiting conversion go on', v && v.ok, v);
+  // a large file is looked through in the hidden window, not in the process that talks to the displays
+  const large = path.join(H.TMP, 'large.mp4'), fd = fs.openSync(large, 'w'), box = Buffer.from([0x07, 0, 0, 0, 0x66, 0x72, 0x65, 0x65]), clip = fs.readFileSync(src); fs.writeSync(fd, clip); fs.writeSync(fd, box, 0, 8, clip.length); fs.ftruncateSync(fd, clip.length + 0x07000000); fs.closeSync(fd);
+  const y1 = await run('g5', '', large); ok('a large file', y1.ok && y1.how, y1); await inside(PROD, "window.R6=null;C.run({id:'g6',src:" + JSON.stringify(large) + ",name:'g6.mp4',kind:'video'}).then(r=>R6=r);C.cancel('g6');return 1"); const y2 = await until(() => inside(PROD, 'return R6'), 20000); ok('and it can be stopped while it is looked through', y2 && y2.cancelled, y2);
   H.quit(); done('StageWall\'s own converter in the app');
 })().catch((e) => { console.log('  FAIL ' + e.stack); H.quit(); process.exit(1); });
