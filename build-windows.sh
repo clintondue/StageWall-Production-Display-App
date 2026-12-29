@@ -48,7 +48,8 @@ mkdir -p "$DIR/resources/app/bin"
 if command -v x86_64-w64-mingw32-gcc >/dev/null; then x86_64-w64-mingw32-gcc -O3 -static -s -o "$DIR/resources/app/bin/swndi.exe" chromium/native/swndi.c -lws2_32
   # Spout: pictures from and to other programs on this PC
   x86_64-w64-mingw32-gcc -O3 -static -s -o "$DIR/resources/app/bin/swshare.exe" chromium/native/swshare.c -ld3d11 -ldxgi -lws2_32 -lwinmm
-else echo "  (no mingw-w64: this build can't receive NDI and Spout)"; fi
+  x86_64-w64-mingw32-gcc -O2 -static -s -o "$DIR/resources/app/bin/swmedia.exe" chromium/native/swmedia.c -lmfreadwrite -lmfplat -lmfuuid -lole32 -lshell32
+else echo "  (no mingw-w64: this build can't receive NDI and Spout, or read old Windows Media)"; fi
 # the media converter (StageWall Display uses it for videos inside presentations)
 ./build-ffmpeg.sh win64; mkdir -p "$DIR/resources/app/bin"; cp .ffmpeg/win64/ffmpeg.exe .ffmpeg/win64/ffmpeg-LICENSE.txt "$DIR/resources/app/bin/"
 
