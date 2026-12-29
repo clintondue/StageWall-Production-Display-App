@@ -35,10 +35,10 @@ module.exports = ({ app, fileAt, send }) => {
     try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) {} p.stdout.on('data', (d) => { for (const l of String(d).split('\n')) if (onLine) onLine(l); }); p.stderr.on('data', (d) => { err = (err + d).slice(-60000); });
     p.on('error', (e) => { kids.delete(p); res({ code: -1, err: String(e.message) }); }); p.on('close', (code) => { kids.delete(p); res({ code, err }); }); });
   const out = (n) => { const r = { ok: true, url: `http://127.0.0.1:${port}/${token}/${n}.mov` }, now = new Date(); try { fs.utimesSync(path.join(DIR, n + '.mov'), now, now); } catch (e) {} if (fs.existsSync(path.join(DIR, n + '.wav'))) r.audio = `http://127.0.0.1:${port}/${token}/${n}.wav`; return r; };
-  // p: {at: the presentation, h: where the entry begins in it, cs: its size there, how: 8 when packed, ext, w: the widest it is ever drawn}
+  // p: {at: the presentation, h: where the entry begins in it, cs: its size there, crc: its checksum (another video can have the same size), how: 8 when packed, ext, w: the widest it is ever drawn}
   async function make(p, tell, early) {
     const src = fileAt(p.at); if (!src) return { error: 'the file isn\'t on this computer' }; const st = fs.statSync(src), w0 = Math.max(16, Math.min(4096, Math.ceil(p.w || 4096)));
-    const n = crypto.createHash('sha1').update([st.size, p.h, p.cs, w0, p.hevc ? 'v1h' : 'v1'].join('|')).digest('hex'), to = path.join(DIR, n + '.mov'); await up; if (fs.existsSync(to)) return out(n);
+    const n = crypto.createHash('sha1').update([st.size, p.h, p.cs, p.crc, w0, p.hevc ? 'v1h' : 'v1'].join('|')).digest('hex'), to = path.join(DIR, n + '.mov'); await up; if (fs.existsSync(to)) return out(n);
     fs.mkdirSync(DIR, { recursive: true }); bad.delete(n);
     // the first picture is there: the page can begin
     let told = false; const begun = async () => { const L = !told && lockOf(n); if (L && live(n, 0).sizes?.length && !told) { told = true; early(Object.assign(out(n), { live: L })); } };
@@ -74,7 +74,7 @@ module.exports = ({ app, fileAt, send }) => {
   let Q = [], on = 0; const next = () => { if (!on && Q[0]) go(Q[0]); };
   const go = (J) => { if (J.on) return; J.on = true; Q = Q.filter((x) => x !== J); on++; const { p } = J;
     make(p, (f) => send({ t: 'video', id: p.id, h: p.h, p: f }), J.done).catch((e) => ({ error: String(e.message || e) })).then((r) => { if (r.error && J.n) bad.set(J.n, r.error); J.done(r); jobs.delete(J.id); on--; next(); }); };
-  return (p) => { const id = JSON.stringify([p.at, p.h, p.w]); let J = jobs.get(id); if (!J) { J = { id, p }; J.ready = new Promise((r) => { J.done = (a) => { if (a.url) J.n = /([0-9a-f]{40})\.mov$/.exec(a.url)[1]; r(a); }; }); jobs.set(id, J); Q.push(J); } if (p.now) go(J); else next(); return J.ready; };
+  return (p) => { const id = JSON.stringify([p.at, p.h, p.crc, p.w]); let J = jobs.get(id); if (!J) { J = { id, p }; J.ready = new Promise((r) => { J.done = (a) => { if (a.url) J.n = /([0-9a-f]{40})\.mov$/.exec(a.url)[1]; r(a); }; }); jobs.set(id, J); Q.push(J); } if (p.now) go(J); else next(); return J.ready; };
 };
 
 // See-through HEVC keeps its transparency in a second layer, which FFmpeg's description of the file doesn't tell: one picture does.

@@ -18,5 +18,6 @@ const video = require('../chromium/deckvideo.js')({ app: { getPath: () => D, on(
     const px = png(fs.readFileSync(pic)); for (const [x, y, ...c] of want) { const o = (y * w + x) * 4, g = [...px.subarray(o, o + 4)]; if (Math.abs(g[3] - c[3]) > 6 || c[3] && c.slice(0, 3).some((v, i) => Math.abs(g[i] - v) > 30)) left.push([x, y, g, c]); }
     ok(f + ' keeps its transparency', !left.length, left);
   }
+  { const z = path.join(D, 'animation.mov.zip'), a = await Promise.all([1, 2, 1].map((crc) => video({ id: 'x', at: z, h: 0, cs: fs.statSync(z).size - 30, crc, how: 0, w: 4096 }))); ok('another video of the same size is another one', a.every((x) => x.ok) && a[0].url !== a[1].url && a[0].url === a[2].url, a); }
   fs.rmSync(D, { recursive: true, force: true }); console.log(bad ? bad + ' FAILED' : 'all see-through video checks passed'); process.exit(bad ? 1 : 0);
 })();

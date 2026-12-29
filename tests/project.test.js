@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process'), Module = require('module'), { ROOT, ok, done } = require('./lib');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-prj-')); process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
 const load = Module._load; Module._load = function (r) { return r === 'electron' ? { dialog: {}, BrowserWindow: { fromWebContents: () => null }, shell: {} } : load.apply(this, arguments); };
-const H = {}; require(path.join(ROOT, 'chromium', 'project.js'))({ app: { getPath: (n) => path.join(TMP, n), getVersion: () => '1.4.1' }, ipcMain: { handle: (c, f) => { H[c] = f; } } });
+const H = {}, PRJ = require(path.join(ROOT, 'chromium', 'project.js'))({ app: { getPath: (n) => path.join(TMP, n), getVersion: () => '1.4.1' }, ipcMain: { handle: (c, f) => { H[c] = f; } } });
 const call = (c, ...a) => H[c]({ sender: { send() {} } }, ...a); fs.mkdirSync(path.join(TMP, 'userData'), { recursive: true });
 (async () => {
   const p = await call('prj-new', 'Gala'), src = path.join(TMP, 'in'); fs.mkdirSync(src);
@@ -14,6 +14,7 @@ const call = (c, ...a) => H[c]({ sender: { send() {} } }, ...a); fs.mkdirSync(pa
   r = await save([{ rel: 'audio/mix.wav', buf: Buffer.alloc(5000, 3), size: 5000 }]); ok('the same for media without a file of its own', read(r.rels[0]) === 3, r);
   r = await save([{ rel: 'video/gone.mov', src: path.join(src, 'gone.mov'), size: 5 }, { rel: 'audio/mix.wav', keep: true }]); ok('media that can\'t be copied is named, the rest is saved', r.ok && r.failed.length === 1 && r.failed[0].name === 'gone.mov' && r.rels[1] === 'audio/mix.wav', r);
   fs.rmSync(p.file); fs.mkdirSync(p.file); let err = null; try { await save([]); } catch (e) { err = e; } ok('a show file that can\'t be written is an error, not a success', !!err); fs.rmdirSync(p.file);
+  fs.writeFileSync(path.join(p.dir, 'audio', 'empty.wav'), ''); r = await fetch(PRJ.base() + 'audio/empty.wav', { signal: AbortSignal.timeout(3000) }).then(async (q) => q.status + ':' + (await q.arrayBuffer()).byteLength, (e) => e.message); ok('an empty media file gets an answer too', r === '200:0', r);
   // a Go is saved, but it is no new version of the show
   const snap = (x) => ({ screens: [{ x }], tin: 0 }), show = (active, x, name) => ({ screens: [{ x: active === 'c1' ? 1 : x }], tin: 0, name, scenarios: [{ id: 'c1', snap: snap(1) }, { id: 'c2', snap: snap(x) }], active, saved: Math.random() });
   const put = async (s) => { await call('prj-save', { file: p.file, json: JSON.stringify(s), media: [] }); return fs.existsSync(path.join(p.dir, 'history')) ? fs.readdirSync(path.join(p.dir, 'history')).length : 0; };

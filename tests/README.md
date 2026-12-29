@@ -29,6 +29,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/clips.test.js` | One video on two screens with different start times: Production and a display computer play each from its own start |
 | `app/videosound.test.js` | A display computer plays the sound of every video, also of screens it doesn't show; the ✕ that removes a video's sound, Undo and opening again; one file as main sound and extra track |
 | `app/stage.test.js` | Selecting, moving, aligning, spacing, sizing and deleting several screens at once, and the stage report as a PDF |
+| `app/panels.test.js` | Weight & Power: figures typed once, filled in by themselves, kept in the show, corrected, exported and read back, and what the report says about them |
 | `app/cable.test.js` | A pulled network cable: the display plays on by itself, both sides notice, and they find each other again |
 | `app/wave.test.js` | The waveform of a long sound is drawn without loading the whole file: hours of sound cost next to no memory |
 | `app/deck.test.js` | A PowerPoint file with gigabytes of video: the videos stay in the file and play from there, and memory stays low. With `STAGEWALL_PLAYER` it also opens in the presentation player |

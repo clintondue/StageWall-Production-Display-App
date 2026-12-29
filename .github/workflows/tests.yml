@@ -44,6 +44,8 @@ jobs:
         run: node tests/app/videosound.test.js
       - name: Several screens at once, and the stage report
         run: node tests/app/stage.test.js
+      - name: Weight and power from a panel's own figures
+        run: node tests/app/panels.test.js
       - name: The network cable is pulled
         run: node tests/app/cable.test.js
       - name: Hours of sound don't cost memory
