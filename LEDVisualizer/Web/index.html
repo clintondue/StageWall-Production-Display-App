@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-z+Rrp0xuiZZJ3nKwKXPvpgqNpmLhXddVYiNSJtDXRs8='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-qGcIbG0y95x63WYZ1a3QBiihqkr/R33fHJm/dkLf7BI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -277,6 +277,10 @@ dialog{background:var(--pn);color:var(--ink);border:1px solid var(--ln);border-r
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{font:600 20px 'Space Grotesk',sans-serif;margin:0 0 6px}
 dialog textarea{width:100%;height:260px;background:#0f1218;color:var(--ink);border:1px solid var(--ln);border-radius:8px;font:12px/1.4 ui-monospace,monospace;padding:10px}
+#pref-dlg{padding:0!important;overflow:hidden}#pref-dlg .ph0{display:flex;align-items:center;padding:12px 12px 12px 20px;border-bottom:1px solid var(--ln)}#pref-dlg .ph0 b{flex:1;font:600 16px 'Space Grotesk',Inter,sans-serif}
+#pref-dlg .pb{display:grid;grid-template-columns:210px minmax(0,1fr);height:min(600px,calc(100vh - 130px))}#pref-dlg nav{display:flex;flex-direction:column;gap:4px;padding:12px;border-right:1px solid var(--ln);overflow:auto}
+#pref-dlg nav button{text-align:left;border-color:transparent;background:none;padding:9px 12px}#pref-dlg nav button:hover:not(:disabled){background:var(--ln)}#pref-dlg nav button.on{background:var(--acc);color:#fff}#pref-dlg nav small{display:block;opacity:.7;font-size:11px;margin-top:2px}
+#pref-dlg .pi{overflow:auto;padding:18px 20px}#pref-dlg .pi dialog{position:static;margin:0;border:0;padding:0;background:none;color:inherit;width:auto;max-width:none;max-height:none;overflow:visible;font-size:13px}#pref-dlg .pi dialog[open]{display:block}#pref-dlg .pi :is([data-x],.end){display:none}
 #ctl-dlg label>:is(input,select){flex:none}#ctl-dlg .end{position:sticky;bottom:-18px;margin:14px 0 -18px;padding:10px 0 18px;background:var(--pn);text-align:right}
 #snd-dlg .lim{display:flex;align-items:center;gap:10px}#snd-dlg div>b{display:block}
 #io-msg{color:var(--mu);font-size:13px;min-height:20px}
@@ -3368,7 +3372,7 @@ function ctlWake(){
 function ctlRun(m){
   if(NETP||!m)return;
   if(m.cmd==='artnet-tc'){ctlArtnet(m);return}
-  if(m.cmd==='off'){toast('Another system sent a show control command, but show control is off. Switch it on in File ▸ Show Control.',1);return}
+  if(m.cmd==='off'){toast('Another system sent a show control command, but show control is off. Switch it on in File ▸ Preferences ▸ Show Control.',1);return}
   if(!['volume','display-volume','display-audio','blackout','master','slides'].includes(m.cmd))ctlWake();
   const i=state.scenarios.findIndex(c=>c.id===ctlLive());
   switch(m.cmd){
@@ -3542,14 +3546,11 @@ function ctlChange(t){
   if(['tcsrc','ltcDev','ltcCh'].includes(k)){Object.assign(CTL,{meas:null,code:null,qf:[],ltcR:null,tc:null,tcPrev:null,tcAt:0,tcMoveAt:0,route:null});if(k==='tcsrc')ctlArtnetListen();ltcStart()}
   ctlSave();ctlPanel();return true}
 
-// File ▸ Show Control…
+// File ▸ Preferences ▸ Show Control
 async function ctlOpen(){
-  let d=$('ctl-dlg');if(d)d.remove();
   const info=window.stagewall&&window.stagewall.control?await window.stagewall.control.info():null;
-  d=document.createElement('dialog');d.id='ctl-dlg';
-  d.style.cssText='background:var(--pn,#161a22);color:var(--tx,#e6e9ef);border:1px solid var(--ln,#2a3140);border-radius:10px;padding:18px 20px;width:560px;max-width:92vw;font-size:13px';
-  document.body.appendChild(d);CTL.dlg=d;ctlPanel();d.showModal();
-  d.addEventListener('close',()=>{CTL.dlg=null;d.remove()});
+  const d=toolDlg('ctl-dlg',560);CTL.dlg=d;ctlPanel();d.showModal();
+  d.addEventListener('close',()=>{if(CTL.dlg===d)CTL.dlg=null});
   d.addEventListener('change',e=>ctlChange(e.target));
   d.addEventListener('click',e=>{if(e.target.closest('[data-x]'))d.close()});
   CTL.info=info;ctlPanel();
@@ -4860,7 +4861,21 @@ if(dkApi()){
    File ▸ Media Library: every media file of the show, its size, picture size and length, where it is used,
    Show in Folder, and missing files you can find again. File ▸ Export Pixel Maps: a picture of each output
    with its slices, plus a CSV of every slice, for the LED processor setup. */
+/* ---------- Preferences (StageWall Production) ----------
+   File ▸ Preferences: windows that are also there by themselves, shown in one. toolDlg puts them into it while it is open. */
+const PREF={d:null,id:'',L:()=>[['ctl-dlg','Show Control','OSC, HTTP, MIDI',ctlOpen],['snd-dlg','Sound Output','',sndOpen],['ph-dlg','Phone Remote','',phoneOpen],['role-dlg','User Role','',roleOpen],['ndo-dlg',`NDI and ${SHARE} Output`,'',ndoOpen],['aud-dlg','Audio Channels','',audOpen]]},prefFree=id=>!SLK.on||id==='ph-dlg'||id==='role-dlg';
+function prefOpen(){
+  if(PREF.d&&PREF.d.open)return;const d=toolDlg('pref-dlg',900);PREF.d=d;d.setAttribute('aria-label','Preferences');
+  d.innerHTML='<div class="ph0"><b>Preferences</b><button data-prefx aria-label="Close Preferences">✕</button></div><div class="pb"><nav></nav><div class="pi"></div></div>';
+  d.addEventListener('close',e=>{if(e.target===d){d.querySelector('.pi dialog')?.close();if(PREF.d===d)PREF.d=null}});
+  d.addEventListener('click',e=>{if(e.target.closest('[data-prefx]'))d.close();const b=e.target.closest('[data-pref]');if(b)prefGo(b.dataset.pref)});
+  d.showModal();prefGo(SLK.on?'role-dlg':'ctl-dlg')}
+// (its own list: which one shows, and in a locked show only what may be used then)
+function prefNav(){if(PREF.d)PREF.d.querySelector('nav').innerHTML=PREF.L().map(([id,n,s])=>`<button data-pref="${id}"${id===PREF.id?' class="on" aria-current="true"':''}${prefFree(id)?'':' disabled title="The show is locked"'}>${esc(n)}${s?`<small>${s}</small>`:''}</button>`).join('')}
+function prefGo(id){if(!prefFree(id))return;const P=PREF.d.querySelector('.pi');P.querySelector('dialog')?.close();P.scrollTop=0;PREF.id=id;prefNav();PREF.d.querySelector('nav .on').focus();
+  Promise.resolve(PREF.L().find(x=>x[0]===id)[3]()).catch(e=>{console.error('preferences',e);toast("That didn't work: "+(e&&e.message||e))})}
 function toolDlg(id,w){let d=$(id);if(d)d.remove();d=document.createElement('dialog');d.id=id;
+  if(PREF.d&&PREF.L().some(x=>x[0]===id)){d.addEventListener('close',()=>d.remove());d.showModal=()=>d.setAttribute('open','');if(PREF.id===id)PREF.d.querySelector('.pi').replaceChildren(d);return d} // (another one was chosen meanwhile: it isn't shown)
   d.style.cssText=`background:var(--pn,#161a22);color:var(--tx,#e6e9ef);border:1px solid var(--ln,#2a3140);border-radius:10px;padding:18px 20px;width:${w||640}px;max-width:94vw;font-size:13px`;
   document.body.appendChild(d);d.addEventListener('close',()=>d.remove());return d}
 const toolSize=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
@@ -5095,10 +5110,10 @@ function pnSubmit(e){
 /* ---------- The app's own menus ----------
    The menu lives outside the page and can't see the page's functions, so it calls these by name. */
 window.stagewallMenu=name=>{
-  const F={previz:prjExportPreviz,history:prjHistoryOpen,control:ctlOpen,demo:demoOpen,hardware:hwOpen,library:mediaLibraryOpen,prepare:prepareOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,report:stageReport,panels:pnOpen,password:netPassDialog,lock:slkToggle,sound:sndOpen,phone:phoneOpen,role:roleOpen,ndiout:ndoOpen,channels:audOpen}[name];
+  const F={previz:prjExportPreviz,history:prjHistoryOpen,demo:demoOpen,hardware:hwOpen,library:mediaLibraryOpen,prepare:prepareOpen,prefs:prefOpen,clearmedia:clearMediaOpen,pixelmaps:pixelMapExport,report:stageReport,panels:pnOpen,password:netPassDialog,lock:slkToggle}[name];
   const bad=e=>{console.error('menu '+name,e);toast("That didn't work: "+(e&&e.message||e))};
   if(!F){bad(new Error('unknown command '+name));return false}
-  if(SLK.on&&!['hardware','previz','pixelmaps','report','password','lock','phone','role'].includes(name)){slkSay();return true}
+  if(SLK.on&&!['hardware','previz','pixelmaps','report','password','lock','prefs'].includes(name)){slkSay();return true}
   try{Promise.resolve(F()).catch(bad)}catch(e){bad(e)}return true};
 
 /* ---------- Prepare Show (StageWall Production) ----------
@@ -7136,6 +7151,7 @@ function slkSet(on){
   SLK.on=!!on;try{localStorage.setItem('ledviz-lock',SLK.on?'1':'0')}catch(e){}
   if(SLK.on){try{document.activeElement&&document.activeElement.matches('input,textarea,select')&&document.activeElement.blur()}catch(e){}v3Close()}
   if(SLK.on){tcrClose();$('ps-dlg')?.close()} // (they stay open beside the show, and could change it)
+  if(PREF.d){prefNav();if(!prefFree(PREF.id))prefGo('role-dlg')}
   window.__showLocked=SLK.on;document.body.classList.toggle('locked',SLK.on);if(AO.win&&!AO.win.closed)AO.win.document.body.classList.toggle('locked',SLK.on);
   tc.enabled=!SLK.on;tc.visible=!SLK.on&&!!tc.object;
   const b=$('b-lock');b.classList.toggle('on',SLK.on);b.setAttribute('aria-pressed',SLK.on);b.textContent=SLK.on?(ROLE&&ROLE.op?'🔒 Locked · Operator':'🔒 Locked'):ROLE&&ROLE.op?'Show Lock · Operator':'Show Lock';
@@ -7181,7 +7197,7 @@ const sndOpts=(L,want)=>`<option value="">Default output of the computer</option
 function sndRow(p){const o=(p.status||{}).sndout;if(!o||!Array.isArray(o.list))return '';const m=sndMap()[p.id],want=m!=null?m:o.want||'';
   return `<label class="lim" style="margin-top:6px" title="The sound output of this display computer that the show plays on">Sound output<select data-id="${esc(p.id)}" data-a="sndout" aria-label="Sound output of ${esc(p.info&&p.info.name||'this display computer')}">${sndOpts(o.list,want)}</select></label>${want===SO_NONE?'':want&&!o.list.includes(want)?`<div class="note warn">${esc(want)} isn't connected to it. Its sound plays on the default output.</div>`:want&&!o.ok&&o.want===want?`<div class="note warn">${esc(want)} can't be used right now. Its sound plays on the default output.</div>`:''}`}
 const sndHereRow=()=>`<div class="sr"><label class="lim" title="The sound output of this computer that Production plays on">Sound output of this computer<select data-a="sndhere">${sndOpts(SO.list.map(d=>d.name),SO.want)}</select></label></div>`;
-// File ▸ Sound Output: this computer and all display computers together
+// File ▸ Preferences ▸ Sound Output: this computer and all display computers together
 async function sndOpen(){
   await sndList();const d=toolDlg('snd-dlg',560);
   const draw=()=>{const P=netOn()?netPlayersOnline():[];
@@ -7255,7 +7271,7 @@ function audOpen(){
   const draw=()=>{const R=[],au=curAudio();if(au)R.push(['main','♪ '+au.name,'Scenario audio',state.ach,state.avol,state.amute]);for(const x of state.xa||[])R.push(['x'+x.id,'♪ '+(x.name||'Track'),'Extra track',x.ch,x.vol??1,x.mute]);
     for(const s of state.screens){if(s.src==='media'&&baseEntry(s)?.au)R.push(['s'+s.id,baseEntry(s).au.name,'Video sound on '+s.name,s.ach]);(s.layers||[]).forEach((l,i)=>{const e=l.src==='media'&&layerEntry(s,l);if(e&&e.au)R.push(['s'+s.id+'#'+l.id,e.au.name,'Video sound on '+s.name+', '+lyName(l,i),l.ach])})}
     const C=[['This computer',AUD.n],...(netOn()?netPlayersOnline():[]).map(p=>[p.info&&p.info.name||'Display computer',((p.status||{}).sndout||{}).ch||2])];
-    d.innerHTML=`<h3 style="margin:0 0 4px">Audio channels</h3><p style="margin:0 0 10px;opacity:.75">Which outputs of the audio interface each track of ${esc(act()?.name||'this scenario')} plays on. Choose the interface itself in File ▸ Sound Output.</p>
+    d.innerHTML=`<h3 style="margin:0 0 4px">Audio channels</h3><p style="margin:0 0 10px;opacity:.75">Which outputs of the audio interface each track of ${esc(act()?.name||'this scenario')} plays on. Choose the interface itself in File ▸ Preferences ▸ Sound Output.</p>
     <div style="max-height:46vh;overflow:auto">${R.map(r=>`<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--ln,#2a3140)"><span style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r[1])}</b><small style="opacity:.7">${esc(r[2])}</small></span>${r[4]!=null?`<input type="range" min="0" max="1" step="0.05" value="${r[4]}" data-av="${esc(r[0])}" aria-label="Volume of ${esc(r[1])}" style="width:90px">`:''}<select data-ac="${esc(r[0])}" aria-label="Channels of ${esc(r[1])}" style="width:150px">${chOpts(r[3])}</select></div>`).join('')||'<p>No sound in this scenario yet.</p>'}</div>
     <p style="margin:10px 0 0;font-size:12px;opacity:.75">Channels of the chosen outputs: ${C.map(c=>esc(c[0])+' '+c[1]).join(' · ')}. A track set to channels a computer doesn't have plays there on 1–2.</p>
     <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px"><span class="file"><button tabindex="-1">+ Add audio track</button><input type="file" id="xa-file" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.aif,.aiff,.mov,.mp4" aria-label="Add an audio track"></span><button data-x>Close</button></div>`};

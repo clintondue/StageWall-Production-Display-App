@@ -220,7 +220,7 @@ NDI® is a registered trademark of Vizrt NDI AB. More about NDI: [ndi.video](htt
 Programs on the same computer can share their picture directly: with **Spout** on Windows and **Syphon** on a Mac. Resolume, TouchDesigner, OBS (with its plugin), Notch, MadMapper and many others do. Nothing has to be installed for StageWall.
 
 - **Show another program's picture:** set a screen's content to **Live input**, and under **Input** choose the program from **Other programs on this computer**. Transparency is kept. A display computer takes the picture from the program with that name on that computer.
-- **Give yours to another program:** File → **NDI and Spout Output…** (on a Mac **NDI and Syphon Output…**), add an output, and choose **Spout** or **Syphon** instead of NDI. The composition or one LED screen, up to 60 pictures a second.
+- **Give yours to another program:** File → **Preferences** → **NDI and Spout Output** (on a Mac **NDI and Syphon Output**), add an output, and choose **Spout** or **Syphon** instead of NDI. The composition or one LED screen, up to 60 pictures a second.
 - On a Windows PC with two graphics chips, both programs have to use the same one: Windows Settings → System → Display → Graphics.
 
 ### Slides (PDF, PowerPoint and Keynote)
@@ -270,7 +270,7 @@ Press **Show Lock** at the top (or Cmd/Ctrl+Shift+L) before a show, so nothing i
 
 ### User role: Admin and Operator
 
-Production starts as **Admin**, who can do everything. For a show run by somebody else, choose **File ▸ User Role…**, set a PIN of 4 to 8 digits and change to **Operator**. The show is then locked, also after a restart, and only the PIN unlocks it or changes the role back to Admin. After 5 wrong tries it waits 30 seconds.
+Production starts as **Admin**, who can do everything. For a show run by somebody else, choose **File ▸ Preferences ▸ User Role**, set a PIN of 4 to 8 digits and change to **Operator**. The show is then locked, also after a restart, and only the PIN unlocks it or changes the role back to Admin. After 5 wrong tries it waits 30 seconds.
 
 The PIN protects against mistakes, not against somebody with full access to the computer.
 
@@ -283,11 +283,11 @@ Without the code, close Production and start it once with `--reset-pin`:
 
 ### Phone remote
 
-**File ▸ Phone Remote…** shows a QR code. Scan it with a phone or tablet on the same network and you get Go for every scenario, play and pause, previous and next, blackout (hold the button), volume, and slides. Only devices with that address can use it. **New address** shuts out the ones that have the old one. (Show control over the network is separate, has no password, and is off until you switch it on.)
+**File ▸ Preferences ▸ Phone Remote** shows a QR code. Scan it with a phone or tablet on the same network and you get Go for every scenario, play and pause, previous and next, blackout (hold the button), volume, and slides. Only devices with that address can use it. **New address** shuts out the ones that have the old one. (Show control over the network is separate, has no password, and is off until you switch it on.)
 
 ### NDI output
 
-**File ▸ NDI Output…** sends the composition, or one LED screen, to other programs on the network as an NDI source: up to 4 of them, up to 3840 pixels wide and 60 pictures a second. It is sent by the Production computer, which needs the free NDI Tools or NDI Runtime from [ndi.video](https://ndi.video), and Production has to stay open. The picture only, without sound.
+**File ▸ Preferences ▸ NDI and Spout Output** (on a Mac **NDI and Syphon Output**) sends the composition, or one LED screen, to other programs on the network as an NDI source: up to 4 of them, up to 3840 pixels wide and 60 pictures a second. It is sent by the Production computer, which needs the free NDI Tools or NDI Runtime from [ndi.video](https://ndi.video), and Production has to stay open. The picture only, without sound.
 
 NDI® is a registered trademark of Vizrt NDI AB. More about NDI: [ndi.video](https://ndi.video/).
 
@@ -386,7 +386,7 @@ What a computer can report about its graphics card:
 From its card you can:
 - **Identify** it: show the computer's name on its outputs.
 - Switch **Audio on / Audio off** and set its **Volume**. Each display computer with audio on plays the show's audio and the sound of **all** its videos, also of screens it doesn't show, from its own sound output, in sync. If you hear a sound twice, mute it on the timeline or switch one display's audio off. The timeline's volume only changes the sound on the Production computer. **When StageWall Display runs on the same computer as Production, the sound comes from StageWall Display**, so it goes on when Production is closed; Production is silent meanwhile, and plays the sound itself again if that display stops or its audio is off. There, the timeline's volume and mute control the display's sound too.
-- **Sound output:** choose which sound output of that computer the show plays on, such as an audio interface or an HDMI display. **None** keeps that computer silent. **Sound output of this computer** at the top is for Production itself, and **File ▸ Sound Output…** shows all computers together. If the chosen output is unplugged, the sound goes to the computer's default output, and back when it returns.
+- **Sound output:** choose which sound output of that computer the show plays on, such as an audio interface or an HDMI display. **None** keeps that computer silent. **Sound output of this computer** at the top is for Production itself, and **File ▸ Preferences ▸ Sound Output** shows all computers together. If the chosen output is unplugged, the sound goes to the computer's default output, and back when it returns.
 - **Audio channels:** with an audio interface of more than 2 channels, press **Audio channels** above the timeline to send each track to its own outputs: a pair such as 3–4, one channel (mono), or the file's own channels one to one. There you can also **add more audio tracks** to a scenario, for example music on 1–2 and a click on 3. A computer with fewer channels plays the track on 1–2.
 - **Audio delay:** a time in milliseconds for each computer, to match the picture when LED processors show it later. One frame at 50 Hz is 20 ms.
 - **Spare display computer:** press **Use as spare** on a display computer without outputs. It downloads all media of the show and waits. When a display computer that shows something disappears from the network, the spare opens its outputs after about 3 to 7 seconds, at the show's own time. Connect the spare's outputs to the backup inputs of your LED processors, and use a computer with at least as many outputs. Production has to be running. When the other computer is back, press **Give them back**.
@@ -484,7 +484,7 @@ At the top of Screen Deck (60 Hz by default). Choosing a rate reads every displa
 
 ### Show control (OSC, HTTP, MIDI)
 
-Other systems can run the show: Stream Deck with Companion, QLab, a lighting desk, or a script. **File ▸ Show Control** in Production lists the commands and this computer's address.
+Other systems can run the show: Stream Deck with Companion, QLab, a lighting desk, or a script. **File ▸ Preferences ▸ Show Control** in Production lists the commands and this computer's address.
 
 **Switch it on first:** tick **Allow control over the network (HTTP and OSC)** there. It is off until you do, also after an update from 1.4.1 or earlier. There is no password: while it is on, every computer on the network can control the show, so use a network of your own. MIDI, timecode and the phone remote don't need it.
 
