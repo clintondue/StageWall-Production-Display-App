@@ -34,7 +34,7 @@ const ctx = sandbox(pieces, { NETP: false, LV: null, state: { scenarios: [], act
 const on = (id) => vm.runInContext(`netAudioOn(${JSON.stringify(id)})`, ctx), run = (m) => vm.runInContext(`ctlRun(${JSON.stringify(m)})`, ctx);
 ok('display audio is on by default', on('pcB'));
 run({ cmd: 'display-audio', arg: 'off', display: 2 }); ok('off: Display 2 off, Display 1 untouched', !on('pcB') && on('pcA'));
-ok('off: sent to that display computer', JSON.stringify(sent.pop()) === JSON.stringify({ t: 'audio', on: false, to: 'pcB' }));
+ok('off: sent to that display computer', JSON.stringify(sent.pop()) === JSON.stringify({ t: 'audio', on: false, as: [], to: 'pcB' }));
 ok('off: kept like its Audio button', JSON.parse(store['ledviz-netaudio']).pcB === false);
 run({ cmd: 'display-audio', arg: 'off', display: 2 }); ok('off again: nothing sent', sent.length === 0);
 run({ cmd: 'display-audio', arg: 'toggle', display: 2 }); ok('toggle: on again', on('pcB') && sent.pop().on === true);
