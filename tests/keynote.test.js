@@ -30,7 +30,7 @@ function deck({ old = 0, merged = false } = {}) {
     [40, 2011, cat(len(1, cat(len(1, geo(100, 50, 800, 300)), ref(2, 31))), ref(4, 50))], [31, 2025, len(1, len(1, []))],
     [50, 2001, cat(str(3, text), table(5, [[0, 51], [13, 0]]), table(8, [[0, 0], [4, 52], [7, 0]]))],
     [51, 2022, cat(len(1, []), len(11, cat(f32(3, 60), str(5, 'HelveticaNeue'), rgb(7, 1, 1, 1))), len(12, int(1, 2)))], [52, 2021, cat(len(1, []), len(11, cat(int(1, 1), rgb(7, 1, 0, 0))))],
-    [60, 153, cat(ref(1, 61), f64(4, 1), int(5, 0))], [61, 8, cat(ref(1, 40), str(2, 'x'), len(4, len(18, cat(str(1, 'In'), str(2, 'apple:dissolve'), f64(3, 1)))))],
+    [60, 153, cat(ref(1, 61), f64(4, 1), int(5, 0))], [61, 8, cat(ref(1, 40), str(2, 'x'), len(4, len(18, cat(str(1, 'In'), str(2, 'apple:fade and move character'), f64(3, 1), int(4, 11))), f64(35, .4)))],
     [41, 6000, cat(len(1, geo(0, 0, 400, 100)), ref(2, 70))], [70, 6001, cat(len(4, cat(len(1, []), len(3, len(1, cat(int(1, 0), ref(2, 71)))), ref(4, 72))), int(6, 1), int(7, 2), f64(16, 20), f64(17, 98), merged ? len(47, len(2, len(3, len(2, len(1, len(1, len(40, cat(len(3, cat(int(1, 0), int(2, 1))), len(4, int(1, 0))))))))))  : [])],
     [71, 6002, len(5, row)], [72, 6005, len(3, cat(int(1, 7), int(2, 1), str(3, 'Total')))],
     [42, 5021, cat(len(1, geo(0, 200, 400, 400)), len(10000, chart))], [43, 2014, []], [99, 4242, str(3, 'newer than this reader')]]);
@@ -45,7 +45,7 @@ function deck({ old = 0, merged = false } = {}) {
   ok('a text box in its place', /<a:off x="1270000" y="635000"\/><a:ext cx="10160000" cy="3810000"\/>/.test(a.s1));
   ok('a word in another style', /b="1"/.test(run('red')) && /FF0000/.test(run('red')), run('red')); ok('after it, the paragraph\'s own again', /b="0"/.test(run(' word')) && /FFFFFF/.test(run(' word')), run(' word'));
   ok('the next paragraph keeps the paragraph style', /sz="6000"/.test(run('Second')), run('Second'));
-  ok('a build', /presetClass="entr"/.test(a.s1)); ok('a transition with its direction', /p14:dur="1500"[^>]* fxn="push" fxd="r"/.test(a.s2), /<p:transition[^>]*>/.exec(a.s2)); ok('a slide that goes on by itself', /advTm="2000"/.test(a.s2));
+  ok('a build', /presetClass="entr"/.test(a.s1)); ok('it moves as far as Keynote says: 40 % is a fifth of the slide', /#ppt_x-0?\.2\b/.test(a.s1), /#ppt_x-[\d.]*/.exec(a.s1)); ok('a transition with its direction', /p14:dur="1500"[^>]* fxn="push" fxd="r"/.test(a.s2), /<p:transition[^>]*>/.exec(a.s2)); ok('a slide that goes on by itself', /advTm="2000"/.test(a.s2));
   ok('a table', /<a:t>Total<\/a:t>/.test(a.s2) && /<a:t>12.5<\/a:t>/.test(a.s2) && /<a:gridCol w="1244600"\/>/.test(a.s2)); ok('a pie has a slice for every series', /<c:v>Tea<\/c:v>.*<c:v>Coffee<\/c:v>.*<c:v>3<\/c:v>.*<c:v>9<\/c:v>/.test(a.c) && /<c:pieChart>/.test(a.c), a.c.slice(0, 300));
   ok('comments aren\'t shown and nothing is missing', !a.r.notes.length && !errors.length, [a.r.notes, errors]);
   for (const old of [3, 4]) { const b = await open({ 'Index/Document.iwa': deck({ old }) }); ok('a table from an older Keynote (' + old + ')', /<a:t>Total<\/a:t>/.test(b.s2) && /<a:t>12.5<\/a:t>/.test(b.s2)); }
