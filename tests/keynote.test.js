@@ -30,7 +30,7 @@ function deck({ old = 0, merged = false } = {}) {
     [40, 2011, cat(len(1, cat(len(1, geo(100, 50, 800, 300)), ref(2, 31))), ref(4, 50))], [31, 2025, len(1, len(1, []))],
     [50, 2001, cat(str(3, text), table(5, [[0, 51], [13, 0]]), table(8, [[0, 0], [4, 52], [7, 0]]))],
     [51, 2022, cat(len(1, []), len(11, cat(f32(3, 60), str(5, 'HelveticaNeue'), rgb(7, 1, 1, 1))), len(12, int(1, 2)))], [52, 2021, cat(len(1, []), len(11, cat(int(1, 1), rgb(7, 1, 0, 0))))],
-    [60, 153, cat(ref(1, 61), f64(4, 1), int(5, 0))], [61, 8, cat(ref(1, 40), str(2, 'x'), len(4, len(18, cat(str(1, 'In'), str(2, 'apple:fade and move character'), f64(3, 1), int(4, 11))), f64(35, .4)))],
+    [60, 153, cat(ref(1, 61), f64(4, 1), int(5, 0))], [61, 8, cat(ref(1, 40), str(2, 'x'), len(4, cat(len(18, cat(str(1, 'In'), str(2, 'apple:fade and move character'), f64(3, 1), int(4, 11))), f64(35, .4))))],
     [41, 6000, cat(len(1, geo(0, 0, 400, 100)), ref(2, 70))], [70, 6001, cat(len(4, cat(len(1, []), len(3, len(1, cat(int(1, 0), ref(2, 71)))), ref(4, 72))), int(6, 1), int(7, 2), f64(16, 20), f64(17, 98), merged ? len(47, len(2, len(3, len(2, len(1, len(1, len(40, cat(len(3, cat(int(1, 0), int(2, 1))), len(4, int(1, 0))))))))))  : [])],
     [71, 6002, len(5, row)], [72, 6005, len(3, cat(int(1, 7), int(2, 1), str(3, 'Total')))],
     [42, 5021, cat(len(1, geo(0, 200, 400, 400)), len(10000, chart))], [43, 2014, []], [99, 4242, str(3, 'newer than this reader')]]);
