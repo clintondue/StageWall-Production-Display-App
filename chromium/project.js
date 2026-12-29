@@ -35,7 +35,7 @@ module.exports = ({ app, ipcMain }) => {
         if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a0 + a, end: a0 + b, highWaterMark: 1 << 20 }).pipe(res);
       } else {
         res.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors));
-        if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a0, end: a0 + size - 1 }).pipe(res);
+        if (req.method === 'HEAD' || !size) { res.end(); return; } fs.createReadStream(f, { start: a0, end: a0 + size - 1 }).pipe(res);
       }
     } catch (e) { try { res.writeHead(500, cors); res.end(); } catch (x) {} }
   });
