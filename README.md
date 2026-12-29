@@ -642,8 +642,8 @@ chromium/                      App shell (Electron), the same for Mac and Window
   readers.js                   Reads MP4, MOV, MKV, WebM, AVI, WMV, WAV, AIFF … for it
   mpeg.js                      … and MPG, VOB, TS, MTS, M2TS and MXF
   alac.js, mp2.js, ac3.js      Apple Lossless, MPEG Layer II, Dolby Digital (AC-3)
-  conv.wasm                    ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1, MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
-  native/swmedia.c             Windows' own decoder for Windows Media sound, WMV 7 and 8, and interlaced WMV (only on Windows)
+  conv.wasm                    ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
+  native/swmedia.c             Windows' own decoder for Windows Media sound, WMV 7 and 8 (only on Windows)
   slides.js                    PowerPoint and Keynote files to PDF, for still pages
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer
