@@ -9,3 +9,4 @@ build-windows/
 
 .ffmpeg/
 tests/.showcaptain/
+*.whl
