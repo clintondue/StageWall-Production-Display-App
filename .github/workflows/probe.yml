@@ -1,0 +1,11 @@
+name: Probe
+on: {push: {branches: [probe-hevc]}}
+permissions: {contents: read}
+jobs:
+  p:
+    strategy: {fail-fast: false, matrix: {os: [macos-15, macos-14]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir /tmp/e && cd /tmp/e && npm init -y >/dev/null && npm i electron@45.8.2 >/dev/null 2>&1; cd - ; /tmp/e/node_modules/.bin/electron probe.js
