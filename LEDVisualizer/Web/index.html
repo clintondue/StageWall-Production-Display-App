@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-V4xFL7me1y14xqqMbT5zVtiUlFsdOexId3JF9uUNzJI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-oGMU1fNgpdPkRGPgNQKEYJ8QSFlV4mPFHUre84srDpA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -1157,7 +1157,7 @@ function drawSlice(sl,sc){
   const E=sl.soft;
   if(E.on){
     t.globalCompositeOperation='destination-out';const gam=Math.max(.1,+E.gam||1);
-    const ramp=(x0,y0,x1,y1,rect)=>{const g=t.createLinearGradient(x0,y0,x1,y1);for(let k=0;k<=12;k++){const u=k/12;g.addColorStop(u,`rgba(0,0,0,${1-Math.pow(u,gam)})`)}t.fillStyle=g;t.fillRect(...rect)};
+    const ramp=(x0,y0,x1,y1,rect)=>{const g=t.createLinearGradient(x0,y0,x1,y1);for(let k=0;k<=32;k++){const u=(k/32)**2;g.addColorStop(u,`rgba(0,0,0,${1-Math.pow(u,gam)})`)}t.fillStyle=g;t.fillRect(...rect)};
     const L=E.l/sl.w*tw,R=E.r/sl.w*tw,Tp=E.t/sl.h*th,B=E.b/sl.h*th;
     if(L>0)ramp(0,0,L,0,[0,0,L,th]);if(R>0)ramp(tw,0,tw-R,0,[tw-R,0,R,th]);
     if(Tp>0)ramp(0,0,0,Tp,[0,0,tw,Tp]);if(B>0)ramp(0,th,0,th-B,[0,th-B,tw,B]);
@@ -5619,7 +5619,7 @@ function aoTools(){
       (state.compAuto===false?`<button id="aot-cfit" title="Size the composition to fit every LED screen at its real pixel size">Fit to screens</button>`:'')+
 ''+'';
   }else if(AO.tab==='out'){
-    h=scrSel+`<div class="seg"><button data-m="tr" class="${AO.mode!=='pt'?'on':''}" title="Move, scale and rotate the slice">Transform</button><button data-m="pt" class="${AO.mode==='pt'?'on':''}" title="Drag the four corners to warp the slice (corner pin)">Edit points</button></div>`+(sc.slices.length?`<button id="aot-res" title="Give every slice on this output the width and height it has in the Composition tab. They stay where they are">Match Composition</button>`:'');
+    h=scrSel+`<div class="seg"><button data-m="tr" class="${AO.mode!=='pt'?'on':''}" title="Move, scale and rotate the slice">Transform</button><button data-m="pt" class="${AO.mode==='pt'?'on':''}" title="Drag the four corners to warp the slice (corner pin)">Edit points</button></div>`+(sc.slices.length?`<button id="aot-res" title="Give every slice on this output the width and height it has in the Composition tab. They stay where they are">Match Composition</button>`:'')+`<button id="aot-blend" title="Several projectors make one picture: sets the overlap and the soft edges">Projector blend…</button>`;
   }else{
     h=scrSel+`<button id="aot-arr" title="Pack the pixel maps of the LED screens on this screen, left to right">Auto-arrange</button>`;
   }
@@ -5730,6 +5730,30 @@ function aoDo(a){
   else if(a==='medit'){if(!sl.mask.on){sl.mask.on=true;if(sl.mask.pts.length<3)sl.mask.pts=aoMaskRect(.1)}AO.maskEdit=!AO.maskEdit;if(AO.maskEdit){AO.tab='in';AO.view=null;aoBar()}aoTools();aoSide();dirty=true;commit();return}
   dirty=true;commit();aoSide();
 }
+/* Projector blend: several outputs, in columns and rows that overlap, make one picture. In the overlap each output fades out in
+   light: a projector shows light as its number to the power of 2.2, so the fade is the 2.2nd root, and two of them together give the full light. */
+function blSet(ids,A,cols,ox,oy){
+  const S=ids.map(aoScr).filter(Boolean),rows=Math.ceil(S.length/cols),at=(i,j)=>S[j*cols+i],W=Array.from({length:cols},(_,i)=>Math.max(...S.filter((_,k)=>k%cols===i).map(s=>s.w))),H=Array.from({length:rows},(_,j)=>Math.max(...S.slice(j*cols,(j+1)*cols).map(s=>s.h)));
+  const sum=L=>L.reduce((a,b)=>a+b,0),kx=A.w/(sum(W)-(cols-1)*ox),ky=A.h/(sum(H)-(rows-1)*oy);
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const sc=at(i,j);if(!sc)continue;let sl=sc.slices.find(x=>x.bl);if(!sl){sl=newSlice('Blend '+(j*cols+i+1),{x:0,y:0,w:sc.w,h:sc.h});sl.bl=true;sc.slices.push(sl)}
+    for(const x of sc.slices)if(x!==sl)x.on=false;
+    Object.assign(sl,{on:true,follow:false,x:0,y:0,w:sc.w,h:sc.h,rot:0,ix:A.x+kx*(sum(W.slice(0,i))-i*ox),iy:A.y+ky*(sum(H.slice(0,j))-j*oy),iw:kx*W[i],ih:ky*H[j],soft:{on:true,l:i?ox:0,r:at(i+1,j)&&i+1<cols?ox:0,t:j?oy:0,b:at(i,j+1)?oy:0,gam:1/2.2}})}
+  return [A.w/kx,A.h/ky]}
+function blOpen(){
+  const d=toolDlg('bl-dlg',520),S=state.ao.screens,V=JSON.parse(localStorage.getItem('ledviz-blend')||'null')||{ox:200,oy:200},on=new Set(S.map(s=>s.id));let cols=S.length,area='';
+  const L=()=>S.filter(s=>on.has(s.id)),draw=()=>{const n=L().length;cols=Math.max(1,Math.min(cols,n||1));const rows=Math.ceil(n/cols),w=L()[0]?.w||0,h=L()[0]?.h||0;
+    d.innerHTML=`<h3 style="margin:0 0 4px">Projector blend</h3><p style="margin:0 0 12px;opacity:.75">Makes one picture of several projectors that overlap. Each output gets one slice; its other slices are switched off. Undo brings everything back.</p>
+    <b>Outputs</b> <small style="opacity:.7">left to right, then the next row</small>${S.map(s=>`<label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-o="${esc(s.id)}"${on.has(s.id)?' checked':''}> ${esc(s.name)} · ${s.w}×${s.h}</label>`).join('')}
+    <div style="display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;margin:12px 0"><span>Projectors next to each other</span><input type="number" data-k="cols" min="1" max="${Math.max(1,n)}" value="${cols}" style="width:80px" aria-label="Projectors next to each other">
+    ${cols>1?`<span>Overlap left and right, px</span><input type="number" data-k="ox" min="0" max="${Math.floor(w/2)}" value="${V.ox}" style="width:80px" aria-label="Overlap left and right">`:''}${rows>1?`<span>Overlap above and below, px</span><input type="number" data-k="oy" min="0" max="${Math.floor(h/2)}" value="${V.oy}" style="width:80px" aria-label="Overlap above and below">`:''}
+    <span>Picture</span><select data-k="area" aria-label="Picture" style="width:auto"><option value="">The whole composition</option>${state.screens.map(s=>`<option value="${esc(s.id)}"${s.id===area?' selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
+    <p style="opacity:.75;margin:0">${n<2?'Add at least two outputs on the left first.':`The picture is ${cols*w-(cols-1)*V.ox} × ${rows*h-(rows-1)*V.oy} px on the projectors. Turn blending off in the projectors themselves.`}</p>
+    <div class="end"><button data-x>Cancel</button><button data-go class="pri"${n<2?' disabled':''}>Blend</button></div>`};
+  draw();d.addEventListener('change',e=>{const t=e.target,k=t.dataset.k;if(t.dataset.o!=null){t.checked?on.add(t.dataset.o):on.delete(t.dataset.o);cols=L().length}else if(k==='area')area=t.value;else if(k==='cols')cols=Math.round(+t.value)||1;else if(k)V[k]=Math.max(0,Math.min(+t.max,Math.round(+t.value)||0));draw()});
+  d.addEventListener('click',e=>{if(e.target.closest('[data-x]')){d.close();return}if(!e.target.closest('[data-go]'))return;
+    try{localStorage.setItem('ledviz-blend',JSON.stringify(V))}catch(x){}const b=area&&aoCompLayout().boxes.get(area);blSet(L().map(s=>s.id),b?{x:b.x,y:b.y,w:b.w,h:b.h}:{x:0,y:0,w:state.comp.w,h:state.comp.h},cols,V.ox,V.oy);
+    d.close();dirty=true;commit();aoTree();aoTools();aoSide();toast('Blended. Fine-tune each side under Soft edge; “Edit points” lines up the corners.')});
+  d.showModal()}
 // the size a slice has in the Composition tab, also on its output: every pixel stays one pixel
 function aoCompRes(L){let n=0;for(const l of L){const w=Math.round(l.iw),h=Math.round(l.ih);if(!(w>0&&h>0)||l.w===w&&l.h===h)continue;l.w=w;l.h=h;n++}
   toast(L.length===1?(n?`“${L[0].name}” is now ${L[0].w}×${L[0].h}, as in the Composition`:'It already has its size of the Composition'):n?`${n} slice${n>1?'s have':' has'} the size of the Composition now`:'Every slice already has its size of the Composition')}
@@ -5762,6 +5786,7 @@ function aoEvents(){
     if(t.id==='aot-mask'){AO.maskEdit=!AO.maskEdit;aoTools();aoSide();return}
     if(t.id==='aot-cfit'){state.compAuto=true;AO.view=null;dirty=true;commit();setTimeout(aoTools,60);return}
     if(t.id==='aot-auto'){aoAutoInput(true,aoAllSlices().filter(([s])=>s.auto).map(([s])=>s.id));dirty=true;commit();aoSide();toast('Slices put back on their LED screens');return}
+    if(t.id==='aot-blend'){blOpen();return}
     if(t.id==='aot-res'){aoCompRes(aoCurScr().slices);dirty=true;commit();aoSide();return}
     if(t.id==='aot-arr'){aoArrange(aoCurScr());aoChanged(true);aoSide();return}
     const dob=t.closest('#ao-side [data-do]');if(dob){aoDo(dob.dataset.do);return}
