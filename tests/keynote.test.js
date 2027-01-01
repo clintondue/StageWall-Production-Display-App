@@ -21,16 +21,23 @@ function deck({ old = 0, merged = false } = {}) {
     cat(Buffer.from(old < 4 ? [old, 0, 3, 255] : [4, 3, 0, 0]), u32(0x14, 0, 1, 7)), cat(Buffer.from(old < 4 ? [old, 0, 2, 255] : [4, 2, 0, 0]), u32(0x24, 0, 2), dbl(12.5), u32(2))] : [
     cat(Buffer.from([5, 3, 0, 0]), u32(0, 8, 7)), cat(Buffer.from([5, 2, 0, 0]), u32(0, 1), Buffer.from([125, ...new Array(13).fill(0), 0x3e, 0x30]))];
   const row = cat(int(1, 0), int(2, 2), len(old ? 3 : 6, cat(cells)), len(old ? 4 : 7, offsets([0, cells[0].length])));
+  const curve = len(3, cat([[1, 0, 0], [2, 50, 80], [2, 100, 100]].map(([t, x, y]) => len(1, cat(int(1, t), len(2, cat(f32(1, x), f32(2, y))))))));
   const chart = cat(int(1, 5), int(5, 1), len(7, cat(str(1, 'Tea'), str(1, 'Coffee'), str(2, 'Cups'), len(3, len(1, f64(1, 3))), len(3, len(1, f64(1, 9))))));
   return iwa([
     [1, 1, ref(2, 2)], [2, 2, cat(len(3, cat(ref(2, 10), ref(2, 11), ref(2, 12))), len(4, cat(f32(1, 1920), f32(2, 1080))))],
     [10, 4, cat(ref(2, 20), int(4, 0))], [11, 4, cat(ref(2, 21), int(4, 0))], [12, 4, cat(ref(2, 22), int(4, 1))],
-    [20, 5, cat(ref(1, 30), effect('apple:push', 11, 0), ref(7, 40), ref(43, 60))], [21, 5, cat(ref(1, 30), effect('none', 0, 1), ref(7, 41), ref(7, 42), ref(7, 43))], [22, 5, cat(ref(1, 30), effect('none', 0, 0))],
+    [20, 5, cat(ref(1, 30), effect('apple:push', 11, 0), ref(7, 40), ref(7, 44), ref(7, 45), ref(7, 46), ref(43, 60), ref(43, 62))], [21, 5, cat(ref(1, 30), effect('none', 0, 1), ref(7, 41), ref(7, 42), ref(7, 43))], [22, 5, cat(ref(1, 30), effect('none', 0, 0))],
     [30, 9, len(11, len(1, rgb(1, 0, 0, 1)))],
     [40, 2011, cat(len(1, cat(len(1, geo(100, 50, 800, 300)), ref(2, 31))), ref(4, 50))], [31, 2025, len(1, len(1, []))],
     [50, 2001, cat(str(3, text), table(5, [[0, 51], [13, 0]]), table(8, [[0, 0], [4, 52], [7, 0]]))],
     [51, 2022, cat(len(1, []), len(11, cat(f32(3, 60), str(5, 'HelveticaNeue'), rgb(7, 1, 1, 1))), len(12, int(1, 2)))], [52, 2021, cat(len(1, []), len(11, cat(int(1, 1), rgb(7, 1, 0, 0))))],
     [60, 153, cat(ref(1, 61), f64(4, 1), int(5, 0))], [61, 8, cat(ref(1, 40), str(2, 'x'), len(4, len(18, cat(str(1, 'In'), str(2, 'apple:dissolve'), f64(3, 1)))))],
+    // the same text out again, letter by letter from the back; a curved connector with an arrow at its end; a round speech bubble; a text without a width, in Helvetica Neue Medium
+    [62, 153, cat(ref(1, 63), f64(4, 2), int(5, 0))], [63, 8, cat(ref(1, 40), str(2, 'x'), len(4, cat(len(18, cat(str(1, 'Out'), str(2, 'apple:dissolve'), f64(3, 2))), int(20, 3), int(21, 2))))],
+    [33, 2025, len(1, len(11, len(2, cat(rgb(1, 1, 0, 0), f32(2, 4)))))],
+    [44, 2011, len(1, cat(len(1, geo(0, 0, 100, 100)), ref(2, 33), len(3, len(7, cat(len(1, cat(len(2, cat(f32(1, 100), f32(2, 100))), curve)), int(2, 0)))), len(4, str(5, 'simple arrow'))))],
+    [45, 2011, len(1, cat(len(1, geo(500, 500, 200, 100)), ref(2, 33), len(3, len(6, cat(len(1, cat(f32(1, 200), f32(2, 100))), len(2, cat(f32(1, 100), f32(2, 180))), f32(4, 50))))))],
+    [46, 2011, cat(len(1, cat(len(1, geo(1800, 900, 0, 0)), ref(2, 31))), ref(4, 53))], [53, 2001, cat(str(3, 'A title that is long'), table(5, [[0, 54]]))], [54, 2022, cat(len(1, []), len(11, cat(int(1, 0), f32(3, 50), str(5, 'HelveticaNeue-Bold'))))],
     [41, 6000, cat(len(1, geo(0, 0, 400, 100)), ref(2, 70))], [70, 6001, cat(len(4, cat(len(1, []), len(3, len(1, cat(int(1, 0), ref(2, 71)))), ref(4, 72))), int(6, 1), int(7, 2), f64(16, 20), f64(17, 98), merged ? len(47, len(2, len(3, len(2, len(1, len(1, len(40, cat(len(3, cat(int(1, 0), int(2, 1))), len(4, int(1, 0))))))))))  : [])],
     [71, 6002, len(5, row)], [72, 6005, len(3, cat(int(1, 7), int(2, 1), str(3, 'Total')))],
     [42, 5021, cat(len(1, geo(0, 200, 400, 400)), len(10000, chart))], [43, 2014, []], [99, 4242, str(3, 'newer than this reader')]]);
@@ -45,7 +52,9 @@ function deck({ old = 0, merged = false } = {}) {
   ok('a text box in its place', /<a:off x="1270000" y="635000"\/><a:ext cx="10160000" cy="3810000"\/>/.test(a.s1));
   ok('a word in another style', /b="1"/.test(run('red')) && /FF0000/.test(run('red')), run('red')); ok('after it, the paragraph\'s own again', /b="0"/.test(run(' word')) && /FFFFFF/.test(run(' word')), run(' word'));
   ok('the next paragraph keeps the paragraph style', /sz="6000"/.test(run('Second')), run('Second'));
-  ok('a build', /presetClass="entr"/.test(a.s1)); ok('a transition with its direction', /p14:dur="1500"[^>]* fxn="push" fxd="r"/.test(a.s2), /<p:transition[^>]*>/.exec(a.s2)); ok('a slide that goes on by itself', /advTm="2000"/.test(a.s2));
+  ok('a build', /presetClass="entr"/.test(a.s1)); ok('a build letter by letter, from the back', /presetClass="exit".*?<p:iterate type="lt" kn="=2000\/b\/0\.4"\/>/.test(a.s1), /<p:iterate[^>]*>/.exec(a.s1));
+  ok('a curved connector, its arrow where it ends', /<a:quadBezTo><a:pt [^>]*\/><a:pt [^>]*\/><\/a:quadBezTo>/.test(a.s1) && /<a:tailEnd type="/.test(a.s1) && !/<a:headEnd/.test(a.s1), /<a:(head|tail)End[^>]*>/.exec(a.s1));
+  ok('a round speech bubble is no rectangle', !/wedgeRoundRect/.test(a.s1) && (a.s1.match(/<a:lnTo>/g) || []).length > 60); ok('a text without a width says how much room it has', /wrap="none" room="22860000 1524000"/.test(a.s1), /room="[^"]*"/.exec(a.s1)); ok('the bold switch wins over the name of the font', /b="0"/.test(run('A title that is long')), run('A title that is long')); ok('a transition with its direction', /p14:dur="1500"[^>]* fxn="push" fxd="r"/.test(a.s2), /<p:transition[^>]*>/.exec(a.s2)); ok('a slide that goes on by itself', /advTm="2000"/.test(a.s2));
   ok('a table', /<a:t>Total<\/a:t>/.test(a.s2) && /<a:t>12.5<\/a:t>/.test(a.s2) && /<a:gridCol w="1244600"\/>/.test(a.s2)); ok('a pie has a slice for every series', /<c:v>Tea<\/c:v>.*<c:v>Coffee<\/c:v>.*<c:v>3<\/c:v>.*<c:v>9<\/c:v>/.test(a.c) && /<c:pieChart>/.test(a.c), a.c.slice(0, 300));
   ok('comments aren\'t shown and nothing is missing', !a.r.notes.length && !errors.length, [a.r.notes, errors]);
   for (const old of [3, 4]) { const b = await open({ 'Index/Document.iwa': deck({ old }) }); ok('a table from an older Keynote (' + old + ')', /<a:t>Total<\/a:t>/.test(b.s2) && /<a:t>12.5<\/a:t>/.test(b.s2)); }
