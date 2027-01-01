@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-ioDiIXahj+HR2AZoT/MmMTebD7nHrbxqbW+jlU4ZQ8Q='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-n70HZof96JgiRQCBM1pJ7qTBJ4DhpjwvX8OGD6VoMcU='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3342,7 +3342,7 @@ addEventListener('pointerdown',e=>{if(v3m&&!v3m.contains(e.target))v3Close()},tr
    A mapping is a media layer on each of its screens: the layers have the same l.map = {id, type, w, h} and share one clip, so the
    timeline, the outputs, display computers, Undo and scenarios treat them as any layer. type 'direct': each screen shows the whole clip.
    type 'feed': l.fr = [{ix,iy,iw,ih, x,y,w,h, r,fh,fv,lk}], pairs of rectangles. What is in ix… on the canvas (w x h, the size of the
-   clip) shows in x… on the screen, in its pixels; r quarter turns, fh / fv flipped, lk both the same size. The last one is on top. */
+   clip) shows in x… on the screen, in its pixels; r quarter turns, fh / fv flipped, lk linked: a new size on one side changes the other, in the same proportion. The last one is on top. */
 const mapOf=id=>state.screens.flatMap(s=>(s.layers||[]).filter(l=>l.map&&l.map.id===id).map(l=>[s,l]));
 const mapEl=([s,l])=>screenMedia.get(lkey(s,l))?.el;
 const mapTypes={direct:['Direct','Each screen shows the whole clip'],feed:['Feed','Cut one clip into parts and place them on the screens'],parallel:['Parallel','Send one clip straight onto the stage, across gaps and angles']};
@@ -3376,7 +3376,7 @@ function mapLay(L,m){
   for(const [s,l] of [...L].sort((a,b)=>X(a[0])-X(b[0]))){
     const W=resW(s),H=resH(s),k=Math.min(1,m.w/W,m.h/H),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
     if(x+w>m.w){if(y+row+h<=m.h&&row){x=0;y+=row;row=0}else x=m.w-w}
-    l.fr=[{ix:x,iy:y,iw:w,ih:h,x:0,y:0,w:W,h:H,r:0,fh:false,fv:false,lk:k===1}];x+=w;row=Math.max(row,h)}}
+    l.fr=[{ix:x,iy:y,iw:w,ih:h,x:0,y:0,w:W,h:H,r:0,fh:false,fv:false,lk:true}];x+=w;row=Math.max(row,h)}}
 // a Feed gets its canvas and first rectangles when the clip's size is known (a clip that is converted first takes longer)
 function mapReady(id){
   const L=mapOf(id);if(!L.length)return false;const el=mapEl(L[0]),w=el&&(el.videoWidth||el.naturalWidth),h=el&&(el.videoHeight||el.naturalHeight),m=L[0][1].map;
@@ -3481,7 +3481,7 @@ function fmOpen(id){
   FM.id=id;FM.sel=null;FM.key='';if(FM.win&&!FM.win.closed){FM.win.focus();return}
   let w=null;try{w=window.open('','stagewall-feed','width=1180,height=720');if(w)w.document.body}catch(e){w=null}
   if(!w){toast('The Feed window couldn\'t open.',1);return}
-  const d=w.document,B=(a,t,n)=>`<button data-a="${a}" title="${n}">${t}</button>`;d.open();d.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Feed mapping</title></head><body class="fm-win"><div id="fm-t">${B('add','+ Rectangle','Add a rectangle')}${B('dup','Duplicate','Duplicate the rectangle (Ctrl+D)')}${B('cutx','Cut │','Then click a rectangle where it is to be cut')}${B('cuty','Cut ─','Then click a rectangle where it is to be cut')}${B('fh','Flip ↔','Flip left and right')}${B('fv','Flip ↕','Flip top and bottom')}${B('r','Turn 90°','Turn the picture on the screen')}${B('lk','Lock sizes','Keep both rectangles the same size: one pixel of the clip is one pixel of the screen')}${B('snap','Snap','Snap to edges')}<button data-a="del" class="danger" title="Delete the rectangle (Delete)">Delete</button></div>
+  const d=w.document,B=(a,t,n)=>`<button data-a="${a}" title="${n}">${t}</button>`;d.open();d.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Feed mapping</title></head><body class="fm-win"><div id="fm-t">${B('add','+ Rectangle','Add a rectangle')}${B('dup','Duplicate','Duplicate the rectangle (Ctrl+D)')}${B('cutx','Cut │','Then click a rectangle where it is to be cut')}${B('cuty','Cut ─','Then click a rectangle where it is to be cut')}${B('fh','Flip ↔','Flip left and right')}${B('fv','Flip ↕','Flip top and bottom')}${B('r','Turn 90°','Turn the picture on the screen')}${B('lk','Link sizes','A new size on one side changes the other, in the same proportion')}${B('one','1:1 pixels','One pixel of the clip is one pixel of the screen')}${B('snap','Snap','Snap to edges')}<button data-a="del" class="danger" title="Delete the rectangle (Delete)">Delete</button></div>
 <section><h2>Clip <span id="fm-c"></span></h2><canvas id="fm-0" tabindex="0" aria-label="The clip and the parts taken from it"></canvas></section><section><h2>Screens</h2><canvas id="fm-1" tabindex="0" aria-label="The screens and where the parts go"></canvas></section><aside id="fm-p"></aside></body></html>`);d.close();
   document.querySelectorAll('link[rel=stylesheet],style').forEach(n=>d.head.appendChild(d.importNode(n,true)));
   const st=d.createElement('style');st.textContent=`body.fm-win{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr) 236px;gap:10px;height:100vh;min-height:0;padding:10px;background:var(--bg);overflow:hidden}
@@ -3503,9 +3503,11 @@ addEventListener('pagehide',()=>{if(FM.win&&!FM.win.closed)FM.win.close()});
 function fmCur(){const c=FM.sel&&mapOf(FM.id).find(([s])=>s.id===FM.sel.s);return c&&c[1].fr&&c[1].fr[FM.sel.i]?{s:c[0],l:c[1],i:FM.sel.i}:null}
 function fmSave(){syncVideos();lyDirty();commit();FM.key=''}
 // every change makes a new list: a copied screen's layer may still share the old one
-function fmSet(q,o,side){
+// (was: the rectangle before the change, or before the drag; linked sizes keep its proportion)
+function fmSet(q,o,side,was=q.l.fr[q.i]){
   const m=q.l.map,n={...q.l.fr[q.i],...o},odd=n.r%2,a=odd?'h':'w',b=odd?'w':'h';for(const k of ['iw','ih','w','h'])n[k]=Math.max(1,n[k]);
-  if(n.lk&&side===1){n.iw=n[a];n.ih=n[b]}n.iw=Math.min(n.iw,m.w);n.ih=Math.min(n.ih,m.h);if(n.lk){n[a]=n.iw;n[b]=n.ih}
+  const kx=was[was.r%2?'h':'w']/was.iw,ky=was[was.r%2?'w':'h']/was.ih;
+  if(n.lk&&side===1){n.iw=n[a]/kx;n.ih=n[b]/ky}n.iw=Math.min(n.iw,m.w);n.ih=Math.min(n.ih,m.h);if(n.lk){n[a]=Math.max(1,Math.round(n.iw*kx));n[b]=Math.max(1,Math.round(n.ih*ky))}
   n.ix=Math.max(0,Math.min(m.w-n.iw,n.ix));n.iy=Math.max(0,Math.min(m.h-n.ih,n.iy));q.l.fr=q.l.fr.map((x,i)=>i===q.i?n:x);lyDirty();lySend()}
 // a point of the clip's rectangle (0…1) on the screen's rectangle, and back
 function fmTo(q,x,y){x-=.5;y-=.5;if(q.fh)x=-x;if(q.fv)y=-y;for(let i=0;i<q.r;i++)[x,y]=[-y,x];return [x+.5,y+.5]}
@@ -3522,6 +3524,7 @@ function fmDo(a){
   if(a==='dup'){c.l.fr=[...c.l.fr,{...q,x:q.x+20,y:q.y+20}];FM.sel={s:c.s.id,i:c.l.fr.length-1}}
   else if(a==='del'){c.l.fr=c.l.fr.filter((x,i)=>i!==c.i);FM.sel=null}
   else if(a==='lk')fmSet(c,{lk:!q.lk},1);
+  else if(a==='one'){const n=q.r%2?{w:q.ih,h:q.iw}:{w:q.iw,h:q.ih};fmSet(c,n,0,{...q,...n})}
   else if(a==='r')fmSet(c,q.lk?{r:(q.r+1)%4,w:q.h,h:q.w}:{r:(q.r+1)%4},1);
   else if(a==='fh'||a==='fv')fmSet(c,{[q.r%2?(a==='fh'?'fv':'fh'):a]:!q[q.r%2?(a==='fh'?'fv':'fh'):a]},1); // (as it is seen on the screen)
   else return;fmSave()}
@@ -3539,15 +3542,18 @@ function fmDown(e,c,side){
   if(FM.cut){const o=p.R.filter(o=>fmIn(o.r,p)).pop();if(o){const y=FM.cut==='cuty',r=o.r,at=Math.round(y?p.y-r.y:p.x-r.x),n=y?r.h:r.w;if(at>0&&at<n)fmCut(o,side,y?1:0,at/n)}FM.cut='';return}
   if(cur){const r=cur.r,E=(a,b,v)=>Math.abs(v-a)<=near?-1:Math.abs(v-b)<=near?1:0;hx=E(r.x,r.x+r.w,p.x);hy=E(r.y,r.y+r.h,p.y);if(!hx||!hy)hx=hy=0}
   const o=hx?cur:cur&&fmIn(cur.r,p)?cur:p.R.filter(o=>fmIn(o.r,p)).pop();FM.sel=o?{s:o.s.id,i:o.i}:null;FM.key='';if(!o)return;
-  FM.drag={side,hx,hy,p,o,on:false};c.setPointerCapture(e.pointerId)}
+  FM.drag={side,hx,hy,p,o,was:{...o.l.fr[o.i]},on:false};c.setPointerCapture(e.pointerId)}
 function fmMove(e,c,side){
   const g=FM.drag;if(!g||g.side!==side)return;const p=fmAt(e,c,side);if(!p)return;const r={...g.o.r},dx=p.x-g.p.x,dy=p.y-g.p.y,near=8/p.v.k;if(!g.on&&Math.hypot(dx,dy)*p.v.k<3)return;g.on=true;
   // edges to snap to: the clip, or the screens, and the other rectangles
   const E=side?p.L.map(q=>q.b):[{x:0,y:0,w:g.o.l.map.w,h:g.o.l.map.h}];for(const o of p.R)if(!fmIsSel(o))E.push(o.r);
   const snap=(V,a,s)=>{if(!FM.snap)return 0;let b=near,d=0;for(const q of E)for(const t of [q[a],q[a]+q[s]])for(const v of V)if(Math.abs(t-v)<b){b=Math.abs(t-v);d=t-v}return d};
-  if(g.hx){const go=(a,s,h,d)=>{let v=(h<0?r[a]:r[a]+r[s])+d;v+=snap([v],a,s);if(!side)v=Math.max(0,Math.min(a==='x'?g.o.l.map.w:g.o.l.map.h,v));const far=h<0?r[a]+r[s]:r[a];v=Math.round(h<0?Math.min(v,far-1):Math.max(v,far+1));r[s]=Math.abs(far-v);if(h<0)r[a]=v};go('x','w',g.hx,dx);go('y','h',g.hy,dy)}
+  if(g.hx){const go=(a,s,h,d)=>{let v=(h<0?r[a]:r[a]+r[s])+d;v+=snap([v],a,s);if(!side)v=Math.max(0,Math.min(a==='x'?g.o.l.map.w:g.o.l.map.h,v));const far=h<0?r[a]+r[s]:r[a];v=Math.round(h<0?Math.min(v,far-1):Math.max(v,far+1));r[s]=Math.abs(far-v);if(h<0)r[a]=v};go('x','w',g.hx,dx);go('y','h',g.hy,dy);
+    if(e.shiftKey){ // Shift: the same shape, from the corner across, and inside the clip
+      const o=g.o.r,m=g.o.l.map,a=r.w/o.w,b=r.h/o.h;let k=Math.abs(a-1)>Math.abs(b-1)?a:b;if(!side)k=Math.min(k,(g.hx<0?o.x+o.w:m.w-o.x)/o.w,(g.hy<0?o.y+o.h:m.h-o.y)/o.h);
+      r.w=Math.max(1,Math.round(o.w*k));r.h=Math.max(1,Math.round(o.h*k));r.x=g.hx<0?o.x+o.w-r.w:o.x;r.y=g.hy<0?o.y+o.h-r.h:o.y}}
   else{r.x+=dx;r.y+=dy;r.x=Math.round(r.x+snap([r.x,r.x+r.w],'x','w'));r.y=Math.round(r.y+snap([r.y,r.y+r.h],'y','h'))}
-  const q=fmCur();if(q)fmSet(q,side?{x:r.x-g.o.b.x,y:r.y-g.o.b.y,w:r.w,h:r.h}:{ix:r.x,iy:r.y,iw:r.w,ih:r.h},side)}
+  const q=fmCur();if(q)fmSet(q,side?{x:r.x-g.o.b.x,y:r.y-g.o.b.y,w:r.w,h:r.h}:{ix:r.x,iy:r.y,iw:r.w,ih:r.h},side,g.was)}
 function fmTick(){const w=FM.win;if(!w||w.closed){FM.win=null;return}if(performance.now()-lastLoopT>120&&(dirty||(playing&&animated()))){drawContent();dirty=false}try{fmDraw(w.document,w.devicePixelRatio||1)}catch(e){if(!FM.err){FM.err=true;console.error('feed window',e)}}w.requestAnimationFrame(fmTick)}
 function fmDraw(d,dpr){
   const L=fmPlaces(),ok=L.length&&L[0].l.map.w,c0=fmCur(),q0=c0&&c0.l.fr[c0.i];
@@ -3566,7 +3572,7 @@ function fmDraw(d,dpr){
   const key=JSON.stringify([ok,FM.sel,q0,state.screens.map(s=>[s.id,s.name]),L.map(p=>p.s.id)]),A=d.activeElement;if(key===FM.key||A&&A.matches('#fm-p input:not([type=checkbox])')&&FM.key)return;FM.key=key;d.title='Feed mapping'+(L.length&&L[0].l.name?' · '+L[0].l.name:'');
   const P=d.getElementById('fm-p'),N=(k,t)=>`<label>${t}<input type="number" step="1" data-f="${k}" value="${+(+q0[k]).toFixed(2)}"></label>`;
   d.getElementById('fm-c').textContent=ok?`${L[0].l.map.w}×${L[0].l.map.h}`:'';
-  P.innerHTML=!ok?'<p class="hint">This mapping isn\'t in the scenario you are editing, or its clip isn\'t ready yet.</p>':(q0?`<h2>On the clip</h2><div class="g2">${N('ix','X')}${N('iy','Y')}${N('iw','Width')}${N('ih','Height')}</div><h2>On the screen</h2><div class="g2">${N('x','X')}${N('y','Y')}${N('w','Width')}${N('h','Height')}</div><label style="margin-top:8px">Screen<select id="fm-s">${L.map(p=>`<option value="${esc(p.s.id)}"${p.s===c0.s?' selected':''}>${esc(p.s.name)}</option>`).join('')}</select></label>`:'<p class="hint" style="margin:0">Click a rectangle to move it, change its size or cut it. The left side picks a part of the clip, the right side places it.</p>')
+  P.innerHTML=!ok?'<p class="hint">This mapping isn\'t in the scenario you are editing, or its clip isn\'t ready yet.</p>':(q0?`<h2>On the clip</h2><div class="g2">${N('ix','X')}${N('iy','Y')}${N('iw','Width')}${N('ih','Height')}</div><h2>On the screen</h2><div class="g2">${N('x','X')}${N('y','Y')}${N('w','Width')}${N('h','Height')}</div><label style="margin-top:8px">Screen<select id="fm-s">${L.map(p=>`<option value="${esc(p.s.id)}"${p.s===c0.s?' selected':''}>${esc(p.s.name)}</option>`).join('')}</select></label>`:'<p class="hint" style="margin:0">Click a rectangle to move it, change its size or cut it. The left side picks a part of the clip, the right side places it. Hold Shift while you drag a corner to keep its shape.</p>')
     +`<h2>Screens in this mapping</h2>${state.screens.map(s=>`<label class="chk" style="display:flex;gap:8px;min-height:30px;align-items:center"><input type="checkbox" data-on="${esc(s.id)}"${L.some(p=>p.s===s)?' checked':''}>${esc(s.name)}</label>`).join('')}`}
 
 /* ---------- Show control (StageWall Production) ----------
