@@ -3,7 +3,7 @@ on: {push: {branches: [probe-hevc]}}
 permissions: {contents: read}
 jobs:
   p:
-    strategy: {fail-fast: false, matrix: {os: [macos-15, macos-14]}}
+    strategy: {fail-fast: false, matrix: {os: [macos-15]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
