@@ -34,7 +34,7 @@ def('Shadow', 'color:1:Color angle:2:f=315 offset:3:f=5 radius:4:i=1 opacity:5:f
 def('Shape', 'super:1:Drawable style:2:Ref pathsource:3:PathSource head_line_end:4:LineEnd tail_line_end:5:LineEnd');
 def('ConnectionLine', 'super:1:Shape'); def('Group', 'super:1:Drawable children:2:Ref*'); def('Mask', 'super:1:Drawable pathsource:2:PathSource');
 def('Image', 'super:1:Drawable style:3:Ref mask:5:Ref data:11:Ref thumbnailData:12:Ref originalData:13:Ref adjustedImageData:15:Ref enhancedImageData:17:Ref naturalSize:9:Size instantAlphaPath:10:Path');
-def('Movie', 'super:1:Drawable loopOptionAsInteger:6 volume:7:f autoPlay:8:b audioOnly:9:b movieData:14:Ref posterImageData:15:Ref audioOnlyImageData:16:Ref loop_option:24 playsAcrossSlides:28:b');
+def('Movie', 'super:1:Drawable startTime:3:f endTime:4:f loopOptionAsInteger:6 volume:7:f autoPlay:8:b audioOnly:9:b movieData:14:Ref posterImageData:15:Ref audioOnlyImageData:16:Ref loop_option:24 playsAcrossSlides:28:b');
 // styles
 def('Style', 'parent:3:Ref');
 def('ShapeStyle', 'super:1:Style shape_properties:11:ShapeLook');
@@ -69,7 +69,7 @@ def('Transition', 'attributes:2:TransitionLook');
 def('TransitionLook', 'database_effect:2:s database_duration:3:d database_direction:4 database_delay:5:f database_is_automatic:6:b animationAttributes:8:Effect');
 def('BuildChunk', 'build:1:Ref delay:3:d duration:4:d automatic:5:b referent:6:b');
 def('Build', 'drawable:1:Ref delivery:2:s duration:3:d attributes:4:BuildLook');
-def('BuildLook', 'database_animationType:1:s database_effect:2:s database_direction:3 eventTrigger:4 delayAutomaticAfter:6:d delayAutomaticWith:7:d database_duration:8:d action_rotationAngle:9:d action_rotationDirection:10 action_scaleSize:11:d action_colorAlpha:12:d animationAttributes:18:Effect custom_textDelivery:20 custom_deliveryOption:21 action_motionPathSource:22:PathSource custom_action_repeatCount:24');
+def('BuildLook', 'database_animationType:1:s database_effect:2:s database_direction:3 eventTrigger:4 delayAutomaticAfter:6:d delayAutomaticWith:7:d database_duration:8:d action_rotationAngle:9:d action_rotationDirection:10 action_scaleSize:11:d action_colorAlpha:12:d animationAttributes:18:Effect custom_textDelivery:20 custom_deliveryOption:21 action_motionPathSource:22:PathSource custom_action_repeatCount:24 custom_travel_distance:35:d');
 // tables
 def('TableInfo', 'super:1:Drawable tableModel:2:Ref');
 def('TableModel', 'table_style:3:Ref base_data_store:4:DataStore number_of_rows:6 number_of_columns:7 number_of_header_rows:9 number_of_header_columns:10 number_of_footer_rows:11 default_row_height:16:d default_column_width:17:d body_cell_style:18:Ref header_row_style:19:Ref header_column_style:20:Ref footer_row_style:21:Ref body_text_style:24:Ref header_row_text_style:25:Ref header_column_text_style:26:Ref footer_row_text_style:27:Ref merge_owner:47:MergeOwner stroke_sidecar:49:Ref');

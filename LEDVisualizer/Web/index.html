@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-ptV1pKAKUhyrORkcr82uE2Yyj+RgC/ELoN9qs4DnOi0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-cVs+CDX+a6K9xl5y2ULDghRh6aYJRm/8jJ4pirnzC4I='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -86,7 +86,7 @@ aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 aside label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mu)}
 label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13px;min-height:32px}
-label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
+label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}label.chk:has(input:disabled){opacity:.45}
 .rng input{accent-color:var(--acc);width:100%}
 .ph{display:flex;gap:8px;align-items:center}.ph .chk{flex:none}
 .ph input[type=text]{font-weight:600}
@@ -163,7 +163,7 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
     #sc-del.arm{background:var(--pink);border-color:var(--pink);color:#fff}
     #right hr{border:0;border-top:1px solid var(--ln);margin:16px -12px}
     </style>
-    <details class="help"><summary><h2>Scenarios</h2><span role="img" aria-label="Help">?</span></summary><p class="note">Screens, their names, sizes and positions are shared by all scenarios; each scenario keeps its own content and loaded media. Click a name to edit it, double-click to rename it, drag it to change the order, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p></details>
+    <details class="help"><summary><h2>Scenarios</h2><span role="img" aria-label="Help">?</span></summary><p class="note">Screens, their names, sizes and positions, and whether they are on, are shared by all scenarios; each scenario keeps its own content and loaded media. Click a name to edit it, double-click to rename it, drag it to change the order, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p></details>
     <div id="scn" class="slist"></div>
     <div id="sc-end" class="g2">
       <label><span>At the end of <b id="se-name" style="color:var(--ink);font-weight:600"></b></span><select id="se-mode" aria-label="What happens at the end"><option value="loop">Loop</option><option value="once">Play once</option></select></label>
@@ -2566,14 +2566,14 @@ function calcInstall(W){
 /* ---------- Screen positions and names are shared by all scenarios ----------
    Moving or turning a screen (X, Y, Z, tilt, yaw, roll) applies to that screen in every scenario, as
    sizes do (the web version's shareSize). A screen added in one scenario is placed the same in all.
-   Renaming a screen renames it in every scenario too. Checked at every commit, so it covers typing, dragging on the stage and nudging. */
+   Renaming a screen, or turning it on or off, does so in every scenario too. Checked at every commit, so it covers typing, dragging on the stage and nudging. */
 const POSK=['x','y','z','rx','ry','rz'];
 var POSB=null; // the edited scenario's screen positions at the last commit
 function scrPosSync(){
   if(!state||!Array.isArray(state.screens))return;
   if(POSB&&POSB.active===state.active){
     for(const s of state.screens){const was=POSB.map.get(s.id);if(!was)continue;
-      const K=POSK.every((k,i)=>was[i]===s[k])?[]:[...POSK];if(was[POSK.length]!==s.name)K.push('name');if(!K.length)continue; // (a new name leaves positions alone, and the other way round)
+      const K=POSK.every((k,i)=>was[i]===s[k])?[]:[...POSK];if(was[POSK.length]!==s.name)K.push('name');if(was[POSK.length+1]!==s.vis)K.push('vis');if(!K.length)continue; // (a new name leaves positions alone, and the other way round)
       for(const c of state.scenarios){if(c.id===state.active||!c.snap||!Array.isArray(c.snap.screens))continue;
         const o=c.snap.screens.find(x=>x.id===s.id);if(o)K.forEach(k=>{o[k]=s[k]})}}
   }
@@ -2581,7 +2581,7 @@ function scrPosSync(){
 }
 // what the next edit is compared with; also taken after Undo, Redo and opening a project
 function scrBase(){if(!state||!Array.isArray(state.screens))return;
-  POSB={active:state.active,map:new Map(state.screens.map(s=>[s.id,[...POSK.map(k=>s[k]),s.name]]))};}
+  POSB={active:state.active,map:new Map(state.screens.map(s=>[s.id,[...POSK.map(k=>s[k]),s.name,s.vis]]))};}
 
 /* ---------- Edit while live ----------
    Go puts a scenario on the outputs. Clicking another scenario's name opens it here for editing while
@@ -3053,9 +3053,10 @@ class HapPlayer{
   rebase(){this.t=this.time();this.w0=performance.now()}
   time(){if(!this.playing||!this.info)return this.t;let t=this.t+(performance.now()-this.w0)/1000*this.rate;const d=this.info.duration,hv=this.info.have; // (have: how many frames there are, of a video that is still being made)
     if(hv<this.info.n){const m=this.info.times[Math.max(0,hv-1)];if(t>m){this.t=m;this.w0=performance.now();return m}}
+    if(this.cut){const [a,z]=this.cut;if(t<z)return t;t=this.v.loop?a+(t-a)%(z-a):z-.001;this.t=t;this.w0=performance.now();if(!this.v.loop){this.playing=false;this.ended=true;this.v.dispatchEvent(new Event('ended'))}return t}
     if(t>=d){if(this.v.loop&&d>0){t%=d;this.t=t;this.w0=performance.now()}else{t=d;this.t=d;this.playing=false;this.ended=true;this.v.dispatchEvent(new Event('ended'))}}return t}
   frameAt(t){const T=this.info.times,n=this.info.n;let lo=0,hi=n-1;while(lo<hi){const m=(lo+hi+1)>>1;if(T[m]<=t+1e-6)lo=m;else hi=m-1}return lo}
-  play(){if(this.playing)return;if(this.ended&&this.info&&this.t>=this.info.duration-.001)this.t=0;this.ended=false;this.playing=true;this.w0=performance.now();this.v.dispatchEvent(new Event('play'))}
+  play(){if(this.playing)return;if(this.ended&&this.info&&this.t>=(this.cut?this.cut[1]:this.info.duration)-.002)this.t=this.cut?this.cut[0]:0;this.ended=false;this.playing=true;this.w0=performance.now();this.v.dispatchEvent(new Event('play'))}
   pause(){if(!this.playing)return;this.t=this.time();this.playing=false;this.v.dispatchEvent(new Event('pause'))}
   seek(t){if(!this.info){this.t=t;return}t=Math.max(0,Math.min(this.info.duration,t));this.t=t;this.w0=performance.now();this.ended=false;
     this.seekAt=performance.now();this.seekFrom=this.frameAt(t);if(this.seekFrom!==this.shown){this.seekingFlag=true;this.v.dispatchEvent(new Event('seeking'))}}
@@ -4005,6 +4006,8 @@ function zipWrite(m){
   v.setUint32(o,0x06054b50,true);v.setUint16(o+8,L.length,true);v.setUint16(o+10,L.length,true);v.setUint32(o+12,o-c,true);v.setUint32(o+16,c,true);return b.subarray(0,o+22)}
 const xKids=(e,n)=>e?[...e.childNodes].filter(x=>x.nodeType===1&&(!n||x.localName===n)):[],xKid=(e,...p)=>{for(const n of p)e=xKids(e,n)[0];return e||null},xAll=(e,n)=>[...e.getElementsByTagName('*')].filter(x=>x.localName===n);
 const relOf=p=>p.replace(/([^/]+)$/,'_rels/$1.rels'),relTo=(from,t)=>{if(t[0]==='/')return t.slice(1);const a=from.split('/').slice(0,-1);for(const x of t.split('/'))if(x==='..')a.pop();else if(x!=='.')a.push(x);return a.join('/')};
+// a time as PowerPoint writes it, such as 1500, 1.5s or 2min → ms
+const pxTime=v=>{const m=/^([\d.]+)\s*(h|min|s|ms|µs|ns)?$/.exec(v||'');return m?+m[1]*({h:36e5,min:6e4,s:1e3,'µs':1e-3,ns:1e-6}[m[2]]||1):0};
 const pxMs=v=>v===null||v===''||v==='indefinite'?null:+v||0;
 /* ---------- the animations of a presentation, as they are written in the file ----------
    An effect is {click, at, dur, cls:'entr'|'exit'|'emph'|'path', id, para, cmd, B}: B says what moves, when (in ms from its start) and how:
@@ -4036,7 +4039,7 @@ function pxBeh(ef,top){
   const B=[],pc=(e,a)=>(+(e&&e.getAttribute(a))||0)/1e5,rep=v=>v==='indefinite'?Infinity:v?+v/1000||1:1;
   const T0={acc:pc(top,'accel'),dec:pc(top,'decel'),rev:/^(1|true)$/.test(top.getAttribute('autoRev')||''),rep:rep(top.getAttribute('repeatCount'))};
   for(const e of xKids(xKid(top,'childTnLst'))){const c=xKid(e,'cBhvr'),t=c&&xKid(c,'cTn');if(!t)continue;const n=e.localName,p=fxAttr((xAll(c,'attrName')[0]||{textContent:''}).textContent.trim());
-    const b={at:pxMs(xKid(t,'stCondLst','cond')?.getAttribute('delay')??'0')||0,dur:Math.max(1,pxMs(t.getAttribute('dur'))||1),acc:pc(t,'accel')||T0.acc,dec:pc(t,'decel')||T0.dec,rev:T0.rev||/^(1|true)$/.test(t.getAttribute('autoRev')||''),rep:t.getAttribute('repeatCount')?rep(t.getAttribute('repeatCount')):T0.rep};
+    const b={at:pxMs(xKid(t,'stCondLst','cond')?.getAttribute('delay')??'0')||0,dur:Math.max(1,pxMs(t.getAttribute('dur'))||1),acc:pc(t,'accel')||T0.acc,dec:pc(t,'decel')||T0.dec,rev:T0.rev||/^(1|true)$/.test(t.getAttribute('autoRev')||''),rep:t.getAttribute('repeatCount')?rep(t.getAttribute('repeatCount')):T0.rep};{const o=(+e.getAttributeNS(PX.P14,'bounceEnd')||+t.getAttributeNS(PX.P14,'bounceEnd'))/1e5;if(o>0&&o<1)b.bo=o}
     const val=q=>{const v=q&&xKids(q)[0];if(!v)return undefined;const s=v.getAttribute('val');return v.localName==='strVal'?s:+s||0};
     if(n==='set'){const v=val(xKid(e,'to'));if(p&&v!==undefined)B.push(Object.assign(b,{k:'v',p,keys:[[0,v],[1,v]]}))}
     else if(n==='anim'){if(!p)continue;const V=xKid(e,'tavLst'),K=V?xKids(V,'tav').map(q=>[Math.min(1,(+q.getAttribute('tm')||0)/1e5),val(xKid(q,'val')),q.getAttribute('fmla')||'']).filter(q=>q[1]!==undefined):[];
@@ -4045,47 +4048,52 @@ function pxBeh(ef,top){
     else if(n==='animEffect'){const f=e.getAttribute('filter')||'';if(f&&f!=='image')B.push(Object.assign(b,{k:'f',f:f.split(';')[0].trim(),out:e.getAttribute('transition')==='out'}));else if(/opacity/.test(e.getAttribute('prLst')||'')){const o=+(/opacity:\s*([\d.]+)/.exec(e.getAttribute('prLst'))||[])[1];if(o>=0)B.push(Object.assign(b,{k:'v',p:'o',keys:[[0,1],[Math.min(1,20/b.dur),o],[1,o]]}))}}
     else if(n==='animMotion'){const P=fxPath(e.getAttribute('path')||'');if(P.length>1)B.push(Object.assign(b,{k:'path',pts:P}));else{const y=xKid(e,'by');if(y)B.push(Object.assign(b,{k:'path',pts:[[0,0,0],[1,pc(y,'x'),pc(y,'y')]]}))}}
     else if(n==='animScale'){const g=q=>{const v=xKid(e,q);return v?[pc(v,'x'),pc(v,'y')]:null};B.push(Object.assign(b,{k:'scale',from:g('from')||[1,1],by:g('to')||g('by')||[1,1]}))}
+    else if(n==='animClr'){const a=(xAll(c,'attrName')[0]||{textContent:''}).textContent.trim(),to=xKids(xKid(e,'to'))[0],h=xKid(e,'by','hsl');if(/^(fillcolor|style\.color|stroke\.color|ppt_c)$/.test(a)&&(to||h))B.push(Object.assign(b,{k:'c',a,to:to?new XMLSerializer().serializeToString(to):'',by:h?['h','s','l'].map(k=>+h.getAttribute(k)||0):null}))}
     else if(n==='animRot')B.push(Object.assign(b,{k:'rot',by:((+e.getAttribute('by')||+e.getAttribute('to')||0)-(+e.getAttribute('from')||0))/60000}))}
   return B}
 // the click animations of a slide, in order
 function pxEffects(timing){
-  const seq=xAll(timing,'cTn').find(c=>c.getAttribute('nodeType')==='mainSeq'),R=[];if(!seq)return R;let click=0;
-  for(const g of xKids(xKid(seq,'childTnLst'),'par')){const gc=xKid(g,'cTn'),conds=xKids(xKid(gc,'stCondLst'),'cond'),begin=conds.some(c=>c.getAttribute('evt')==='onBegin')||conds.length>0&&conds.every(c=>!c.getAttribute('evt')&&/^\d+$/.test(c.getAttribute('delay')||''));
-    if(!begin)click++; // else: starts with the slide
+  const of=t=>xAll(timing,'cTn').filter(c=>c.getAttribute('nodeType')===t),R=[];let click=0;
+  // what starts when its own button is clicked (a trigger): nobody clicks on a wall, so these are clicks of their own, after those of the slide
+  const show=g=>xAll(g,'cTn').some(c=>/^(entr|exit|emph|path)$/.test(c.getAttribute('presetClass')||''));
+  for(const [seq,trig] of [...of('mainSeq').slice(0,1).map(s=>[s,false]),...of('interactiveSeq').map(s=>[s,true])])for(const g of xKids(xKid(seq,'childTnLst'),'par')){if(trig&&!show(g))continue;const gc=xKid(g,'cTn'),conds=xKids(xKid(gc,'stCondLst'),'cond'),begin=conds.some(c=>c.getAttribute('evt')==='onBegin')||conds.length>0&&conds.every(c=>!c.getAttribute('evt')&&/^\d+$/.test(c.getAttribute('delay')||''));
+    if(trig||!begin)click++; // else: starts with the slide
     for(const sub of xKids(xKid(gc,'childTnLst'),'par')){const sc=xKid(sub,'cTn'),t0=pxMs(xKid(sc,'stCondLst','cond')?.getAttribute('delay')??'0')||0;
       for(const ef of xKids(xKid(sc,'childTnLst'),'par')){const c=xKid(ef,'cTn'),cls=c.getAttribute('presetClass');if(!cls)continue;const d=pxMs(xKid(c,'stCondLst','cond')?.getAttribute('delay')??'0')||0;
         const own=c.getAttribute('fxb'),tg=xAll(ef,'spTgt')[0],pr=tg&&xAll(tg,'pRg')[0],cm=xAll(ef,'cmd')[0],it=xKid(c,'iterate'),B=own?JSON.parse(own):pxBeh(ef,c);
         // letter by letter: one after the other, each `gap` of an effect later
         let by='';if(it&&it.getAttribute('kn'))by=it.getAttribute('type')+it.getAttribute('kn');else if(it&&/^(lt|wd)$/.test(it.getAttribute('type')||'')){by=it.getAttribute('type');const q=xKid(it,'tmPct'),a=xKid(it,'tmAbs');by+=q?(+q.getAttribute('val')||0)/1e5:a?':'+(pxMs(a.getAttribute('val'))||0):.1}
-        R.push({click,at:t0+d,dur:Math.max(0,...B.map(fxLen)),cls,B,by,id:tg?tg.getAttribute('spid'):'',para:pr?[+pr.getAttribute('st'),+pr.getAttribute('end')]:null,cmd:cm?cm.getAttribute('cmd')||'':'',keep:c.getAttribute('fill')!=='remove'})}}}
+        R.push({click,trig,at:t0+d,dur:Math.max(0,...B.map(fxLen)),cls,B,by,id:tg?tg.getAttribute('spid'):'',para:pr?[+pr.getAttribute('st'),+pr.getAttribute('end')]:null,cmd:cm?cm.getAttribute('cmd')||'':'',keep:c.getAttribute('fill')!=='remove'})}}}
   return R}
 // the transition of a slide: {n:name, d:which way it moves (l r u d…), dur, adv: goes on by itself after … ms, kn: from Keynote}
 function pxTransition(root){
   const t=xAll(root,'transition')[0];if(!t)return null;const e=xKids(t).find(x=>x.localName!=='sndAc'&&x.localName!=='extLst'),P=PX.P14,dur=+t.getAttributeNS(P,'dur')||{fast:500,med:750}[t.getAttribute('spd')]||1000,adv=t.getAttribute('advTm');
   const kn=t.getAttribute('fxn'),a=k=>e&&e.getAttribute(k)||'';
   const o={n:kn!==null?kn:e?e.localName:'cut',d:kn!==null?t.getAttribute('fxd')||'':a('dir'),dur,adv:adv===null?null:Math.max(0,+adv||0),kn:kn!==null};
-  if(kn===null&&e){if(o.n==='prstTrans')o.n=a('prst');if(/^(1|true)$/.test(a('thruBlk')))o.n='fadeblack';if(o.n==='split')o.d=(a('orient')==='vert'?'v':'h')+(o.d||'out');if(/^(blinds|checker|comb|randomBar)$/.test(o.n))o.d=o.d||'horz';if(/^wheel/.test(o.n))o.d=a('spokes')||'4';if(o.n==='prism')o.n=/^(1|true)$/.test(a('isInverted'))?'box':'cube'}
+  if(kn===null&&e){if(o.n==='prstTrans'){o.n=a('prst');const x=/^(1|true)$/.test(a('invX'));o.d=/^(wind|airplane|origami)$/.test(o.n)===x?'l':'r'}if(/^(1|true)$/.test(a('thruBlk')))o.n='fadeblack';if(o.n==='split')o.d=(a('orient')==='vert'?'v':'h')+(o.d||'out');if(/^(blinds|checker|comb|randomBar)$/.test(o.n))o.d=o.d||'horz';if(/^wheel/.test(o.n))o.d=a('spokes')||'4';if(/^(pan|ferris|conveyor|window|flythrough)$/.test(o.n)||o.n==='prism'&&/^(1|true)$/.test(a('isContent')))o.still=true;if(o.n==='prism')o.n=/^(1|true)$/.test(a('isInverted'))?'box':'cube'}
   if(o.n==='cut'||o.n==='none')o.dur=0;return o}
 // a font that isn't on this computer: the nearest one that is, for the usual Mac and Office fonts (the player would pick any)
 const pxFont=(()=>{let g,seen=new Map();const w=(f,b)=>{g.font=`72px ${f?`"${f.replace(/"/g,'')}",`:''}${b}`;return g.measureText('mmMwWliIagQ&1809').width};
   return n=>{if(!n||n[0]==='+')return true;if(seen.has(n))return seen.get(n);g=g||document.createElement('canvas').getContext('2d');const v=['monospace','serif','sans-serif'].some(b=>Math.abs(w(n,b)-w('',b))>.01);seen.set(n,v);return v}})();
 const PXF=[[/^(helvetica|sf |san francisco|avenir|proxima|graphik|gotham|montserrat|lato|roboto|open sans|inter|futura|gill sans|optima|verdana|tahoma|trebuchet|segoe|aptos|calibri|lucida grande|geneva|hiragino sans)/i,['Arial','Liberation Sans','Helvetica Neue','Helvetica']],[/^(times|georgia|baskerville|garamond|palatino|didot|bodoni|cambria|hoefler|charter|new york|superclarendon|iowan)/i,['Georgia','Times New Roman','Liberation Serif']],[/^(menlo|monaco|courier|sf mono|consolas|andale)/i,['Consolas','Courier New','Menlo','Liberation Mono']],[/condensed|^impact|^din|^bebas|^oswald/i,['Arial Narrow','Impact','Arial','Liberation Sans']],[/^(pingfang|heiti|stheiti|hiragino sans gb|songti)/i,['Microsoft YaHei','PingFang SC']],[/^(geeza|al nile|baghdad|damascus|al bayan)/i,['Segoe UI','Tahoma','Geeza Pro']]];
-function pxFonts(doc,miss){for(const t of ['latin','ea','cs','buFont','sym'])for(const e of [...doc.getElementsByTagNameNS(PX.A,t)]){const n=e.getAttribute('typeface');if(!n||pxFont(n)||/^(symbol|wingdings|webdings)/i.test(n))continue;const m=PXF.find(x=>x[0].test(n)),to=m&&m[1].find(pxFont)||pxFont(n.split(' ').slice(0,-1).join(' '))&&n.split(' ').slice(0,-1).join(' ')||['Arial','Liberation Sans'].find(pxFont);if(t!=='buFont')miss.add(n);if(to){e.setAttribute('typeface',to);const r=e.parentNode;if(t==='latin'&&/medium|semi ?bold|demi/i.test(n)&&/rPr$/i.test(r.localName)&&r.getAttribute('b')!=='1'){r.setAttribute('b','1');if(m===PXF[0]&&+r.getAttribute('sz'))r.setAttribute('spc',String((+r.getAttribute('spc')||0)-Math.round(r.getAttribute('sz')*.018)))} /* (bold runs wider than the medium it stands for) */}}}
+function pxFonts(doc,miss,own){for(const t of ['latin','ea','cs','buFont','sym'])for(const e of [...doc.getElementsByTagNameNS(PX.A,t)]){const n=e.getAttribute('typeface');if(!n||own.has(n)||pxFont(n)||/^(symbol|wingdings|webdings)/i.test(n))continue;const m=PXF.find(x=>x[0].test(n)),to=m&&m[1].find(pxFont)||pxFont(n.split(' ').slice(0,-1).join(' '))&&n.split(' ').slice(0,-1).join(' ')||['Arial','Liberation Sans'].find(pxFont);if(t!=='buFont')miss.add(n);if(to){e.setAttribute('typeface',to);const r=e.parentNode;if(t==='latin'&&/medium|semi ?bold|demi/i.test(n)&&/rPr$/i.test(r.localName)&&r.getAttribute('b')!=='1'){r.setAttribute('b','1');if(m===PXF[0]&&+r.getAttribute('sz'))r.setAttribute('spc',String((+r.getAttribute('spc')||0)-Math.round(r.getAttribute('sz')*.018)))} /* (bold runs wider than the medium it stands for) */}}}
 // no language: the player would underline words that it doesn't know in red
 function pxProof(d){for(const n of ['r','fld','br'])for(const e of [...d.getElementsByTagNameNS(PX.A,n)])if(!xKid(e,'rPr'))e.insertBefore(d.createElementNS(PX.A,'a:rPr'),e.firstChild);for(const n of ['rPr','defRPr','endParaRPr'])for(const e of d.getElementsByTagNameNS(PX.A,n)){e.setAttribute('lang','zxx');e.setAttribute('noProof','1');e.removeAttribute('altLang');e.removeAttribute('err')}}
 async function pptxSteps(src,say){
   const Z=src instanceof Map?src:await zipRead(src),D=new DOMParser(),S=new XMLSerializer(),text=async p=>{const f=Z.get(p);return f?new TextDecoder().decode(await zipGet(f)):null},xml=async p=>{const t=await text(p);if(t===null)return null;const d=D.parseFromString(t.replace(/^\uFEFF/,''),'application/xml');if(d.getElementsByTagName('parsererror').length)throw new Error('part of this file can\'t be read');return d},str=d=>{const t=S.serializeToString(d);return t.startsWith('<?xml')?t:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t};
   const top=await xml('_rels/.rels'),main=relTo('',xAll(top,'Relationship').find(r=>/\/officeDocument$/.test(r.getAttribute('Type'))).getAttribute('Target')),pres=await xml(main),pr=await xml(relOf(main)),ct=await xml('[Content_Types].xml');
   const size=xAll(pres,'sldSz')[0],W=+size.getAttribute('cx'),H=+size.getAttribute('cy'),list=xAll(pres,'sldIdLst')[0],ids=xKids(list,'sldId'),rel=new Map(xAll(pr,'Relationship').map(r=>[r.getAttribute('Id'),r]));
-  const miss=new Set();for(const p of [...Z.keys()])if(/^ppt\/(theme|slideMasters|slideLayouts)\/[^/]+\.xml$/.test(p)){const d=await xml(p);if(!/theme/.test(p))pxProof(d);pxFonts(d,miss);Z.set(p,zipNew(str(d)))}
+  // fonts saved inside the file, unless they are packed (slidewall.mjs: eot)
+  const miss=new Set(),inside=new Set();for(const e of xAll(pres,'embeddedFont')){const o=xKid(e,'regular')||xKid(e,'bold')||xKid(e,'italic'),q=o&&rel.get(o.getAttributeNS(PX.R,'id')),f=q&&Z.get(relTo(main,q.getAttribute('Target'))),b=f&&await zipGet(f);if(b&&b.length>82&&!(b[12]&4))inside.add(xKid(e,'font').getAttribute('typeface'))}
+  for(const p of [...Z.keys()])if(/^ppt\/(theme|slideMasters|slideLayouts)\/[^/]+\.xml$/.test(p)){const d=await xml(p);if(!/theme/.test(p))pxProof(d);pxFonts(d,miss,inside);Z.set(p,zipNew(str(d)))}
   let top256=Math.max(256,...ids.map(i=>+i.getAttribute('id')));
   let steps=[],media=[],slides=ids.length,num=0;const recs=[],scene=[];
   for(const sid of ids){num++;const r=rel.get(sid.getAttributeNS(PX.R,'id')),part=relTo(main,r.getAttribute('Target')),doc=await xml(part),root=doc.documentElement;
     if(/^(0|false)$/.test(root.getAttribute('show')||'')&&ids.length>1)continue; // a hidden slide isn't shown, as in PowerPoint
     const rd=await xml(relOf(part)),rm=new Map(rd?xAll(rd,'Relationship').map(q=>[q.getAttribute('Id'),q]):[]),file=async id=>{const q=rm.get(id);if(!q||q.getAttribute('TargetMode')==='External')return null;const p=relTo(part,q.getAttribute('Target')),f=Z.get(p);return f?f.out?{name:p,out:f.out,anim:f.anim}:{name:p,data:await zipGet(f),anim:f.anim}:null};
-    pxProof(doc);pxFonts(doc,miss);const timing=xKid(root,'timing'),fx=timing?pxEffects(timing):[],tree=xAll(root,'spTree')[0],trans=pxTransition(root),C=[...new Set(fx.map(e=>e.click))].sort((a,b)=>a-b),groups=[{fx:[]}];
+    pxProof(doc);pxFonts(doc,miss,inside);const wrap=xKids(root,'AlternateContent').find(e=>xAll(e,'timing').length),timing=xKid(root,'timing')||wrap&&xKid(wrap,'Choice','timing')||wrap&&xKid(wrap,'Fallback','timing'),fx=timing?pxEffects(timing):[],tree=xAll(root,'spTree')[0],trans=pxTransition(root),C=[...new Set(fx.map(e=>e.click))].sort((a,b)=>a-b),groups=[{fx:[]}];
     // one step for the slide itself (and what starts with it), one for each click
-    for(const c of C){const G={fx:fx.filter(e=>e.click===c)};if(c===0)groups[0]=G;else groups.push(G)}const atStep=new Map();groups.forEach((G,g)=>{for(const e of G.fx)if(/^playFrom/.test(e.cmd))atStep.set(e.id,[g,e.at])});
+    for(const c of C){const G={fx:fx.filter(e=>e.click===c)};G.trig=G.fx[0].trig;if(c===0)groups[0]=G;else groups.push(G)}const atStep=new Map();groups.forEach((G,g)=>{for(const e of G.fx)if(/^playFrom/.test(e.cmd))atStep.set(e.id,[g,e.at])});
     // an empty placeholder says "Click to add text" when it is drawn
     for(const sp of xKids(tree,'sp'))if(xKid(sp,'nvSpPr','nvPr','ph')&&!xAll(sp,'t').some(t=>t.textContent)&&!xKids(xKid(sp,'spPr')).some(q=>/Fill$/.test(q.localName)&&q.localName!=='noFill'))tree.removeChild(sp);
     const objs=xKids(tree).filter(o=>!/^(nvGrpSpPr|grpSpPr|extLst)$/.test(o.localName)),own=new Map(),vids=new Map(),s0=steps.length;objs.forEach((o,i)=>{for(const n of xAll(o,'cNvPr'))own.set(n.getAttribute('id'),i)});
@@ -4093,13 +4101,13 @@ async function pptxSteps(src,say){
     for(const pic of xAll(tree,'pic')){const nv=xKid(pic,'nvPicPr'),nvPr=xKid(nv,'nvPr'),v=xKids(nvPr).find(x=>/^(videoFile|audioFile|wavAudioFile|quickTimeFile)$/.test(x.localName));if(!v)continue;const id=xKid(nv,'cNvPr').getAttribute('id'),em=xAll(nvPr,'media').find(x=>x.namespaceURI===PX.P14);
       const f=await file(em&&em.getAttributeNS(PX.R,'embed'))||await file(v.getAttributeNS(PX.R,'link'))||await file(v.getAttributeNS(PX.R,'embed')),off=xKid(pic,'spPr','xfrm','off'),ext=xKid(pic,'spPr','xfrm','ext'),snd=v.localName!=='videoFile'&&v.localName!=='quickTimeFile';
       const node=timing&&xAll(timing,'cMediaNode').find(n=>xAll(n,'spTgt').some(t=>t.getAttribute('spid')===id)),c=node&&xKid(node,'cTn'),w=atStep.get(id)||[0,0];
-      if(f&&(snd||off&&ext)){if(!snd&&objs.includes(pic))vids.set(objs.indexOf(pic),media.length);media.push({file:f,snd,step:s0+w[0],at:w[1],slide:num,upto:num+Math.max(1,+(node&&node.getAttribute('numSld'))||1)-1,x:snd?0:+off.getAttribute('x')/W,y:snd?0:+off.getAttribute('y')/H,w:snd?0:+ext.getAttribute('cx')/W,h:snd?0:+ext.getAttribute('cy')/H,vol:node&&/^(1|true)$/.test(node.getAttribute('mute')||'')?0:node&&node.hasAttribute('vol')?Math.min(1,+node.getAttribute('vol')/100000):.5,loop:!!c&&c.getAttribute('repeatCount')==='indefinite'})}
+      if(f&&(snd||off&&ext)){if(!snd&&objs.includes(pic))vids.set(objs.indexOf(pic),media.length);media.push({file:f,snd,step:s0+w[0],at:w[1],slide:num,upto:num+Math.max(1,+(node&&node.getAttribute('numSld'))||1)-1,x:snd?0:+off.getAttribute('x')/W,y:snd?0:+off.getAttribute('y')/H,w:snd?0:+ext.getAttribute('cx')/W,h:snd?0:+ext.getAttribute('cy')/H,vol:node&&/^(1|true)$/.test(node.getAttribute('mute')||'')?0:node&&node.hasAttribute('vol')?Math.min(1,+node.getAttribute('vol')/100000):.5,loop:!!c&&c.getAttribute('repeatCount')==='indefinite',trim:(t=>{const q=t&&{a:pxTime(t.getAttribute('st'))/1e3,z:pxTime(t.getAttribute('end'))/1e3,to:pxTime(t.getAttribute('swto'))/1e3};return q&&(q.a||q.z||q.to)?q:null})(em&&xKid(em,'trim'))})}
       nvPr.removeChild(v);for(const n of xKids(nvPr,'extLst'))nvPr.removeChild(n);for(const n of xKids(xKid(nv,'cNvPr'),'hlinkClick'))n.parentNode.removeChild(n);
       if(snd&&node&&/^(0|false)$/.test(node.getAttribute('showWhenStopped')||'')){const i=objs.indexOf(pic);if(i>=0)objs[i]=null;pic.parentNode.removeChild(pic)}}
     const ts=xAll(root,'sndAc')[0],sn=ts&&xAll(ts,'snd')[0],sf=sn&&await file(sn.getAttributeNS(PX.R,'embed'));if(sf)media.push({file:sf,snd:true,step:s0,at:0,slide:num,upto:num,x:0,y:0,w:0,h:0,vol:1,loop:false});
-    for(const n of [timing,...xKids(root).filter(e=>e.localName==='transition'||e.localName==='AlternateContent'&&xAll(e,'transition').length)])if(n&&n.parentNode)n.parentNode.removeChild(n);
+    for(const n of [wrap||timing,...xKids(root).filter(e=>e.localName==='transition'||e.localName==='AlternateContent'&&xAll(e,'transition').length)])if(n&&n.parentNode)n.parentNode.removeChild(n);
     // where each object is (its middle, its size and its turn), and what it is: Magic Move finds the same thing on the next slide by that
-    const seen=new Map(),geo=o=>{const q=xKid(o,'spPr','xfrm')||xKid(o,'grpSpPr','xfrm')||xKid(o,'xfrm'),a=q&&xKid(q,'off'),b=q&&xKid(q,'ext');if(!a||!b)return null;const w=+b.getAttribute('cx')/W,h=+b.getAttribute('cy')/H;return {x:+a.getAttribute('x')/W+w/2,y:+a.getAttribute('y')/H+h/2,w,h,r:(+q.getAttribute('rot')||0)/60000}};
+    const seen=new Map(),geo=o=>{const q=xKid(o,'spPr','xfrm')||xKid(o,'grpSpPr','xfrm')||xKid(o,'xfrm'),a=q&&xKid(q,'off'),b=q&&xKid(q,'ext');if(!a||!b)return null;const w=+b.getAttribute('cx')/W,h=+b.getAttribute('cy')/H;if(!(w>0&&h>0)&&!vids.has(objs.indexOf(o)))return null;/* a straight line, or text that sizes itself: the size of what is drawn counts */return {x:+a.getAttribute('x')/W+w/2,y:+a.getAttribute('y')/H+h/2,w,h,r:(+q.getAttribute('rot')||0)/60000}};
     const what=o=>{const n=(xAll(o,'cNvPr')[0]?.getAttribute('name'))||'',b=xAll(o,'blip')[0],t=xAll(o,'t').map(x=>x.textContent).join(''),q=b&&rm.get(b.getAttributeNS(PX.R,'embed'));let k=n.startsWith('!!')?n:t?'t:'+t:q?'p:'+relTo(part,q.getAttribute('Target')):'s:'+(xAll(o,'prstGeom')[0]?.getAttribute('prst')||o.localName)+(geo(o)?'':n);const i=(seen.get(k)||0)+1;seen.set(k,i);return k+'#'+i};
     // pictures that move by themselves
     const gifs=new Map();for(const [i,o] of objs.entries())if(o&&o.localName==='pic'&&!vids.has(i)){const b=xAll(o,'blip')[0],q=b&&rm.get(b.getAttributeNS(PX.R,'embed'));if(q&&/\.(gif|a?png|webp|avif)$/i.test(q.getAttribute('Target')||'')){const f=await file(q.getAttribute('Id')),z=f&&f.out;let d=f&&(f.anim||f.data);
@@ -4115,7 +4123,7 @@ async function pptxSteps(src,say){
     // how many letters or words come one after the other
     for(const e of groups.flatMap(G=>G.fx))if(e.by&&own.has(e.id)){const P=xAll(objs[own.get(e.id)],'p').filter((p,i)=>!e.para||i>=e.para[0]&&i<=e.para[1]).map(p=>xAll(p,'t').map(t=>t.textContent).join(''));e.n=Math.max(1,e.by[0]==='l'&&e.by[1]==='t'?P.join('').replace(/\s/g,'').length:P.join(' ').split(/\s+/).filter(Boolean).length)}
     groups.forEach((G,g)=>{G.len=Math.max(0,...G.fx.map(e=>e.at+fxSpan(e)));steps.push({slide:num,s:recs.length,g})});
-    recs.push({sid,r,part,doc,rd,objs,own,vids,gifs,pics,groups,trans,keys,geo});scene.push({num,groups:groups.map(G=>({len:G.len,fx:G.fx.filter(e=>e.B.length||e.cls==='entr'||e.cls==='exit').map(e=>({at:e.at,dur:e.dur,cls:e.cls,B:e.B,by:e.by,n:e.n,keep:e.keep,o:own.has(e.id)?own.get(e.id):-1,para:e.para}))})),trans:trans||{n:'cut',d:'',dur:0,adv:null},layers:[]})}
+    recs.push({sid,r,part,doc,rd,objs,own,vids,gifs,pics,groups,trans,keys,geo});scene.push({num,groups:groups.map(G=>({len:G.len,trig:G.trig,fx:G.fx.filter(e=>e.B.length||e.cls==='entr'||e.cls==='exit').map(e=>({at:e.at,dur:e.dur,cls:e.cls,B:e.B,by:e.by,n:e.n,keep:e.keep,o:own.has(e.id)?own.get(e.id):-1,para:e.para}))})),trans:trans||{n:'cut',d:'',dur:0,adv:null},layers:[]})}
   // the slides as the player gets them: a slide without animations as it is; else its background, and each thing that moves alone, in front of black and of
   // white (what differs between the two is see-through)
   while(list.firstChild)list.removeChild(list.firstChild);for(const n of xAll(pres,'sectionLst'))n.parentNode.removeChild(n);
@@ -4132,11 +4140,15 @@ async function pptxSteps(src,say){
         const rn=pr.createElementNS(PX.L,'Relationship');rn.setAttribute('Id',rid);rn.setAttribute('Type',R.r.getAttribute('Type'));rn.setAttribute('Target','/'+name);pr.documentElement.appendChild(rn);s.setAttributeNS(PX.R,'r:id',rid)}
       list.appendChild(s);return parts++};
     const lay=(keep,x,edit)=>L.push(Object.assign({k:make(keep,'000000',edit)},x));
-    let run=[],first=true;const flush=()=>{if(first){first=false;L.push({flat:true,k:make(run)})}else if(run.length)lay(run,{o:-1});run=[]};
-    R.objs.forEach((o,k)=>{if(!o)return;if(!alone.has(k)){run.push(k);return}flush();const P=paras.get(k),x={o:k,g:R.geo(o),key:R.keys[k]};if(R.vids.has(k))x.media=R.vids.get(k);if(R.gifs.has(k)&&x.g)x.gif=R.gifs.get(k);if(R.vids.has(k)&&!xAll(o,'blip').some(b=>b.getAttributeNS(PX.R,'embed'))){L.push(Object.assign({none:true},x));return}if(!P){if(R.pics.has(k)&&x.g){L.push(Object.assign({pic:R.pics.get(k)},x));return}lay([k],x);return}
+    // a thing whose colour changes: the same, once more, in each colour it gets
+    const tint=(k,x,edit)=>{const C=R.groups.flatMap(G=>[...G.fx].sort((a,b)=>a.at-b.at)).filter(e=>R.own.get(e.id)===k&&(!e.para||x.para&&e.para[0]===x.para[0]&&e.para[1]===x.para[1])&&e.B.some(b=>b.k==='c'));
+      C.forEach((e,i)=>{const c=e.B.filter(b=>b.k==='c');if(!c[0].n){clr++;for(const b of c)b.n=clr}const on=C.slice(0,i+1).filter(q=>q===e||q.keep&&!q.B.some(b=>b.k==='c'&&b.rev));
+        lay([k],Object.assign({},x,{v:c[0].n,key:x.key+'~'+c[0].n}),q=>{if(edit)edit(q);for(const o of on)for(const b of o.B)if(b.k==='c')pxTint(q,b,o.para)})})};let clr=0;
+    let run=[],first=true;const still=(R.trans||{}).still||((recs[i+1]||{}).trans||{}).still,flush=()=>{if(first){first=false;if(still){L.push({flat:true,k:make([])});if(run.length)lay(run,{o:-1})}else L.push({flat:true,k:make(run)})}else if(run.length)lay(run,{o:-1});run=[]};
+    R.objs.forEach((o,k)=>{if(!o)return;if(!alone.has(k)){run.push(k);return}flush();const P=paras.get(k),x={o:k,g:R.geo(o),key:R.keys[k],kind:o.localName+(xAll(o,'t').some(t=>t.textContent.trim())?'+text':'')};if(R.vids.has(k))x.media=R.vids.get(k);if(R.gifs.has(k)&&x.g)x.gif=R.gifs.get(k);if(R.vids.has(k)&&!xAll(o,'blip').some(b=>b.getAttributeNS(PX.R,'embed'))){L.push(Object.assign({none:true},x));return}if(!P){if(R.pics.has(k)&&x.g){L.push(Object.assign({pic:R.pics.get(k)},x));return}lay([k],x);tint(k,x);return}
       // paragraph by paragraph: the shape without them, then each alone
       const all=q=>xKids(xKid(q,'txBody'),'p'),bare=q=>{const s=xKid(q,'spPr');for(const n of xKids(s))if(/Fill$|^ln$|^effect/.test(n.localName))s.removeChild(n);const m=n=>q.ownerDocument.createElementNS(PX.A,n),ln=m('a:ln'),before=xKids(s).find(n=>/^(scene3d|sp3d|extLst)$/.test(n.localName))||null;ln.appendChild(m('a:noFill'));s.insertBefore(m('a:noFill'),before);s.insertBefore(ln,before);const y=xKid(q,'style');if(y)q.removeChild(y)};
-      lay([k],{o:k,g:x.g,key:x.key,para:[-1,-1]},q=>all(q).forEach((p,i)=>{if(P.some(a=>i>=a[0]&&i<=a[1]))pxGhost(p)}));for(const a of P)lay([k],{o:k,g:null,key:x.key+'/'+a[0],para:a},q=>{all(q).forEach((p,i)=>{if(i<a[0]||i>a[1])pxGhost(p)});bare(q)})});flush()}
+      const both=(x,f)=>{lay([k],x,f);tint(k,x,f)};both({o:k,g:x.g,key:x.key,kind:x.kind,para:[-1,-1]},q=>all(q).forEach((p,i)=>{if(P.some(a=>i>=a[0]&&i<=a[1]))pxGhost(p)}));for(const a of P)both({o:k,g:null,key:x.key+'/'+a[0],kind:x.kind,para:a},q=>{all(q).forEach((p,i)=>{if(i<a[0]||i>a[1])pxGhost(p)});bare(q)})});flush()}
   for(const n of xAll(pres,'custShowLst'))n.parentNode.removeChild(n);
   Z.set(main,zipNew(str(pres)));Z.set(relOf(main),zipNew(str(pr)));Z.set('[Content_Types].xml',zipNew(str(ct)));
   // the videos stay out of what the player gets: they can be large, and StageWall plays them
@@ -4151,7 +4163,9 @@ async function pptxSteps(src,say){
 function fxBy(e,n){const s=e.by.slice(2);n=n||e.n||12;if(s[0]==='='){const [D,o,q]=s.slice(1).split('/'),d=D*q;return D>0?{n,gap:n>1?(D-d)/(n-1):0,k:d/(e.dur||1),all:+D,o}:{n,gap:0,k:1,all:e.dur,o}}const gap=s[0]===':'?+s.slice(1)||0:e.dur*(s===''?.1:+s||0);return {n,gap,k:1,all:e.dur+gap*(n-1),o:'f'}}
 const fxSpan=e=>e.by?fxBy(e).all:e.dur;
 // whose turn piece i of n is
-function fxTurn(n,o){const L=[...Array(n).keys()],m=(n-1)/2,r=i=>{const v=Math.sin(i*127.1+311.7)*43758.5453;return v-Math.floor(v)};if(o==='b')L.reverse();else if(/^[cer]$/.test(o)){const k=o==='r'?r:o==='c'?i=>Math.abs(i-m):i=>-Math.abs(i-m);L.sort((a,b)=>k(a)-k(b)||a-b)}const T=[];L.forEach((i,t)=>T[i]=t);return T}
+function fxTurn(n,o){const L=[...Array(n).keys()],m=(n-1)/2;if(o==='b')L.reverse();else if(/^[cer]$/.test(o)){const k=o==='r'?fxRand:o==='c'?i=>Math.abs(i-m):i=>-Math.abs(i-m);L.sort((a,b)=>k(a)-k(b)||a-b)}const T=[];L.forEach((i,t)=>T[i]=t);return T}
+// Bounce end: there early, then past it and back, less each time. o: the part of the time it bounces
+const fxBounce=(p,o)=>p<1-o?p/(1-o):p>=1?1:(q=>1+.12*Math.sin(q*Math.PI*3)*(1-q)**2)((p-1+o)/o);
 function fxEase(p,a,d){if(!(a+d>0))return p;if(a+d>1){const s=a+d;a/=s;d/=s}const v=1/(1-a/2-d/2);return p<a?v*p*p/(2*a):p<=1-d?v*(p-a/2):1-v*(1-p)*(1-p)/(2*d)}
 // how a thing looks after `T(e)` ms of each of its effects: {on, x, y, w, h, r, o, b, f:[{f,p}]}
 function fxState(g,E,T){
@@ -4159,11 +4173,11 @@ function fxState(g,E,T){
   const f0=E.find(e=>e.cls==='entr'||e.cls==='exit');if(f0&&f0.cls==='entr')s.on=false;
   for(const e of E){const t=T(e);if(t<0)continue;const len=fxSpan(e);if(e.cls==='entr'){s.on=true;s.f=[];s.o=1}if(e.cls==='exit'&&t>=len){s.on=false;continue}if(!e.keep&&t>=len)continue;
     const k=e.by&&e.dur?len/e.dur:1; // letter by letter: the whole takes longer
-    for(const b of e.B){let q=(t/k-b.at)/b.dur;if(q<0){if(e.cls!=='entr')continue;q=0}const cyc=b.rev?2:1,rep=b.rep||1;let p;if(q>=cyc*rep)p=b.rev?0:1;else{p=q%cyc;if(p>1)p=2-p}p=fxEase(p,b.acc||0,b.dec||0);
-      if(b.k==='v'){const K=b.keys;let i=1;while(i<K.length-1&&p>K[i][0])i++;const A=K[i-1],Z=K[i]||A,u=Z[0]>A[0]?Math.max(0,Math.min(1,(p-A[0])/(Z[0]-A[0]))):1;env.t=p;let v;if(K.length===1)v=fxNum(A[1])(env);else if(b.step)v=fxNum((p>=Z[0]?Z:A)[1])(env);else v=fxNum(A[1])(env)*(1-u)+fxNum(Z[1])(env)*u;
+    for(const b of e.B){let q=(t/k-b.at)/b.dur;if(q<0){if(e.cls!=='entr')continue;q=0}const cyc=b.rev?2:1,rep=b.rep||1;let p;if(q>=cyc*rep)p=b.rev?0:1;else{p=q%cyc;if(p>1)p=2-p}p=b.bo?fxBounce(p,b.bo):b.bz?fxBez(p,b.bz):fxEase(p,b.acc||0,b.dec||0);
+      if(b.k==='v'){const K=b.keys;let i=1;while(i<K.length-1&&p>K[i][0])i++;const A=K[i-1],Z=K[i]||A,u=Z[0]>A[0]?Math.max(0,Math.min(b.bo?2:1,(p-A[0])/(Z[0]-A[0]))):1;env.t=p;let v;if(K.length===1)v=fxNum(A[1])(env);else if(b.step)v=fxNum((p>=Z[0]?Z:A)[1])(env);else v=fxNum(A[1])(env)*(1-u)+fxNum(Z[1])(env)*u;
         if(A[2]){env.t=v;v=fxNum(A[2])(env)}if(b.p==='r')tr=v;else s[b.p]=v}
       else if(b.k==='path'){let i=1;const P=b.pts;while(i<P.length-1&&p>P[i][0])i++;const A=P[i-1],Z=P[i],u=Z[0]>A[0]?(p-A[0])/(Z[0]-A[0]):1;px=A[1]+(Z[1]-A[1])*u;py=A[2]+(Z[2]-A[2])*u}
-      else if(b.k==='scale'){sx=b.from[0]+(b.by[0]-b.from[0])*p;sy=b.from[1]+(b.by[1]-b.from[1])*p}else if(b.k==='rot')s.r=b.by*p;
+      else if(b.k==='scale'){sx=b.from[0]+(b.by[0]-b.from[0])*p;sy=b.from[1]+(b.by[1]-b.from[1])*p}else if(b.k==='rot')s.r=b.by*p;else if(b.k==='c')(s.c=s.c||{})[b.n]=p;
       else if(b.k==='f'){const v=b.out?1-p:p;if(v<1)if(/^(fade|image|blur)/.test(b.f))s.o*=v;else s.f.push({f:b.f,p:v,hard:b.hard,out:b.out})}}}
   s.x+=px;s.y+=py;s.w*=sx;s.h*=sy;s.r+=tr;return s}
 // the part of a picture (x y w h) that a filter shows at p (0…1), as a path; false: it isn't known
@@ -4210,8 +4224,10 @@ function fxLayer(g,l,s,W,H,v,t){
   if(soft&&soft.f[0]!=='w'){const c=fxC(w,h);im(c.getContext('2d'),0,0);if(/^conf/.test(soft.f))fxConfetti(g,c,1-soft.p,x,y,w,h,W,H);else{const D=/\((\w+)/.exec(soft.f)[1],o=soft.out;g.globalAlpha*=Math.min(1,soft.p*5);fxCube(g,o?c:null,o?null:c,o?1-soft.p:soft.p,/up|down/.test(D),/left|up/.test(D)?(o?1:-1):(o?-1:1),false,x,y,w,h)}}
   else if(soft)fxSoft(g,c=>im(c,0,0),soft.f,soft.p,x,y,w,h);else im(g,x,y);g.restore()}
 // a slide at step g, T ms after it began (Infinity: at its end)
+// another colour is a picture of its own, over the one before
+const fxTone=(s,l)=>{const u=l.v||0;if(u)s.o*=s.c&&s.c[u]||0;for(const k in s.c)if(+k>u&&s.c[k]>=1)s.o=0;return s};
 const fxOf=(S,l,g,T)=>{const E=[];if(l.o>=0)S.groups.forEach((G,j)=>{if(j<=g)for(const e of G.fx)if(e.o===l.o&&(!e.para||l.para&&e.para[0]===l.para[0]&&e.para[1]===l.para[1]))E.push([e,j<g?1e9:T-e.at]);else;else for(const e of G.fx)if(e.o===l.o&&(!e.para||l.para&&e.para[0]===l.para[0]&&e.para[1]===l.para[1]))E.push([e,-1])});return E};
-const fxAt=(S,l,g,T)=>{const E=fxOf(S,l,g,T),M=new Map(E),G=fxG(l);return fxState(G,E.map(x=>x[0]),e=>M.get(e))};
+const fxAt=(S,l,g,T)=>{const E=fxOf(S,l,g,T),M=new Map(E),G=fxG(l);return fxTone(fxState(G,E.map(x=>x[0]),e=>M.get(e)),l)};
 // the frames of a picture that moves (GIF, APNG, WebP, AVIF), and the one that shows now. Those of a large one are read while it plays
 async function fxGifs(l){const D=new ImageDecoder({data:l.gif.b,type:'image/'+picAnim(l.gif.b)}),F=[];try{await D.tracks.ready;await D.completed;const n=D.tracks.selectedTrack.frameCount;let t=0;
   if(n>1){const f=(await D.decode()).image,big=f.displayWidth*f.displayHeight*n>5e7||n>300;if(big){Object.assign(F,{D,n,i:0,end:performance.now()+(f.duration||1e5)/1000,bmp:await createImageBitmap(f)});f.close();return F}f.close()}
@@ -4224,12 +4240,50 @@ function fxParts(g,S,l,k,T,W,H){
   const i=l.img,E=fxOf(S,l,k,T),on=E.find(([e,t])=>e.by&&t>=0&&t<fxSpan(e));if(!on)return false;const kind=on[0].by.slice(0,2);i.parts=i.parts||{};
   const P=i.parts[kind]=i.parts[kind]||(()=>{if(kind==='lt')return i.cuts;const M=new Map();for(const [x,y,w,h,a,b] of i.cuts){const q=kind==='wd'?a:b,o=M.get(q);if(!o)M.set(q,[x,y,x+w,y+h]);else{o[0]=Math.min(o[0],x);o[1]=Math.min(o[1],y);o[2]=Math.max(o[2],x+w);o[3]=Math.max(o[3],y+h)}}return [...M.values()].map(([x,y,r,b])=>[x,y,r-x,b-y])})();
   const A=E.map(([e,t])=>{if(!e.by||e.by.slice(0,2)!==kind)return [e,()=>t];const b=fxBy(e,P.length),u=fxTurn(P.length,b.o),q=Object.assign({},e,{by:''});return [q,j=>t>=b.all&&t>1e8?t:(t-u[j]*b.gap)/b.k]}),X=A.map(a=>a[0]);
-  P.forEach(([x,y,w,h],j)=>{const G={x:x+w/2,y:y+h/2,w,h},M=new Map(A.map(([e,t])=>[e,t(j)])),s=fxState(G,X,e=>M.get(e));if(s.on)fxLayer(g,{g:G,img:{bmp:i.bmp,x,y,w,h,s:[(x-i.x)/i.w*i.bmp.width,(y-i.y)/i.h*i.bmp.height,w/i.w*i.bmp.width,h/i.h*i.bmp.height]}},s,W,H)});return true}
-function fxSlide(g,S,k,T,W,H,vid){for(const l of S.layers)if(!(l.img&&l.img.cuts&&l.media===undefined&&fxParts(g,S,l,k,T,W,H)))fxLayer(g,l,l.flat?{on:true,o:1}:fxAt(S,l,k,T),W,H,l.media===undefined?fxGif(l):vid(l.media))}
+  P.forEach(([x,y,w,h],j)=>{const G={x:x+w/2,y:y+h/2,w,h},M=new Map(A.map(([e,t])=>[e,t(j)])),s=fxTone(fxState(G,X,e=>M.get(e)),l);if(s.on)fxLayer(g,{g:G,img:{bmp:i.bmp,x,y,w,h,s:[(x-i.x)/i.w*i.bmp.width,(y-i.y)/i.h*i.bmp.height,w/i.w*i.bmp.width,h/i.h*i.bmp.height]}},s,W,H)});return true}
+function fxSlide(g,S,k,T,W,H,vid,bare){for(const l of S.layers)if(!(bare&&l.flat)&&!(l.img&&l.img.cuts&&l.media===undefined&&fxParts(g,S,l,k,T,W,H)))fxLayer(g,l,l.flat?{on:true,o:1}:fxAt(S,l,k,T),W,H,l.media===undefined?fxGif(l):vid(l.media))}
+/* The showy transitions of PowerPoint, drawn as a picture on a net of small pieces that bends */
+// f(u,v) → [x, y, how dark, opacity, how near] of a point of the picture i, all of them 0…1
+function fxMesh(g,i,nx,ny,f,W,H,o){
+  const R=[],u0=o&&o.u0||0,u1=o&&o.u1||1,P=[];for(let b=0;b<=ny;b++)for(let a=0;a<=nx;a++)P.push(f(u0+(u1-u0)*a/nx,b/ny));
+  for(let b=0;b<ny;b++)for(let a=0;a<nx;a++)R.push([a,b,P[b*(nx+1)+a],P[b*(nx+1)+a+1],P[(b+1)*(nx+1)+a]]);if(R[0][2][4]!==undefined)R.sort((x,y)=>x[2][4]-y[2][4]);
+  const cw=W*(u1-u0)/nx,ch=H/ny,sw=i.width*(u1-u0)/nx,sh=i.height/ny,x0=i.width*u0,al=g.globalAlpha,ov=o&&o.ov||.18;
+  for(const [a,b,p,q,r] of R){const k=p[3]===undefined?1:p[3];if(k<=.004)continue;g.save();g.globalAlpha=al*Math.min(1,k);g.transform((q[0]-p[0])*W/cw,(q[1]-p[1])*H/cw,(r[0]-p[0])*W/ch,(r[1]-p[1])*H/ch,p[0]*W,p[1]*H);
+    if(!(o&&o.back)){const ex=a<nx-1?1+ov:1,ey=b<ny-1?1+ov:1;g.drawImage(i,x0+a*sw,b*sh,sw*ex,sh*ey,0,0,cw*ex,ch*ey)}else{g.fillStyle=o.back;g.fillRect(0,0,cw+.8,ch+.8)}const d=p[2]||0;if(Math.abs(d)>.01){g.fillStyle=d>0?`rgba(0,0,0,${Math.min(.85,d)})`:`rgba(255,255,255,${Math.min(.6,-d)})`;g.fillRect(0,0,cw+.8,ch+.8)}g.restore()}}
+const fxRand=i=>{const v=Math.sin(i*127.1+311.7)*43758.5453;return v-Math.floor(v)};
+// draws one of them; false: it isn't one. s: 1 to the left, -1 to the right
+function fxMore(g,A,B,t,n,p,s,W,H){
+  const sm=(x,a,b)=>{const q=Math.max(0,Math.min(1,(x-a)/(b-a)));return q*q*(3-2*q)},put=(i,a)=>{if(a!==undefined)g.globalAlpha=a;g.drawImage(i,0,0,W,H);g.globalAlpha=1},r=fxRand,PI=Math.PI,asp=W/H,m=x=>s>0?x:1-x,wide=Math.min(3,Math.max(1,asp/1.8));
+  if(n==='curtains'){put(B);const e=sm(p,.08,1),N=Math.round(60*wide);for(const L of [0,1])fxMesh(g,A,N,10,(u,v)=>{const d=L?1-u:u,k=d/.5,low=e*(1-.16*(1-v)*(1-e)),x=d*(1-low)-.02*low,f=k*7*wide*2*PI;return [L?1-x:x,v*(1+.012*e*Math.sin(f)),e*(.3+.32*Math.sin(f))*sm(e,0,.15)]},W,H,{u0:L*.5,u1:L*.5+.5});return true}
+  if(n==='drape'){put(B);const e=sm(p,0,1);fxMesh(g,A,Math.round(48*wide),14,(u,v)=>{const d=m(u),q=sm(p*1.6-d*.5,0,1),f=(d*6+v*1.5)*2*PI,w=Math.sin(f-p*9)*Math.sin(q*PI);return [u-s*q*.25*v*e+w*.008,v*(1-q)-q*.06+w*.03*v,Math.sin(q*PI)*(.28+.25*Math.sin(f-p*9))]},W,H);return true}
+  if(n==='wind'){put(B);fxMesh(g,A,Math.round(48*wide),10,(u,v)=>{const d=m(u),q=Math.max(0,Math.min(1,p*1.7-(s>0?u:1-u)*.0-d*.7)),go=q*q*1.6,f=d*9-p*16,w=Math.min(1,p*5)*(1-Math.max(0,p-.85)*3);return [u-s*go,v+w*.035*Math.sin(f)*(.3+d)+go*.05*Math.sin(f*.7),w*(.16+.22*Math.sin(f+1))]},W,H);return true}
+  if(n==='prestige'){put(B);const e=sm(p,.05,.95);fxMesh(g,A,Math.round(40*wide),24,(u,v)=>{const q=Math.max(0,Math.min(1,e*1.9-v*.0-(1-Math.abs(u-.5)*2)*.25-(1-v)*.55)),c=u-.5,f=c*2*PI*9*wide,nar=1-sm(q,0,1)*.93;return [.5+c*nar+Math.sin(v*14-p*12)*.01*q,v+q*q*(1.35-v*.2),q*(.3+.3*Math.sin(f))*(1-.2*v)]},W,H);return true}
+  if(n==='fracture'){put(B);const nx=Math.round(9*wide),ny=7,J=(a,b)=>[(a+(a>0&&a<nx?(r(a*31+b*7)-.5)*.75:0))/nx,(b+(b>0&&b<ny?(r(a*13+b*57)-.5)*.75:0))/ny],T=[];for(let b=0;b<ny;b++)for(let a=0;a<nx;a++){const q=[J(a,b),J(a+1,b),J(a+1,b+1),J(a,b+1)];if(r(a+b*17)>.5)T.push([q[0],q[1],q[2]],[q[0],q[2],q[3]]);else T.push([q[0],q[1],q[3]],[q[1],q[2],q[3]])}
+    T.forEach((V,i)=>{const cx=(V[0][0]+V[1][0]+V[2][0])/3,cy=(V[0][1]+V[1][1]+V[2][1])/3,far=Math.hypot((cx-.5)*asp,cy-.5)/Math.hypot(asp/2,.5),q=Math.max(0,Math.min(1,p*1.5-far*.35-r(i)*.12)),a=1-sm(q,.6,1);if(a<=0)return;const z=1+q*q*(1.2+2*r(i+9)),x=(cx+(cx-.5)*q*q*1.6)*W,y=(cy+(cy-.5)*q*q*1.2+q*q*q*.9)*H,f=Math.cos(q*(2+5*r(i+3)));g.save();g.globalAlpha=a;g.translate(x,y);g.rotate((r(i+5)-.5)*5*q*q);g.scale(z*(q?Math.sign(f)*Math.max(.08,Math.abs(f)):1),z);g.beginPath();V.forEach((c,k)=>g[k?'lineTo':'moveTo']((c[0]-cx)*W,(c[1]-cy)*H));g.closePath();const sv=new Path2D();g.save();g.clip();const X0=Math.min(...V.map(c=>c[0])),X1=Math.max(...V.map(c=>c[0])),Y0=Math.min(...V.map(c=>c[1])),Y1=Math.max(...V.map(c=>c[1]));g.drawImage(A,X0*A.width,Y0*A.height,(X1-X0)*A.width,(Y1-Y0)*A.height,(X0-cx)*W,(Y0-cy)*H,(X1-X0)*W,(Y1-Y0)*H);if(q>0){g.fillStyle=`rgba(${f>0?'0,0,0':'255,255,255'},${(1-Math.abs(f))*.45})`;g.fillRect((X0-cx)*W,(Y0-cy)*H,(X1-X0)*W,(Y1-Y0)*H)}g.restore();if(p>.01){g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=Math.max(1,H/700);g.stroke()}g.restore()});return true}
+  if(n==='crush'){put(B);const q=sm(p,0,.62),go=sm(p,.66,1),R=.2;fxMesh(g,A,Math.round(22*wide),16,(u,v)=>{const a=Math.round(u*22*wide),b=Math.round(v*16),k=a*41+b*97,cx=(u-.5)*asp,cy=v-.5,l=Math.hypot(cx,cy)||1e-6,rr=Math.min(l,R*Math.sqrt(Math.min(1,l/.5))),t2=Math.atan2(cy,cx)+(r(k)-.5)*1.1*q,L=l+(rr-l)*q,jit=.05*q,X=Math.cos(t2)*L+(r(k+1)-.5)*jit,Y=Math.sin(t2)*L+(r(k+2)-.5)*jit,z=1-go*.55;return [.5+X*z/asp-s*go*go*.9,.5+Y*z-Math.sin(go*PI)*.16+go*go*.3,q*(r(k+4)*.5-.12),1,l>R?0:1]},W,H);return true}
+  if(n==='ripple'){const c=Math.hypot(asp/2,.5),F=p*1.45*c,k=(u,v)=>{const x=(u-.5)*asp,y=v-.5,l=Math.hypot(x,y)||1e-6,d=l-F,h=Math.sin(d*34)*Math.exp(-((d/.28)**2))*.028*(1-p*p);return [u+x/l*h/asp,v+y/l*h,-h*4,l]},nx=Math.round(44*wide),ny=26;put(A);fxMesh(g,A,nx,ny,(u,v)=>k(u,v).slice(0,3),W,H);fxMesh(g,B,nx,ny,(u,v)=>{const q=k(u,v);return [q[0],q[1],q[2],1-sm(q[3],F-.16,F+.02)]},W,H);return true}
+  if(n==='vortex'){g.fillStyle='#000';g.fillRect(0,0,W,H);const nx=Math.round(40*wide),ny=24,one=(i,q,far)=>{for(let b=0;b<ny;b++)for(let a=0;a<nx;a++){const k=a+b*nx,u=(a+.5)/nx,v=(b+.5)/ny,x=(u-.5)*asp,y=v-.5,l=Math.hypot(x,y),l1=l/Math.hypot(asp/2,.5),e=sm(q*1.35-(far?l1:1-l1)*.25-r(k)*.1,0,1);if(e>=1)continue;const an=Math.atan2(y,x)+e*e*(5+2*r(k+7))*s,L=l*(1-e)+e*(1-e)*.25*r(k+3),z=1-.75*e,w=W/nx*z,h=H/ny*z;g.save();g.globalAlpha=Math.min(1,(1-e)*2.2);g.translate(W/2+Math.cos(an)*L*H,H/2+Math.sin(an)*L*H);g.rotate(e*e*5*s);g.drawImage(i,i.width*a/nx,i.height*b/ny,i.width/nx,i.height/ny,-w/2,-h/2,w+.8,h+.8);g.restore()}};if(p<.62)one(A,p/.62,true);if(p>.38)one(B,(1-p)/.62,true);return true}
+  if(n==='honeycomb'||n==='glitter'){put(A);const k=n==='glitter'?Math.round(34*wide):Math.round(13*wide),R=W/k/1.5,h=Math.sqrt(3)*R,P=new Path2D(),G2=new Path2D();for(let a=-1;a<=k+1;a++)for(let b=-1;b<=H/h+1;b++){const x=a*1.5*R,y=(b+(a&1?.5:0))*h,i=a*71+b*13,far=n==='glitter'?m(x/W)*.62:Math.hypot(x-W/2,y-H/2)/Math.hypot(W/2,H/2)*.45,q=Math.max(0,Math.min(1,(p*1.4-far-r(i+40)*.3)/.1));if(q<=0)continue;const hex=(D,z)=>{for(let c=0;c<6;c++)D[c?'lineTo':'moveTo'](x+Math.cos(c*PI/3)*R*z,y+Math.sin(c*PI/3)*R*z);D.closePath()};hex(P,q*1.03);if(q<1)hex(G2,q*1.03)}g.save();g.clip(P);put(B);g.restore();g.fillStyle=n==='glitter'?'rgba(255,255,255,.65)':'rgba(255,255,255,.25)';g.fill(G2);return true}
+  // paper: a sheet that is rolled up from one side, or a page of a book
+  if(n==='pagecurlsingle'||n==='peeloff'){put(B);const e=sm(p,0,1),R=.09,N=Math.round((n==='peeloff'?64:110)*wide),c=1+R-e*(1+R*4.2),roll=v=>c+(n==='peeloff'?(v-.5)*.5*(1-Math.abs(2*e-1)):0),at=(u,v)=>{const d=m(u)-0,w=d-roll(v);if(w<=0)return [u,v,0,1,0];const a=w/R,x=a<PI?roll(v)+Math.sin(a)*R:roll(v)-(w-PI*R),up=a<PI?(1-Math.cos(a))*.5:1;return [m(x),v-up*.02,a<PI?.42*Math.sin(a):0,1,1+w]};
+    {const x=m(Math.max(0,Math.min(1,c))),G=g.createLinearGradient(x*W,0,(x+s*.1)*W,0);G.addColorStop(0,`rgba(0,0,0,${.45*Math.sin(e*PI)})`);G.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=G;if(c<1)g.fillRect(s>0?x*W:(x-.1)*W,0,.1*W,H)}
+    fxMesh(g,A,N,n==='peeloff'?60:1,(u,v)=>{const q=at(u,v);if((m(u)-roll(v))/R>PI/2)q[3]=0;return q},W,H);fxMesh(g,A,N,n==='peeloff'?60:1,(u,v)=>{const q=at(u,v);if((m(u)-roll(v))/R<=PI/2)q[3]=0;q[2]=Math.max(0,q[2]-.1);return q},W,H,{back:'#e9e9ec'});return true}
+  if(n==='pagecurldouble'){const e=sm(p,0,1),a=e*PI,c=Math.cos(a),N=Math.round(40*wide),half=(i,L)=>g.drawImage(i,L?0:i.width/2,0,i.width/2,i.height,L?0:W/2,0,W/2,H);half(s>0?A:B,true);half(s>0?B:A,false);
+    const over=c<0,i=over?B:A,left=s>0?over:!over;{g.fillStyle=`rgba(0,0,0,${.35*Math.sin(a)})`;const w=Math.abs(c)*.5*W;g.fillRect(left?W/2-w:W/2,0,w*1.06,H)}
+    fxMesh(g,i,N,1,(u,v)=>{const d=Math.abs(u-.5)*2,lift=Math.sin(a),b=d*Math.abs(c)+lift*.10*Math.sin(d*PI)*(over?-1:1)*0,z=1+lift*.16*d;return [.5+(left?-1:1)*b*.5,.5+(v-.5)*z-lift*.03*d,lift*(over?.12+.25*(1-d):.1+.3*d)]},W,H,{u0:left?0:.5,u1:left?.5:1});return true}
+  // folded: the sheet becomes a paper plane, or a bird that flaps, and flies away
+  if(n==='airplane'||n==='origami'){put(B);const bird=n==='origami',k=sm(p,0,.45),go=Math.max(0,(p-.42)/.58),e=go*go,sz=(1-.55*k)*(1-.75*go),X=.5-s*(e*.95),Y=.5-Math.sin(go*PI*.8)*.3*(1-go*.4)-go*.08,an=-s*k*(.16+.35*go),fl=bird?Math.sin(go*22)*.6*sm(p,.4,.5):0,co=Math.cos(an),si=Math.sin(an);
+    fxMesh(g,A,28,18,(u,v)=>{const d=m(u),x=u-.5,y=v-.5,w=Math.abs(y)*2;let px,py,sh;if(bird){const wing=1-k*(1-Math.max(.06,1-w));px=x*(wing*.9+.1);py=y*(1-k*.1)*(1-Math.abs(fl)*.4*w)-fl*w*.22*k;sh=k*(y>0?.28:.05)+k*.12*w}else{const nose=1-k*(1-d)*1.0;px=x*(1+.25*k);py=y*Math.max(.015,nose)*(1-.25*k);sh=k*(y>0?.3:.06)+(w<.12?k*.25:0)}
+      px*=sz;py*=sz;const qx=px*asp*co-py*si,qy=px*asp*si+py*co;return [X+qx/asp,Y+qy,sh,1-sm(go,.9,1)]},W,H);return true}
+  // what is on the slide flies towards you, the next comes from afar
+  if(n==='flythrough'){const o=/out/.test(t.d),a=sm(p,0,.55),b=sm(p,.35,1),q=(i,z,al)=>{if(al<=0)return;g.globalAlpha=al;g.drawImage(i,W*(1-z)/2,H*(1-z)/2,W*z,H*z);g.globalAlpha=1};if(!t.still){g.fillStyle='#000';g.fillRect(0,0,W,H)}q(B,o?1.8-.8*b:.5+.5*b,b);q(A,o?1-.5*a:1+1.2*a,1-a);return true}
+  if(n==='ferris'){const e=sm(p,0,1),q=(i,a)=>{const y=(1-Math.cos(a))*.6;g.drawImage(i,-s*Math.sin(a)*1.1*W,y*H,W,H)};if(!t.still){g.fillStyle='#000';g.fillRect(0,0,W,H)}q(A,e*PI/2);q(B,(e-1)*PI/2);return true}
+  return false}
 // from picture A to picture B: the transition of the slide that comes
 function fxTrans(g,A,B,t,p,W,H){
   const n=t.n.toLowerCase(),e=fxEase(p,.3,.5),d=t.d||'l',ox=/^l/.test(d)?1:/^r/.test(d)?-1:0,oy=/u$/.test(d)?1:/d$/.test(d)?-1:0,DX=ox||oy?ox:1,DY=oy,put=(i,x,y,a)=>{g.globalAlpha=a===undefined?1:a;g.drawImage(i,x,y,W,H);g.globalAlpha=1},shade=a=>{g.fillStyle=`rgba(0,0,0,${a})`;g.fillRect(0,0,W,H)};
-  const clip=f=>{put(A,0,0);g.save();g.beginPath();const c=fxClip(g,f,e,0,0,W,H);g.clip(c===true?'nonzero':c||'nonzero');put(B,0,0);g.restore()},black=()=>{g.fillStyle='#000';g.fillRect(0,0,W,H)};
+  const clip=f=>{put(A,0,0);g.save();g.beginPath();const c=fxClip(g,f,e,0,0,W,H);g.clip(c===true?'nonzero':c||'nonzero');put(B,0,0);g.restore()},black=()=>{if(t.still)return;g.fillStyle='#000';g.fillRect(0,0,W,H)};
+  if(!t.kn&&fxMore(g,A,B,t,n,p,DX||DY,W,H))return;
   // a picture seen from an angle, in thin strips: (i, how far each edge is) 
   const tilt=(i,x0,x1,z0,z1,dim,vert)=>{const N=96,L=vert?H:W,K=vert?W:H;for(let k=0;k<N;k++){const u0=k/N,u1=(k+1)/N,f=u=>1/((1-u)*z0+u*z1),a=x0+(x1-x0)*(u0*z1/((1-u0)*z0+u0*z1)||0),b=x0+(x1-x0)*(u1*z1/((1-u1)*z0+u1*z1)||0),s=(f(u0)+f(u1))/2;if(Math.abs(b-a)<1e-5)continue;
     if(vert)g.drawImage(i,0,i.height*u0,i.width,i.height/N,K*(1-s)/2,Math.min(a,b)*L,K*s,Math.abs(b-a)*L+1);else g.drawImage(i,i.width*u0,0,i.width/N,i.height,Math.min(a,b)*L,K*(1-s)/2,Math.abs(b-a)*L+1,K*s)}if(dim){g.fillStyle=`rgba(0,0,0,${dim})`;const a=Math.min(x0,x1),b=Math.max(x0,x1);vert?g.fillRect(0,a*L,K,(b-a)*L):g.fillRect(a*L,0,(b-a)*L,K)}};
@@ -4248,11 +4302,11 @@ function fxTrans(g,A,B,t,p,W,H){
   if(n==='comb'){put(A,0,0);const k=8;for(let i=0;i<k;i++){const o=(i%2?1:-1)*(1-e);if(/vert/.test(d))g.drawImage(B,B.width*i/k,0,B.width/k,B.height,W*i/k,o*H,W/k+1,H);else g.drawImage(B,0,B.height*i/k,B.width,B.height/k,o*W,H*i/k,W,H/k+1)}return}
   if(/^(doors|window)|doorway/.test(n)){black();const z=.6+.4*e;g.globalAlpha=Math.min(1,e*1.6);g.drawImage(B,W*(1-z)/2,H*(1-z)/2,W*z,H*z);g.globalAlpha=1;g.drawImage(A,0,0,A.width/2,A.height,-W/2*e,0,W/2,H);g.drawImage(A,A.width/2,0,A.width/2,A.height,W/2+W/2*e,0,W/2,H);return}
   if(/confetti/.test(n)){put(B,0,0);A.solid=true;fxConfetti(g,A,p,0,0,W,H,W,H);return}
-  if(/cube|^box$|revolv|perspective/.test(n)){black();A.solid=B.solid=true;fxCube(g,A,B,e,!DX,(DX||DY)>0?1:-1,n==='box',0,0,W,H);return}
+  if(/cube|^box$|revolv|perspective/.test(n)){black();A.solid=B.solid=!t.still;fxCube(g,A,B,e,!DX,(DX||DY)>0?1:-1,n==='box',0,0,W,H);return}
   if(/flip|^switch|page|swing|pivot|twirl|spin|^airplane|^origami/.test(n)){black();const V=!DX,a=e*Math.PI,f=Math.abs(Math.cos(a)),z=1+.35*Math.sin(a),s=(V?DY:DX)>0?1:-1;tilt(e<.5?A:B,.5-f/2,.5+f/2,(e<.5?s:-s)>0?z:1,(e<.5?s:-s)>0?1:z,Math.sin(a)*.45,V);return}
   if(/swap|gallery/.test(n)){black();const k=Math.sin(p*Math.PI),z=1-.25*k,o=k*.5*DX,q=(i,s)=>{g.drawImage(i,W*((1-z)/2+s),H*(1-z)/2,W*z,H*z)};if(p<.5){q(B,o);q(A,-o)}else{q(A,-o);q(B,o)}return}
   if(/scale|zoom|^warp/.test(n)){const out=/out/.test(d);if(out){put(B,0,0);g.globalAlpha=1-e;g.drawImage(A,-W*e,-H*e,W*(1+2*e),H*(1+2*e))}else{put(A,0,0);g.globalAlpha=Math.min(1,e*1.5);g.drawImage(B,W*(1-e)/2,H*(1-e)/2,W*e,H*e)}g.globalAlpha=1;return}
-  put(A,0,0);put(B,0,0,p)}
+  put(A,0,0);put(B,0,0,t.kn&&n==='dissolve'?fxBez(p,[.42,0,.58,1]):p)}
 // Magic Move and Morph: what is on both slides goes from one place to the other, the rest fades
 function fxMagic(g,a,b,p,W,H,vid){
   const e=fxEase(p,.4,.4),SA=a.S.layers,SB=b.S.layers,A=new Map(),sa=l=>fxAt(a.S,l,a.g,1e9),sb=l=>fxAt(b.S,l,0,0);fxLayer(g,SA[0],{on:true,o:1},W,H);g.globalAlpha=p;g.drawImage(SB[0].img.bmp,0,0,W,H);g.globalAlpha=1;
@@ -4299,14 +4353,24 @@ function fxGo(r){const F=r.fx;if(!F||F.run||r.dead)return;F.run=true;let done=fa
 // draws the picture of now; true: it goes on moving
 function fxDraw(r){
   const F=r.fx,n=F.steps[F.k],S=F.S[n.s],c=r.cv,W=F.w,H=F.h,g=r.g;if(!fxReady(S)||F.from&&!fxReady(F.from.S))return false;if(c.width!==W||c.height!==H){c.width=c.videoWidth=W;c.height=c.videoHeight=H}
-  if(F.t0===null)F.t0=performance.now();const T=r.warm?0:fxTime(r),G=S.groups[n.g],vid=i=>{const m=r.media[i],e=m&&m.seen&&m.el;return e&&e.videoWidth?e._hap?e._hap.c:e:null};
-  if(T<0&&F.from){const p=Math.max(0,Math.min(1,1+T/F.trans)),a=F.from;if(/magic|morph/.test(S.trans.n))fxMagic(g,a,{S},p,W,H,vid);else{F.a=F.a||fxC(W,H);F.b=F.b||fxC(W,H);if(F.a.width!==W||F.a.height!==H){F.a.width=F.b.width=W;F.a.height=F.b.height=H}fxSlide(F.a.getContext('2d'),a.S,a.g,1e9,W,H,vid);fxSlide(F.b.getContext('2d'),S,0,0,W,H,()=>null);fxTrans(g,F.a,F.b,S.trans,p,W,H)}}
+  if(F.t0===null)F.t0=performance.now();const T=r.warm?0:fxTime(r),G=S.groups[n.g],vid=i=>{const m=r.media[i],e=m&&m.seen&&m.el;return e&&e.videoWidth?dkPic(m):null};
+  if(T<0&&F.from){const p=Math.max(0,Math.min(1,1+T/F.trans)),a=F.from;if(/magic|morph/.test(S.trans.n))fxMagic(g,a,{S},p,W,H,vid);else{F.a=F.a||fxC(W,H);F.b=F.b||fxC(W,H);if(F.a.width!==W||F.a.height!==H){F.a.width=F.b.width=W;F.a.height=F.b.height=H}const ga=F.a.getContext('2d'),gb=F.b.getContext('2d'),st=S.trans.still&&a.S.layers[0].img&&S.layers[0].img;if(st){ga.clearRect(0,0,W,H);gb.clearRect(0,0,W,H);g.drawImage(a.S.layers[0].img.bmp,0,0,W,H);g.globalAlpha=p;g.drawImage(S.layers[0].img.bmp,0,0,W,H);g.globalAlpha=1}
+    fxSlide(ga,a.S,a.g,1e9,W,H,vid,st);fxSlide(gb,S,0,0,W,H,()=>null,st);fxTrans(g,F.a,F.b,S.trans,p,W,H)}}
   else{F.from=null;fxSlide(g,S,n.g,T,W,H,vid)}
   F.shown=true;r.frames=(r.frames||0)+1;if(!r.warm){dirty=true;if(LV)LV.dirty=true}
   const gif=S.layers.some(l=>l.frames)||r.media.some(m=>m.el&&m.el._hap&&m.seen&&m.el._hap.playing),loop=gif||G.fx.some(e=>e.B.some(b=>b.rep===Infinity));if(r.warm)return false;if(T<G.len)return true;
-  if(!F.done){F.done=true;r.stillAt=performance.now();const len=Math.round(F.trans+G.len);if(!r.warm&&len>0)dkNote(`step ${F.k} (slide ${n.slide}${F.end?', back':''}): ready after ${Math.round(F.t0-r.stepAt)} ms, ${r.frames-r.n0} pictures drawn in ${len} ms, ${W}×${H}`);const last=n.g===S.groups.length-1,t=S.trans,nx=F.steps[F.k+1];if(last&&t.adv!==null&&nx){const k=F.k;F.auto=setTimeout(()=>{if(!r.dead&&F.k===k&&!r.warm)dkApi().cmd(r.key,{step:k+1,how:'next'})},t.kn?t.adv:Math.max(0,t.adv-(F.end?0:T)))}}
+  if(!F.done){F.done=true;r.stillAt=performance.now();const len=Math.round(F.trans+G.len);if(!r.warm&&len>0)dkNote(`step ${F.k} (slide ${n.slide}${F.end?', back':''}): ready after ${Math.round(F.t0-r.stepAt)} ms, ${r.frames-r.n0} pictures drawn in ${len} ms, ${W}×${H}`+(G.fx.length&&!F.end?'; animated: '+[...new Set(G.fx.map(e=>e.o))].slice(0,12).map(o=>{const L=S.layers.filter(l=>l.o===o);return o<0||!L.length?'NOT FOUND':L.map(l=>`${l.kind||'?'} ${l.img?[l.img.w*W,l.img.h*H].map(Math.round).join('×')+' at '+[l.img.x*W,l.img.y*H].map(Math.round).join(','):l.media===undefined?'EMPTY':'video'}`).join(' + ')}).join(', '):''));const last=S.groups.slice(n.g+1).every(g=>g.trig),t=S.trans,nx=F.steps.findIndex(q=>q.s>n.s);if(last&&t.adv!==null&&nx>0){const k=F.k;F.auto=setTimeout(()=>{if(!r.dead&&F.k===k&&!r.warm)dkApi().cmd(r.key,{step:nx,how:'next'})},t.kn?t.adv:Math.max(0,t.adv-(F.end?0:T)))}}
   return gif||loop&&!F.end}
 
+// one colour change of PowerPoint, done on the object o: to a colour, or its own one turned on the colour wheel (b.by: hue, saturation, lightness)
+function pxTint(o,b,para){
+  const d=o.ownerDocument,A=n=>d.createElementNS(PX.A,'a:'+n),fill=(old,ref)=>{const f=A('solidFill');if(b.to)f.appendChild(d.importNode(new DOMParser().parseFromString(b.to,'application/xml').documentElement,true));
+    else{const c=old&&old.localName==='solidFill'&&xKids(old)[0]||ref&&xKids(ref)[0];let q=c?c.cloneNode(true):null;if(!q){q=A('schemeClr');q.setAttribute('val','tx1')}['hueOff','satOff','lumOff'].forEach((n,i)=>{if(b.by[i]){const e=A(n);e.setAttribute('val',b.by[i]);q.appendChild(e)}});f.appendChild(q)}return f};
+  const isF=n=>/Fill$/.test(n.localName),put=(e,f,at)=>{for(const n of xKids(e).filter(isF))e.removeChild(n);e.insertBefore(f,at(e)||null)},is=a=>b.a===a||b.a==='ppt_c';
+  for(const sp of o.localName==='sp'||o.localName==='cxnSp'?[o]:[...xAll(o,'sp'),...xAll(o,'cxnSp')]){const pr=xKid(sp,'spPr'),st=xKid(sp,'style');if(!pr)continue;
+    if(is('fillcolor')&&sp.localName==='sp'&&!(b.a==='ppt_c'&&xKid(pr,'noFill')))put(pr,fill(xKids(pr).find(isF),st&&xKid(st,'fillRef')),e=>xKids(e).find(n=>/^(ln|effectLst|effectDag|scene3d|sp3d|extLst)$/.test(n.localName)));
+    if(is('stroke.color')){let ln=xKid(pr,'ln');if(!(b.a==='ppt_c'&&(ln?xKid(ln,'noFill'):!st))){if(!ln){ln=A('ln');pr.insertBefore(ln,xKids(pr).find(n=>/^(effectLst|effectDag|scene3d|sp3d|extLst)$/.test(n.localName))||null)}put(ln,fill(xKids(ln).find(isF),st&&xKid(st,'lnRef')),e=>e.firstChild)}}
+    if(is('style.color'))xKids(xKid(sp,'txBody'),'p').forEach((p,i)=>{if(para&&(i<para[0]||i>para[1]))return;for(const r of xKids(p))if(r.localName==='r'||r.localName==='fld'){let q=xKid(r,'rPr');if(!q){q=A('rPr');r.insertBefore(q,r.firstChild)}put(q,fill(xKids(q).find(isF),st&&xKid(st,'fontRef')),e=>{const l=xKid(e,'ln');return l?l.nextSibling:e.firstChild})}})}}
 // a paragraph that hasn't come yet: there, so nothing moves, but see-through
 function pxGhost(p){
   const d=p.ownerDocument,mk=()=>{const f=d.createElementNS(PX.A,'a:solidFill'),c=d.createElementNS(PX.A,'a:srgbClr'),a=d.createElementNS(PX.A,'a:alpha');c.setAttribute('val','000000');a.setAttribute('val','0');c.appendChild(a);f.appendChild(c);return f};
@@ -4408,14 +4472,15 @@ async function keynoteToPptx(from){
     const g=k=>look(ch,chP,k),size=g('font_size')||24,F=font(g('font_name')||'Helvetica Neue'),b=g('bold')??F.b,i=g('italic')??F.i, /* (the switch counts, also against the name of the font) */c=g('font_color'),tr=g('tracking')||0,ss=+g('superscript')||0,cap=+g('capitalization')||0,bs=g('baseline_shift')||0,sh=g('shadow');
     const at=`lang="en-US" sz="${Math.max(100,Math.min(400000,Math.round(size*100)))}" b="${b?1:0}" i="${i?1:0}"${+g('underline')?' u="sng"':''}${+g('strikethru')?' strike="sngStrike"':''}${tr?` spc="${Math.round(tr*size*100)}"`:''}${ss===1?' baseline="30000"':ss===2?' baseline="-25000"':bs?` baseline="${Math.round(bs/size*100000)}"`:''}${cap===1?' cap="all"':cap===2?' cap="small"':''} dirty="0"`;
     const P=`${c?solid(c,op):''}${sh&&sh.is_enabled&&h(sh,'color')?shadow(sh,op):''}${g('background_color')?`<a:highlight>${col(g('background_color'))}</a:highlight>`:''}<a:latin typeface="${knX(F.n)}"/><a:ea typeface="${knX(F.n)}"/><a:cs typeface="${knX(F.n)}"/>`;
-    return {size,props:t=>`<a:${t} ${at}>${P}</a:${t}>`,xml:txt===null?'':fld?`<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr ${at}>${P}</a:rPr><a:t>${knX(txt)}</a:t></a:fld>`:txt.split(/[\u2028\v]/).map(x=>x?`<a:r><a:rPr ${at}>${P}</a:rPr><a:t>${knX(x)}</a:t></a:r>`:'').join(`<a:br><a:rPr ${at}/></a:br>`)}}
+    const wide=t=>{const g=knCtx();g.font=`${i?'italic ':''}${b?'bold ':''}${size}px "${F.n}",Arial,"Liberation Sans",sans-serif`;return g.measureText(cap===1?t.toUpperCase():t).width+tr*size*t.length};
+    return {size,wide,props:t=>`<a:${t} ${at}>${P}</a:${t}>`,xml:txt===null?'':fld?`<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr ${at}>${P}</a:rPr><a:t>${knX(txt)}</a:t></a:fld>`:txt.split(/[\u2028\v]/).map(x=>x?`<a:r><a:rPr ${at}>${P}</a:rPr><a:t>${knX(x)}</a:t></a:r>`:'').join(`<a:br><a:rPr ${at}/></a:br>`)}}
   function paras(st,op,num){
     const T=(st.text||[]).join(''),out=[];let at=0;const count=new Map();
     for(const raw of T.split(/[\r\n\u2029\u0004\u0005\f]/)){
       const end=at+raw.length,pe=table(st.table_para_style,at),ps=chain(get(pe&&pe.object)),pd=table(st.table_para_data,at),lvl=Math.min(8,pd?+pd.first||0:0),g=k=>look(ps,paP,k);
       const cuts=new Set([at,end]);for(const e of st.table_char_style&&st.table_char_style.entries||[])if(e.character_index>at&&e.character_index<end)cuts.add(e.character_index);for(const e of st.table_attachment&&st.table_attachment.entries||[])if(e.character_index>=at&&e.character_index<end){cuts.add(e.character_index);cuts.add(e.character_index+1)}
-      const C=[...cuts].sort((a,b)=>a-b);let x='',size=0;
-      for(let i=0;i+1<C.length;i++){const t=T.slice(C[i],C[i+1]),ce=table(st.table_char_style,C[i],true),cs=get(ce&&ce.object),ch=[...chain(cs),...ps];if(t==='\ufffc'){const r=run(String(num||''),ch,op,true);if(num)x+=r.xml;size=size||r.size}else if(t){const r=run(t.replace(/\ufffc/g,''),ch,op);x+=r.xml;size=size||r.size}}
+      const C=[...cuts].sort((a,b)=>a-b);let x='',size=0,wide=0;
+      for(let i=0;i+1<C.length;i++){const t=T.slice(C[i],C[i+1]),ce=table(st.table_char_style,C[i],true),cs=get(ce&&ce.object),ch=[...chain(cs),...ps];if(t==='\ufffc'){const r=run(String(num||''),ch,op,true);if(num)x+=r.xml;size=size||r.size}else if(t){const r=run(t.replace(/\ufffc/g,''),ch,op);x+=r.xml;wide+=/[\u2028\v]/.test(t)?1e9:r.wide(t);size=size||r.size}}
       const r0=run(null,ps,op);size=size||r0.size;
       // bullets
       const le=table(st.table_list_style,at),ls=chain(get(le&&le.object)),li=k=>{for(const s of ls)if(h(s,k)&&s[k].length)return s[k][Math.min(lvl,s[k].length-1)]},lt=+li('label_types')||0,ind=+li('indents')||0,ti=+li('text_indents')||0,ge=li('geometries');let bu='<a:buNone/>',mar=(g('left_indent')||0),hang=(g('first_line_indent')||0)-mar;
@@ -4425,7 +4490,7 @@ async function keynoteToPptx(from){
       const al=g('alignment'),A=['l','r','ctr','just',''][+al]||'',l=g('line_spacing');let sp='';if(l){const m=+l.mode||0,a=l.amount||1;sp=m===0?`<a:lnSpc><a:spcPct val="${Math.round(a*100000)}"/></a:lnSpc>`:m===2||m===1?`<a:lnSpc><a:spcPts val="${Math.round(Math.max(1,m===1?Math.max(a,size*1.2):a)*100)}"/></a:lnSpc>`:''}
       const sb=g('space_before')||0,sa=g('space_after')||0,rtl=+g('writing_direction')===1;
       out.push(`<a:p><a:pPr marL="${Math.max(0,knE(mar))}" indent="${knE(Math.max(-mar,hang))}"${A?` algn="${A}"`:''}${rtl?' rtl="1"':''}>${sp}${sb?`<a:spcBef><a:spcPts val="${Math.round(sb*100)}"/></a:spcBef>`:''}${sa?`<a:spcAft><a:spcPts val="${Math.round(sa*100)}"/></a:spcAft>`:''}${bu}</a:pPr>${x}${r0.props('endParaRPr')}</a:p>`);
-      out.levels=(out.levels||[]);out.levels.push(raw.trim()?lvl:-1);at=end+1}
+      out.wide=Math.max(out.wide||0,wide);out.levels=(out.levels||[]);out.levels.push(raw.trim()?lvl:-1);at=end+1}
     return out}
   /* one slide */
   async function slide(sl,num,node){
@@ -4436,10 +4501,10 @@ async function keynoteToPptx(from){
       let [gm,open]=geom(ps,w,hh); // (a text box that is as wide as its text has no width in the file: its place is where the text is aligned to)
 const isLine=open||w<.5||hh<.5,st=get(h(inf,'owned_storage')?inf.owned_storage:inf.deprecated_storage),pad=look(ch,shpT,'padding'),va=+look(ch,shpT,'vertical_alignment')||0,shr=look(ch,shpT,'shrink_to_fit');
       const he=h(sh,'head_line_end')?sh.head_line_end:look(ch,shp,'head_line_end'),te=h(sh,'tail_line_end')?sh.tail_line_end:look(ch,shp,'tail_line_end'),E=open?`${te&&LEND(te)?`<a:headEnd type="${LEND(te)}"/>`:''}${he&&LEND(he)?`<a:tailEnd type="${LEND(he)}"/>`:''}`:''; // (its head is where the line ends, PowerPoint's where it begins)
-      const F=isLine&&open?'<a:noFill/>':await fill(look(ch,shp,'fill'),O,S,w,hh),L=line(look(ch,shp,'stroke'),O,E),sd=look(ch,shp,'shadow'),txt=st&&(st.text||[]).join('')?paras(st,O,num):null;if(txt&&oid)S.levels.set(oid,txt.levels);
+      const F=isLine&&open?'<a:noFill/>':await fill(look(ch,shp,'fill'),O,S,w,hh),L=line(look(ch,shp,'stroke'),O,E),sd=look(ch,shp,'shadow'),txt=st&&(st.text||[]).join('')?paras(st,O,num):null;const one=txt&&dr.geometry&&!(dr.geometry.flags&2)&&txt.wide+(pad?pad.left+pad.right:0)<=w*1.03;/* text that is one line in Keynote stays one line with another font */if(txt&&oid)S.levels.set(oid,txt.levels);if(txt&&isLine&&!open||txt&&!w){g.size={width:Math.max(1,w),height:Math.max(1,hh)};gm='<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'}
       if(!txt&&/noFill/.test(F)&&/noFill/.test(L))return ''; // an empty placeholder
       const fl=ps?`${ps.horizontalFlip?' flipH="1"':''}${ps.verticalFlip?' flipV="1"':''}`:'',p=pad||{left:0,top:0,right:0,bottom:0};
-      return `<p:sp><p:nvSpPr><p:cNvPr ${nv(oid,ph||'Shape')}/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(g,'a:xfrm','',fl)}${gm}${F}${L}${shadow(sd,O)}</p:spPr><p:txBody><a:bodyPr wrap="${w<.5?'none':'square'}"${w<.5&&g.position?` room="${knE(Math.max(0,g.position.x))} ${knE(Math.max(0,W-g.position.x))}"`:''} lIns="${knE(p.left)}" tIns="${knE(p.top)}" rIns="${knE(p.right)}" bIns="${knE(p.bottom)}" anchor="${['t','ctr','b','t'][va]||'t'}">${shr?'<a:normAutofit/>':'<a:noAutofit/>'}</a:bodyPr><a:lstStyle/>${txt?txt.join(''):'<a:p><a:endParaRPr lang="en-US"/></a:p>'}</p:txBody></p:sp>`}
+      return `<p:sp><p:nvSpPr><p:cNvPr ${nv(oid,ph||'Shape')}/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(g,'a:xfrm','',fl)}${gm}${F}${L}${shadow(sd,O)}</p:spPr><p:txBody><a:bodyPr wrap="${w<.5||one?'none':'square'}"${w<.5&&g.position?` room="${knE(Math.max(0,g.position.x))} ${knE(Math.max(0,W-g.position.x))}"`:''} lIns="${knE(p.left)}" tIns="${knE(p.top)}" rIns="${knE(p.right)}" bIns="${knE(p.bottom)}" anchor="${['t','ctr','b','t'][va]||'t'}">${shr?'<a:normAutofit/>':'<a:noAutofit/>'}</a:bodyPr><a:lstStyle/>${txt?txt.join(''):'<a:p><a:endParaRPr lang="en-US"/></a:p>'}</p:txBody></p:sp>`}
     async function image(oid,o){
       const g=G(o.super),n=await cutOut(await picture(o.adjustedImageData,o.enhancedImageData,o.data,o.originalData,o.thumbnailData),o);if(!n){notes.add('a picture in a format that can\'t be read');return ''}
       const ch=chain(get(o.style)),op=look(ch,med,'opacity'),O=op===undefined||op===null?1:c1(op),m=get(o.mask);let gg=g,crop='',gm='<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>';
@@ -4451,7 +4516,7 @@ const isLine=open||w<.5||hh<.5,st=get(h(inf,'owned_storage')?inf.owned_storage:i
       const g=G(o.super),snd=!!o.audioOnly,f=h(o,'movieData')?file(o.movieData,snd?'audio/mpeg':'video/mp4'):null;if(!f){notes.add('a video that isn\'t in the file (web video or live video)');const p=await picture(o.posterImageData);return p?`<p:pic><p:nvPicPr><p:cNvPr ${nv(oid,'Video')}/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${S.rel('image',p)}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(g)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`:''}
       const post=await picture(o.posterImageData,snd?o.audioOnlyImageData:null)||(()=>{const n='ppt/media/blank.png';if(!Z.has(n)){put(n,Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),c=>c.charCodeAt(0)));types.set('png','image/png')}return n})();
       const N=nv(oid,snd?'Sound':'Video'),id=S.id,lo=+o.loop_option||+o.loopOptionAsInteger||0;S.media.push({id,snd,vol:h(o,'volume')?c1(o.volume):1,loop:lo>0,across:!!o.playsAcrossSlides,auto:h(o,'autoPlay')?o.autoPlay:true,oid});
-      return `<p:pic><p:nvPicPr><p:cNvPr ${N}><a:hlinkClick r:id="" action="ppaction://media"/></p:cNvPr><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><a:${snd?'audio':'video'}File r:link="${S.rel(snd?'audio':'video',f)}"/><p:extLst><p:ext uri="{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}"><p14:media xmlns:p14="${PX.P14}" r:embed="${S.rel('media',f)}"/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="${S.rel('image',post)}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(g)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`}
+      return `<p:pic><p:nvPicPr><p:cNvPr ${N}><a:hlinkClick r:id="" action="ppaction://media"/></p:cNvPr><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><a:${snd?'audio':'video'}File r:link="${S.rel(snd?'audio':'video',f)}"/><p:extLst><p:ext uri="{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}"><p14:media xmlns:p14="${PX.P14}" r:embed="${S.rel('media',f)}">${o.startTime||o.endTime?`<p14:trim st="${Math.round((o.startTime||0)*1000)}" swto="${Math.round((o.endTime||0)*1000)}"/>`:''}</p14:media></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="${S.rel('image',post)}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(g)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`}
     async function tbl(oid,o,t){
       const g=G(o.super),m=t.model,rows=t.rows,cw=t.columnWidths,rh=t.rowHeights,HR=t.headerRows,HC=t.headerColumns,FR=t.footerRows,cell=s=>s.cell_properties,R=[],cp=(ref,k)=>look(chain(get(ref)),cell,k);
       const TS=chain(get(m.table_style)),tp=k=>look(TS,s=>s.table_properties,k),pre=(tp('presets')||{}).preset||[],P0=pre[0]||{},nC=(rows[0]||[]).length,hid=new Set(),at=new Map(),bandF=tp('banded_rows')?tp('banded_fill'):null,E=t.edges||{};
@@ -4516,8 +4581,10 @@ function knSpan(E,n){let l=1/0,t=1/0,r=-1/0,b=-1/0,q=null;const at=(x,y)=>{l=Mat
 // a path that is just the rectangle around it
 function knBox(E,n){const P=E.filter(e=>e.points&&e.points.length);if(P.length<4||P.length>5||P.some(e=>e.points.length!==1))return false;const e=.01,w=n.width,h=n.height;return new Set(P.map(({points:[p]})=>(Math.abs(p.x)<e?'0':Math.abs(p.x-w)<e?'1':'x')+(Math.abs(p.y)<e?'0':Math.abs(p.y-h)<e?'1':'x'))).size===4&&!P.some(({points:[p]})=>!(Math.abs(p.x)<e||Math.abs(p.x-w)<e)||!(Math.abs(p.y)<e||Math.abs(p.y-h)<e))}
 // "HelveticaNeue-CondensedBold" → family, bold, italic
+// is this font on this computer? (Windows has no Helvetica Neue: Arial is as wide, the player's own choice is wider and breaks lines)
+const knCtx=()=>knCtx.c||(knCtx.c=new OffscreenCanvas(1,1).getContext('2d')),knHas=n=>{const g=knCtx(),w=f=>{g.font='90px '+f;return g.measureText('mmWliQ@1').width};return ['serif','monospace'].some(f=>w(`"${n}",${f}`)!==w(f))};
 function knFont(n){const m=/^\.?([^-]+)(?:-(.+))?$/.exec(n)||[,n,''],s=m[2]||'',K={HelveticaNeue:'Helvetica Neue',SFPro:'SF Pro',SFProDisplay:'SF Pro Display',SFProText:'SF Pro Text',ArialMT:'Arial',TimesNewRomanPSMT:'Times New Roman',TimesNewRomanPS:'Times New Roman',CourierNewPSMT:'Courier New',GillSans:'Gill Sans',AvenirNext:'Avenir Next',AvenirNextCondensed:'Avenir Next Condensed',DINAlternate:'DIN Alternate',DINCondensed:'DIN Condensed',TrebuchetMS:'Trebuchet MS',ComicSansMS:'Comic Sans MS',BodoniSvtyTwoITCTT:'Bodoni 72',PingFangSC:'PingFang SC'};
-  let f=K[m[1]]||(/\s/.test(m[1])?m[1]:m[1].replace(/MT$|PS$/,'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2')),b=/bold|heavy|black/i.test(s)&&!/semi|demi/i.test(s)||/demibold|semibold/i.test(s),i=/italic|oblique/i.test(s);const x=/(UltraLight|Thin|Light|Medium|Condensed)/i.exec(s);if(x&&!b&&/^(Helvetica Neue|Avenir Next|SF Pro|Gill Sans)/.test(f))f+=' '+x[1];return {n:f,b,i}}
+  let f=K[m[1]]||(/\s/.test(m[1])?m[1]:m[1].replace(/MT$|PS$/,'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2')),b=/bold|heavy|black/i.test(s)&&!/semi|demi/i.test(s)||/demibold|semibold/i.test(s),i=/italic|oblique/i.test(s);const x=/(UltraLight|Thin|Light|Medium|Condensed)/i.exec(s);if(x&&!b&&/^(Helvetica Neue|Avenir Next|SF Pro|Gill Sans)/.test(f))f+=' '+x[1];if(/^Helvetica Neue/.test(f)&&!knHas('Helvetica Neue'))f='Arial';return {n:f,b,i}}
 async function knImage(b,name){try{const u=URL.createObjectURL(new Blob([b],{type:/\.svg$/i.test(name)?'image/svg+xml':''})),i=new Image();i.src=u;await i.decode();const c=document.createElement('canvas'),k=Math.min(1,4096/Math.max(i.naturalWidth,i.naturalHeight,1));c.width=Math.max(1,i.naturalWidth*k);c.height=Math.max(1,i.naturalHeight*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);return new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer())}catch(e){return null}}
 async function knPdf(b){let d=null;try{d=await pdfPages('a picture in a Keynote file',b);return new Uint8Array(await d.png(1,{W:2400,H:2400,most:6,clear:true}))}catch(e){return null}finally{if(d)d.close()}}
 /* transitions */
@@ -4531,12 +4598,14 @@ function knTrans(t,adv,notes){
   if(!t&&adv===null)return '';const id0=t?knId(t.effect):'none',id=KNT[id0]||id0,ms=t?Math.max(100,Math.round((t.duration||1)*1000)):0;if(t&&!FXT.test(id)&&id&&!/^none/.test(id))notes.add(`the ${id0} transition (a fade instead)`);
   return `<p:transition xmlns:p14="${PX.P14}" spd="slow"${ms?` p14:dur="${ms}"`:''}${adv===null?'':` advTm="${adv}"`} fxn="${knX(id||'none')}" fxd="${t&&KN_DIR[t.direction]||''}"><p:fade/></p:transition>`}
 // what a build of Keynote does. d: its time in ms, dir: 'left'… where it comes from
-function knFx(id,dir,out,d,notes,name){
+// a curve like CSS's cubic-bezier(x1,y1,x2,y2)
+function fxBez(p,[a,b,c,d]){if(p<=0||p>=1)return p<=0?0:1;const f=(u,m,n)=>3*u*(1-u)**2*m+3*u*u*(1-u)*n+u**3;let l=0,h=1;for(let i=0;i<24;i++){const m=(l+h)/2;f(m,a,c)<p?l=m:h=m}return f((l+h)/2,b,d)}
+function knFx(id,dir,out,d,notes,name,far1){
   id=id.replace(/^(bc|bi|ca)-/,'').replace(/^text-/,'').replace(/-/g,' ');if(/iris/.test(id))id='iris';else if(/^revolve$/.test(id))id='flip';
   const v=(p,keys,o)=>Object.assign({k:'v',p,keys,at:0,dur:d,acc:0,dec:.7},o),f=(n,o)=>Object.assign({k:'f',f:n,at:0,dur:d,acc:0,dec:0,out:false},o),D=dir||'left',H=/left|right/.test(D),P=H?'x':'y',Z='#ppt_'+P,S='#ppt_'+(H?'w':'h');
   const far=/left|up/.test(D)?`0-${S}/2`:`1+${S}/2`,sg=/left|up/.test(D)?'-':'+',size=(K,o)=>[v('w',K.map(([t,x])=>[t,'#ppt_w*'+x]),o),v('h',K.map(([t,x])=>[t,'#ppt_h*'+x]),o)],fade=o=>f('fade',o);let B;
   if(!id||/^(none|appear)/.test(id))return [];if(/confetti/.test(id))B=[f('confetti')];else if(/cube/.test(id))B=[f(`cube(${D})`,{acc:.2,dec:.4})];else
-  if(/fade.?and.?move/.test(id))B=[v(P,[[0,`${Z}${sg}.08`],[1,Z]]),fade()];else if(/fade.?and.?scale|fade.?scale/.test(id))B=[...size([[0,.6],[1,1]]),fade()];
+  if(/fade.?and.?move/.test(id))B=[v(P,[[0,`${Z}${sg}${+((far1||.16)/2).toFixed(5)}`],[1,Z]],{bz:[.311,.208,.2013,1]}),fade({bz:[.7028,0,.3007,.9992]})];/* numbers from Keynote's own web export: a distance of 100% is half the slide's width (shortcut: up and down is taken as half its height, not yet seen in an export) */else if(/fade.?and.?scale|fade.?scale/.test(id))B=[...size([[0,.6],[1,1]]),fade()];
   else if(/dissolve|^fade/.test(id))B=[fade()];else if(/wipe/.test(id))B=[f(`wipe(${D})`)];else if(/blinds/.test(id))B=[f(`blinds(${H?'vertical':'horizontal'})`)];
   else if(/typewriter|keyboard/.test(id))B=[];else if(/trace/.test(id))B=[f('wipe(left)',{hard:1})];else if(/iris/.test(id))B=[f('circle(out)')];else if(/blur/.test(id))B=[v('b',[[0,.02],[1,0]]),fade()];
   else if(/pop/.test(id))B=[...size([[0,0],[.45,1.18],[.7,.93],[.86,1.03],[1,1]],{dec:0}),fade({dur:d*.3})];
@@ -4548,7 +4617,7 @@ function knFx(id,dir,out,d,notes,name){
   else if(/scale|zoom|grow|expand/.test(id))B=size([[0,0],[1,1]]);else if(/compress|stretch/.test(id))B=[v(H?'w':'h',[[0,`${S}*0`],[1,S]])];
   else if(/swoosh|skid|comet/.test(id))B=[v(P,[[0,far],[.7,`${Z}${sg==='-'?'+':'-'}.02`],[1,Z]])];else if(/move|fly|slide|push|crawl/.test(id))B=[v(P,[[0,far],[1,Z]])];
   else{notes.add(`the ${name} build (a fade instead)`);B=[fade()]}
-  if(out)for(const b of B){if(b.k==='f')b.out=true;else b.keys=b.keys.map(([t,x])=>[1-t,x]).reverse();if(b.dur<d)b.at=d-b.dur;[b.acc,b.dec]=[b.dec,b.acc]}
+  if(out)for(const b of B){if(b.k==='f')b.out=true;else b.keys=b.keys.map(([t,x])=>[1-t,x]).reverse();if(b.dur<d)b.at=d-b.dur;[b.acc,b.dec]=[b.dec,b.acc];if(b.bz)b.bz=[1-b.bz[2],1-b.bz[3],1-b.bz[0],1-b.bz[1]]}
   return B}
 // a path of points that can be dragged → its pieces, and whether it is open
 function knNodes(s){const E=[];let open=true;for(const u of s.subpaths||[]){const N=[...u.nodes];N.forEach((n,i)=>E.push(i?{type:4,points:[N[i-1].outControlPoint,n.inControlPoint,n.nodePoint]}:{type:1,points:[n.nodePoint]}));if(u.closed&&N.length>1){E.push({type:4,points:[N[N.length-1].outControlPoint,N[0].inControlPoint,N[0].nodePoint]},{type:5});open=false}}return [E,open]}
@@ -4565,16 +4634,16 @@ function knAct(id,at,d,h,notes,name){
   notes.add('an action build ('+name+')');return null}
 /* builds → PowerPoint's animations. Chunks are in the order they play */
 function knTiming(A,S,get,h,notes){
-  const nth=new Map(),E=[],DN={11:'left',12:'right',13:'up',14:'down'};
+  let from=0;const nth=new Map(),E=[],DN={11:'left',12:'right',13:'up',14:'down'};
   for(const ref of A.buildChunks||[]){const c=get(ref),b=c&&get(c.build);if(!b)continue;const oid=Number(b.drawable.identifier),sp=S.ids.get(oid);if(!sp)continue;const ix=nth.get(Number(c.build.identifier))||0;nth.set(Number(c.build.identifier),ix+1);const at=b.attributes||{},a=at.animationAttributes||{},id=String(a.effect||'').toLowerCase(),kd=String(a.animation_type||'In').toLowerCase(),med=S.media.find(m=>m.oid===oid);
     KN_RAW.push([A.buildChunks.length,ix,+!!c.automatic,+!!c.referent,at.eventTrigger,c.delay,at.delayAutomaticAfter,at.delayAutomaticWith].join('/')); // for the report: how Keynote says when it starts
-    const start=!c.automatic?(KN_AUTO?'after':'click'):c.referent?'after':'with',dur=Math.max(1,Math.round(((+c.duration||+a.duration||+b.duration||(/none|appear/.test(id)?0:1)))*1000)),delay=Math.round((c.delay||!c.automatic&&KN_AUTO&&KN_AUTO.b||0)*1000);
+    const start=!c.automatic?(KN_AUTO?'after':'click'):c.referent?'after':'with',dur=Math.max(1,Math.round(((+c.duration||+a.duration||+b.duration||(/none|appear/.test(id)?0:1)))*1000)),own=Math.round((c.delay||!c.automatic&&KN_AUTO&&KN_AUTO.b||0)*1000),delay=start==='with'?own+from:own;if(start!=='with')from=own; // "with" counts from when the one it goes with begins, its delay included
     if(/movie|audio|play/.test(id)&&med){E.push({start,delay,dur:1,sp,cmd:!/stop|pause/.test(id)});continue}
     let para=null;const lv=S.levels.get(oid),steps=(A.buildChunks||[]).filter(r=>{const q=get(r);return q&&Number(q.build.identifier)===Number(c.build.identifier)}).length;
     if(steps>1&&lv){const full=lv.map((l,i)=>l<0?-1:i).filter(i=>i>=0),i=ix;let g;if(full.length===steps)g=full.map(q=>[q,q]);else{g=[];for(const q of full)if(lv[q]===0||!g.length)g.push([q,q]);else g[g.length-1][1]=q}if(g.length===steps)para=g[i];else if(i>0)continue}else if(steps>1&&ix>0)continue;
     const nm=knId(a.effect),fid=nm,dv={2:'word',3:'char',4:'line'}[at.custom_textDelivery]||String(at.custom_textDelivery??'').toLowerCase();
     if(kd==='action'){const B=knAct(fid,at,dur,h,notes,nm);if(B)E.push({start,delay,dur,sp,para,cls:'emph',B});continue}
-    E.push({start,delay,dur,sp,para,cls:kd==='out'?'exit':'entr',B:knFx(fid,DN[a.direction],kd==='out',dur,notes,nm),by:med?'':fid&&/typewriter|keyboard/.test(fid)?`lt=${dur}/f/0.01`:/char|letter|word|line/.test(dv)&&S.levels.has(oid)?`${/word/.test(dv)?'wd':/line/.test(dv)?'ln':'lt'}=${dur}/${{2:'b',3:'c',4:'e',5:'r'}[at.custom_deliveryOption]||'f'}/${/appear/.test(fid)?.01:.4}`:''})}
+    E.push({start,delay,dur,sp,para,cls:kd==='out'?'exit':'entr',B:knFx(fid,DN[a.direction],kd==='out',dur,notes,nm,+at.custom_travel_distance),by:med?'':fid&&/typewriter|keyboard/.test(fid)?`lt=${dur}/f/0.01`:/char|letter|word|line/.test(dv)&&S.levels.has(oid)?`${/word/.test(dv)?'wd':/line/.test(dv)?'ln':'lt'}=${dur}/${{2:'b',3:'c',4:'e',5:'r'}[at.custom_deliveryOption]||'f'}/${/appear/.test(fid)?.01:.4}`:''})}
   const at0=S.media.filter(m=>!E.some(e=>e.cmd&&e.sp===m.id));
   if(!E.length&&!S.media.length)return '';let n=2;const id=()=>++n,cond=d=>`<p:stCondLst><p:cond delay="${d}"/></p:stCondLst>`,W=[];
   // click groups, each a row of moments
@@ -4715,14 +4784,23 @@ function dkMedia(r){
       if(!m.url&&!m.snd){m.wait=true;if(m.now)m.now();(m.way=m.way||dkWay(r,m).catch(e=>null)).then(w=>{m.wait=false;m.how=w;m.url=w?w.url:'none';if(!r.dead)dkMedia(r)});continue}if(m.url==='none')continue;
       if(!m.url){if(m.file.out){m.wait=true;zipPlay(m.file.out,T||'application/octet-stream').then(u=>{m.url=u},()=>{r.note=(m.snd?'a sound':'a video')+' in it can\'t be read';m.url='data:,'}).then(()=>{m.wait=false;dkMedia(r)});continue}
         m.url=URL.createObjectURL(new Blob([m.file.data],{type:T||''}))}
-      const e=m.el=document.createElement(m.snd?'audio':'video');if(/^http/.test(m.url))e.crossOrigin='anonymous';m.au={el:e};e.loop=m.loop;e.playsInline=true;const hap=!m.snd&&m.how&&m.how.hap;if(hap){e.muted=true;if(m.how.audio){const a=m.au2=new Audio(m.how.audio);a.crossOrigin='anonymous';a.loop=m.loop;m.au={el:a}}const L=m.how.live;if(L)new HapPlayer(e,m.url,'video.mov').open(L);else hapMaybe(e,m.url,'video.mov','video/quicktime');
+      const e=m.el=document.createElement(m.snd?'audio':'video');if(/^http/.test(m.url))e.crossOrigin='anonymous';m.au={el:e};e.loop=m.loop;e.playsInline=true;const hap=!m.snd&&m.how&&m.how.hap;if(hap){e.muted=true;if(m.how.audio){const a=m.au2=new Audio(m.how.audio);a.crossOrigin='anonymous';a.loop=m.loop;m.au={el:a}}const L=m.how.live;if(L)new HapPlayer(e,m.url,'video.mov').open(L);else hapMaybe(e,m.url,'video.mov','video/quicktime');dkTrim(r,m,e);
         // its first picture shows at once; one that is still being made starts when it can run through
-        const w=()=>{if(m.el!==e)return;if(e._hap&&e._hap.shown>=0){if(!m.seen){m.seen=true;dkMix(r)}if(!L||L.go()){e.play();if(m.au2)m.au2.play().catch(()=>{});dkMix(r);const f0=r.frames,h0=e._hap.total;setTimeout(()=>{if(m.el===e&&!r.dead)dkNote(`video on slide ${m.slide}: ${e._hap.total-h0} of its pictures in 3 s, drawn ${r.frames-f0} times${e._hap.err?' ('+e._hap.err+')':''}`)},3000);return}}setTimeout(w,40)};w();dkVol(m);continue}
-      e.src=m.url;
+        const w=()=>{if(m.el!==e)return;if(e._hap&&e._hap.shown>=(m.cut?e._hap.frameAt(m.cut[0]):0)){if(!m.seen){m.seen=true;dkMix(r)}if(!L||L.go()&&(!m.cut||e._hap.info.have>=e._hap.info.n)){e.play();if(m.au2)m.au2.play().catch(()=>{});dkMix(r);const f0=r.frames,h0=e._hap.total;setTimeout(()=>{if(m.el===e&&!r.dead)dkNote(`video on slide ${m.slide}: ${e._hap.total-h0} of its pictures in 3 s, drawn ${r.frames-f0} times${e._hap.err?' ('+e._hap.err+')':''}`)},3000);return}}setTimeout(w,40)};w();dkVol(m);continue}
+      e.src=m.url;dkTrim(r,m,e);
       e.onerror=()=>{if(m.el===e&&!m.snd&&!m.must&&m.file.out&&dkApi().video){m.must=true;m.way=dkWay(r,m,true).catch(()=>null);m.el=null;m.url='';m.seen=false;dkMedia(r);return}if(m.el===e){r.note=(m.snd?'a sound':'a video')+' in it can\'t be played here (use MP4 with H.264, MP3 or WAV)';m.seen=false}};
-      if(!m.snd){const f=()=>{if(m.el!==e)return;m.seen=true;dkMix(r);e.requestVideoFrameCallback(f)};e.requestVideoFrameCallback(f)}
+      if(!m.snd){const f=(t,i)=>{if(m.el!==e)return;if(!m.cut||i.mediaTime>=m.cut[0]-.1)m.seen=true;dkKeep(m,e,i.mediaTime);dkMix(r);e.requestVideoFrameCallback(f)};e.requestVideoFrameCallback(f)}
       dkVol(m);e.play().catch(()=>{e.muted=true;e.play().catch(()=>{})})}
     dkVol(m)}}
+// the picture of a video now: after its cut the last one that belongs to it, however late this computer notices
+const dkPic=m=>m.past&&m.keep||(m.el._hap?m.el._hap.c:m.el);
+function dkKeep(m,e,t){if(!m.cut||m.past&&e.paused)return;const z=m.cut[1];m.past=t>=z-.001;if(!m.past&&t>z-.4&&e.currentTime<z-.02){ /* (told late, the video may show the next picture already) */const c=m.keep=m.keep||document.createElement('canvas');if(c.width!==e.videoWidth||c.height!==e.videoHeight){c.width=e.videoWidth;c.height=e.videoHeight}const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.drawImage(e,0,0)}}
+// a trimmed video or sound: only the part that was kept (past is set when it stops too: Chromium doesn't always tell of the picture it stops on). trim: {a: where it begins, z: how much is cut off at the end, to: or where it ends} in seconds
+function dkTrim(r,m,e){const q=m.trim;if(!q)return;const seek=t=>{e.currentTime=t;if(m.au2)m.au2.currentTime=t},play=()=>{e.play().catch(()=>{});if(m.au2)m.au2.play().catch(()=>{})},go=()=>{
+    const d=e.duration,a=q.a<d?q.a:0,z=Math.max(a+.04,q.to?Math.min(q.to,d):d-q.z);if(m.el!==e||!(d>0))return;if(a<.05&&z>d-.1){m.cut=null;return}m.cut=[a,z];if(m.au2)m.au2.loop=false;seek(a);
+    const H=e._hap;if(H)H.cut=m.cut;else e.loop=false; // (a HAP video knows its end itself; of any other the last picture is kept: dkPic)
+    const t=setInterval(()=>{if(m.el!==e){clearInterval(t);return}const c=H?m.au2||e:e;if(c.currentTime<z-.012&&!c.ended&&!(H&&e.ended))return;if(m.loop){if(!H){seek(a);play()}else if(m.au2){m.au2.currentTime=e.currentTime;m.au2.play().catch(()=>{})}else clearInterval(t)}else{clearInterval(t);if(!H){e.pause();m.past=true;dkMix(r)}if(m.au2)m.au2.pause()}},15)};
+  if(e.readyState>=1)go();else e.addEventListener('loadedmetadata',go,{once:true})}
 // how a video inside a presentation can be played: as it is, or (ProRes, Animation, with transparency…) as HAP, made once by this computer
 function dkHevcAlpha(b){const u=(i)=>b[i]<<8|b[i+1];for(let i=0;i+30<b.length;i++)if(b[i]===104&&b[i+1]===118&&b[i+2]===99&&b[i+3]===67){let p=i+4+22,n=b[p++];while(n-->0&&p+3<b.length){p++;let k=u(p);p+=2;while(k-->0&&p+4<b.length){const L=u(p);p+=2;if(((b[p]&1)<<5|b[p+1]>>3)>0)return true;p+=L}}return false}return false}
 async function dkWay(r,m,must){
@@ -8113,6 +8191,7 @@ function loop(now){
   if(playing){T+=dt;if(!NETP&&!LV&&!prev)netFollowMedia();const o=tOut();if(T>=o){if(netLed()&&netClockFresh())T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
   if(LV)lvTick(dt);
   lyTick();
+  {const v=$('p-vis'),p=ctlPlaying();if(v&&v.disabled!==p){v.disabled=p;v.parentNode.title=p?'Pause the timeline to switch a screen on or off':''}} // no screen goes dark by a slip while the show plays
   if(LOOPFB)return; // the timer only keeps the clock and the scenario logic running; drawing without frames would pile up video frames
   pvTick(now);if(!outPaced()&&(dirty||(playing&&animated()))&&pvDraw(now,dirty===true)){drawContent();dirty=false}
   if(LV&&(AO.open||OUT.wins.size)&&(LV.playing||LV.dirty))lvDraw();

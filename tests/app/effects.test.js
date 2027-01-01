@@ -25,6 +25,25 @@ const fs = require('fs'), path = require('path'), { ok, done } = require('../lib
   ok('without a time it waits for a click', await inside(PROD, R + 'return r.step===3')); await inside(PROD, "dkCmd(KEY,'next');dkCmd(KEY,'next');dkCmd(KEY,'next');return 1");
   ok('a slide with a time goes on by itself after its last build', await until(() => inside(PROD, R + 'return r.slide===3'), 8000));
   const t = Date.now(), f0 = await inside(PROD, R + 'return r.frames'); await inside(PROD, "dkCmd(KEY,'next');return 1"); await wait(400); ok('it moves smoothly', await inside(PROD, R + 'return r.frames') - f0 > 4, [f0, await inside(PROD, R + 'return r.frames')]); await wait(1500); const f1 = await inside(PROD, R + 'return r.frames'); await wait(600); ok('and rests when nothing moves', await inside(PROD, R + 'return r.frames') === f1);
+  // a thing without a height (a straight line, text that sizes itself) moves as it is drawn: with its own size of 0 nothing showed
+  const zf = path.join(dir, 'zero.pptx'); require('child_process').execFileSync('python3', ['-c', `
+import zipfile,sys,re
+a=zipfile.ZipFile(sys.argv[1]);b=zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED)
+for i in a.infolist():
+    d=a.read(i)
+    if i.filename=='ppt/slides/slide1.xml': d=re.sub(rb'(<a:ext cx="[0-9]+" cy=")[1-9][0-9]*"',lambda m:m.group(1)+b'0"',d)
+    b.writestr(i.filename,d)
+b.close()`, file, zf]);
+  const zero = await inside(PROD, `const q=await pptxSteps(new Blob([Uint8Array.from(atob(${JSON.stringify(fs.readFileSync(zf).toString('base64'))}),c=>c.charCodeAt(0))])),S=q.scene[0],L=S.layers.filter(l=>S.groups.some(g=>g.fx.some(e=>e.o===l.o))),g=new OffscreenCanvas(100,100).getContext('2d'),bmp=new OffscreenCanvas(20,4);bmp.getContext('2d').fillRect(0,0,20,4);const l=L[0];l.img={bmp,x:.4,y:.5,w:.2,h:.04};fxLayer(g,l,fxAt(S,l,S.groups.length-1,1e9),100,100);return [L.length,g.getImageData(50,52,1,1).data[3]]`);
+  ok('a thing without a height shows when it moves', zero[0] > 0 && zero[1] === 255, zero);
+  // Keynote's "with" counts from when the one before it begins; a missing Helvetica Neue is Arial
+  const wi = await inside(PROD, `const O={1:{drawable:{identifier:11},attributes:{animationAttributes:{animation_type:'In',effect:'apple:fade and move character',duration:1.2}}},2:{drawable:{identifier:12},attributes:{animationAttributes:{animation_type:'In',effect:'apple:fade and move character',duration:1.2}}},3:{build:{identifier:1},delay:.3,duration:1.2,automatic:true,referent:true},4:{build:{identifier:2},delay:.1,duration:1.2,automatic:true,referent:false}};
+    const x=knTiming({buildChunks:[{identifier:3},{identifier:4}]},{ids:new Map([[11,2],[12,3]]),media:[],levels:new Map()},r=>O[r.identifier],(m,k)=>!!m&&k in m,new Set());return [...(typeof x==='string'?x:JSON.stringify(x)).matchAll(/delay="(300|400|100)"/g)].map(m=>m[1])`);
+  ok('"with" in Keynote starts from the one it goes with', wi.includes('300') && wi.includes('400') && !wi.includes('100'), wi);
+  ok('a font that is not here is seen as such', await inside(PROD, "return !knHas('No Such Font 1')&&knFont('HelveticaNeue-Italic').i===true"));
+  // Fade and Move as Keynote's own web export has it: 20 % is a tenth of the slide, with these curves
+  const fm = await inside(PROD, "const B=knFx('fade and move character','right',false,1200,new Set(),'',.2),O=knFx('fade and move character','right',true,1200,new Set(),'',.2),E=q=>fxBez(q,B[0].bz);return [B[0].keys[0][1],B[1].f,O[0].keys[1][1],E(0),E(1),+E(.25).toFixed(2),+E(.5).toFixed(2)]");
+  ok('Fade and Move goes as far, and as fast, as in Keynote', JSON.stringify(fm.slice(0, 5)) === '["#ppt_x+0.1","fade","#ppt_x+0.1",0,1]' && fm[5] > .3 && fm[6] > fm[5] + .2 && fm[6] < 1, fm);
   // a see-through ProRes video: the slide shows behind it, never a grey box
   const pf = path.join(dir, 'alpha.pptx'); require('child_process').execFileSync('python3', ['-c', `
 import zipfile,sys

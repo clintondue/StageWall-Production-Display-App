@@ -276,6 +276,12 @@ async function heightOf(T, w, x) { const P = await read(T, x); return lines(P, M
 
 /* one presentation */
 // svg: makes a picture of an SVG file, which needs a page
+// a font saved inside the file (EOT): its plain bytes; null if it is packed
+export function eot(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.length), n = b.length > 82 ? v.getUint32(4, true) : 0, flags = n ? v.getUint32(12, true) : 0; if (!n || n > b.length || v.getUint16(34, true) !== 0x504c) return null;
+  // shortcut: fonts packed with MicroType Express (flag 4) aren't read, until a file needs one
+  if (flags & 4) return null; const f = b.slice(b.length - n); if (flags & 0x10000000) for (let i = 0; i < n; i++) f[i] ^= 0x50; return f;
+}
 export async function openSlides(files, bytes, svg) {
   const docs = new Map(), rels = new Map(), images = new Map(), TD = new TextDecoder();
   const xml = async (p) => { if (docs.has(p)) return docs.get(p); const f = files.get(p); let d = null; if (f) { d = parse(TD.decode(await bytes(f)).replace(/^\uFEFF/, '').replace(/<!\[(if|endif)[^>]*>/g, '')); } if (docs.size > 60) for (const k of docs.keys()) if (/slides\//.test(k)) docs.delete(k); docs.set(p, d); return d; };
@@ -283,6 +289,9 @@ export async function openSlides(files, bytes, svg) {
   // (the last pictures are kept: a background is on many slides)
   const image = async (name) => { if (images.has(name)) { const v = images.get(name); images.delete(name); images.set(name, v); return v; } const f = files.get(name); let i = null; if (f) { let b = null; try { b = await bytes(f); if (!b.length) return null; if (/\.(pict|pct)$/i.test(name)) i = await drawPict(b).catch((e) => skip(`a picture in the format PICT (${e.message})`)); else if (/\.[ew]mf$/i.test(name)) i = await drawMeta(b).catch((e) => skip(`a picture in the format ${name.slice(-3).toUpperCase()} (${e.message})`)); else if (/\.tiff?$/i.test(name)) i = await drawTiff(b).catch((e) => skip(`a picture in the format TIFF (${e.message})`)); else if (/\.svg$/i.test(name)) i = await svg(b); else { const go = (d) => createImageBitmap(new Blob([d]), { imageOrientation: 'none' }); i = await go(b).catch(async () => go(await mend(b))); } } catch (e) { if (e instanceof Skip) throw e; } /* (damaged: its place stays empty) */ } images.set(name, i); if (images.size > 8) { const [k, v] = images.entries().next().value; images.delete(k); if (v && v.close) v.close(); } return i; };
   const main = [...(await relsOf('')).values()].find((r) => r.k === 'officeDocument')?.t || 'ppt/presentation.xml', pres = await xml(main), pr = await relsOf(main), size = kid(pres, 'sldSz'), W = num(size, 'cx', 9144000), H = num(size, 'cy', 6858000);
+  for (const e of kids(kid(pres, 'embeddedFontLst'), 'embeddedFont')) for (const [k, weight, style] of [['regular', '400', 'normal'], ['bold', '700', 'normal'], ['italic', '400', 'italic'], ['boldItalic', '700', 'italic']]) try {
+    const o = kid(e, k), f = o && files.get(pr.get(o.other('id'))?.t), d = f && eot(await bytes(f)); if (d) self.fonts.add(await new FontFace(at(kid(e, 'font'), 'typeface'), d, { weight, style }).load());
+  } catch { /* (damaged: the font of this computer) */ }
   const parts = kids(kid(pres, 'sldIdLst'), 'sldId').map((e) => pr.get(e.other('id'))?.t), mac = /Macintosh/.test(((await xml('docProps/app.xml').catch(() => null)) || { textContent: '' }).textContent), themes = new Map(), styles = await xml(join(main, 'tableStyles.xml'));
   const theme = async (p) => { if (themes.has(p)) return themes.get(p); const e = kid(await xml(p), 'themeElements'), colors = {}, F = kid(e, 'fontScheme'), f = (n) => { const o = kid(F, n), g = (k) => at(kid(o, k), 'typeface') || ''; return { lt: g('latin'), ea: g('ea'), cs: g('cs') }; }, t = { mac, colors, fonts: { mj: f('majorFont'), mn: f('minorFont') }, fmt: kid(e, 'fmtScheme'), path: p }; for (const c of kids(kid(e, 'clrScheme'))) colors[c.localName] = color(c, { theme: t, map: {} }); themes.set(p, t); return t; };
   const mapOf = (e) => { const m = {}; if (e) for (const a of e.attributes) m[a.name] = a.value; return m; }, DEF = { bg1: 'lt1', tx1: 'dk1', bg2: 'lt2', tx2: 'dk2' };
