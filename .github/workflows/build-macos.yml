@@ -75,16 +75,6 @@ jobs:
           - { name: AppleSilicon, arch: arm64 }
     steps:
       - uses: actions/checkout@v4
-      # the media converter (ffmpeg) is built from source once and kept between runs
-      - uses: actions/cache@v4
-        with:
-          path: .ffmpeg
-          key: ffmpeg-mac-${{ matrix.arch }}-${{ hashFiles('build-ffmpeg.sh', 'converter/**') }}
-      - name: Build tools
-        run: |
-          python3 -m pip install --break-system-packages --user meson ninja
-          echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
-          command -v nasm || HOMEBREW_NO_AUTO_UPDATE=1 brew install nasm
       - name: Test signature
         if: needs.plan.outputs.mac == 'test'
         run: echo "SIGN_TEST=1" >> "$GITHUB_ENV"
@@ -117,7 +107,7 @@ jobs:
       - name: The check notices a program without a signature
         if: needs.plan.outputs.mac == 'test'
         run: |
-          ditto "$(ls -d build/*.app | head -1)" "$RUNNER_TEMP/x.app"; codesign --remove-signature "$RUNNER_TEMP/x.app/Contents/Resources/app/bin/ffmpeg"
+          ditto "$(ls -d build/*.app | head -1)" "$RUNNER_TEMP/x.app"; codesign --remove-signature "$RUNNER_TEMP/x.app/Contents/Resources/app/bin/swhz"
           if ./sign-mac.sh verify "$RUNNER_TEMP/x.app"; then echo "::error::the check missed it"; exit 1; fi; rm -rf "$RUNNER_TEMP/x.app"
       # run it for real, once, on the Mac it was built for: PowerPoint in the built-in player, a conversion, the NDI receiver.
       # Its results show as notes on the run. If it fails, no release is published
@@ -150,12 +140,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: .ffmpeg
-          key: ffmpeg-win64-${{ hashFiles('build-ffmpeg.sh', 'converter/**') }}
       - name: Build tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm meson ninja-build nsis zip unzip cabextract osslsigncode >/dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nsis zip unzip cabextract osslsigncode >/dev/null
       - name: StageWall Production and StageWall Display # Production's installer contains Display
         env:
           WIN_SIGN: ${{ needs.plan.outputs.windows != 'no' && needs.plan.outputs.windows || '' }}

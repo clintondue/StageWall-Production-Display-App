@@ -7,6 +7,5 @@ xcuserdata/
 build-display/
 build-windows/
 
-.ffmpeg/
 tests/.showcaptain/
 *.whl

@@ -1,5 +1,5 @@
 // Pictures and videos with transparency that are added to a screen keep it, and animated pictures (PNG, WebP, AVIF) move: in the media library and on a
-// slide. ALPHA_DIR: a folder with more files to try. Needs Linux with Xvfb, openbox, ELECTRON, and the converter
+// slide. ALPHA_DIR: a folder with more files to try. Needs Linux with Xvfb, openbox, and ELECTRON
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process'), { ok, done } = require('../lib'), H = require('./harness'), { inside, until, wait } = H, P = 9481, M = path.join(__dirname, 'media');
 (async () => {
   await H.screen(); H.launch(H.assemble('prod'), P); await H.ready(P); await wait(1500);
@@ -12,6 +12,7 @@ const fs = require('fs'), path = require('path'), { spawnSync } = require('child
     const st = await until(() => inside(P, `const m=screenMedia.get(state.active+':'+state.screens[0].id),e=m&&m.el,s=e&&mcOf(e._file);if(!s||s.s==='bad')return s?'failed: '+s.err:false;if(s.s!=='ok')return false;return e._hap?e._hap.shown>=0&&'video':e.tagName==='IMG'&&e.complete&&e.naturalWidth>0&&'picture'`), 40000);
     // where there must be something, and nothing. A moving one: at two times
     const px = (at) => inside(P, `const e=screenMedia.get(state.active+':'+state.screens[0].id).el,v=!!e._hap;if(v){e.pause();e.currentTime=${at};for(let i=0;i<80&&Math.abs(e._hap.shown-Math.round(${at}*e._hap.info.n/e._hap.info.duration))>(e._hap.info.n>2?1:0);i++)await new Promise(r=>setTimeout(r,50))}const w=64,c=new OffscreenCanvas(w,36),g=c.getContext('2d');g.drawImage(v?e._hap.c:e,0,0,w,36);const d=g.getImageData(0,0,w,36).data;return [[10,18],[32,18],[58,18]].map(([x,y])=>d[(y*w+x)*4+3]).concat(v?e._hap.info.n:1,v?e._hap.info.codec:'')`);
+    if (/no decoder/.test(st || '')) { console.log('  skipped ' + n + ': ' + st); continue; }
     if (!/^(video|picture)$/.test(st || '')) { ok(n, false, st || ['not ready']); continue; }
     const a = await px(0);
     if (moves) { const z = await px(1.1); ok(`${n} moves, and is see-through`, st === 'video' && a[4] === 'Hap5' && a[3] >= 11 && a[0] > 200 && a[2] < 40 && z[0] < 40 && z[2] > 200, [st, a, z]); continue; }

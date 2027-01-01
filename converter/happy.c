@@ -1,11 +1,9 @@
 /*
  * HAP-py: StageWall's own compressor for its converter, writes the Snappy format. Packs the textures of HAP video. Copyright (C) 2026 Clinton Due.
- * LGPL 2.1 or later, like the FFmpeg it is built into.
  *
  * Looks for the last place where the same four bytes stood, up to 64 KB back, and writes "copy n bytes from there"; what repeats nothing
  * is written as it is. Where nothing repeats for a while it looks less and less often, so noise costs little time.
  */
-#ifdef __wasm__ /* on its own, for conversion on the graphics card: chromium/hapgpu.js says how to build it */
 #include <stddef.h>
 #include <stdint.h>
 #define memcpy __builtin_memcpy
@@ -13,11 +11,6 @@
 static inline uint32_t AV_RL32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 static inline uint64_t AV_RL64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
 static inline void AV_WL16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
-#else
-#include <string.h>
-#include "libavutil/intreadwrite.h"
-#include "swhap.h"
-#endif
 #define BITS 14
 #define HASH(x) ((x) * 0x9E3779B1u >> (32 - BITS))
 

@@ -1,7 +1,7 @@
 /*
  * Fast HAP textures for StageWall's converter: YUV to RGB and DXT1/DXT5 compression, VW blocks of 4x4 pixels at a time.
  * Included once per processor level, with VW (lanes) and SUF (name) set. Plain C with the compiler's vector types.
- * Copyright (C) 2026 Clinton Due. LGPL 2.1 or later, like the FFmpeg it is built into.
+ * Copyright (C) 2026 Clinton Due.
  *
  * Colours: principal axis of the block, as far as its pixels reach along it, as first end points, then two rounds of least
  * squares; the round with the smallest error wins. Flat blocks use the exact best pair of end points.

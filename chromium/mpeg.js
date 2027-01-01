@@ -91,4 +91,4 @@ function mxf(fd, total) {
   if (A) { const ch = D.ch || 1, bits = D.bits || 24, r = D.ar || 48000, all = A.size.reduce((s, x) => s + x, 0), by = ch * (bits + 7 >> 3); let t = 0; R.audio = { kind: A.aes ? 'aes3' : 'pcm', four: '', channels: ch, rate: r, bits: bits + 7 & ~7, float: false, big: false, unsigned: false, n: A.off.length, off: A.off, size: A.size, at: A.size.map((s) => { const q = t; t += s / by / r; return q; }), from: 0, till: all / by / r, dur: all / by / r, config: Buffer.alloc(0) }; }
   R.dur = Math.max(R.video ? R.video.dur : 0, R.audio ? R.audio.dur : 0); if (!R.video && !R.audio) no('it has no picture and no sound in it'); return R;
 }
-module.exports = { mpeg, mxf, piece };
+module.exports = { mpeg, mxf, piece, sps, sps5 };

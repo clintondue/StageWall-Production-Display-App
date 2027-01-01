@@ -20,10 +20,9 @@ function listHtml(md) {
 
 // the licence texts that came with this app: [title, file]
 function texts({ dir, res, exe }) {
-  const L = [], v = path.join(dir, 'web', 'vendor'), bin = path.join(dir, 'bin'), first = (...f) => f.find((x) => fs.existsSync(x)), add = (t, f) => { if (f && fs.existsSync(f)) L.push([t, f]); };
+  const L = [], v = path.join(dir, 'web', 'vendor'), first = (...f) => f.find((x) => fs.existsSync(x)), add = (t, f) => { if (f && fs.existsSync(f)) L.push([t, f]); };
   add('Electron', first(path.join(res, 'electron-LICENSE.txt'), path.join(exe, 'LICENSE.electron.txt'), path.join(exe, 'LICENSE')));
   add('Inter', path.join(v, 'fonts', 'LICENSE-Inter')); add('Space Grotesk', path.join(v, 'fonts', 'LICENSE-SpaceGrotesk'));
-  add('FFmpeg, and the libraries in it', path.join(bin, 'ffmpeg-LICENSE.txt'));
   // a long collection, already a page of its own
   const big = []; const C = first(path.join(res, 'LICENSES.chromium.html'), path.join(exe, 'LICENSES.chromium.html')); if (C) big.push(['Chromium and everything in it', C]);
   return { list: L, big };

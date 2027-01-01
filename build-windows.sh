@@ -39,7 +39,7 @@ fi
 RESEDIT="$(pwd)/$CACHE/resedit" node installer/windows/brand.js "$DIR/$NAME.exe" installer/windows/StageWall.ico "$NAME" "$VERSION"
 rm -f "$DIR/resources/default_app.asar"
 mkdir -p "$DIR/resources/app"
-cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/own.js chromium/readers.js chromium/mpeg.js chromium/mp2.js chromium/ac3.js chromium/ac3vq.js chromium/alac.js chromium/conv.wasm chromium/deck.js chromium/player.js chromium/deckvideo.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
+cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/own.js chromium/dxv.js chromium/readers.js chromium/mpeg.js chromium/mp2.js chromium/ac3.js chromium/ac3vq.js chromium/alac.js chromium/conv.wasm chromium/deck.js chromium/player.js chromium/deckvideo.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
 cp "$PKGJSON" "$DIR/resources/app/package.json"
 cp -R LEDVisualizer/Web "$DIR/resources/app/web"
 [ "$ROLE" = display ] || cp -R chromium/demo "$DIR/resources/app/demo" # the demo show
@@ -50,9 +50,6 @@ if command -v x86_64-w64-mingw32-gcc >/dev/null; then x86_64-w64-mingw32-gcc -O3
   x86_64-w64-mingw32-gcc -O3 -static -s -o "$DIR/resources/app/bin/swshare.exe" chromium/native/swshare.c -ld3d11 -ldxgi -lws2_32 -lwinmm
   x86_64-w64-mingw32-gcc -O2 -static -s -o "$DIR/resources/app/bin/swmedia.exe" chromium/native/swmedia.c -lmfreadwrite -lmfplat -lmfuuid -lole32 -lshell32
 else echo "  (no mingw-w64: this build can't receive NDI and Spout, or read old Windows Media)"; fi
-# the media converter (StageWall Display uses it for videos inside presentations)
-./build-ffmpeg.sh win64; mkdir -p "$DIR/resources/app/bin"; cp .ffmpeg/win64/ffmpeg.exe .ffmpeg/win64/ffmpeg-LICENSE.txt "$DIR/resources/app/bin/"
-
 signed sign "$DIR"; signed verify "$DIR"
 
 if command -v makensis >/dev/null; then

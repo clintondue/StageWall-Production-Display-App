@@ -31,14 +31,9 @@ StageWall Previz is for design and preview. To play a show on LED screens, use S
 
 Questions, problems or legal notices: [clinton.due@gmail.com](mailto:clinton.due@gmail.com)
 
-## Converter source
+## Source code of older versions
 
-StageWall Production includes a separate program, [FFmpeg](https://ffmpeg.org) 8.1.4, to convert media. It is under the GNU LGPL 2.1 or later, and StageWall changed its HAP encoder.
-
-- [`third-party-source`](third-party-source): the source code of FFmpeg and of the libraries built into it (dav1d and zlib), with their licences.
-- [`converter-source`](converter-source): StageWall's changes and the build script, under the same licence as FFmpeg.
-
-This doesn't apply to StageWall itself.
+StageWall 1.5.0 and older included a separate program, [FFmpeg](https://ffmpeg.org), to convert media. Its source code and its licences stay in [`third-party-source`](third-party-source), and StageWall's changes to it in [`converter-source`](converter-source). Newer versions don't contain it.
 
 ## Third-party software and trademarks
 

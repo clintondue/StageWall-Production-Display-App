@@ -165,7 +165,7 @@ StageWall Production plays three kinds of media, and converts everything else to
 | HAP and HAP Alpha (.mov), WAV and PNG | Used as they are |
 
 - **Transparency is kept** from ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation, CineForm, PNG in MOV, JPEG 2000, FFV1, Ut Video, MagicYUV and uncompressed RGBA. And from WebM (VP8 and VP9).
-- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. The usual formats are converted by StageWall itself; what it can't read yet goes to FFmpeg, and is listed in `ffmpeg-needed.txt` in the app's data folder.
+- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. What it can't read is listed in `not-read.txt` in the app's data folder.
 - **Display computers only get the converted file**, so a new video appears on the outputs once it's ready. Convert before the show, not during it.
 - **Projects from before** are converted when you open them. Display computers keep playing the old files until the new ones are ready.
 - **Size and frame rate** stay the same. Nothing is scaled. The largest video is 16384 px on a side.
@@ -194,7 +194,7 @@ Good to know:
 - HDR video isn't tone-mapped, so convert it to SDR first.
 - HEIC photos aren't supported: save them as JPEG or PNG.
 
-What StageWall doesn't convert itself goes through a separate program, [ffmpeg](https://ffmpeg.org) (LGPL 2.1), included in StageWall Production. Its licence is next to it in the app's `bin` folder.
+StageWall converts everything with its own code, the video chip and the decoders of the computer. What it can't read: DXV in High Quality (Normal Quality is fine), FFV1, HuffYUV, UT Video, MagicYUV, Cinepak, JPEG 2000 video, Theora, old Flash video, and DTS and TrueHD sound. Windows Media sound, WMV 7 and 8 and DivX 3 need Windows. H.265 (HEVC) needs a computer with a decoder for it: a Mac, or Windows with a video chip that can do it or Microsoft's HEVC Video Extensions. Export those as H.264, ProRes or HAP.
 
 ### Showing an NDI source
 
@@ -638,7 +638,8 @@ chromium/                      App shell (Electron), the same for Mac and Window
   phone.js                     the phone remote's page and its key
   gpu.js                       Graphics-card temperature and load
   convert.js                   Converting media to HAP, WAV and PNG
-  own.js                       StageWall's own converter: video to HAP, sound to WAV, without ffmpeg
+  own.js                       StageWall's own converter: video to HAP, sound to WAV
+  dxv.js                       … and DXV, without loss
   readers.js                   Reads MP4, MOV, MKV, WebM, AVI, WMV, WAV, AIFF … for it
   mpeg.js                      … and MPG, VOB, TS, MTS, M2TS and MXF
   alac.js, mp2.js, ac3.js      Apple Lossless, MPEG Layer II, Dolby Digital (AC-3)
@@ -648,7 +649,6 @@ chromium/                      App shell (Electron), the same for Mac and Window
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer
   player.js                    Keeps the place in a presentation that StageWall plays: which click it is at
 downloads/                     The public downloads page, and what is copied there with each release
-build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
 LEDVisualizer/Web/             The app's page (index.html), its reader of Keynote files (keynote.mjs), the 3D view (Ash View, ash.js), SlideWall (slide*.mjs; ppt.mjs and odp*.mjs read .ppt and .odp), the reader of PDF files (pdf.mjs, pdffonts.mjs, jbig2.mjs) and fonts
 LEDVisualizer/                 Also the app's icon, its version for the Mac (Info.plist), and happy.c (HAP-py), the page's HAP decoder
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon

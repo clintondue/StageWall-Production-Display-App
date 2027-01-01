@@ -33,14 +33,13 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/cable.test.js` | A pulled network cable: the display plays on by itself, both sides notice, and they find each other again |
 | `app/wave.test.js` | The waveform of a long sound is drawn without loading the whole file: hours of sound cost next to no memory |
 | `app/deck.test.js` | A PowerPoint file with gigabytes of video: the videos stay in the file and play from there, and memory stays low. It opens, and its first video runs on the slide |
-| `app/own.test.js` | The same in the real app; stopping it, a show that starts meanwhile, and the list of what still needed ffmpeg |
+| `app/own.test.js` | The same in the real app; stopping it, a show that starts meanwhile, and the list of what couldn't be read |
 | `app/slides.test.js` | SlideWall (StageWall's own slide renderer) in the real app: shapes, tables, right-to-left text, things that move alone; what it can't read is left out and named |
 | `reopen.test.js` | A presentation that is opened again while it is still opening opens; an engine that stops, while opening or later, leaves its reason in the crash log |
-| `alphavideo.test.js` | Videos with transparency keep it when converted: ProRes 4444 and 4444 XQ, HEVC, HAP Alpha, Notch LC, QuickTime Animation. Needs the converter |
 | `app/oldslides.test.js` | Old PowerPoint files (.ppt) and OpenDocument (.odp), read by StageWall itself: slide changes, animations, what is drawn |
 | `app/pdf.test.js` | PDF pages in the app: colours, pictures, letters and lines where they should be |
 | `app/ash.test.js` | Ash View, the 3D view: drawing, handles, walking round, choosing, models, a lost graphics card |
-| `app/pictures.test.js` | The same in the app: added to a screen they become PNG without ffmpeg |
+| `app/pictures.test.js` | The same in the app: added to a screen they become PNG |
 | `app/alpha.test.js` | The same in the app, and animated PNG, WebP and AVIF move, in the media library and on a slide |
 | `licences.test.js` | Every library in the app is on the list with its licence text; Microsoft's files come from Microsoft |
 | `update.test.js` | Which installer belongs to which computer, which versions are newer, going back on a Mac |
