@@ -1,8 +1,8 @@
-// The built StageWall Production, run for real: a PowerPoint file plays with its own player, a video is converted to HAP,
-// and the NDI receiver starts. The cloud build runs this on a Mac, where the player can't be tried any other way.
+// The built StageWall Production, run for real: a PowerPoint file plays, a video is converted to HAP,
+// and the NDI receiver starts. The cloud build runs this on Windows and on a Mac.
 //   node tests/app/built.test.js "build/StageWall Production.app"        (Mac)
-//   node tests/app/built.test.js "C:\...\StageWall Production.exe"        (Windows; STAGEWALL_PLAYER = the player's folder)
-//   node tests/app/built.test.js <electron> <app folder>                 (Linux; STAGEWALL_PLAYER = the player's folder)
+//   node tests/app/built.test.js "C:\...\StageWall Production.exe"        (Windows)
+//   node tests/app/built.test.js <electron> <app folder>                 (Linux)
 // It works on a copy, with its own settings and its own Documents folder. Pictures go to $SHOTS if set.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn, execFileSync } = require('child_process');
 const lib = require('../lib'), { done, wait } = lib;
@@ -49,7 +49,6 @@ const pic = () => E(`const [k,r]=[...DK.on][0]||[];if(!r)return null;const v=r.c
   if (await until(() => E('return !!document.getElementById("welcome")'), 8000)) await E('document.querySelector("#welcome [data-w=x]").click()');
   const nogl = await E('return !!window.__nogl'); ok(nogl ? 'the page opens (no 3D graphics on this machine: a stand-in is used)' : 'the 3D view draws', await until(() => E('return !!window.stagewall&&!!PRJAPI&&!!renderer'), 5000), await cdp('Runtime.evaluate', { expression: "(document.getElementById('loading')||{}).textContent", returnByValue: true }).then((r) => r.result.result.value));
   await E(`document.querySelectorAll('dialog[open]').forEach(d=>d.close());const r=await PRJAPI.create('Test');newProject();PRJ={dir:r.dir,file:r.file,name:r.name};state.screens.push(mk({name:'LED',pw:16,ph:9,x:0,y:3,z:-3,pitch:5,src:'black'}));state.sel=state.screens[0].id;syncScreens();renderAll();commit();await prjSave(false)`);
-  ok('StageWall\'s presentation player is there', (await E('return !!DK.can.play')) === true, await E('return JSON.stringify(DK.can)'));
 
   await load('slides.pptx');
   const on = await until(() => E('return [...DK.on.values()].some(r=>r.ok)'), 90000); ok('a PowerPoint file opens', on, await E('return JSON.stringify([...DK.on.values()].map(r=>[r.mode,r.ok,r.err]))'));

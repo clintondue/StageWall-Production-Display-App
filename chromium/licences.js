@@ -22,17 +22,10 @@ function listHtml(md) {
 function texts({ dir, res, exe }) {
   const L = [], v = path.join(dir, 'web', 'vendor'), bin = path.join(dir, 'bin'), first = (...f) => f.find((x) => fs.existsSync(x)), add = (t, f) => { if (f && fs.existsSync(f)) L.push([t, f]); };
   add('Electron', first(path.join(res, 'electron-LICENSE.txt'), path.join(exe, 'LICENSE.electron.txt'), path.join(exe, 'LICENSE')));
-  add('PDF.js', path.join(v, 'pdf', 'LICENSE')); add('PDF.js: character maps by Adobe', path.join(v, 'pdf', 'cmaps', 'LICENSE'));
-  add('Foxit fonts', path.join(v, 'pdf', 'standard_fonts', 'LICENSE_FOXIT')); add('Liberation fonts', path.join(v, 'pdf', 'standard_fonts', 'LICENSE_LIBERATION'));
   add('Inter', path.join(v, 'fonts', 'LICENSE-Inter')); add('Space Grotesk', path.join(v, 'fonts', 'LICENSE-SpaceGrotesk'));
   add('FFmpeg, and the libraries in it', path.join(bin, 'ffmpeg-LICENSE.txt'));
-  // the presentation player: on Windows, Production uses the one that StageWall Display installs
-  const p = first(path.join(res, 'player'), path.join(exe, '..', 'StageWall Display', 'resources', 'player')); add('The presentation player', p && path.join(p, 'ABOUT.txt'));
-  const walk = (d, r) => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) { const f = path.join(d, e.name), n = r ? r + ' / ' + e.name : e.name; if (e.isDirectory()) walk(f, n); else if (!/\.html?$/i.test(e.name)) add('Presentation player: ' + n, f); } };
-  if (p && fs.existsSync(path.join(p, 'licenses'))) walk(path.join(p, 'licenses'), '');
-  // long collections, each already a page of its own
+  // a long collection, already a page of its own
   const big = []; const C = first(path.join(res, 'LICENSES.chromium.html'), path.join(exe, 'LICENSES.chromium.html')); if (C) big.push(['Chromium and everything in it', C]);
-  const O = p && path.join(p, 'licenses', 'LibreOffice-third-party.html'); if (O && fs.existsSync(O)) big.push(['LibreOffice and everything in it', O]);
   return { list: L, big };
 }
 function page(where) {

@@ -51,8 +51,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     }
     return [...out];
   };
-  const keynote = () => { try { return require('./slides.js').of(app).can().key; } catch (e) { return false; } };
-  const info = () => ({ hw, key: keynote(), hn: os.hostname(), apart: !!process.env.STAGEWALL_TEST_APART, pass: !!cfg.passHash, mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
+  const info = () => ({ hw, hn: os.hostname(), apart: !!process.env.STAGEWALL_TEST_APART, pass: !!cfg.passHash, mode: cfg.mode, name: cfg.name, id: cfg.id, director: cfg.director, os: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform, ips: ips(), port: HTTP_PORT, version: app.getVersion(), locked: !!locked, appName: app.getName() });
 
   ipcMain.handle('net-info', () => info());
   ipcMain.handle('net-set', (_e, o) => {
@@ -91,11 +90,16 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     setInterval(() => { if (limitMbit > 0) tokens = Math.min(tokens + limitMbit * 125000 / 20, limitMbit * 125000 / 4); }, 50);
     const acquire = async (n) => { if (!(limitMbit > 0)) return; while (tokens < Math.min(n, limitMbit * 125000 / 4)) { await new Promise((r) => setTimeout(r, 20)); if (!(limitMbit > 0)) return; } tokens -= n; };
     const pump = async (file, res, start, end) => {
-      const rs = fs.createReadStream(file, { highWaterMark: 64 * 1024, start, end });
+      const rs = fs.createReadStream(file, { highWaterMark: limitMbit > 0 ? 64 * 1024 : 1 << 20, start, end });
       res.on('close', () => rs.destroy()); const own = isMe(String(res.socket && res.socket.remoteAddress || '').replace(/^::ffff:/, ''));
       try { for await (const chunk of rs) { await acquire(chunk.length); if (own) await calm(chunk.length, 50e6); if (res.destroyed) break; if (!res.write(chunk)) await new Promise((r) => res.once('drain', r)); } res.end(); }
       catch (e) { try { res.destroy(); } catch (_) {} }
     };
+    // a file, or the piece of it that is asked for
+    const give = (req, res, file, type) => fs.stat(file, (err, st) => {
+      if (err) { res.writeHead(404, cors); res.end(); return; }
+      const m = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || ''), a = m ? +m[1] : 0, z = m ? Math.min(+m[2], st.size - 1) : st.size - 1, H = Object.assign({ 'Content-Type': type || 'application/octet-stream', 'Cache-Control': 'no-store' }, cors);
+      if (m && a <= z) { res.writeHead(206, Object.assign(H, { 'Content-Length': z - a + 1, 'Content-Range': `bytes ${a}-${z}/${st.size}` })); pump(file, res, a, z); } else { res.writeHead(200, Object.assign(H, { 'Content-Length': st.size })); pump(file, res); } });
     ipcMain.on('dir-limit', (_e, v) => { limitMbit = Math.max(0, +v || 0); tokens = 0; });
     // path|size|mtime → hash. Kept on disk, so that a project that is opened again isn't read again; a file that changed is.
     const idFile = path.join(app.getPath('userData'), 'media-ids.json'), hashCache = new Map(), reading = new Map(); let idT = null;
@@ -181,8 +185,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
           if (!(cfg.backups || []).includes(pub)) { if (mayAsk) send('dir-backup-ask', { pub, ip, name: ([...others.values()].find((o) => o.host === ip) || {}).name || 'A StageWall Production' }); return json(res, 403, { error: 'not allowed yet' }); }
           projectNow(u.searchParams.get('have')).then((p) => json(res, 200, Object.assign(p, { t: prjPass }))).catch((e) => json(res, 500, { error: String(e.message || e) })); return; }
         const f = u.searchParams.get('t') === prjPass && given.get(String(u.searchParams.get('h'))); if (!f) return json(res, 404, { error: 'gone' });
-        fs.stat(f, (err, st) => { if (err) return json(res, 404, { error: 'gone' }); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store' }); pump(f, res); });
-        return;
+        give(req, res, f); return;
       }
       if (u.pathname === '/manifest') return show.manifest ? json(res, 200, show.manifest) : json(res, 404, { error: 'no show yet' });
       // StageWall Display on this same computer uses Production's own file instead of a copy
@@ -192,23 +195,13 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (hm) {
         const f = show.files.find((x) => x && x.h === hm[1]);
         if (!f || !f.file) { res.writeHead(404, cors); res.end(); return; }
-        fs.stat(f.file, (err, st) => {
-          if (err) { res.writeHead(404, cors); res.end(); return; }
-          res.writeHead(200, Object.assign({ 'Content-Type': f.type || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store' }, cors));
-          pump(f.file, res);
-        });
-        return;
+        give(req, res, f.file, f.type); return;
       }
       const m = u.pathname.match(/^\/media\/(\d+)\/(\d+)$/);
       if (m) {
         const f = +m[1] === show.rev && show.files[+m[2]];
         if (!f || !f.file) { res.writeHead(404, cors); res.end(); return; }
-        fs.stat(f.file, (err, st) => {
-          if (err) { res.writeHead(404, cors); res.end(); return; }
-          res.writeHead(200, Object.assign({ 'Content-Type': f.type || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store' }, cors));
-          pump(f.file, res);
-        });
-        return;
+        give(req, res, f.file, f.type); return;
       }
       res.writeHead(404, cors); res.end();
     });
@@ -326,22 +319,6 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (!['relaunch', 'restart', 'shutdown'].includes(action)) return { ok: false, error: 'bad request' };
       const d = found.get(id) || (clients.get(id) && clients.get(id).ip ? { host: clients.get(id).ip, port: DISPLAY_PORT } : null);
       return d ? tell(d, 'power/' + action) : { ok: false, error: 'That display computer isn\'t on the network right now' };
-    });
-    // a Keynote file goes to a display computer that has Keynote, and comes back as a PDF
-    ipcMain.handle('dir-keynote', async (_e, id, p) => {
-      const d = found.get(id) || (clients.get(id) && clients.get(id).ip ? { host: clients.get(id).ip, port: DISPLAY_PORT } : null);
-      if (!d) return { ok: false, error: 'That display computer isn\'t on the network right now' };
-      const onDisk = !p.data, size = onDisk ? fs.statSync(p.path).size : p.data.length;
-      if (onDisk && fs.statSync(p.path).isDirectory()) return { ok: false, error: 'This Keynote file is a folder. Save it as a single file in Keynote (File ▸ Advanced ▸ Change File Type)' };
-      const pass = await session(id); if (!pass) return { ok: false, error: 'That display computer doesn\'t accept it' };
-      return new Promise((resolve) => {
-        const rq = http.request({ host: d.host, port: d.port, method: 'POST', path: `/slides?dir=${encodeURIComponent(pass)}&name=${encodeURIComponent(String(p.name || 'slides.key'))}`, headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': size }, timeout: 420000 }, (res) => {
-          const b = []; res.on('data', (x) => b.push(x)); res.on('error', (e) => resolve({ ok: false, error: e.message }));
-          res.on('end', () => { const B = Buffer.concat(b); if (res.statusCode === 200) return resolve({ ok: true, pdf: B }); let m = {}; try { m = JSON.parse(B.toString('utf8')); } catch (e) {} resolve({ ok: false, error: m.error || (res.statusCode === 404 ? 'its StageWall Display is an older build: update it' : 'it answered ' + res.statusCode) }); });
-        });
-        rq.on('timeout', () => rq.destroy(new Error('it took too long'))); rq.on('error', (e) => resolve({ ok: false, error: e.message }));
-        if (onDisk) fs.createReadStream(p.path).on('error', (e) => rq.destroy(e)).pipe(rq); else rq.end(Buffer.from(p.data));
-      });
     });
     // it may come for the show from the moment it is asked: it connects before its answer is here
     ipcMain.handle('dir-adopt', async (_e, id, pass) => {
@@ -483,7 +460,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
     ipcMain.handle('disp-clean', (_e, keep) => {
       const K = new Set(keep || []); let n = 0, bytes = 0;
       try { for (const f of fs.readdirSync(cacheDir)) if (/^[0-9a-f]{64}\.ref$/.test(f) && !K.has(f.slice(0, 64))) { fs.rmSync(path.join(cacheDir, f), { force: true }); refs.delete(f.slice(0, 64)); } } catch (e) {}
-      try { for (const f of fs.readdirSync(cacheDir)) { if (!/^[0-9a-f]{64}$/.test(f) || K.has(f)) continue; const p = path.join(cacheDir, f), sz = fs.statSync(p).size; try { fs.unlinkSync(p); n++; bytes += sz; } catch (e) {} } } catch (e) {}
+      try { for (const f of fs.readdirSync(cacheDir)) { if (!/^[0-9a-f]{64}(\.part)?$/.test(f) || K.has(f.slice(0, 64)) || GET.going.has(path.join(cacheDir, f.slice(0, 64)))) continue; const p = path.join(cacheDir, f), sz = fs.statSync(p).size; try { fs.unlinkSync(p); n++; bytes += sz; } catch (e) {} } } catch (e) {}
       return { deleted: n, bytes, usage: mediaUsage(keep) };
     });
     let more = null; ipcMain.handle('disp-more', (_e, files) => (more ? more(files) : false));
@@ -562,19 +539,6 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       }
       if (req.method === 'GET' && u.pathname === '/nonce') return json(res, 200, { n: nonce.give(), salt: cfg.passHash ? cfg.passSalt : undefined });
       if (req.method === 'GET' && req.url === '/info') return json(res, 200, Object.assign(info(), { dir: mine.id, dirName: mine.name }));
-      if (req.method === 'POST' && u.pathname === '/slides') { // Keynote for a Production that can't have it
-        if (!allowed(u.searchParams.get('dir'))) { req.resume(); return json(res, 403, { error: 'Only the Director this display computer is added to can do that' }); }
-        const name = path.basename(String(u.searchParams.get('name') || ''));
-        if (!/\.key$/i.test(name) || !keynote()) { req.resume(); return json(res, 422, { error: 'Keynote isn\'t installed there' }); }
-        const tmp = path.join(app.getPath('temp'), 'stagewall-key-' + crypto.randomBytes(8).toString('hex')), out = fs.createWriteStream(tmp), end = () => fs.rm(tmp, { force: true }, () => {});
-        req.on('aborted', () => { out.destroy(); end(); }); out.on('error', (e) => { end(); json(res, 500, { error: e.message }); });
-        out.on('finish', async () => {
-          const r = await require('./slides.js').of(app).run({ name, path: tmp }); end();
-          if (!r.ok) return json(res, 422, { error: r.error });
-          res.writeHead(200, Object.assign({ 'Content-Type': 'application/octet-stream', 'Content-Length': r.pdf.length }, cors)); res.end(r.pdf);
-        });
-        req.pipe(out); return;
-      }
       const what = req.url.slice(1), power = (/^power\/(relaunch|restart|shutdown)$/.exec(what) || [])[1];
       if (req.method !== 'POST' || !power && !['connect', 'release', 'update', 'session', 'trust'].includes(what)) { res.writeHead(404, cors); res.end(); return; }
       let b = ''; req.setEncoding('utf8'); req.on('data', (d) => { b += d; if (b.length > 4096) req.destroy(); });

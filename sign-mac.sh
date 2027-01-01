@@ -21,7 +21,6 @@ machos(){ find "$1" -type f -print0 | xargs -0 file -N | grep -E ': +Mach-O' | s
 # which permissions a program gets. Libraries get none: they run with those of the program that loads them
 ents(){ case "$1" in
   *"/Contents/Resources/app/bin/swndi") echo ndi;;
-  *"/Contents/Resources/player/bin/dsoffice") echo player;;
   *"Helper (Renderer).app"|*"Helper (GPU).app"|*"Helper (Plugin).app") echo page;;
   *.framework|*/Contents/Resources/*|*.framework/*) ;;
   *.app) echo app;;

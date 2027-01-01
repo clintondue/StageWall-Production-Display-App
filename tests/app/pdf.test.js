@@ -1,4 +1,4 @@
-// PDF files in the real app: read and drawn by StageWall's own reader (LEDVisualizer/Web/pdf.mjs) in its worker, without pdf.js. Needs Linux with Xvfb, openbox and ELECTRON.
+// PDF files in the real app: read and drawn by StageWall's own reader (LEDVisualizer/Web/pdf.mjs) in its worker. Needs Linux with Xvfb, openbox and ELECTRON.
 // all.pdf has one of each thing where its colour is known; the others are the same file packed, locked without and with a password, and a scanned page (JBIG2, from the pdf.js project's tests)
 const fs = require('fs'), path = require('path'), { ok, done } = require('../lib'), H = require('./harness'), { inside, wait } = H, P = 9693, M = path.join(__dirname, 'media', 'pdf');
 const near = (a, b, t = 14) => a.every((v, i) => Math.abs(v - b[i]) <= t);
@@ -11,7 +11,6 @@ const near = (a, b, t = 14) => a.every((v, i) => Math.abs(v - b[i]) <= t);
   r = await run('all.pdf', 1, [[320, 60], [30, 260]], ',clear:true'); ok('without paper, for a picture in Keynote', r.px && r.px[0][3] === 0 && near(r.px[1], [255, 0, 0, 255]), r);
   r = await run('password.pdf', 1, []); ok('one with a password says so', /password/.test(r.err || ''), r);
   r = await run('scan.pdf', 1, []); ok('a scanned page', r.pages === 1 && !r.err, r);
-  const f = fs.readdirSync(H.TMP, { recursive: true }).find((n) => /pdfjs-needed\.txt$/.test(n)); ok('pdf.js wasn\'t needed', !f, f && fs.readFileSync(path.join(H.TMP, f), 'utf8'));
-  fs.writeFileSync(path.join(M, 'broken.pdf'), 'hello'); try { r = await run('broken.pdf', 1, []); } finally { fs.rmSync(path.join(M, 'broken.pdf')); } ok('what isn\'t a PDF is refused, and that is written down', /can't be read/.test(r.err || '') && fs.readdirSync(H.TMP, { recursive: true }).some((n) => /pdfjs-needed\.txt$/.test(n)), r);
+  fs.writeFileSync(path.join(M, 'broken.pdf'), 'hello'); try { r = await run('broken.pdf', 1, []); } finally { fs.rmSync(path.join(M, 'broken.pdf')); } ok('what isn\'t a PDF is refused', /can't be read/.test(r.err || ''), r);
   H.quit(); done('PDF in the app');
 })().catch((e) => { ok('the test ran to its end', false, String(e && e.stack || e)); H.quit(); process.exit(1); });

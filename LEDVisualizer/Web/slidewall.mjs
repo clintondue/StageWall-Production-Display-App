@@ -296,14 +296,14 @@ export async function openSlides(files, bytes, svg) {
   const find = (tree, ph, exact) => { if (!tree || !ph) return null; const L = kids(kid(tree, 'cSld', 'spTree')).filter((e) => phOf(e)), i = at(ph, 'idx') || '0', t = at(ph, 'type') || ''; return (exact && (L.find((e) => (at(phOf(e), 'idx') || '0') === i && (kind(phOf(e)) === kind(ph) || i !== '0')) || L.find((e) => (at(phOf(e), 'type') || '') === t && t))) || L.find((e) => kind(phOf(e)) === kind(ph)) || (/^(body|pic|chart|tbl|dgm|media|clipArt)$/.test(kind(ph)) ? L.find((e) => kind(phOf(e)) === 'body') : null) || null; };
 
   let same = {};
-  async function draw(n, w, h, { back = true, num: no = 0, loose = false } = {}) {
+  async function draw(n, w, h, { back = true, num: no = 0, loose = false, miss = () => {} } = {}) {
     const st = await stack(parts[n]), C = canvas(w, h), g = C.getContext('2d'), px = w / W; g.imageSmoothingQuality = 'high'; const D0 = { image }, base = { theme: st.theme, map: st.map, px, num: no, D: D0, W, H, xml, relsOf, styles, text: { textIn, heightOf } };
     const ctx = (r) => Object.assign({}, base, { rel: (id) => r.get(id)?.t || '', rels: r }), xs = ctx(st.sr), xl = ctx(st.lr), xm = ctx(st.mr), xt = ctx(st.tr);
     if (back) {
       g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
       for (const [e, x] of [[st.s, xs], [st.l, xl], [st.m, xm]]) { const bg = kid(e, 'cSld', 'bg'); if (!bg) continue; const p = kid(bg, 'bgPr'), r = kid(bg, 'bgRef'); let f = fillOf(p), y = x, ph = null; if (r) { const i = num(r, 'idx'), F = i > 1000 ? kids(kid(st.theme.fmt, 'bgFillStyleLst'))[i - 1001] : kids(kid(st.theme.fmt, 'fillStyleLst'))[i - 1]; f = F; y = xt; ph = color(r, x); } const c = await paint(f, y, g, [0, 0, w, h], ph); if (c) { g.fillStyle = c; g.fillRect(0, 0, w, h); } break; }
     }
-    const deck = { loose, st, xs, xl, xm, xt, w, h };
+    const deck = { loose, miss, st, xs, xl, xm, xt, w, h };
     if (!/^(0|false)$/.test(at(st.s, 'showMasterSp') || '')) { // (what slides of one kind have in common is drawn once, unless it says which slide it is)
       const under = async (g) => { if (st.m && !/^(0|false)$/.test(at(st.l, 'showMasterSp') || '')) await tree(g, kid(st.m, 'cSld', 'spTree'), xm, deck, true); if (st.l) await tree(g, kid(st.l, 'cSld', 'spTree'), xl, deck, true); }, key = [st.lp, st.mp, w, h, loose, JSON.stringify(st.map)].join();
       if (!st.l || [st.m, st.l].some((e) => kids(kid(e, 'cSld', 'spTree')).some((o) => !phOf(o) && all(o, 'fld').length))) await under(g); else { if (same.key !== key) { const c = canvas(w, h), k = c.getContext('2d'); k.imageSmoothingQuality = 'high'; await under(k); same = { key, c }; } g.drawImage(same.c, 0, 0); } }
@@ -319,8 +319,8 @@ export async function openSlides(files, bytes, svg) {
   }
   async function thing(g, e, x, d, G, grp) {
     if (!d.loose) return one(g, e, x, d, G, grp);
-    // loose: goes on without what can't be drawn
-    const c = canvas(d.w, d.h); try { await one(c.getContext('2d'), e, x, d, G, grp); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0); g.restore(); } catch (o) { if (!(o instanceof Skip)) console.error('SlideWall', o); }
+    // loose: goes on without what can't be drawn (slower: each thing on a canvas of its own first)
+    const c = canvas(d.w, d.h); try { await one(c.getContext('2d'), e, x, d, G, grp); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0); g.restore(); } catch (o) { d.miss(o); }
   }
   async function one(g, e, x, d, G, grp) {
     const n = e.localName, nv = kids(e)[0], c = kid(nv, 'cNvPr'); if (c && yes(at(c, 'hidden'))) return;
@@ -400,7 +400,7 @@ export async function openSlides(files, bytes, svg) {
 }
 
 /* on a thread of its own, so the page and its videos never wait for a slide. In: {id, deck, part, w, h, back, num, loose}. Out: {id, bmp, x, y, w, h} (the
-   part of it that isn't empty, in fractions; nothing at all: it is empty), or {id, skip: why}. It asks the page for the parts of a file: {ask, deck, name} */
+   part of it that isn't empty, in fractions; nothing at all: it is empty), and note: what on it couldn't be read and is left out, or {id, err}. It asks the page for the parts of a file: {ask, deck, name} */
 if (typeof document === 'undefined') {
   const decks = new Map(), wait = new Map(); let no = 0; const ask = (deck, what, more) => new Promise((yes, bad) => { const k = ++no; wait.set(k, [yes, bad]); postMessage({ ask: k, deck, what, ...more }, more && more.b ? [more.b.buffer] : []); });
   const open = (deck) => { let S = decks.get(deck); if (!S) { S = ask(deck, 'names').then((L) => openSlides(new Map(L.map((n) => [n, n])), (name) => ask(deck, 'bytes', { name }), (b) => ask(deck, 'svg', { b: b.slice() }))); S.catch(() => decks.delete(deck)); } decks.delete(deck); decks.set(deck, S); if (decks.size > 3) { const [k, o] = decks.entries().next().value; decks.delete(k); o.then((q) => q.close(), () => {}); } return S; }; // (the last three)
@@ -408,5 +408,6 @@ if (typeof document === 'undefined') {
   // (true: nothing to speak of is drawn outside the letters. A box with a colour of its own stays in one piece)
   const inked = (c, L, w, h) => { const D = new Uint32Array(c.getContext('2d').getImageData(0, 0, w, h).data.buffer); let all = 0, left = 0; for (let i = 0; i < D.length; i++) if (D[i] >>> 24 > 40) all++; for (const [x, y, a, b] of L) for (let v = Math.max(0, Math.floor(y)); v < Math.min(h, y + b); v++) D.fill(0, v * w + Math.max(0, Math.floor(x - 1)), v * w + Math.max(0, Math.min(w, Math.ceil(x + a + 1)))); for (let i = 0; i < D.length; i++) if (D[i] >>> 24 > 40) left++; return left < all * .15; };
   let line = Promise.resolve(); onmessage = (e) => { const m = e.data; if (m.ask) { const q = wait.get(m.ask); wait.delete(m.ask); if (q) m.err ? q[1](new Error(m.err)) : q[0](m.r); return; }
-    line = line.then(async () => { try { const S = await open(m.deck), L = LET = m.cuts ? Object.assign([], { word: 0, line: 0 }) : null, c = await S.draw(m.part, m.w, m.h, m).finally(() => { LET = null; }), cuts = L && !L.bad && L.length > 1 && inked(c, L, m.w, m.h) ? L.map(([x, y, w, h, a, b]) => [x / m.w, y / m.h, w / m.w, h / m.h, a, b]) : undefined, r = m.back ? { bmp: c.transferToImageBitmap(), x: 0, y: 0, w: 1, h: 1 } : await cut(c, m.w, m.h); postMessage({ id: m.id, ...r, cuts }, r.bmp ? [r.bmp] : []); } catch (x) { postMessage(x instanceof Skip ? { id: m.id, skip: x.message } : { id: m.id, err: String(x && x.stack || x).slice(0, 600) }); } }); };
+    let note = ''; const miss = (x) => { note ||= x instanceof Skip ? x.message : 'something'; if (!(x instanceof Skip)) console.error('SlideWall', x); };
+    line = line.then(async () => { try { const S = await open(m.deck), L = LET = m.cuts ? Object.assign([], { word: 0, line: 0 }) : null, c = await S.draw(m.part, m.w, m.h, m).catch((x) => { miss(x); if (L) L.length = 0; return S.draw(m.part, m.w, m.h, { ...m, loose: true, miss }); }).finally(() => { LET = null; }), cuts = L && !L.bad && L.length > 1 && inked(c, L, m.w, m.h) ? L.map(([x, y, w, h, a, b]) => [x / m.w, y / m.h, w / m.w, h / m.h, a, b]) : undefined, r = m.back ? { bmp: c.transferToImageBitmap(), x: 0, y: 0, w: 1, h: 1 } : await cut(c, m.w, m.h); postMessage({ id: m.id, ...r, cuts, note }, r.bmp ? [r.bmp] : []); } catch (x) { postMessage({ id: m.id, err: String(x && x.stack || x).slice(0, 600) }); } }); };
 }

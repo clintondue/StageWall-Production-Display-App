@@ -1,5 +1,5 @@
 // A PowerPoint file with gigabytes of video: the videos are never read into the page (1.4.4 ran out of memory and went dark), they play from where they
-// are in the file, and the player gets the rest without them. Needs Linux with Xvfb, openbox, ELECTRON and python3; with STAGEWALL_PLAYER it opens there too
+// are in the file, and the player gets the rest without them. Needs Linux with Xvfb, openbox, ELECTRON and python3
 const fs = require('fs'), path = require('path'), { ok, done } = require('../lib'), H = require('./harness'), { inside, until, wait } = H, PROD = 9651, M = path.join(__dirname, 'media');
 const page = () => Math.max(...require('child_process').execSync('ps -eo rss,args').toString().split('\n').filter((l) => l.includes('--type=renderer') && !l.includes('ps -eo')).map((l) => parseInt(l) / 1024));
 // slides.pptx, with: a small video on slide 1 (packed), one on slide 3 (as it is), a gigabyte on slide 4, which is hidden, and one that no slide uses
@@ -51,8 +51,7 @@ o.close()`;
   // a Keynote file with a video, from your own computer: its videos stay in the file too
   if (process.env.STAGEWALL_KEY) { const k = path.join(dir, 'talk.key'); fs.copyFileSync(process.env.STAGEWALL_KEY, k);
     const r = await inside(PROD, "const k=await keynoteToPptx(PF.__url.replace('big.pptx','talk.key')),q=await pptxSteps(k.Z);return [q.steps.length,q.media.length,q.media.every(m=>!!m.file.out&&!m.file.data)]"); ok('a Keynote file is prepared, without its videos', r[0] > 0 && r[1] > 0 && r[2], r); }
-  if (process.env.STAGEWALL_PLAYER) {
-    ok('StageWall\'s presentation player is there', await until(() => inside(PROD, 'return !!DK.can.play'), 20000));
+  {
     await inside(PROD, "const s=state.screens[0],l={id:'dk1',src:'deck',kind:'ppt',eng:'play',deck:'big.pptx',name:'big',op:1};s.layers=[...(s.layers||[]),l];window.KEY=state.active+':'+s.id+'#dk1';const el=document.createElement('canvas');el._file=PF;screenMedia.set(KEY,{el,name:'big.pptx'});DK.on.clear();dkRun(KEY,s,l);return 1");
     const r = () => inside(PROD, "const r=DK.on.get(KEY)||DK.warm.get(KEY);return r&&[!!r.ok,r.err||false,r.say,r.frames||0,r.note||'']"); ok('the presentation opens in it', await until(async () => { const x = await r(); return x && x[0] && x[3] > 0; }, 60000), await r());
     ok('and its first video runs on the slide', await until(() => inside(PROD, 'const r=DK.on.get(KEY),m=r&&r.media[0];return m&&m.el&&m.seen&&m.el.currentTime>.1'), 20000), await inside(PROD, 'const r=DK.on.get(KEY);return r&&[r.slide,r.step,r.stillAt,r.media.map(m=>[m.step,m.slide,!!m.el,m.wait,m.url,m.seen])]')); H.shot('deck');

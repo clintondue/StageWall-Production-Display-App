@@ -39,7 +39,7 @@ fi
 RESEDIT="$(pwd)/$CACHE/resedit" node installer/windows/brand.js "$DIR/$NAME.exe" installer/windows/StageWall.ico "$NAME" "$VERSION"
 rm -f "$DIR/resources/default_app.asar"
 mkdir -p "$DIR/resources/app"
-cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/own.js chromium/readers.js chromium/mpeg.js chromium/mp2.js chromium/ac3.js chromium/ac3vq.js chromium/alac.js chromium/conv.wasm chromium/slides.js chromium/deck.js chromium/player.js chromium/deckvideo.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
+cp chromium/main.js chromium/preload.js chromium/net.js chromium/pair.js chromium/transfer.js chromium/remote.js chromium/project.js chromium/hz.js chromium/build.js chromium/control.js chromium/gpu.js chromium/convert.js chromium/own.js chromium/readers.js chromium/mpeg.js chromium/mp2.js chromium/ac3.js chromium/ac3vq.js chromium/alac.js chromium/conv.wasm chromium/deck.js chromium/player.js chromium/deckvideo.js chromium/ndi.js chromium/phone.js chromium/crashlog.js chromium/update.js chromium/licences.js downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
 cp "$PKGJSON" "$DIR/resources/app/package.json"
 cp -R LEDVisualizer/Web "$DIR/resources/app/web"
 [ "$ROLE" = display ] || cp -R chromium/demo "$DIR/resources/app/demo" # the demo show
@@ -53,10 +53,6 @@ else echo "  (no mingw-w64: this build can't receive NDI and Spout, or read old 
 # the media converter (StageWall Display uses it for videos inside presentations)
 ./build-ffmpeg.sh win64; mkdir -p "$DIR/resources/app/bin"; cp .ffmpeg/win64/ffmpeg.exe .ffmpeg/win64/ffmpeg-LICENSE.txt "$DIR/resources/app/bin/"
 
-# the presentation player. StageWall Production's setup also installs Display, and uses the copy in there
-player(){ ./build-player.sh win64; rm -rf "$DIR/resources/player"; cp -R .electron-cache/player-win64 "$DIR/resources/player"; }
-if [ "$ROLE" = display ]; then player; fi
-
 signed sign "$DIR"; signed verify "$DIR"
 
 if command -v makensis >/dev/null; then
@@ -69,7 +65,6 @@ else
 fi
 
 echo "▸ Packing the portable zip"
-if [ "$ROLE" != display ]; then player; signed sign "$DIR"; signed verify "$DIR"; fi
 WARN="Windows may say it protected your PC, because the app isn't signed: click \"More info\", then \"Run anyway\"."
 [ "$WIN_SIGN" != real ] || WARN="Windows may still ask about a new app: click \"More info\" and check the publisher before you choose \"Run anyway\"."
 cat > "$DIR/READ ME FIRST.txt" <<TXT

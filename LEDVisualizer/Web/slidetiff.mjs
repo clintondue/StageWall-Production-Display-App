@@ -62,10 +62,10 @@ export function fax(s, w, h, pack, opt = 0, even = false) { // even: every line 
     for (let i = 0; i < now.length; i += 2) for (let x = now[i], e = now[i + 1] ?? w; x < e; x++) o[y * row + (x >> 3)] |= 128 >> (x & 7); was = now.concat(w, w);
   } o.at = p; return o;
 }
-export function lzw(s, need, upto) { // upto: only as much as there is
+export function lzw(s, need, upto, late = 0) { // upto: only as much as there is; late: the codes get longer one later (a PDF can say so)
   const o = new Uint8Array(need), P = new Uint16Array(4097), C = new Uint8Array(4097), N = new Uint16Array(4097); let n = 0, w = 9, next = 258, was = -1, buf = 0, have = 0, i = 0; for (let k = 0; k < 256; k++) { C[k] = k; N[k] = 1; }
   while (n < need) { while (have < w && i < s.length) { buf = (buf << 8 | s[i++]) & 0xffffff; have += 8; } if (have < w) break; const c = buf >> (have - w) & (1 << w) - 1; have -= w; if (c === 257) break; if (c === 256) { w = 9; next = 258; was = -1; continue; } if (c > next || c >= 256 && c < 258) break;
-    let q = c === next ? was : c; if (q < 0) break; const l = N[q] + (c === next ? 1 : 0); let e = n + N[q] - 1; while (q >= 0) { if (e < need) o[e] = C[q]; e--; if (N[q] === 1) break; q = P[q]; } if (c === next && n + l - 1 < need) o[n + l - 1] = o[n]; if (was >= 0 && next < 4096) { P[next] = was; C[next] = o[n]; N[next] = N[was] + 1; next++; if (next + 1 >= 1 << w && w < 12) w++; } n += l; was = c; } return upto ? o.subarray(0, Math.min(n, need)) : o;
+    let q = c === next ? was : c; if (q < 0) break; const l = N[q] + (c === next ? 1 : 0); let e = n + N[q] - 1; while (q >= 0) { if (e < need) o[e] = C[q]; e--; if (N[q] === 1) break; q = P[q]; } if (c === next && n + l - 1 < need) o[n + l - 1] = o[n]; if (was >= 0 && next < 4096) { P[next] = was; C[next] = o[n]; N[next] = N[was] + 1; next++; if (next + 1 - late >= 1 << w && w < 12) w++; } n += l; was = c; } return upto ? o.subarray(0, Math.min(n, need)) : o;
 }
 // a damaged PNG: what can still be read of it, written again
 export async function mend(b) {

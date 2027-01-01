@@ -229,13 +229,13 @@ Add a **PDF**, **PowerPoint** or **Keynote** file (.pdf, .pptx, .ppt, .ppsx, .pp
 
 Change slides with **← →**, **Page Up / Page Down** (most presenter clickers), the **‹ 3 / 24 ›** buttons by the play button, the layer's own buttons in the inspector, or show control. While slides are on the outputs, **Shift + ← →** moves the timeline.
 
-**PowerPoint files play inside StageWall. PowerPoint doesn't have to be installed.** StageWall draws the slides itself; LibreOffice's slide engine is included as a backup, without a window of its own. Every display computer plays the file itself, and all of them stay on the same step.
+**PowerPoint files play inside StageWall. PowerPoint doesn't have to be installed.** StageWall draws the slides itself. Every display computer plays the file itself, and all of them stay on the same step.
 
-- **The animations and transitions in the file play as they are written there**: what moves, from where, how long, and whether it waits for a click or starts by itself. That goes for .pptx, .ppsx and .key files. Each thing on a slide is drawn once and then moved by the graphics card.
+- **The animations and transitions in the file play as they are written there**: what moves, from where, how long, and whether it waits for a click or starts by itself. That goes for .pptx, .ppsx and .key files. Text that comes letter by letter, word by word or line by line does. Each thing on a slide is drawn once and then moved by the graphics card.
 - **→ goes to the next click**, as in PowerPoint. Slides with a time go on by themselves.
 - **It shows at once on Go.** Every computer opens the presentations of the coming scenarios ahead of time and keeps them waiting at slide 1. How many depends on its memory: about 2 with 8 GB, 5 with 16 GB, 8 with 32 GB. The layer says **Ready** in the inspector.
 - **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. MP4 (H.264), MP3 and WAV play as they are. ProRes, Animation and HAP videos play too, also **see-through ones** (ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation): each computer makes them ready once, when the file is opened, which takes a while for long videos. Animated pictures (GIF, PNG, WebP, AVIF) move on the slide.
-- **Not everything looks exactly the same as in PowerPoint.** 3D transitions are drawn more simply, a few special ones (such as Vortex or Origami) become a fade or a flip, and effects that change a colour don't show. Old .ppt files and OpenDocument .odp files are read by StageWall itself, with their animations and slide changes; LibreOffice's slide engine opens one only if that fails. Install the presentation's fonts on every display computer. Go through each file once before the show.
+- **Not everything looks exactly the same as in PowerPoint.** 3D transitions are drawn more simply, a few special ones (such as Vortex or Origami) become a fade or a flip, and effects that change a colour don't show. Old .ppt files and OpenDocument .odp files are read by StageWall itself, with their animations and slide changes. A picture on a slide that can't be read is left out, and the layer says which slide. Install the presentation's fonts on every display computer. Go through each file once before the show.
 - **When it must be exactly PowerPoint:** set **Play with** on the layer to **PowerPoint**. The real program then plays the file on every display computer that has it, and sends its live picture to those that don't. Its sound comes straight from that computer, not through StageWall's volume; if main and backup both run it, open only one at the mixer. PowerPoint must be activated, and on a Mac StageWall needs **Screen Recording** and **Automation** in System Settings ▸ Privacy & Security.
 
 **Keynote files play inside StageWall too, on Windows and Mac. Keynote doesn't have to be installed.** The .key file stays a Keynote file: it is kept in the project's `keynote` folder, sent to the display computers as it is, and opened there by StageWall itself.
@@ -644,13 +644,12 @@ chromium/                      App shell (Electron), the same for Mac and Window
   alac.js, mp2.js, ac3.js      Apple Lossless, MPEG Layer II, Dolby Digital (AC-3)
   conv.wasm                    ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
   native/swmedia.c             Windows' own decoder for Windows Media sound, WMV 7 and 8 (only on Windows)
-  slides.js                    PowerPoint and Keynote files to PDF, for still pages
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer
-  player.js                    StageWall's presentation player (drives LibreOffice's slide engine)
+  player.js                    Keeps the place in a presentation that StageWall plays: which click it is at
 downloads/                     The public downloads page, and what is copied there with each release
 build-ffmpeg.sh                Builds the converter (ffmpeg, LGPL) for each system
-LEDVisualizer/Web/             The app's page (index.html), its reader of Keynote files (keynote.mjs), the 3D view (Ash View, ash.js), SlideWall (slide*.mjs; ppt.mjs and odp*.mjs read .ppt and .odp), the reader of PDF files (pdf.mjs, pdffonts.mjs, jbig2.mjs; pdf.js as its backup) and fonts
+LEDVisualizer/Web/             The app's page (index.html), its reader of Keynote files (keynote.mjs), the 3D view (Ash View, ash.js), SlideWall (slide*.mjs; ppt.mjs and odp*.mjs read .ppt and .odp), the reader of PDF files (pdf.mjs, pdffonts.mjs, jbig2.mjs) and fonts
 LEDVisualizer/                 Also the app's icon, its version for the Mac (Info.plist), and happy.c (HAP-py), the page's HAP decoder
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg

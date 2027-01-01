@@ -215,8 +215,6 @@ jobs:
         timeout-minutes: 14
         shell: bash
         run: SHOTS=dist-shots node tests/app/built.test.js "$PROGRAMFILES/StageWall Production/StageWall Production.exe"
-        env:
-          STAGEWALL_PLAYER: C:\Program Files\StageWall Display\resources\player
       - name: Spout, sent and received
         timeout-minutes: 3
         shell: pwsh

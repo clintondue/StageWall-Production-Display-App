@@ -1,5 +1,5 @@
 // What a presentation says about its animations is what plays: which thing moves, when, how long, by a click or by itself.
-// Needs Linux with Xvfb, openbox, ELECTRON, python3 (not the presentation player: the page draws these slides itself)
+// Needs Linux with Xvfb, openbox, ELECTRON, python3
 const fs = require('fs'), path = require('path'), { ok, done } = require('../lib'), H = require('./harness'), { inside, until, wait } = H, PROD = 9661, M = path.join(__dirname, 'media');
 (async () => {
   await H.screen(); const p = H.launch(H.assemble('prod'), PROD); await H.ready(PROD); await wait(1500);

@@ -29,9 +29,8 @@ contextBridge.exposeInMainWorld('stagewall', {
     onProgress: (cb) => { ipcRenderer.on('conv-progress', (_e, m) => cb(m)); },
   },
   deck: { can: () => ipcRenderer.invoke('deck-can'), start: (p) => ipcRenderer.invoke('deck-start', p), cmd: (id, c) => ipcRenderer.invoke('deck-cmd', id, c), stop: (id) => ipcRenderer.invoke('deck-stop', id),
-    hold: (id, on) => ipcRenderer.invoke('deck-hold', id, on), video: (p) => ipcRenderer.invoke('deck-video', p), note: (t) => ipcRenderer.send('log-note', t), paint: (id, part, w, h) => ipcRenderer.invoke('deck-paint', id, part, w, h), here: (p) => ipcRenderer.invoke('deck-here', p), part: (id, b, first) => ipcRenderer.invoke('deck-part', id, b, first), onFrame: (cb) => { ipcRenderer.on('deck-frame', (_e, m, px) => { try { cb(m, px); } finally { ipcRenderer.send('deck-ack', m.id); } }); },
+    hold: (id, on) => ipcRenderer.invoke('deck-hold', id, on), video: (p) => ipcRenderer.invoke('deck-video', p), note: (t) => ipcRenderer.send('log-note', t), here: (p) => ipcRenderer.invoke('deck-here', p),
     source: (id) => ipcRenderer.invoke('deck-source', id), on: (cb) => { ipcRenderer.on('deck', (_e, m) => cb(m)); } },
-  slides: { pdf: (p) => ipcRenderer.invoke('slides-pdf', p), can: () => ipcRenderer.invoke('slides-can'), needed: (p) => ipcRenderer.send('pdf-needed', p) },
   prj: {
     has: (rel) => ipcRenderer.invoke('prj-has', rel),
     any: () => ipcRenderer.invoke('prj-any'),
@@ -101,7 +100,6 @@ contextBridge.exposeInMainWorld('stagewall', {
     hasPass: () => ipcRenderer.invoke('disp-has-pass'),
     release: (id) => ipcRenderer.invoke('dir-release', id),
     onRtc: (cb) => { ipcRenderer.on('dir-rtc', (_e, m) => cb(m)); },
-    keynote: (id, p) => ipcRenderer.invoke('dir-keynote', id, p),
     power: (id, action) => ipcRenderer.invoke('dir-power', id, action),
     onPower: (cb) => { ipcRenderer.on('disp-power', (_e, a) => cb(a)); },
     update: (id) => ipcRenderer.invoke('dir-update', id),
