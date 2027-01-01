@@ -21,7 +21,7 @@ async function pieces(url, to, { hash, read, quiet }) {
   const part = to + '.part', h = crypto.createHash('sha256'), open = new Set(), f = await fs.promises.open(part, 'a+'); let keep = true; /* (also where the other side doesn't know the file just now: it may be starting again) */
   try {
     // what came before the break
-    let at = Math.max(0, Math.floor(((await f.stat()).size - 1) / PIECE) * PIECE); await f.truncate(at);
+    let at = Math.max(0, Math.floor(((await f.stat()).size - 1) / PIECE) * PIECE);
     for (let p = 0; p < at;) { const { bytesRead, buffer } = await f.read(Buffer.allocUnsafe(1 << 20), 0, Math.min(1 << 20, at - p), p); if (!bytesRead) throw damaged(); h.update(buffer.subarray(0, bytesRead)); p += bytesRead; } read(at);
     let total = Infinity, turn = Promise.resolve(), plain = null;
     const piece = async (a) => {
@@ -32,7 +32,7 @@ async function pieces(url, to, { hash, read, quiet }) {
       await new Promise((ok, bad) => { res.on('data', (d) => { if (k + d.length > n) return r.destroy(); d.copy(b, k); k += d.length; read(d.length); }); res.on('end', () => (k === n ? ok() : bad(cut()))); res.on('error', () => bad(cut())); res.on('close', () => bad(cut())); });
       open.delete(r); return b; };
     const put = async (b) => { for (let p = 0; p < b.length; p += 1 << 20) { const d = b.subarray(p, p + (1 << 20)); h.update(d); for (let k = 0; k < d.length;) k += (await f.write(d, k, d.length - k)).bytesWritten; } };
-    let next = at; const b0 = await piece(next); if (plain) { read(-at); await f.close(); return await whole(plain, to, { hash, read }); } await put(b0); next += PIECE;
+    let next = at; const b0 = await piece(next); if (plain) { read(-at); await f.close(); return await whole(plain, to, { hash, read }); } await f.truncate(at); await put(b0); next += PIECE;
     const line = async () => { while (next < total) { const a = next, before = turn; let mine; next += PIECE; turn = new Promise((ok) => { mine = ok; }); const b = await piece(a); await before; await put(b); mine(); } };
     await Promise.all(Array.from({ length: LINES }, line));
     if (h.digest('hex') !== hash) throw damaged(); await f.close(); fs.renameSync(part, to); return hash;
