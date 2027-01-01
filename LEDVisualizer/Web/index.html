@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-5l7Z3sQ0CmgKLOnzUsS/boTnahE1mUpSo7FV1TLXicU='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-anAYr4LZQuEDXhN5AG3Gg8l6lhQCSlC7hbKRhOvpuwg='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -162,7 +162,7 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
     #sc-del.arm{background:var(--pink);border-color:var(--pink);color:#fff}
     #right hr{border:0;border-top:1px solid var(--ln);margin:16px -12px}
     </style>
-    <details class="help"><summary><h2>Scenarios</h2><span role="img" aria-label="Help">?</span></summary><p class="note">Screens, their names, sizes and positions are shared by all scenarios; each scenario keeps its own content and loaded media. Click a name to edit it, double-click to rename it, drag it to change the order, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p></details>
+    <details class="help"><summary><h2>Scenarios</h2><span role="img" aria-label="Help">?</span></summary><p class="note">Screens, their names, sizes and positions, and whether they are on, are shared by all scenarios; each scenario keeps its own content and loaded media. Click a name to edit it, double-click to rename it, drag it to change the order, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p></details>
     <div id="scn" class="slist"></div>
     <div id="sc-end" class="g2">
       <label><span>At the end of <b id="se-name" style="color:var(--ink);font-weight:600"></b></span><select id="se-mode" aria-label="What happens at the end"><option value="loop">Loop</option><option value="once">Play once</option></select></label>
@@ -2560,14 +2560,14 @@ function calcInstall(W){
 /* ---------- Screen positions and names are shared by all scenarios ----------
    Moving or turning a screen (X, Y, Z, tilt, yaw, roll) applies to that screen in every scenario, as
    sizes do (the web version's shareSize). A screen added in one scenario is placed the same in all.
-   Renaming a screen renames it in every scenario too. Checked at every commit, so it covers typing, dragging on the stage and nudging. */
+   Renaming a screen, or turning it on or off, does so in every scenario too. Checked at every commit, so it covers typing, dragging on the stage and nudging. */
 const POSK=['x','y','z','rx','ry','rz'];
 var POSB=null; // the edited scenario's screen positions at the last commit
 function scrPosSync(){
   if(!state||!Array.isArray(state.screens))return;
   if(POSB&&POSB.active===state.active){
     for(const s of state.screens){const was=POSB.map.get(s.id);if(!was)continue;
-      const K=POSK.every((k,i)=>was[i]===s[k])?[]:[...POSK];if(was[POSK.length]!==s.name)K.push('name');if(!K.length)continue; // (a new name leaves positions alone, and the other way round)
+      const K=POSK.every((k,i)=>was[i]===s[k])?[]:[...POSK];if(was[POSK.length]!==s.name)K.push('name');if(was[POSK.length+1]!==s.vis)K.push('vis');if(!K.length)continue; // (a new name leaves positions alone, and the other way round)
       for(const c of state.scenarios){if(c.id===state.active||!c.snap||!Array.isArray(c.snap.screens))continue;
         const o=c.snap.screens.find(x=>x.id===s.id);if(o)K.forEach(k=>{o[k]=s[k]})}}
   }
@@ -2575,7 +2575,7 @@ function scrPosSync(){
 }
 // what the next edit is compared with; also taken after Undo, Redo and opening a project
 function scrBase(){if(!state||!Array.isArray(state.screens))return;
-  POSB={active:state.active,map:new Map(state.screens.map(s=>[s.id,[...POSK.map(k=>s[k]),s.name]]))};}
+  POSB={active:state.active,map:new Map(state.screens.map(s=>[s.id,[...POSK.map(k=>s[k]),s.name,s.vis]]))};}
 
 /* ---------- Edit while live ----------
    Go puts a scenario on the outputs. Clicking another scenario's name opens it here for editing while
