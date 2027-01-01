@@ -58,6 +58,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] A video with sound: its ♪ Audio row appears, lips match on Production and on a display computer, and Mute works on both. A display that shows one screen plays the sound of the videos on the other screens too; ✕ removes a sound and Undo brings it back.
 - [ ] Mac and Windows: double-click a screen in the 3D view and load a video; drag another from Finder or Explorer onto a screen.
 - [ ] While the show plays, converting a long 4K file doesn't disturb the outputs.
+- [ ] An HDR video from an iPhone, converted on a Mac and on a Windows PC with the graphics card: natural skin, whites not grey.
 - [ ] Windows laptop with two graphics chips: smooth with High performance set (README ▸ Troubleshooting).
 
 - [ ] A display computer with two or more outputs: film a video with fast sideways movement across them in slow motion; both sides of the seam change together.
@@ -110,6 +111,10 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Show Captain at 29.97 non-drop with MTC rate **24 / 25 / 30 fps, exact**: after about 20 seconds Show Control warns to choose 29.97 non-drop; with that choice, 10 minutes without a jump. The same for 23.976.
 - [ ] Display audio from show control: `/stagewall/display/2/audio 0` silences Display 2 and its button shows **Audio off**; `/stagewall/display/2/audio/toggle` from a Companion button turns it back on (one press, one change); `http://<Production>:47815/status` lists it with `"audio": true`.
 - [ ] MIDI Program Change and CC 7 from a controller.
+- [ ] A lighting desk over Art-Net, and one over sACN: scenario, play, brightness, blackout and volume; switching it on changes nothing.
+- [ ] A web page as a layer, with the right colours, and an RTMP stream from a phone and from OBS, on Production and on a display computer.
+- [ ] Two projectors with **Projector blend…**: no brighter or darker strip in the overlap with a white picture.
+- [ ] Two display computers locked with sync cards: Screen Deck says that the refreshes are in step; with **Same video frame** on, a fast video has no seam between them (slow motion).
 - [ ] MIDI timecode from a DAW or QLab: Production follows it, and pauses when it stops.
 - [ ] A capture card or camera as **Live input** on a screen shows on the display computer it's plugged into.
 - [ ] NDI (Windows and Mac, with NDI Tools installed, none of its programs running): a source from another computer is in the Input list, shows on the display computers with the right colours, and comes back after its sender restarts. A see-through source shows what is behind it. A computer without NDI Tools says so.

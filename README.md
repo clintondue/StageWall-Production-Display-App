@@ -147,7 +147,8 @@ Documents/StageWall/Gala Night/
 - **Keyframes:** move a layer, or change its size, opacity or rotation over time. Put the playhead at a moment, press **Add at playhead** under **Keyframes**, move the playhead and change the values: that adds the next keyframe. The diamonds on the timeline are the keyframes; drag them to change their time. The movement to the next keyframe can be **Smooth**, at a **Steady speed**, or a **Jump**.
 - **Rotation, crop and mask:** turn a layer round its middle, cut its edges off in percent, or give it a shape: rectangle, rounded corners, ellipse, diamond or triangle, with a soft edge and inverted if you like. With **Another layer** as mask, a layer shows only where that other layer has a picture, such as a PNG with see-through parts.
 - **Properties in a pop-up window:** double-click a screen's or a layer's name on the timeline, or a sound's name or wave. For a layer the window shows only that layer. For a sound it shows its length, format, volume (type it in percent if you like), mute and **pan** (left to right; it snaps to the centre, which a line marks) and the output channels it plays on; that goes for the scenario's audio, extra tracks and the sound of a video. Drag it by its title; Esc or ✕ closes it. A clip on several screens has one sound, so what you set on one screen goes for all of them.
-- **Live input:** a screen's content can be **Live input (camera, capture card, NDI®, Spout, Syphon)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time.
+- **Live input:** a screen's content can be **Live input (camera, capture card, NDI®, Spout, Syphon)**. Each computer that shows it uses its own input of that name, so a display computer shows the capture card plugged into it, and Production shows its own for the preview. On a Mac, allow camera access the first time. A layer can be a Live input too.
+- **Web pages and live streams** are Live inputs as well. See [Web pages and live streams](#web-pages-and-live-streams).
 - **Media formats:** the show runs on HAP video, WAV audio and PNG pictures. Anything else you add is converted by itself. See [Media formats](#media-formats).
 - **NDI sources** on the network can be a Live input too, received by StageWall itself. See [Showing an NDI source](#showing-an-ndi-source).
 - **Number boxes take calculations:** for example `18*0.5`, `3840/128` or `(6+4)*2` (`x`, `×` and `÷` work too). Press **Enter** or leave the box to apply it. **↑ / ↓** step the value, and Shift makes the steps 10× larger.
@@ -165,7 +166,7 @@ StageWall Production plays three kinds of media, and converts everything else to
 | HAP and HAP Alpha (.mov), WAV and PNG | Used as they are |
 
 - **Transparency is kept** from ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation, CineForm, PNG in MOV, JPEG 2000, FFV1, Ut Video, MagicYUV, DXV 3, Flash VP6, WebM (VP8 and VP9) and uncompressed RGBA.
-- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. What it can't read is listed in `not-read.txt` in the app's data folder.
+- **You can keep working.** Conversion runs in the background, with its progress and the time left at the bottom of the window and a **Cancel** button. With several files, the button beside it opens the list: put one **First**, or take one out with ✕. One long video is converted at a time; pictures, sound and short clips (under 40 MB) go alongside it. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. What it can't read is listed in `not-read.txt` in the app's data folder.
 - **Display computers only get the converted file**, so a new video appears on the outputs once it's ready. Convert before the show, not during it.
 - **Projects from before** are converted when you open them. Display computers keep playing the old files until the new ones are ready.
 - **Size and frame rate** stay the same. Nothing is scaled. The largest video is 16384 px on a side.
@@ -190,7 +191,7 @@ A show playing on the same computer comes before converting. The converter then 
 Keep projects and display computers on an SSD, NVMe for 4K and larger, and use a wired network: 1 Gb/s copies about 6 GB a minute, 10 Gb/s about ten times that.
 
 Good to know:
-- HDR video isn't tone-mapped, so convert it to SDR first.
+- **HDR video** (HDR10 and HLG, also from an iPhone) becomes SDR while it is converted: normal white turns into a bright grey, and highlights bend up to white instead of being cut off. Dolby Vision without HDR10 or HLG in it isn't supported.
 - HEIC photos aren't supported: save them as JPEG or PNG.
 
 **What StageWall can read.** It converts everything with its own code, the video chip and the decoders of the computer. No other program is needed.
@@ -227,6 +228,17 @@ Good to know:
 - The source must be in the same network (or set up in NDI Access Manager). On a Mac, allow **Local Network** when macOS asks.
 
 NDI® is a registered trademark of Vizrt NDI AB. More about NDI: [ndi.video](https://ndi.video/).
+
+### Web pages and live streams
+
+Set a screen's content, or a layer, to **Live input**, and under **Input** choose **Web page** or **Live stream (RTMP or SRT)**. The line below says whether a picture comes in, or why not.
+
+- **Web page:** type its address and the size it is drawn at (1920 × 1080 at first). Each computer that shows it opens the page itself, so each one needs the internet connection. The page is seen as a visitor sees it: you can't click in it or sign in, it has no sound, and it can't reach StageWall, files, the camera or the screen. If it can't be loaded, the layer shows nothing and tries again every 5 seconds.
+- **Stream from an address:** `rtmp://server/app/key` or `srt://host:port`, with `?streamid=…` and `&latency=…` (milliseconds, 200 at first) if needed. `srt://:9000` waits for a sender on that port. Each computer that shows it connects by itself.
+- **An encoder or phone sends it here:** choose this and give the stream a name. The encoder, OBS or a streaming app on a phone then sends to `rtmp://<Production's address>/live` with that name as the stream key. Display computers take it from Production, so this picture stops if Production closes.
+- **Formats:** H.264 on every computer. H.265 and AV1 only where the computer can decode them live. The picture comes without sound. SRT with a passphrase isn't supported: use it inside your own network.
+- There is no password: everyone on the local network can send a stream while the show uses one. Addresses from outside it are refused.
+- Live pictures aren't frame-locked between display computers.
 
 ### Pictures from and to other programs (Spout and Syphon)
 
@@ -317,6 +329,7 @@ Click **Wall Patch** in the top bar to open it in its own window. Like every win
   - **Composition** tab: every LED screen at its real pixel size, arranged as the stage is seen from the front, without overlaps. The composition sizes itself to fit; type a size to set it yourself, and **Fit to screens** goes back to auto. A slice made for an LED screen covers exactly that screen's pixels and follows it, and **Snap to LED screen** puts it back.
   - The switch at the top of the Composition tab says what dragging moves. With **LED screens** on, you drag screens around the composition; **Auto-arrange screens** puts them back. With **Slices** on, you move and resize slices.
   - **Output Transformation** tab: where each slice goes on its output. You can move, scale, rotate or flip it, or use *Edit points* for a corner-pin warp. Slices snap to the screen's corners, edges and middle, and to each other. The five buttons **↖ ↗ ● ↙ ↘** put a slice in a corner or in the middle. Hold **Shift** and drag a slice, or one of its corners, to make it larger or smaller at the same aspect ratio; it still snaps. **Match Composition size** gives a slice the width and height it has in the Composition tab; **Match Composition**, above the picture, does it for every slice on that output.
+  - **Projector blend…** makes one picture of several projectors that overlap: choose the outputs, how many stand next to each other, and the overlap in pixels. Each output gets a slice with the right part of the picture and soft edges that add up to full light in the overlap. Adjust a side under **Soft edge**, and line up the corners with *Edit points*. Switch blending off in the projectors. Black areas look a little brighter in the overlap, because projectors can't show full black.
   - **Mask** (rectangle, ellipse or your own points), **soft edge** on each side, and **colour** controls for each slice.
 - **Keys** (click the canvas first): arrows nudge by 1 px, Shift+arrows by 10 px. Cmd/Ctrl+D duplicates, Delete removes, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and redo.
 - **Presets:** save the whole output setup by name and load it later.
@@ -436,6 +449,7 @@ The window says **Ready for the show**, or lists what to fix with a button that 
 - **StageWall Display on the Production computer** is added by itself and drives that computer's own monitors like any display computer. Production doesn't start it unless you switch on **File ▸ Start StageWall Display with Production**.
 - **Smooth sync:** a display computer that drifts from Production's clock catches up by playing up to 8% faster or slower, which you can't see, instead of jumping. Only when you seek, press Go, or it is more than a second off does it jump to the right frame.
 - **Outputs in step:** when a display computer has several outputs, all outputs are drawn together and change picture together; every output shows a frame before the next one is drawn, and the next one is only drawn between two refreshes, so its outputs carry the same frame. Set the displays to the same refresh rate: the slowest one sets the pace. For seams that are exact to the refresh, lock the displays together as well (NVIDIA Mosaic, or a sync card).
+- **Same video frame on every display computer:** with two or more display computers, Screen Deck says how far apart their refreshes are. When they are locked with sync cards (genlock), tick **Same video frame on every display computer**: all of them then choose the same frame for the same refresh. StageWall can't lock the refreshes itself; that takes graphics cards with a sync connector.
 - **Preloading:** the videos of the scenarios that aren't playing wait, paused, on their first frame, so Go starts them at once with no black or frozen frame.
 - **Straight to the outputs:** when the outputs of a display computer show only HAP video (and black), the video goes from the file to each output in one step. As soon as there is a layer, a mask, a soft edge, a corner pin, a colour change or a fade, that computer draws the usual way and changes back by itself; the picture is the same. If the usual way drops fewer frames on a computer, it stays with that.
 - **Only the part you see:** a display computer prepares only the parts of a HAP video that its own outputs show. The file is still stored and read as a whole.
@@ -487,7 +501,7 @@ At the top of Screen Deck (60 Hz by default). Choosing a rate reads every displa
 
 ### Network
 
-- **Ports:** 47810 TCP on Production, 47812 TCP on each display computer, 47811 UDP for discovery, and for show control 47815 TCP (HTTP) and 47816 UDP (OSC) on Production, plus 6454 UDP when the timecode comes from Art-Net.
+- **Ports:** 47810 TCP on Production, 47812 TCP on each display computer, 47811 UDP for discovery, and for show control 47815 TCP (HTTP) and 47816 UDP (OSC) on Production, plus 6454 UDP for Art-Net timecode or a lighting desk over Art-Net, 5568 UDP for one over sACN, and 1935 TCP for streams that an encoder sends to Production. Each of these is only open while it is used.
 - Production only answers computers on the local network (private address ranges, or the same subnet as one of its network ports, such as a 2.x.x.x show network).
 - **Who may command a display computer:** only the Production that it is added to. Every command, update and remote control is signed with that Production's own key, so another computer can't copy it. This needs 1.4.1 on both; until a display computer is updated, keep it on a private, wired show network.
 - **Show network password:** on a display computer, **File ▸ Show Network Password** sets one. A Production then has to type it once to add that display computer, and a wrong one is refused. The Production it's already added to stays connected. Set one on every show with other people on the network: **without a password, any StageWall Production on the network can add a display computer that is free or whose Production is off.** One that is in use can't be taken.
@@ -524,6 +538,18 @@ Show control and MIDI timecode also work while Production is **minimized** or be
 The display number is the one Production gives a display computer when you add it (Display 2). Audio on / off does the same as that display's **Audio on / Audio off** button. Use `/stagewall/display/2/audio` with 1 or 0 from a control that holds its state (a toggle or a cue). Use the `…/audio/on`, `…/audio/off` and `…/audio/toggle` addresses from a button: they act on the press and ignore the release.
 
 **MIDI** (any MIDI input on the Production computer): **Program Change** 1 starts scenario 1, 2 starts scenario 2 and so on, and **Control Change 7** sets the volume.
+
+**Lighting desk (DMX over Art-Net or sACN):** tick **Let a lighting desk control the show** in Show Control, and choose the protocol, the universe and the start address. Five channels from there:
+
+| Channel | What it does |
+|---|---|
+| 1 | Scenario: 1 starts scenario 1, 2 starts scenario 2 …; 0 does nothing |
+| 2 | Below 128 pause, 128 and up play |
+| 3 | Brightness of every output, 0–255 |
+| 4 | 128 and up: blackout |
+| 5 | Volume, 0–255 |
+
+Only a channel that changes does something, so a desk that starts with everything at 0 doesn't make the wall black. Universe 0 is Art-Net's first one; sACN begins at 1. If the desk goes away, everything stays as it is. The switch for HTTP and OSC isn't needed.
 
 **Recommended app: Show Captain.** A show-control app for Windows and Mac, with a cue list, a timeline and a page of buttons and faders, all following one master clock. Add an OSC or HTTP command from the table above to a cue, a marker or a button, and send it to the Production computer's address. It can also send the MIDI and Art-Net timecode that StageWall follows.
 
@@ -654,6 +680,7 @@ chromium/                      App shell (Electron), the same for Mac and Window
   convert.js                   Converting media to HAP, WAV and PNG
   own.js                       StageWall's own converter: video to HAP, sound to WAV
   dxv.js                       … and DXV, without loss
+  inputs.js, streams.js        Web pages and live streams (RTMP, SRT) as Live inputs
   oldsounds.js                 WavPack, True Audio, and the packets of .ogg and .ogv
   readers.js                   Reads MP4, MOV, MKV, WebM, AVI, WMV, WAV, AIFF … for it
   mpeg.js                      … and MPG, VOB, TS, MTS, M2TS and MXF
