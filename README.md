@@ -172,7 +172,7 @@ StageWall Production plays three kinds of media, and converts everything else to
 - **Originals** are kept in the project's **original** folder, because browsers can't play HAP: **Export for StageWall Previz** sends the original videos. If you don't use Previz, you can delete that folder to save space.
 - **If a file can't be converted**, Production says why. **File ▸ Media Library** shows it as *not converted*, with a **Convert** button to try again.
 
-A show playing on the same computer comes before converting. The converter then uses only the processor time nothing else needs, and waits a few seconds when frames are dropped (the bar says **waiting for the show**), so it takes longer. For the smoothest show, convert your media beforehand or run StageWall Display on its own computer.
+A show playing on the same computer comes before converting. The converter then starts with half of the processor's cores, below other programs, and takes one more every few seconds while the show runs well. When frames are dropped it waits a few seconds (the bar says **waiting for the show**) and goes on with half as many. So it takes longer than with no show playing. For the smoothest show, convert your media beforehand or run StageWall Display on its own computer.
 
 **A video's sound.** HAP carries no sound, so a video's own sound is saved as a WAV and gets its own **♪ Audio** row under that video on the timeline (layers too), with **Mute** and **✕** to remove it. Undo, or loading the video again, brings a removed sound back.
 - It plays, pauses, loops and seeks with its video, on Production and on the display computers that show the video.

@@ -23,6 +23,10 @@ typedef int32_t vi __attribute__((vector_size(4 * VW)));
 #define VMIN(a, b) ((vf)wasm_f32x4_relaxed_min((v128_t)(a), (v128_t)(b)))
 #define VMAX(a, b) ((vf)wasm_f32x4_relaxed_max((v128_t)(a), (v128_t)(b)))
 
+/* a * b + c, and c - a * b, in one instruction where the processor has it */
+#define MAD(a, b, c) ((vf)wasm_f32x4_relaxed_madd((v128_t)(a), (v128_t)(b), (v128_t)(c)))
+#define NMAD(a, b, c) ((vf)wasm_f32x4_relaxed_nmadd((v128_t)(a), (v128_t)(b), (v128_t)(c)))
+
 #ifndef ROUNDS
 #define ROUNDS 2
 #endif
@@ -39,35 +43,36 @@ INL void FN(quant)(FN(Ends) *e, const vf in[2][3])
     }
 }
 
-/* the nearest of the four colours for every pixel, as 0..3 thirds of the way from end 1 to end 0; returns the squared error */
-INL vf FN(match)(const FN(Ends) *e, const vf px[3][16], vf k[16])
+/* the nearest of the four colours for every pixel, as 0..3 thirds of the way from end 1 to end 0 (k, and two bits each in bits); returns the squared error */
+INL vf FN(match)(const FN(Ends) *e, const vf px[3][16], vf k[16], vi *bits)
 {
     vf d0 = e->c[0][0] - e->c[1][0], d1 = e->c[0][1] - e->c[1][1], d2 = e->c[0][2] - e->c[1][2], err = F(0);
     vf dd = d0 * d0 + d1 * d1 + d2 * d2, s = SEL(dd > F(0), F(3) / VMAX(dd, F(1)), F(0));
-    vf t0 = d0 * F(1.f / 3), t1 = d1 * F(1.f / 3), t2 = d2 * F(1.f / 3);
+    vf t0 = d0 * F(1.f / 3), t1 = d1 * F(1.f / 3), t2 = d2 * F(1.f / 3), s0 = d0 * s, s1 = d1 * s, s2 = d2 * s;
+    vi all = {0};
     for (int p = 0; p < 16; p++) {
         vf a = px[0][p] - e->c[1][0], b = px[1][p] - e->c[1][1], c = px[2][p] - e->c[1][2];
-        vf t = VMIN(VMAX((a * d0 + b * d1 + c * d2) * s, F(0)), F(3)); t = TOF(TOI(t + F(.5f))); k[p] = t;
-        a -= t * t0; b -= t * t1; c -= t * t2; err += a * a + b * b + c * c;
+        vf t = VMIN(VMAX(MAD(c, s2, MAD(b, s1, a * s0)), F(0)), F(3)); vi n = TOI(t + F(.5f)); all |= n << (2 * p); t = TOF(n); k[p] = t;
+        a = NMAD(t, t0, a); b = NMAD(t, t1, b); c = NMAD(t, t2, c); err = MAD(a, a, MAD(b, b, MAD(c, c, err)));
     }
-    return err;
+    *bits = all; return err;
 }
 
 static void FN(colour)(const vf px[3][16], uint32_t c0c1[VW], uint32_t bits[VW])
 {
-    vf mean[3], lo[3], hi[3], cov[6], ax[3], in[2][3], k[16], bk[16], dmin = F(1e30f), dmax = F(-1e30f), err, best;
-    FN(Ends) e; vi q0, q1, flat, sw, eq, idx = {0};
+    vf mean[3], lo[3], hi[3], cov[6], ax[3], in[2][3], k[16], dmin = F(1e30f), dmax = F(-1e30f), err, best;
+    FN(Ends) e; vi q0, q1, flat, sw, eq, idx, now;
     for (int c = 0; c < 3; c++) {
         vf s = px[c][0], a = s, b = s;
         for (int p = 1; p < 16; p++) { s += px[c][p]; a = VMIN(a, px[c][p]); b = VMAX(b, px[c][p]); }
         mean[c] = s * F(1.f / 16); lo[c] = a; hi[c] = b;
     }
     flat = (lo[0] == hi[0]) & (lo[1] == hi[1]) & (lo[2] == hi[2]);
-    if (ALL(flat)) { best = F(0); q0 = q1 = (vi){0}; for (int p = 0; p < 16; p++) bk[p] = F(0); goto done; } /* (black and plain areas: nothing to look for) */
+    if (ALL(flat)) { best = F(0); q0 = q1 = idx = (vi){0}; goto done; } /* (black and plain areas: nothing to look for) */
     for (int i = 0; i < 6; i++) cov[i] = F(0);
     for (int p = 0; p < 16; p++) {
         vf r = px[0][p] - mean[0], g = px[1][p] - mean[1], b = px[2][p] - mean[2];
-        cov[0] += r * r; cov[1] += r * g; cov[2] += r * b; cov[3] += g * g; cov[4] += g * b; cov[5] += b * b;
+        cov[0] = MAD(r, r, cov[0]); cov[1] = MAD(r, g, cov[1]); cov[2] = MAD(r, b, cov[2]); cov[3] = MAD(g, g, cov[3]); cov[4] = MAD(g, b, cov[4]); cov[5] = MAD(b, b, cov[5]);
     }
     for (int c = 0; c < 3; c++) ax[c] = hi[c] - lo[c];
     for (int i = 0; i < 4; i++) {
@@ -77,18 +82,17 @@ static void FN(colour)(const vf px[3][16], uint32_t c0c1[VW], uint32_t bits[VW])
     }
     /* how far the pixels reach along the axis, both ways from the mean */
     for (int p = 0; p < 16; p++) {
-        vf d = (px[0][p] - mean[0]) * ax[0] + (px[1][p] - mean[1]) * ax[1] + (px[2][p] - mean[2]) * ax[2];
+        vf d = MAD(px[2][p], ax[2], MAD(px[1][p], ax[1], px[0][p] * ax[0]));
         dmax = VMAX(dmax, d); dmin = VMIN(dmin, d);
     }
-    { vf n = F(1) / (ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]); dmax *= n; dmin *= n; }
+    { vf n = F(1) / (ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]); vf m = MAD(mean[2], ax[2], MAD(mean[1], ax[1], mean[0] * ax[0])); dmax = (dmax - m) * n; dmin = (dmin - m) * n; }
     for (int c = 0; c < 3; c++) { in[0][c] = mean[c] + ax[c] * dmax; in[1][c] = mean[c] + ax[c] * dmin; }
-    FN(quant)(&e, (const vf (*)[3])in); best = FN(match)(&e, px, bk); q0 = e.q[0]; q1 = e.q[1];
-    for (int p = 0; p < 16; p++) k[p] = bk[p];
+    FN(quant)(&e, (const vf (*)[3])in); best = FN(match)(&e, px, k, &idx); q0 = e.q[0]; q1 = e.q[1];
     for (int it = 0; it < ROUNDS; it++) {
         vf a = F(0), b = F(0), c, A[3] = { F(0), F(0), F(0) }, det; vi ok, m;
         for (int p = 0; p < 16; p++) {
-            vf w = k[p]; b += w; a += w * w;
-            A[0] += w * px[0][p]; A[1] += w * px[1][p]; A[2] += w * px[2][p];
+            vf w = k[p]; b += w; a = MAD(w, w, a);
+            A[0] = MAD(w, px[0][p], A[0]); A[1] = MAD(w, px[1][p], A[1]); A[2] = MAD(w, px[2][p], A[2]);
         }
         b *= F(1.f / 3); a *= F(1.f / 9); c = F(16) - b - b + a; b -= a; /* sums of w*w, w*(1-w) and (1-w)*(1-w) */
         for (int i = 0; i < 3; i++) A[i] *= F(1.f / 3);
@@ -98,9 +102,9 @@ static void FN(colour)(const vf px[3][16], uint32_t c0c1[VW], uint32_t bits[VW])
             in[0][i] = SEL(ok, (c * A[i] - b * B) * det, e.c[0][i]); in[1][i] = SEL(ok, (a * B - b * A[i]) * det, e.c[1][i]);
         }
         { const vi p0 = e.q[0], p1 = e.q[1]; FN(quant)(&e, (const vf (*)[3])in); if (ALL((p0 == e.q[0]) & (p1 == e.q[1]))) break; } /* (the same ends again: it has settled) */
-        err = FN(match)(&e, px, k); m = err < best;
+        err = FN(match)(&e, px, k, &now); m = err < best;
         best = SEL(m, err, best); q0 = SELI(m, e.q[0], q0); q1 = SELI(m, e.q[1], q1);
-        for (int p = 0; p < 16; p++) bk[p] = SEL(m, k[p], bk[p]);
+        idx = SELI(m, now, idx);
     }
     /* soft gradients: steps of 5 and 6 bits are coarser than the block. Its mean, mixed exactly from two end points, often comes closer */
     {
@@ -117,20 +121,17 @@ static void FN(colour)(const vf px[3][16], uint32_t c0c1[VW], uint32_t bits[VW])
                 vi r = (e.q[i] >> 11) & 31, g = (e.q[i] >> 5) & 63, b = e.q[i] & 31;
                 e.c[i][0] = TOF((r << 3) | (r >> 2)); e.c[i][1] = TOF((g << 2) | (g >> 4)); e.c[i][2] = TOF((b << 3) | (b >> 2));
             }
-            err = FN(match)(&e, px, k); m = (err < best) & soft;
+            err = FN(match)(&e, px, k, &now); m = (err < best) & soft;
             best = SEL(m, err, best); q0 = SELI(m, e.q[0], q0); q1 = SELI(m, e.q[1], q1);
-            for (int p = 0; p < 16; p++) bk[p] = SEL(m, k[p], bk[p]);
+            idx = SELI(m, now, idx);
         }
     }
 done:
     /* end 0 has to be the larger number (four colours, no see-through one) */
     sw = q0 < q1; eq = q0 == q1;
     { vi t = SELI(sw, q1, q0); q1 = SELI(sw, q0, q1); q0 = t; }
-    for (int p = 15; p >= 0; p--) { /* thirds 3,0,2,1 are stored as 0,1,2,3 */
-        vi t = TOI(bk[p]); t = SELI(sw, 3 - t, t);
-        t = SELI(t == 3, t - 3, SELI(t == 0, t + 1, SELI(t == 1, t + 2, t)));
-        idx = (idx << 2) | t;
-    }
+    /* thirds 3,0,2,1 are stored as 0,1,2,3; with the ends changed round, each pair (0 and 1, 2 and 3) changes places */
+    idx = ~idx; { const vi lo = (idx >> 1) & 0x55555555; idx = (((idx ^ lo) & 0x55555555) << 1 | lo) ^ (sw & 0x55555555); }
     idx &= ~eq;
     for (int l = 0; l < VW; l++) {
         if (flat[l]) {
@@ -195,13 +196,20 @@ static void FN(yuv_line)(const SwYuv *c, const uint8_t *Y, const uint8_t *const 
         for (int i = 1; i < cw; i++) { v[2 * i] = cv[i]; v[2 * i + 1] = (9 * (cv[i] + cv[i + 1]) - cv[i - 1] - cv[i + 2] + 8) >> 4; }
         }
     } else { u = cu; v = cv; }
-    for (int i = 0; i < w; i += VW) {
-        vi a, b, d, R, G, B, o; vf fy, fu, fv;
-        a = (vi)wasm_i32x4_load16x4(y + i); b = (vi)wasm_i32x4_load16x4(u + i); d = (vi)wasm_i32x4_load16x4(v + i);
-        fy = TOF(a) * F(ys) + F(yo + .5f); fu = TOF(b) - F(co); fv = TOF(d) - F(co);
-#define CLIP(x) VMIN(VMAX(x, F(0)), F(255))
-        R = TOI(CLIP(fy + fv * F(rv))); G = TOI(CLIP(fy - fu * F(gu) - fv * F(gv))); B = TOI(CLIP(fy + fu * F(bu)));
-        o = R | (G << 8) | (B << 16) | (vi)((vi){0} - 16777216);
-        memcpy(dst + i * 4, &o, sizeof(o));
+    { /* eight points at a time, in whole numbers with as many bits behind the point as fit */
+        int k = 0; while (ys * (2 << k) < 16384 && k < 20) k++; const float one = 1 << k;
+#define I16(x) ((int)((x) * one + ((x) < 0 ? -.5f : .5f)))
+#define PAIR(a, b) wasm_i32x4_splat((int)((uint32_t)(I16(a) & 0xffff) | (uint32_t)I16(b) << 16))
+#define ADD(v, x) wasm_i32x4_shr(wasm_i32x4_add(v, x), k)
+        const v128_t cr = PAIR(ys, rv), cb = PAIR(ys, bu), cg = PAIR(ys, -gv), cu2 = wasm_i16x8_splat(I16(-gu));
+        const v128_t r0 = wasm_i32x4_splat(I16(yo + .5f - co * rv)), g0 = wasm_i32x4_splat(I16(yo + .5f + co * (gu + gv))), b0 = wasm_i32x4_splat(I16(yo + .5f - co * bu));
+        for (int i = 0; i < w; i += 8) {
+            const v128_t Yv = wasm_v128_load(y + i), Uv = wasm_v128_load(u + i), Vv = wasm_v128_load(v + i);
+            const v128_t l = wasm_i16x8_shuffle(Yv, Vv, 0, 8, 1, 9, 2, 10, 3, 11), h = wasm_i16x8_shuffle(Yv, Vv, 4, 12, 5, 13, 6, 14, 7, 15), m = wasm_i16x8_shuffle(Yv, Uv, 0, 8, 1, 9, 2, 10, 3, 11), n = wasm_i16x8_shuffle(Yv, Uv, 4, 12, 5, 13, 6, 14, 7, 15);
+            const v128_t R = wasm_i16x8_narrow_i32x4(ADD(wasm_i32x4_dot_i16x8(l, cr), r0), ADD(wasm_i32x4_dot_i16x8(h, cr), r0)), B = wasm_i16x8_narrow_i32x4(ADD(wasm_i32x4_dot_i16x8(m, cb), b0), ADD(wasm_i32x4_dot_i16x8(n, cb), b0));
+            const v128_t G = wasm_i16x8_narrow_i32x4(ADD(wasm_i32x4_add(wasm_i32x4_dot_i16x8(l, cg), wasm_i32x4_extmul_low_i16x8(Uv, cu2)), g0), ADD(wasm_i32x4_add(wasm_i32x4_dot_i16x8(h, cg), wasm_i32x4_extmul_high_i16x8(Uv, cu2)), g0));
+            const v128_t rb = wasm_u8x16_narrow_i16x8(R, B), ga = wasm_v128_or(wasm_u8x16_narrow_i16x8(G, G), wasm_i64x2_make(0, -1)), rg = wasm_i8x16_shuffle(rb, ga, 0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23), ba = wasm_i8x16_shuffle(rb, ga, 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31);
+            wasm_v128_store(dst + i * 4, wasm_i16x8_shuffle(rg, ba, 0, 8, 1, 9, 2, 10, 3, 11)); wasm_v128_store(dst + i * 4 + 16, wasm_i16x8_shuffle(rg, ba, 4, 12, 5, 13, 6, 14, 7, 15));
+        }
     }
 }

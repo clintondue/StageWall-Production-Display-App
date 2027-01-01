@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), own = require('./own.js');
 module.exports = ({ app, ipcMain, prj }) => {
   const SHARED = path.join(app.getPath('userData'), 'converted'), TMP = path.join(app.getPath('userData'), 'convert-in');
   let easy = false;
-  ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; if (v) for (const k of cards) k.gentle(); else own.hold(false); });
+  ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; if (v) for (const k of cards) k.gentle(); else own.hold(false, true); });
   ipcMain.on('conv-hold', (_e, v) => own.hold(!!v && easy));
   const kids = new Map(), cancelled = new Set(), cards = new Set(); let jobs = 0; // a video's sound is read alongside a conversion
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
