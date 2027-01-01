@@ -3,6 +3,7 @@
  * pictures in lines (one after the other, or two fields): vc1_lace.h. shortcut: no pictures of half the size (RESPIC): such a file is refused and goes the old way, when someone has one */
 #include "own.h"
 #include "own_wave.h"
+#include "own_vlc.h"
 #include "vc1_tables.h"
 #include "vc1_lines.h"
 
@@ -20,21 +21,12 @@ static struct {
     int lsz, rsz, top, smooth; uint8_t rawskip, rawtype, rawac, rawover, *skip, *type4, *acp, *over, *cut;
     Cell *cell; Mv *moved; int16_t *res[3];
 } V;
-typedef struct { uint16_t t[4096]; const uint32_t (*c)[2]; int n; } Vlc;
 static Vlc CBPT[5], DCT[4], MVT[4], ACT[8], CBPLT[8], MV2T[8], MV1T[4]; static uint8_t RL[8][186][3], LMAX[8][2][64], RMAX[8][2][64]; static int built;
-static void vlc(Vlc *v, const uint32_t (*c)[2], int n) { v->c = c; v->n = n; for (int i = 0; i < n; i++) if (c[i][1] <= 12) for (int k = 0; k < 1 << (12 - c[i][1]); k++) v->t[(c[i][0] << (12 - c[i][1])) + k] = c[i][1] << 12 | i; }
 static void build(void)
 {
     if (built) return; built = 1; for (int i = 0; i < 5; i++) vlc(CBPT + i, CBPC[i], 64); for (int i = 0; i < 4; i++) { vlc(DCT + i, DCC[i], 120); vlc(MVT + i, MVC[i], 73); vlc(MV1T + i, MVL1[i], 72); } for (int i = 0; i < 8; i++) { vlc(CBPLT + i, CBPL[i], 63); vlc(MV2T + i, MVL2[i], 126); }
     for (int s = 0; s < 8; s++) { int i = 0; vlc(ACT + s, ACC[s], ACN[s]); for (int last = 0; last < 2; last++) for (int run = 0; run < (last ? 44 : 31); run++) { const int n = last ? ACL[s][run] : ACR[s][run]; LMAX[s][last][run] = n; for (int l = 1; l <= n; l++, i++) { RL[s][i][0] = run; RL[s][i][1] = l; RL[s][i][2] = last; RMAX[s][last][l] = run; } } }
 }
-static inline int code(Bits *b, const Vlc *v)
-{
-    int c; fill(b); c = v->t[b->v >> 52]; if (c) { skip(b, c >> 12); return c & 4095; }
-    for (int i = 0; i < v->n; i++) if (v->c[i][1] > 12 && b->v >> (64 - v->c[i][1]) == v->c[i][0]) { skip(b, v->c[i][1]); return i; } b->left = -1; return -1;
-}
-static int few(Bits *b, const uint16_t (*t)[3], int n) { fill(b); for (int i = 0; i < n; i++) if (b->v >> (64 - t[i][1]) == t[i][0]) { skip(b, t[i][1]); return t[i][2]; } b->left = -1; return 0; }
-static int zeros(Bits *b, int most) { int n = 0; while (n < most && !get(b, 1)) n++; return n; } /* how many 0 come before a 1 */
 static int ones(Bits *b, int most) { int n = 0; while (n < most && get(b, 1)) n++; return n; }
 static inline int clip(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 static inline int far(int v) { return v < 0 ? -v : v; }
