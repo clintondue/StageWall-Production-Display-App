@@ -10,7 +10,7 @@ const HTTP_PORT = +process.env.STAGEWALL_TEST_HTTP_PORT || 47810, BEACON_PORT = 
 
 const { pipeline } = require('stream'), PAIR = require('./pair.js'), GET = require('./transfer.js');
 // what another computer reports goes into Production's windows: numbers become numbers, and text can't hold markup
-const NUM = new Set(['width', 'height', 'hz', 'rates', 'bpc', 'scale', 'lw', 'lh', 'fps', 'drop', 'err', 'vol', 'tvol', 'num', 'temp', 'load', 'adelay', 'lvl', 'bo', 'rev', 'files', 'done', 'bytes', 'total', 'speed', 'unused', 'n', 'free', 'size', 'cores', 'ram', 'T', 'vT', 'vD', 'need', 'ok', 'req', 'deleted']);
+const NUM = new Set(['width', 'height', 'hz', 'rates', 'bpc', 'scale', 'lw', 'lh', 'fps', 'drop', 'err', 'vol', 'tvol', 'num', 'temp', 'load', 'adelay', 'lvl', 'bo', 'rev', 'files', 'done', 'bytes', 'total', 'speed', 'unused', 'n', 'free', 'size', 'cores', 'ram', 'T', 'vT', 'vD', 'need', 'ph', 'ok', 'req', 'deleted']);
 function plain(v, k, deep = 0) {
   if (typeof v === 'string') { if (NUM.has(k)) return isFinite(parseFloat(v)) ? parseFloat(v) : null; return v.replace(/[<>"`]/g, '').slice(0, 2000); }
   if (deep > 8 || v === undefined || typeof v === 'function') return null;

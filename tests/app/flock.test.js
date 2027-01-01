@@ -1,0 +1,17 @@
+// Same video frame on every display computer. Needs Linux with Xvfb, openbox and ELECTRON
+const { ok, done } = require('../lib'), H = require('./harness'), { inside, until, wait } = H, PROD = 9574, DISP = 9575;
+(async () => {
+  await H.screen(); H.launch(H.assemble('disp', 'disp'), DISP); await wait(3000); H.launch(H.assemble('prod'), PROD); await H.ready(PROD); await wait(1500);
+  // three computers with clocks up to 2 ms apart, whose refreshes fall together: the moment that each reckons with, between 4 ms before and 3 ms after the refresh
+  const r = await inside(PROD, `const was=[playing,NET.clock,NET.clockRx,NET.free];playing=true;NET.free=false;NET.clockRx=Date.now()+1e6;const A=1.8e12;NET.clock={playing:true,active:state.active,T:3,at:A+4.3};let bad=0,steps=new Set(),plain=0;
+    for(const P of [1000/60,1000/50,1000/59.94])for(const p of [0,.4,7,P-.2]){Object.assign(FL,{on:true,P,p});let last=null;for(let k=1;k<400;k++){const V=Math.ceil(A/P)*P+p+k*P,L=[-2,0,1.7].flatMap(e=>[-4,-1,0,3].map(d=>flAt(V+e+d)));if(Math.max(...L)-Math.min(...L)>1e-6)bad++;const f=t=>Math.floor(t*25);if(new Set([-2,1.7].map(e=>f(3+(V+e-A-4.3)/1000))).size>1)plain++;if(last!=null&&Math.abs(L[0]-last-P/1000)>1e-6)bad++;last=L[0]}}
+    Object.assign(FL,{on:false,P:0,p:null});[playing,NET.clock,NET.clockRx,NET.free]=was;return [bad,plain]`);
+  ok(`the same moment on all of them, in every refresh (by their own clocks they would differ in ${r[1]} of 4788)`, r[0] === 0 && r[1] > 50, r);
+  ok('apart is seen', /in step.*\|.*need sync cards.*\|Not every/.test(await inside(PROD, "const P=1000/srGet(),was=NET.players,say=(...h)=>{NET.players=h.map((ph,i)=>({id:'t'+i,online:true,status:{ph}}));h.forEach((_,i)=>OUT.devs['t'+i]={kind:'remote',player:'t'+i});const s=flSay(flState());h.forEach((_,i)=>delete OUT.devs['t'+i]);return s};try{return [say(.2,P-.3,.1),say(1,8),say(1,null)].join('|')}finally{NET.players=was}")));
+  await inside(PROD, "try{localStorage.setItem('stagewall-welcomed','1')}catch(e){}document.getElementById('welcome')?.close();demoOpen();return 1"); await until(() => inside(PROD, "return PRJ&&PRJ.name==='StageWall Demo'"));
+  await until(() => inside(PROD, 'return netPlayersOnline().length===1&&!!NET.rev&&netPlayersOnline()[0].status.rev===NET.rev'), 40000);
+  await inside(PROD, "const p=netPlayersOnline()[0],o=state.ao.screens[0];OUT.devs[o.id]={kind:'remote',player:p.id,display:String(p.status.displays[0].id)};outSaveDevs();T=0;if(!playing)document.getElementById('b-play').click();netState();return 1");
+  await until(() => inside(DISP, 'return netLed()&&playing&&[...HAP.players].some(P=>P.playing)'), 20000); await wait(3000); const look = () => inside(DISP, "const P=[...HAP.players].find(P=>P.playing),d0=P.dropped,n0=P.total;let back=0,last=P.shown,off=0;for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,25));const n=P.info.n;if((P.shown-last+n)%n>n/2)back++;last=P.shown;off=Math.max(off,Math.abs(P.v.currentTime-vt(P.v,T)))}return {back,frames:P.total-n0,dropped:P.dropped-d0,off,fl:{...FL}}");
+  const a = await look(); await inside(PROD, "localStorage.setItem('ledviz-flock','1');return 1"); await wait(2500); const b = await look();
+  ok('a display computer hears of it', b.fl.on && Math.abs(b.fl.P - 1000 / 60) < .01, b.fl); ok('its video never steps back, and plays as well as before', !b.back && b.frames >= a.frames * .8, [a, b]);
+  H.quit(); done('same frame'); })().catch((e) => { console.log('FAIL', e.stack); H.quit(); process.exit(1); });
