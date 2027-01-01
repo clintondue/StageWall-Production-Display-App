@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-JRk0zRFURKeKPeXjpiHrJsw8WoNYzZAAFsibZO8zTGQ='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-061nqiQUGvrdkN13xwVgWCnCk1q6B6FtBwja0ICx3Bk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -124,6 +124,8 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}label.c
   #vp{position:absolute;inset:0}
   #vp canvas{display:block;width:100%;height:100%;touch-action:none}
   #msgs{position:absolute;left:12px;right:12px;top:10px;z-index:57;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+  /* the number of display computers on the Screen Deck button */
+  #b-net .cnt{display:inline-block;min-width:16px;padding:0 4px;margin-left:6px;border-radius:8px;background:#21c7a8;color:#06231d;font-size:11px;font-weight:700;line-height:16px}#b-net .cnt.bad{background:#e5484d;color:#fff}
   /* beside Screen Deck and Prepare Show, not over them */
   @media(min-width:901px){body:has(#netp:not([hidden]),#ps-dlg[open]) #msgs{right:206px}body.no-r:has(#netp:not([hidden]),#ps-dlg[open]) #msgs{right:506px}}
   #msgs>*{max-width:min(620px,100%)}
@@ -6417,8 +6419,7 @@ function netBuildPanel(){
 #netp button{min-height:28px;padding:0 9px;font-size:12.5px}
 #netp .note{font-size:12px;color:var(--mu);margin:6px 0}#netp .err{color:#ff8fab;font-size:12px;margin:6px 0}
 .ndot{width:9px;height:9px;border-radius:50%;background:#59606f;display:inline-block;flex:none}.ndot.on{background:#21c7a8}.ndot.warn{background:#ffb23f}
-#netp .pc.bad{border-color:#e5484d}#b-net .cnt.bad{background:#e5484d;color:#fff}
-#b-net .cnt{display:inline-block;min-width:16px;padding:0 4px;margin-left:6px;border-radius:8px;background:#21c7a8;color:#06231d;font-size:11px;font-weight:700;line-height:16px}`;
+#netp .pc.bad{border-color:#e5484d}`;
   document.head.appendChild(st);
   const d=document.createElement('div');d.id='netp';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Screen Deck');document.body.appendChild(d);
   d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;

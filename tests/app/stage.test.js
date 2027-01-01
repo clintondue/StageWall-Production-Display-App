@@ -9,6 +9,7 @@ const OUT = path.join(os.tmpdir(), 'stagewall-report-test-' + process.pid + '.pd
     state.screens.push(mk({name:'S5',type:'curve',pw:6,ph:2,x:0,y:8,z:-3,curveMode:'multi',curves:[{p:2,a:20},{p:4,a:0}]}));state.sel=state.screens[0].id;renderAll();commit();if(!state.scenarios[1])document.getElementById('sc-add').click();
     window.B=(i,o)=>document.querySelectorAll('#list button')[i].dispatchEvent(new MouseEvent('click',{bubbles:true,...o}));window.N=()=>selSet().map(s=>s.name).join();window.K=(k,o)=>document.body.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,...o}));
     window.M=a=>document.querySelector('[data-mb="'+a+'"]').click();return 1`);
+  ok('the number of display computers is a badge before Screen Deck was ever opened', await I("const b=document.getElementById('b-net'),h=b.hidden,t=b.innerHTML;b.hidden=false;b.innerHTML='Screen Deck<span class=\"cnt\">1</span>';const s=getComputedStyle(b.querySelector('.cnt')),r=[!document.getElementById('netp'),s.marginLeft,s.backgroundColor].join();b.innerHTML=t;b.hidden=h;return r") === 'true,6px,rgb(33, 199, 168)');
   ok('Ctrl adds and takes out', await I("B(0);B(2,{ctrlKey:true});B(1,{ctrlKey:true});const a=N();B(2,{ctrlKey:true});return a+'|'+N()+'|'+cur().name") === 'S1,S2,S3|S1,S2|S2');
   ok('Shift takes all in between', await I("B(0);B(2,{shiftKey:true});return N()+'|'+cur().name") === 'S1,S2,S3|S1');
   ok('Select several needs no key', await I("B(0);const b=document.getElementById('b-many');b.click();B(1);B(3);const a=N();b.click();return a+'|'+N()") === 'S1,S2,S4|S4');
