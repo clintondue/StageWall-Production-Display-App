@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-k6k5K2uJ5rnk+1rOq40qIblRc2713HLUVTim0fFuXGA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-xvtSV98c3GO7p4NiDeUURUqDaH8vc3/AJ9Yl1LxMiYE='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -647,7 +647,7 @@ const box=new ASH.BoxHelper(undefined,0x4f7bff);box.visible=false;scene.add(box)
 const tc=new ASH.TransformControls(camera,renderer.domElement);tc.setSize(.8);scene.add(tc);
 tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;msGrab(e.value);if(!e.value)commit()});
 tc.addEventListener('objectChange',()=>{
-  const o=tc.object;
+  const o=tc.object;if(o&&o===mapG){mapDragged(o);return}
   const md=o&&modelById(o.userData.model);
   if(md){md.x=+o.position.x.toFixed(3);md.y=+o.position.y.toFixed(3);md.z=+o.position.z.toFixed(3);md.rx=+deg(o.rotation.x).toFixed(1);md.ry=+deg(o.rotation.y).toFixed(1);md.rz=+deg(o.rotation.z).toFixed(1);box.setFromObject(o);for(const k of ['x','y','z','rx','ry','rz']){const el=$('pm-'+k);if(el&&document.activeElement!==el)el.value=md[k]}return}
   const s=o&&byId(o.userData.id);if(!s)return;
@@ -670,8 +670,8 @@ function syncScreens(){
     const a=atlas.get(s.id);u.rect.value.set(a.x/AW,a.y/AH,a.w/AW,a.h/AH);u.res.value.set(resW(s),resH(s));u.panels.value.set(s.pw,s.ph);
     u.bright.value=1;u.led.value=state.led?1:0;
   }
-  const m=meshes.get(state.sel)||modelById(state.sel)?.pivot;
-  if(m&&m.visible){if(tc.object!==m)tc.attach(m);box.setFromObject(m);box.visible=true}else{tc.detach();box.visible=false}
+  const pr=mapShow(),m=meshes.get(state.sel)||modelById(state.sel)?.pivot||pr;
+  if(m&&m.visible){if(tc.object!==m)tc.attach(m);if(m!==pr)box.setFromObject(m);box.visible=m!==pr}else{tc.detach();box.visible=false}
   msFrames();
   dirty=true;
   people.visible=state.people;
@@ -1029,7 +1029,7 @@ function dxNeed(){
   const O=new Map();if(!state||!state.ao||!adv()||!OUT.wins.size||prev)return DX.cuts&&prev?DX.cuts:O;
   const CL=aoCL||aoCompLayout(),full=new Set(),spots=[],C=state.comp,all={x:0,y:0,w:C.w,h:C.h};
   if(state.content==='media'&&dxP(media))full.add(dxP(media).gid);
-  for(const s of state.screens)for(const l of s.layers||[])if(l.src==='media'){const P=dxP(screenMedia.get(lkey(s,l))?.el),b=CL.boxes.get(s.id),q=P&&b&&mapDx(s,l,b);if(q)q.forEach((v,i)=>spots.push([P,v.at,v.clip,s.id+'#'+l.id+'.'+i]));else if(P)full.add(P.gid)}
+  for(const s of state.screens)for(const l of s.layers||[])if(l.src==='media'){const P=dxP(screenMedia.get(lkey(s,l))?.el),b=CL.boxes.get(s.id),q=P&&b&&mapDx(s,l,b);if(q)q.forEach((v,i)=>spots.push([P,v.at,v.clip,s.id+'#'+l.id+(l.map.type==='parallel'?'':'.'+i)]));else if(P)full.add(P.gid)}
   for(const s of state.screens){const P=s.src==='media'&&dxP(screenMedia.get(mk2(s.id))?.el),b=CL.boxes.get(s.id);if(P&&b)spots.push([P,dxFit(P,b,s.fit),b,s.id])}
   for(const [P,f,b,key] of spots){if(full.has(P.gid)||P.w*P.h<2e5)continue;
     const A=(O.get(P.gid)||[P])[1]||[];O.set(P.gid,[P,A]);
@@ -1087,7 +1087,8 @@ const dxKeySrc=(src,el)=>src==='media'?dxKeyEl(el):src==='live'?'l'+(++DX.ver):D
 function dxLook(s,b){
   const base=s.src?s.src+dxKeySrc(s.src,s.src==='media'?screenMedia.get(mk2(s.id))?.el:null):'show'+dxKeySrc(state.content,media),L=[];
   const one=l=>{const o=lyPose(s,l,T),el=l.src==='media'?screenMedia.get(lkey(s,l))?.el:null,f=l.pages?slFades.get(lkey(s,l).split('@')[0]):null,fading=f&&(performance.now()-f.t)/f.d<1.1;
-    return [l.id,l.src==='deck'?'d'+(++DX.ver):fading?'f'+(++DX.ver):dxKeySrc(l.src,el),o.x,o.y,o.w,o.h,o.op,o.r,lyFade(l,T).toFixed(4)].join('|')};
+    const mk=l.map?JSON.stringify([l.map,l.fr,l.map.type==='parallel'&&meshes.get(s.id)?.matrixWorld.elements]):'';
+    return [l.id,mk,l.src==='deck'?'d'+(++DX.ver):fading?'f'+(++DX.ver):dxKeySrc(l.src,el),o.x,o.y,o.w,o.h,o.op,o.r,lyFade(l,T).toFixed(4)].join('|')};
   for(const l of s.layers||[]){if(l.hide||!lyIn(l,T)||lyMatte(s,l))continue;const o=lyPose(s,l,T),m=l.mask==='layer'?s.layers.find(x=>x.id===l.mlay&&!x.hide):null,kx=b.w/resW(s),ky=b.h/resH(s);
     const a=o.r*Math.PI/180,c=Math.abs(Math.cos(a)),n=Math.abs(Math.sin(a)),w=o.w*c+o.h*n,h=o.w*n+o.h*c;L.push({id:l.id,k:one(l)+(m?'/'+one(m)+lyIn(m,T):''),r:{x:b.x+(o.x+o.w/2-w/2)*kx-3,y:b.y+(o.y+o.h/2-h/2)*ky-3,w:w*kx+6,h:h*ky+6}})}
   return {base,L}}
@@ -1208,6 +1209,7 @@ function renderProps(){
   if(s&&s.src==='crawl'&&s.text==null)s.text=state.text||'Live tonight';
   if(inspAudio&&auOf(inspAudio)){renderAudioProps(R);return}
   if(md){renderModelProps(md,R);return}
+  const pr=mapSel();if(pr){mapProps(pr,R);return}
   if(selSet().length>1){renderMulti(selSet(),R);return}
   if(!s){R.innerHTML=state.screens.length?'<p class="hint">Select a screen on the stage or in the list to edit it.</p>':'<p class="hint">The stage is empty. Start with a flat LED screen, or pick another kind under Add a screen.</p><button class="on" style="width:100%">Add your first screen</button>';
     if(!state.screens.length)R.querySelector('button').onclick=()=>document.querySelector('[data-add=flat]').click();return}
@@ -1571,7 +1573,7 @@ function msFrames(){const S=selSet(),L=S.length>1?S.filter(s=>s.id!==state.sel):
 /* ---------- Stage report ----------
    What a client or a rigging crew needs, as a PDF: pictures of the stage, every screen's size, pixels, place, weight and power, and the pixel maps. */
 function stageShot(){
-  const c=renderer.domElement,P=camera.position.clone(),Q=camera.quaternion.clone(),hid=[tc,box,...msB].map(o=>[o,o.visible]);if(!c.width||!c.height)return '';
+  const c=renderer.domElement,P=camera.position.clone(),Q=camera.quaternion.clone(),hid=[tc,box,mapG,...msB].map(o=>[o,o.visible]);if(!c.width||!c.height)return '';
   try{hid.forEach(([o])=>{o.visible=false});drawContent();const v=viewOf(new ASH.Vector3(...CAMS.wide));camera.position.copy(v.p);camera.lookAt(v.t);camera.updateMatrixWorld(true);renderer.render(scene,camera);return c.toDataURL('image/jpeg',.88)
   }finally{camera.position.copy(P);camera.quaternion.copy(Q);camera.updateMatrixWorld(true);hid.forEach(([o,v])=>{o.visible=v});dirty=true}}
 // a drawing to scale, on a grid in metres. h, v: the axes across and up the page; the numbers are those in the tables
@@ -1949,9 +1951,9 @@ renderer.domElement.addEventListener('pointerup',e=>{
   if(!down)return;const d=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;
   if(d>4||tc.dragging||tc.axis)return;
   const r=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
-  ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([...meshes.values(),...models.map(m=>m.pivot)].filter(m=>m.visible),true)[0];
-  let o=hit&&hit.object;while(o&&!o.userData.id&&!o.userData.model)o=o.parent;
-  const id=o?(o.userData.id||o.userData.model):null,how=selHow(e)&&'add';
+  ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([...meshes.values(),...models.map(m=>m.pivot),mapG].filter(m=>m.visible),true)[0];
+  let o=hit&&hit.object;while(o&&!o.userData.id&&!o.userData.model&&!o.userData.map)o=o.parent;
+  const id=o?(o.userData.id||o.userData.model||o.userData.map):null,how=selHow(e)&&'add';
   if(how&&!id)return;select(id,how);
 });
 
@@ -3345,7 +3347,7 @@ addEventListener('pointerdown',e=>{if(v3m&&!v3m.contains(e.target))v3Close()},tr
    clip) shows in x… on the screen, in its pixels; r quarter turns, fh / fv flipped, lk both the same size. The last one is on top. */
 const mapOf=id=>state.screens.flatMap(s=>(s.layers||[]).filter(l=>l.map&&l.map.id===id).map(l=>[s,l]));
 const mapEl=([s,l])=>screenMedia.get(lkey(s,l))?.el;
-const mapTypes={direct:['Direct','Each screen shows the whole clip'],feed:['Feed','Cut one clip into parts and place them on the screens']};
+const mapTypes={direct:['Direct','Each screen shows the whole clip'],feed:['Feed','Cut one clip into parts and place them on the screens'],parallel:['Parallel','Send one clip straight onto the stage, across gaps and angles']};
 function mapList(){const M=new Map();for(const s of state.screens)for(const l of s.layers||[])if(l.map&&mapTypes[l.map.type]&&!M.has(l.map.id))M.set(l.map.id,l);return [...M.values()]}
 function mapFeed(s,l,b){
   const m=l.map,el=mapEl([s,l]),kx=b.w/resW(s),ky=b.h/resH(s);if(!el||!(m.w>0&&m.h>0))return;
@@ -3359,6 +3361,10 @@ function mapDx(s,l,b){
   const el=mapEl([s,l]);if(!el)return [];const P=dxP(el);if(!P||!P.tex||!P.tex.every(t=>t.fmt===0xB||t.fmt===0xF))return null; // (only clips without transparency)
   if(m.type==='direct'){const at=dxFit(P,b,l.fit||'contain'),clip=dxHit(at,b);return clip?[{P,at,clip}]:[]}
   if(!(m.w>0&&m.h>0))return [];const f=dxFit(P,{x:0,y:0,w:m.w,h:m.h},l.fit||'contain'),kx=b.w/resW(s),ky=b.h/resH(s),R=[];
+  if(m.type==='parallel'){ // straight on, or turned only left and right: the picture stays upright on the screen
+    for(const {m:[a,c,d,e,X,Y],clip:z} of mapStrips(s,l,b)){if(!(a>0&&e>0)||Math.abs(c)*m.w>.3||Math.abs(d)*m.h>.3)return null;
+      const at={x:a*f.x+X,y:e*f.y+Y,w:a*f.w,h:e*f.h};let clip=dxHit(z,at);clip=clip&&dxHit(clip,{x:X,y:Y,w:a*m.w,h:e*m.h});if(clip)R.push({P,at,clip})}
+    return R}
   for(const q of l.fr||[]){if(!(q.iw>0&&q.ih>0&&q.w>0&&q.h>0))continue;if(q.r||q.fh||q.fv)return null;const X=b.x+q.x*kx,Y=b.y+q.y*ky,W=q.w*kx,H=q.h*ky,x=W/q.iw,y=H/q.ih;
     const at={x:X+(f.x-q.ix)*x,y:Y+(f.y-q.iy)*y,w:f.w*x,h:f.h*y};let clip=dxHit({x:X,y:Y,w:W,h:H},b);clip=clip&&dxHit(clip,at);if(clip)R.push({P,at,clip})}
   return R}
@@ -3377,22 +3383,24 @@ function mapLay(L,m){
 function mapReady(id){
   const L=mapOf(id);if(!L.length)return false;const el=mapEl(L[0]),w=el&&(el.videoWidth||el.naturalWidth),h=el&&(el.videoHeight||el.naturalHeight),m=L[0][1].map;
   if(!m.w){if(!w||!h)return false;for(const [,l] of L)l.map={...l.map,w,h}}
+  if(m.type==='parallel'){if(!m.pw){mapPut(id,{prx:L.every(([s])=>aoIsFlat(s))?(L[0][0].rx>0?90:-90):0,pry:0,prz:0,pw:1});mapAim(id);commit(true)}return true}
   const N=L.filter(([,l])=>!l.fr);if(N.length){mapLay(N,L[0][1].map);lyDirty();commit(true)}return true}
 function mapWait(id){
-  const t0=Date.now();let said=false;const t=setInterval(()=>{if(!mapOf(id).length){clearInterval(t);return}if(mapReady(id)){clearInterval(t);fmOpen(id);return}
-    if(!said&&Date.now()-t0>3000){said=true;toast('The Feed window opens when the clip is ready.')}},200)}
+  const t0=Date.now();let said=false;const t=setInterval(()=>{if(!mapOf(id).length){clearInterval(t);return}if(mapReady(id)){clearInterval(t);mapEdit(id);return}
+    if(!said&&Date.now()-t0>3000){said=true;toast('The mapping opens when the clip is ready.')}},200)}
+const mapEdit=id=>{if(mapOf(id)[0]?.[1].map.type==='feed')fmOpen(id);else select(id)};
 function mapAdd(s,l,e){s.layers=Array.isArray(s.layers)?s.layers:[];let n=1;while(s.layers.some(x=>x.id==='L'+n))n++;l.id='L'+n;s.layers.push(l);screenMedia.set(lkey(s,l),e);return l}
 function mapDone(){if(FM.win&&FM.id)mapReady(FM.id);syncVideos();lyDirty();renderProps();renderTracks();commit()}
 function mapMake(type,file,ids){
   const id=aid('m'),e={el:mediaEl(file),name:file.name};
   for(const s of state.screens)if(ids.includes(s.id))mapAdd(s,{src:'media',fit:'cover',name:mapTypes[type][0]+' · '+file.name.replace(/\.[^.]+$/,'').slice(0,40),map:{id,type}},e);
-  mapDone();audioFromVideo(file,e);if(type==='feed')mapWait(id);return id}
+  mapDone();audioFromVideo(file,e);if(type!=='direct')mapWait(id);return id}
 // which screens it is on
 function mapScreens(id,ids){
   const L=mapOf(id);if(!L.length)return;const [s0,l0]=L[0],e=screenMedia.get(lkey(s0,l0));
   for(const s of state.screens)if(ids.includes(s.id)&&!L.some(([q])=>q===s)){const l=JSON.parse(JSON.stringify(l0));delete l.fr;mapAdd(s,l,e)}
   for(const [s,l] of L)if(!ids.includes(s.id))lyDelete(s,l);
-  if(l0.map.type==='feed')mapReady(id);mapDone()}
+  if(l0.map.type!=='direct')mapReady(id);mapDone();mapShow()}
 function mapClip(id,file){
   const e={el:mediaEl(file),name:file.name},L=mapOf(id);for(const [s,l] of L){dropLayerMedia(s,l);l.name=mapTypes[l.map.type][0]+' · '+file.name.replace(/\.[^.]+$/,'').slice(0,40);screenMedia.set(lkey(s,l),e)}
   mapDone();audioFromVideo(file,e)}
@@ -3412,12 +3420,60 @@ function mapDlg({type,file,ids,id}){
   d.innerHTML=`<form method="dialog"><h2>${mapTypes[type][0]} mapping</h2><p class="hint" style="margin:0 0 10px;overflow-wrap:anywhere">${esc(file?file.name:screenMedia.get(lkey(...L[0]))?.name||'No clip')}</p>
   <div style="max-height:min(320px,45vh);overflow:auto;border:1px solid var(--ln);border-radius:8px;padding:6px 12px">${state.screens.map(s=>`<label class="chk" style="display:flex;gap:8px;min-height:32px;align-items:center"><input type="checkbox" value="${esc(s.id)}"${ids.includes(s.id)?' checked':''}>${esc(s.name)} <span class="hint">${resW(s)}×${resH(s)}</span></label>`).join('')}</div>
   <div class="hint" role="alert" id="mapd-msg" style="min-height:20px;margin-top:8px;font-size:13px"></div>
-  <div class="row"><button type="submit" class="on">${id?'Save':'Create'}</button>${id?`${type==='feed'?'<button type="button" data-a="edit">Edit rectangles…</button>':''}<button type="button" data-a="clip">Replace clip…</button><button type="button" data-a="del" class="danger">Remove</button>`:'<button type="button" data-a="all">Select all</button>'}<button type="button" data-a="x">Cancel</button></div></form>`;
+  <div class="row"><button type="submit" class="on">${id?'Save':'Create'}</button>${id?`${type==='direct'?'':`<button type="button" data-a="edit">${type==='feed'?'Edit rectangles…':'Move the frame'}</button>`}<button type="button" data-a="clip">Replace clip…</button><button type="button" data-a="del" class="danger">Remove</button>`:'<button type="button" data-a="all">Select all</button>'}<button type="button" data-a="x">Cancel</button></div></form>`;
   document.body.appendChild(d);const close=()=>{d.close();d.remove()},on=()=>[...d.querySelectorAll('input:checked')].map(i=>i.value);d.addEventListener('close',()=>d.remove());
   d.querySelector('form').onsubmit=e=>{e.preventDefault();const S=on();if(!S.length){d.querySelector('#mapd-msg').textContent='Tick at least one screen.';return}close();if(id)mapScreens(id,S);else mapMake(type,file,S)};
   d.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;if(a==='all'){d.querySelectorAll('input').forEach(i=>i.checked=true);return}close();
-    if(a==='edit')mapReady(id)?fmOpen(id):mapWait(id);else if(a==='clip')mapPick(f=>mapClip(id,f));else if(a==='del'){for(const [s,l] of mapOf(id))lyDelete(s,l);mapDone();toast('Mapping removed. Undo brings it back.')}};
+    if(a==='edit')mapReady(id)?mapEdit(id):mapWait(id);else if(a==='clip')mapPick(f=>mapClip(id,f));else if(a==='del'){for(const [s,l] of mapOf(id))lyDelete(s,l);mapDone();if(state.sel===id)select(null);toast('Mapping removed. Undo brings it back.')}};
   d.showModal()}
+
+/* ---------- Parallel: one clip sent straight onto the stage ----------
+   l.map also has the frame the clip is sent from: px,py,pz its middle and prx,pry,prz its rotation (as a screen's), pw its width in metres; its
+   height follows the clip. It sends along its own -z, and the picture keeps its size however far it goes. Each screen, or each strip of a
+   curved one, is flat, so what lands on it is the clip moved by one affine matrix. */
+const mapT=new ASH.Object3D();mapT.rotation.order='YXZ';
+function mapFrom(m){mapT.position.set(+m.px||0,+m.py||0,+m.pz||0);mapT.rotation.set(rad(+m.prx||0),rad(+m.pry||0),rad(+m.prz||0));mapT.updateMatrixWorld(true);return mapT.matrixWorld.clone()}
+// [{m, clip}]: m takes the clip's canvas to the place in b where it lands, clip is the strip it lands on
+function mapStrips(s,l,b){
+  const m=l.map,mesh=meshes.get(s.id);if(!mesh||!(m.w>0&&m.h>0&&m.pw>0))return [];mesh.updateMatrixWorld(true);
+  const M=mapFrom(m).invert().multiply(mesh.matrixWorld),p=mesh.geometry.attributes.position,n=p.count/2-1,ph=m.pw*m.h/m.w,v=new ASH.Vector3(),R=[];
+  const at=i=>{v.fromBufferAttribute(p,i).applyMatrix4(M);return [(v.x/m.pw+.5)*m.w,(.5-v.y/ph)*m.h]};
+  for(let i=0;i<n;i++){const x=b.x+b.w*i/n,w=b.w/n,A=aff([at(i),at(i+1),at(i+n+1)],[[x,b.y],[x+w,b.y],[x,b.y+b.h]]);if(A&&A.every(isFinite))R.push({m:A,clip:{x,y:b.y,w,h:b.h}})}
+  return R}
+function mapParallel(s,l,b){
+  const m=l.map,el=mapEl([s,l]);if(!el)return;
+  for(const {m:A,clip:c} of mapStrips(s,l,b)){cx.save();cx.beginPath();cx.rect(c.x,c.y,Math.min(c.w+1,b.x+b.w-c.x),c.h);cx.clip(); // (a little over the next strip, so no line shows between them)
+    cx.transform(...A);cx.beginPath();cx.rect(0,0,m.w,m.h);cx.clip();FX.media(0,0,m.w,m.h,T,el,l.fit);cx.restore()}}
+// a frame that covers all its screens, in front of them; it keeps the way it is turned
+function mapAim(id){
+  const L=mapOf(id).filter(([s])=>meshes.has(s.id)),m=L[0]&&L[0][1].map;if(!m||!m.w)return;
+  const I=mapFrom({...m,px:0,py:0,pz:0}),back=I.clone().invert(),B=new ASH.Box3(),v=new ASH.Vector3();
+  for(const [s] of L){const q=meshes.get(s.id),p=q.geometry.attributes.position;q.updateMatrixWorld(true);for(let i=0;i<p.count;i++)B.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(q.matrixWorld).applyMatrix4(back))}
+  const c=v.set((B.min.x+B.max.x)/2,(B.min.y+B.max.y)/2,B.max.z+1.5).applyMatrix4(I),n=x=>+x.toFixed(3);
+  mapPut(id,{px:n(c.x),py:n(c.y),pz:n(c.z),pw:n(Math.max(.1,B.max.x-B.min.x,(B.max.y-B.min.y)*m.w/m.h))})}
+function mapPut(id,o){for(const [,l] of mapOf(id))l.map={...l.map,...o};lyDirty();mapShow();lySend()}
+// the frame of the chosen Parallel mapping in the 3D view: its edges, the way it sends, and lines from its corners
+const mapSel=()=>{const L=state?mapOf(state.sel):[];return L.length&&L[0][1].map.type==='parallel'&&L[0][1].map.pw?L[0][1]:null};
+const mapG=new ASH.Group();mapG.rotation.order='YXZ';mapG.visible=false;scene.add(mapG);
+{const g=new ASH.BoxGeometry(1,1,1),teal=new ASH.FlatMaterial(0x21c7a8),ray=new ASH.FlatMaterial(0x21c7a8,.45),way=new ASH.FlatMaterial(0xffd166);for(const m of [teal,teal,teal,teal,ray,ray,ray,ray,way,way])mapG.add(new ASH.Mesh(g,m))}
+function mapShow(){
+  const l=mapSel();mapG.visible=!!l;if(!l)return null;const m=l.map,W=m.pw,H=m.pw*m.h/m.w,t=Math.max(.03,W*.005);mapG.userData.map=m.id;
+  mapG.position.set(m.px,m.py,m.pz);mapG.rotation.set(rad(m.prx),rad(m.pry),rad(m.prz));mapG.updateMatrixWorld(true);
+  const I=mapG.matrixWorld.clone().invert(),v=new ASH.Vector3();let far=1;for(const [s] of mapOf(m.id)){const q=meshes.get(s.id);if(!q)continue;q.updateMatrixWorld(true);const p=q.geometry.attributes.position;for(let i=0;i<p.count;i++)far=Math.max(far,-v.fromBufferAttribute(p,i).applyMatrix4(q.matrixWorld).applyMatrix4(I).z)}
+  const put=(i,x,y,z,a,b,c)=>{const q=mapG.children[i];q.position.set(x,y,z);q.scale.set(a,b,c)};
+  put(0,0,H/2,0,W+t,t,t);put(1,0,-H/2,0,W+t,t,t);put(2,-W/2,0,0,t,H,t);put(3,W/2,0,0,t,H,t);
+  [[-1,1],[1,1],[1,-1],[-1,-1]].forEach(([x,y],i)=>put(4+i,x*W/2,y*H/2,-far/2,t/3,t/3,far));const k=Math.min(1.2,far*.6);put(8,0,0,-k/2,t*1.2,t*1.2,k);put(9,0,0,-k,t*4,t*4,t*4);return mapG}
+function mapDragged(o){const d=x=>+x.toFixed(3),g=x=>+deg(x).toFixed(1);mapPut(o.userData.map,{px:d(o.position.x),py:d(o.position.y),pz:d(o.position.z),prx:g(o.rotation.x),pry:g(o.rotation.y),prz:g(o.rotation.z)});mapFill()}
+function mapFill(){const l=mapSel();if(!l)return;const m=l.map;for(const e of $('props').querySelectorAll('[data-pp]'))if(e!==document.activeElement)e.value=m[e.dataset.pp];const h=$('pp-h');if(h)h.textContent=(m.pw*m.h/m.w).toFixed(2)+' m'}
+function mapProps(l,R){
+  const N=(k,t,st=.1,ex='')=>`<label>${t}<input data-pp="${k}" type="number" step="${st}" ${ex}></label>`,id=l.map.id;
+  R.innerHTML=`<p style="margin:0 0 4px;font-weight:600;overflow-wrap:anywhere">${esc(l.name||'Parallel')}</p><p class="hint" style="margin:0 0 8px">${esc(mapOf(id).map(([s])=>s.name).join(', '))}</p>
+  <h3>Frame, metres</h3><div class="g2">${N('pw','Width',.1,'min=0.1')}<label>Height<output id="pp-h" style="min-height:34px;display:flex;align-items:center"></output></label></div>
+  <h3>Position, metres</h3><div class="g3">${N('px','X')}${N('py','Y')}${N('pz','Z')}</div><h3>Aim, degrees</h3><div class="g3">${N('prx','Tilt',1)}${N('pry','Yaw',1)}${N('prz','Roll',1)}</div>
+  <div class="row"><button data-pa="fit" title="Cover all its screens, turned as it is">Fit to screens</button><button data-pa="front" title="Send it straight to the back, and cover all its screens">From the front</button><button data-pa="top" title="Send it straight down, for floors">From above</button></div>
+  <div class="row"><button data-pa="dlg">Screens and clip…</button></div>`;mapFill();
+  for(const e of R.querySelectorAll('[data-pp]'))e.addEventListener('input',()=>{const v=parseFloat(e.value),k=e.dataset.pp;if(isFinite(v)&&(k!=='pw'||v>=.1)){mapPut(id,{[k]:v});mapFill()}});
+  for(const b of R.querySelectorAll('[data-pa]'))b.onclick=()=>{const a=b.dataset.pa;if(a==='dlg'){mapDlg({id});return}if(a!=='fit')mapPut(id,{prx:a==='top'?-90:0,pry:0,prz:0});mapAim(id);mapFill();commit()}}
 
 /* ---------- The Feed window: the clip on the left, the screens on the right ---------- */
 var FM={win:null,id:null,sel:null,cut:'',snap:true,drag:null,key:'',side:1};
@@ -8048,7 +8104,7 @@ function lyRect(s,l,b){if(!l.box&&!l.kf)return b;const o=lyPose(s,l,T),kx=b.w/re
 /* drawing: all layers of a screen in A0, its place in the picture that is being drawn */
 const lyMatte=(s,l)=>s.layers.some(m=>m!==l&&!m.hide&&m.mask==='layer'&&m.mlay===l.id); // it only gives another layer its shape
 function lyDrawAll(s,A0,comp){for(const l of s.layers){if(l.hide||!lyIn(l,T)||lyMatte(s,l))continue;cx.save();cx.beginPath();cx.rect(A0.x,A0.y,A0.w,A0.h);cx.clip();try{lyPaint(s,l,A0,comp)}finally{cx.restore()}}}
-function lyFill(s,l,b,A0,comp){const {x,y,w,h}=b;if(l.map&&l.map.type==='feed'&&l.src==='media'&&!l.pages){mapFeed(s,l,b);return}
+function lyFill(s,l,b,A0,comp){const {x,y,w,h}=b;if(l.map&&l.src==='media'&&!l.pages&&(l.map.type==='feed'||l.map.type==='parallel')){(l.map.type==='feed'?mapFeed:mapParallel)(s,l,b);return}
   if(l.src==='deck'){const v=typeof dkVideo==='function'&&dkVideo(s,l);if(v)FX.media(x,y,w,h,T,v,l.fit||'contain')}
   else if(l.src==='media'){if(typeof slDraw==='function')slDraw(x,y,w,h,s,l);else FX.media(x,y,w,h,T,screenMedia.get(lkey(s,l))?.el,l.fit||'contain')}
   else if(l.src==='test'){if(comp)compCard(s,b);else{cx.save();if(l.box||l.kf){cx.translate(x,y);cx.scale(w/A0.w,h/A0.h);cx.translate(-A0.x,-A0.y)}testCard(s,state.screens.indexOf(s));cx.restore()}}
