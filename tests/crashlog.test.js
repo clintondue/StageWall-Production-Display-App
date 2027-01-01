@@ -12,6 +12,6 @@ const data = Buffer.from('StageWall '.repeat(1000)); ok('the checksum is right w
 const z = path.join(TMP, 'r.zip'); fs.writeFileSync(z, C.zip([{ name: 'report.txt', data }, { name: 'crash-files/é.dmp', data: Buffer.from([0, 1, 2]) }, { name: 'empty.log', data: Buffer.alloc(0) }]));
 let out = ''; try { out = execFileSync('python3', ['-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip(),[(i.filename,i.file_size) for i in z.infolist()])', z]).toString().trim(); } catch (e) { out = String(e); }
 ok('the .zip opens in other programs', out === "None [('report.txt', 10000), ('crash-files/é.dmp', 3), ('empty.log', 0)]", out);
-for (const f of ['build.sh', 'build-windows.sh']) { const s = fs.readFileSync(path.join(ROOT, f), 'utf8'), miss = fs.readdirSync(path.join(ROOT, 'chromium')).filter((n) => /\.js$/.test(n) && !s.includes('chromium/' + n)); ok(f + ' packs every part of the app', !miss.length, miss); }
+for (const f of ['build.sh', 'build-windows.sh']) { const s = fs.readFileSync(path.join(ROOT, f), 'utf8'), miss = fs.readdirSync(path.join(ROOT, 'chromium')).filter((n) => /\.js$/.test(n) && !s.includes('cp chromium/*.js ') && !s.includes('chromium/' + n)); ok(f + ' packs every part of the app', !miss.length, miss); }
 { const v = ['build.sh', 'build-windows.sh'].map((f) => (/(?:ELECTRON_VERSION|\bEV)="([\d.]+)"/.exec(fs.readFileSync(path.join(ROOT, f), 'utf8')) || [])[1]); ok('Mac and Windows use the same Electron (' + v[0] + ')', v[0] && v[0] === v[1], v); }
 done('crash log');
