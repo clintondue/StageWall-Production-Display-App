@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-w/PLG379wcV2kR5NIkO1QQp08+K8kk3eCly3uiR4oPo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-KvW7aPmtuYk8/hun7eo51iOJ9EnCMlXWTOXX5H27H3I='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -79,6 +79,7 @@ aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .slist span{flex:1;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.25;overflow-wrap:anywhere}
 .slist small{color:var(--mu);font-size:12px}
 .slist .off span{opacity:.45}
+.slist .mrow{display:flex;align-items:center;gap:6px}.slist .mrow button{flex:1;min-width:0}
 .add{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .add button{padding:0 4px;font-size:13px}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -1254,7 +1255,7 @@ function renderProps(){
 }
 const MF=(k,l,st=.1,ex='')=>`<label>${l}<input id="pm-${k}" data-mk="${k}" type="number" step="${st}" ${ex}></label>`;
 function renderModelProps(md,R){
-  R.innerHTML=`<div class="ph"><input id="pm-name" data-mk="name" type="text" aria-label="Model name"><label class="chk"><input id="pm-vis" data-mk="vis" type="checkbox">On</label></div>
+  R.innerHTML=`<div class="ph"><input id="pm-name" data-mk="name" type="text" aria-label="Model name"></div>
   <h3>Scale</h3><div class="g2"><label>File units<select id="pm-unit" data-mk="unit">${Object.keys(UNITS).map(u=>`<option value="${u}">${u}</option>`).join('')}</select></label>${MF('scale','Multiplier',.01,'min=0.001')}</div>
   <h3>Position, metres</h3><div class="g3">${MF('x','X')}${MF('y','Y')}${MF('z','Z')}</div>
   <h3>Rotation, degrees</h3><div class="g3">${MF('rx','Tilt',1)}${MF('ry','Yaw',1)}${MF('rz','Roll',1)}</div>
@@ -1271,7 +1272,7 @@ function renderMCalc(md){
 }
 function applyModel(m){m.pivot.scale.setScalar(UNITS[m.unit]*m.scale);m.pivot.position.set(m.x,m.y,m.z);m.pivot.rotation.set(rad(m.rx),rad(m.ry),rad(m.rz));m.pivot.visible=m.vis;if(state.sel===m.id){m.pivot.updateMatrixWorld(true);box.setFromObject(m.pivot)}}
 function renderModels(){
-  $('mlist').innerHTML=models.map(m=>`<button data-id="${esc(m.id)}" class="${m.id===state.sel?'on':''} ${m.vis?'':'off'}"><i style="background:#8a909c"></i><span>${esc(m.name)}</span><small>OBJ</small></button>`).join('');
+  $('mlist').innerHTML=models.map(m=>`<div class="mrow"><input type="checkbox" data-mvis="${esc(m.id)}"${m.vis?' checked':''} aria-label="Show ${esc(m.name)}" title="Show or hide this 3D model, in every scenario"><button data-id="${esc(m.id)}" class="${m.id===state.sel?'on':''} ${m.vis?'':'off'}"><i style="background:#8a909c"></i><span>${esc(m.name)}</span><small>OBJ</small></button></div>`).join('');
 }
 function addModel(name,text){
   const obj=new ASH.OBJLoader().parse(text);
@@ -1350,7 +1351,8 @@ function syncInputs(){
 function renderGlobals(){
   $('v-led').checked=state.led;$('v-ppl').checked=state.people;$('v-aud').value=state.audience||'stand';$('v-aud').disabled=!state.people;renderSeats();
 }
-const SNAPK=['screens','content','map','text','speed','led','people','sel','tin','tout','avol','amute','ach','apan','xa'];
+// what each scenario has of its own. 3D models, the LED pixel look and the people are the same in all of them
+const SNAPK=['screens','content','map','text','speed','sel','tin','tout','avol','amute','ach','apan','xa'];
 const snap=()=>JSON.parse(JSON.stringify(Object.assign(Object.fromEntries(SNAPK.map(k=>[k,state[k]])),{ach:state.ach||'',apan:state.apan||0,xa:state.xa||[]})));
 const act=()=>state.scenarios.find(c=>c.id===state.active);
 function ensureScn(){
@@ -1601,6 +1603,7 @@ ${pic?`<figure class="big"><img src="${pic}" alt=""></figure>`:''}
 <p class="sub" style="margin-top:4px">X is the middle of the screen from the centre line, plus to the right as the audience sees it. Z is plus towards the audience. Edges are heights above the stage floor in the 3D view.</p></section>${reads}
 <section class="page"><h2>Drawings</h2><div class="two">${stageDraw('x','y',-1,'From the front, the line is the stage floor')}${stageDraw('x','z',1,'From above, the audience is at the bottom')}</div></section>${maps}</body></html>`}
 
+$('mlist').addEventListener('change',e=>{const m=modelById(e.target.dataset.mvis);if(m){m.vis=e.target.checked;applyModel(m);renderModels();syncScreens();$('mlist').querySelector(`[data-mvis="${m.id}"]`)?.focus();commit()}});
 $('mlist').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)});
 $('m-file').onchange=e=>{loadObj(e.target.files[0]);e.target.value=''};
 
@@ -2087,7 +2090,7 @@ function load(st){if(st)showClean(st,'');queueMicrotask(lvAfterLoad);POSB=null;q
   let max=0;st.screens=(Array.isArray(st.screens)?st.screens:[]).map(o=>{const s=Object.assign(mk({}),o);s.id=String(s.id);const n=parseInt(s.id.slice(1));if(n>max)max=n;return s});
   for(const k of screenMedia.keys()){const m=/:s(\d+)/.exec(k);if(m)max=Math.max(max,+m[1])} // (a new screen never gets the id of a deleted one)
   uid=max+1;
-  for(const c of st.scenarios||[])if(c&&c.snap){c.snap.ach=c.snap.ach||'';c.snap.apan=c.snap.apan||0;c.snap.xa=c.snap.xa||[]}
+  for(const c of st.scenarios||[])if(c&&c.snap){delete c.snap.led;delete c.snap.people;c.snap.ach=c.snap.ach||'';c.snap.apan=c.snap.apan||0;c.snap.xa=c.snap.xa||[]}
   state=st;ensureScn();fixUid();aoPrune();media=showMedia.get(state.active)||null;syncVideos();atlasKey='';renderAll();
 }
 function undo(){if(typeof SLK!=='undefined'&&SLK&&slkNo())return;if(hi>0)histTo(hi-1)}
