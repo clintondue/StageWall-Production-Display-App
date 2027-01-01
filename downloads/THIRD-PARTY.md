@@ -13,7 +13,7 @@ StageWall is made with the software below. It belongs to its authors and is used
 
 ## Source code of older versions
 
-StageWall 1.5.0 and older included a separate program, [FFmpeg](https://ffmpeg.org), to convert media. Its source code and its licences stay in [`third-party-source`](third-party-source), and StageWall's changes to it in [`converter-source`](converter-source). Newer versions don't contain it.
+StageWall 1.5.0 and older included a separate program, [FFmpeg](https://ffmpeg.org), to convert media. Its source code and its licences stay in [`third-party-source`](https://github.com/clintondue/StageWall-Downloads/tree/552f582d1a0e61a9f8f8d7260cc9bb1ef84df35d/third-party-source), and StageWall's changes to it in [`converter-source`](https://github.com/clintondue/StageWall-Downloads/tree/552f582d1a0e61a9f8f8d7260cc9bb1ef84df35d/converter-source). Newer versions don't contain it.
 
 ## NDI®
 
