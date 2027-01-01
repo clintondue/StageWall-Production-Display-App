@@ -14,6 +14,19 @@ Installers for **StageWall Production** and **StageWall Display**, for Mac and W
 - Needs macOS 13 or later, or 64-bit Windows 10 or 11.
 - Already installed? Choose **Help ▸ Check for Updates** in StageWall Production.
 
+## Our own converter and players
+
+StageWall has its own converter and players, made for LED shows. You don't need to install any other program to convert or play your media.
+
+| Made by StageWall | What it does |
+|---|---|
+| **Media converter** | Turns your videos into HAP, sound into WAV and pictures into PNG, by itself when you add them |
+| **HAP player** | Plays the videos on your LED screens |
+| **PowerPoint and Keynote player** | Shows the slides with their animations, transitions and videos, without PowerPoint or Keynote |
+| **PDF player** | Shows the pages of a PDF |
+
+It reads H.264, H.265, ProRes, DNxHD, CineForm, MPEG, WMV, AVI, MKV, MXF and many more. Where the computer has a decoder of its own for a video, such as H.264, StageWall can use that.
+
 ## StageWall Previz: the web version
 
 **[Open StageWall Previz](https://clintondue.github.io/3D-LED-Visualizer-web/)** in your browser. There is nothing to install and no account.
