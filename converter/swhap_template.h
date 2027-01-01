@@ -6,13 +6,7 @@
  * Colours: principal axis of the block, as far as its pixels reach along it, as first end points, then two rounds of least
  * squares; the round with the smallest error wins. Flat blocks use the exact best pair of end points.
  */
-#if defined(__x86_64__)
-#include <immintrin.h>
-#elif defined(__aarch64__)
-#include <arm_neon.h>
-#elif defined(__wasm__)
 #include <wasm_simd128.h>
-#endif
 typedef float   vf __attribute__((vector_size(4 * VW)));
 typedef int32_t vi __attribute__((vector_size(4 * VW)));
 #define CAT_(a, b) a##b
@@ -22,29 +16,12 @@ typedef int32_t vi __attribute__((vector_size(4 * VW)));
 #define F(x) ((vf){0} + (float)(x))
 #define SEL(m, a, b) ((vf)(((m) & (vi)(a)) | (~(m) & (vi)(b))))
 #define SELI(m, a, b) (((m) & (a)) | (~(m) & (b)))
-#if defined(__wasm__) /* (numbers that fit: the quick way) */
-#define TOI(x) ((vi)wasm_i32x4_relaxed_trunc_f32x4((v128_t)(x)))
-#else
-#define TOI(x) __builtin_convertvector((x), vi)
-#endif
+#define ALL(m) wasm_i32x4_all_true((v128_t)(m))
+#define TOI(x) ((vi)wasm_i32x4_relaxed_trunc_f32x4((v128_t)(x))) /* (numbers that fit: the quick way) */
 #define TOF(x) __builtin_convertvector((x), vf)
 /* smaller and larger of two in one instruction, where the processor has it */
-#if defined(__x86_64__) && VW == 8
-#define VMIN(a, b) ((vf)_mm256_min_ps((__m256)(a), (__m256)(b)))
-#define VMAX(a, b) ((vf)_mm256_max_ps((__m256)(a), (__m256)(b)))
-#elif defined(__x86_64__)
-#define VMIN(a, b) ((vf)_mm_min_ps((__m128)(a), (__m128)(b)))
-#define VMAX(a, b) ((vf)_mm_max_ps((__m128)(a), (__m128)(b)))
-#elif defined(__aarch64__)
-#define VMIN(a, b) ((vf)vminq_f32((float32x4_t)(a), (float32x4_t)(b)))
-#define VMAX(a, b) ((vf)vmaxq_f32((float32x4_t)(a), (float32x4_t)(b)))
-#elif defined(__wasm__)
 #define VMIN(a, b) ((vf)wasm_f32x4_relaxed_min((v128_t)(a), (v128_t)(b)))
 #define VMAX(a, b) ((vf)wasm_f32x4_relaxed_max((v128_t)(a), (v128_t)(b)))
-#else
-#define VMIN(a, b) SEL((a) < (b), a, b)
-#define VMAX(a, b) SEL((a) > (b), a, b)
-#endif
 
 #ifndef ROUNDS
 #define ROUNDS 2
@@ -86,6 +63,7 @@ static void FN(colour)(const vf px[3][16], uint32_t c0c1[VW], uint32_t bits[VW])
         mean[c] = s * F(1.f / 16); lo[c] = a; hi[c] = b;
     }
     flat = (lo[0] == hi[0]) & (lo[1] == hi[1]) & (lo[2] == hi[2]);
+    if (ALL(flat)) { best = F(0); q0 = q1 = (vi){0}; for (int p = 0; p < 16; p++) bk[p] = F(0); goto done; } /* (black and plain areas: nothing to look for) */
     for (int i = 0; i < 6; i++) cov[i] = F(0);
     for (int p = 0; p < 16; p++) {
         vf r = px[0][p] - mean[0], g = px[1][p] - mean[1], b = px[2][p] - mean[2];
@@ -119,7 +97,8 @@ static void FN(colour)(const vf px[3][16], uint32_t c0c1[VW], uint32_t bits[VW])
             vf B = mean[i] * F(16) - A[i];
             in[0][i] = SEL(ok, (c * A[i] - b * B) * det, e.c[0][i]); in[1][i] = SEL(ok, (a * B - b * A[i]) * det, e.c[1][i]);
         }
-        FN(quant)(&e, (const vf (*)[3])in); err = FN(match)(&e, px, k); m = err < best;
+        { const vi p0 = e.q[0], p1 = e.q[1]; FN(quant)(&e, (const vf (*)[3])in); if (ALL((p0 == e.q[0]) & (p1 == e.q[1]))) break; } /* (the same ends again: it has settled) */
+        err = FN(match)(&e, px, k); m = err < best;
         best = SEL(m, err, best); q0 = SELI(m, e.q[0], q0); q1 = SELI(m, e.q[1], q1);
         for (int p = 0; p < 16; p++) bk[p] = SEL(m, k[p], bk[p]);
     }
@@ -143,6 +122,7 @@ static void FN(colour)(const vf px[3][16], uint32_t c0c1[VW], uint32_t bits[VW])
             for (int p = 0; p < 16; p++) bk[p] = SEL(m, k[p], bk[p]);
         }
     }
+done:
     /* end 0 has to be the larger number (four colours, no see-through one) */
     sw = q0 < q1; eq = q0 == q1;
     { vi t = SELI(sw, q1, q0); q1 = SELI(sw, q0, q1); q0 = t; }
@@ -178,18 +158,8 @@ static void FN(dxt_row)(const uint8_t *src, ptrdiff_t stride, uint8_t *out, int 
         uint32_t t[16][VW], cc[VW], bits[VW]; vf px[3][16]; const int m = n - x < VW ? n - x : VW;
         for (int y = 0; y < 4; y++) for (int l = 0; l < VW; l++) {
             const uint8_t *q = src + y * stride + (x + (l < m ? l : m - 1)) * 16;
-#if defined(__x86_64__)
-            if (!(l & 3) && l + 3 < m) { /* four blocks at once */
-                __m128 a = _mm_loadu_ps((const float *)q), b = _mm_loadu_ps((const float *)(q + 16)), c = _mm_loadu_ps((const float *)(q + 32)), d = _mm_loadu_ps((const float *)(q + 48));
-                _MM_TRANSPOSE4_PS(a, b, c, d);
-                _mm_storeu_ps((float *)&t[y * 4][l], a); _mm_storeu_ps((float *)&t[y * 4 + 1][l], b); _mm_storeu_ps((float *)&t[y * 4 + 2][l], c); _mm_storeu_ps((float *)&t[y * 4 + 3][l], d);
-                l += 3; continue;
-            }
-#endif
-#if defined(__wasm__)
             if (!l && m == VW) { const v128_t a = wasm_v128_load(q), b = wasm_v128_load(q + 16), c = wasm_v128_load(q + 32), d = wasm_v128_load(q + 48), e = wasm_i32x4_shuffle(a, b, 0, 4, 1, 5), f = wasm_i32x4_shuffle(c, d, 0, 4, 1, 5), g = wasm_i32x4_shuffle(a, b, 2, 6, 3, 7), h = wasm_i32x4_shuffle(c, d, 2, 6, 3, 7);
                 wasm_v128_store(t[y * 4], wasm_i64x2_shuffle(e, f, 0, 2)); wasm_v128_store(t[y * 4 + 1], wasm_i64x2_shuffle(e, f, 1, 3)); wasm_v128_store(t[y * 4 + 2], wasm_i64x2_shuffle(g, h, 0, 2)); wasm_v128_store(t[y * 4 + 3], wasm_i64x2_shuffle(g, h, 1, 3)); break; }
-#endif
             for (int k = 0; k < 4; k++) memcpy(&t[y * 4 + k][l], q + k * 4, 4);
         }
         for (int p = 0; p < 16; p++) { vi v; memcpy(&v, t[p], sizeof(v)); px[0][p] = TOF(v & 255); px[1][p] = TOF((v >> 8) & 255); px[2][p] = TOF((v >> 16) & 255); }
@@ -226,15 +196,8 @@ static void FN(yuv_line)(const SwYuv *c, const uint8_t *Y, const uint8_t *const 
         }
     } else { u = cu; v = cv; }
     for (int i = 0; i < w; i += VW) {
-        vi a, b, d, R, G, B, o; vf fy, fu, fv; av_unused int32_t A[VW], Bb[VW], D[VW];
-#if defined(__x86_64__) && VW == 8
-        a = (vi)_mm256_cvtepi16_epi32(_mm_loadu_si128((const __m128i *)(y + i))); b = (vi)_mm256_cvtepi16_epi32(_mm_loadu_si128((const __m128i *)(u + i))); d = (vi)_mm256_cvtepi16_epi32(_mm_loadu_si128((const __m128i *)(v + i)));
-#elif defined(__wasm__)
+        vi a, b, d, R, G, B, o; vf fy, fu, fv;
         a = (vi)wasm_i32x4_load16x4(y + i); b = (vi)wasm_i32x4_load16x4(u + i); d = (vi)wasm_i32x4_load16x4(v + i);
-#else
-        for (int l = 0; l < VW; l++) { A[l] = y[i + l]; Bb[l] = u[i + l]; D[l] = v[i + l]; }
-        memcpy(&a, A, sizeof(a)); memcpy(&b, Bb, sizeof(b)); memcpy(&d, D, sizeof(d));
-#endif
         fy = TOF(a) * F(ys) + F(yo + .5f); fu = TOF(b) - F(co); fv = TOF(d) - F(co);
 #define CLIP(x) VMIN(VMAX(x, F(0)), F(255))
         R = TOI(CLIP(fy + fv * F(rv))); G = TOI(CLIP(fy - fu * F(gu) - fv * F(gv))); B = TOI(CLIP(fy + fu * F(bu)));
