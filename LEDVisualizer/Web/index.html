@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-tW5p+WRQ6cmvUNVaqQjB2Ltp9QUe40SSjkdh1Cc1PR0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-Xcza46bM3dMAaoxEPiTeAbNkXeNPBRUtgWLWx+1mI7s='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -2806,7 +2806,7 @@ function inEl(key){
     let v=web?webOf(key):key.slice(7);if(web?!v.url:!v||v==='in:')return; // (nothing typed yet)
     if(!I){e.err='page';return}
     if(!web&&NETP&&v.startsWith('in:')){if(!NET.base)return again(1000);v=`rtmp://${new URL(NET.base).host.replace(/:\d+$/,'')}/live/${encodeURIComponent(v.slice(3))}`}
-    const r=await I.open(web?'web':'stream',v);if(e.gone){if(r.id)I.close(r.id);return}if(r.error){e.err=r.error;return again(5000)}e.id=r.id;INP.set(r.id,e);
+    const r=await I.open(web?'web':'stream',v);if(e.gone){if(r.id)I.close(r.id);return}if(r.error){e.err=r.error;return again(5000)}e.id=r.id;INP.set(r.id,e);if(r.err){e.err=r.err;e.blank=true}
     if(web){const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:r.source,minWidth:v.w,maxWidth:v.w,minHeight:v.h,maxHeight:v.h,maxFrameRate:60}}});if(e.gone){st.getTracks().forEach(t=>t.stop());return}st.getVideoTracks()[0].onended=()=>again(1000);e.el.srcObject=st;e.el.play().catch(()=>{});e.on=true;return}
     e.tr=new MediaStreamTrackGenerator({kind:'video'});const w=e.tr.writable.getWriter();w.closed.catch(()=>{});e.el.srcObject=new MediaStream([e.tr]);e.el.play().catch(()=>{});
     e.make=()=>{e.key=false;e.dec=new VideoDecoder({output:f=>{if(e.gone){f.close();return}e.on=true;e.err=null;w.write(f).catch(()=>f.close())},error:x=>{console.log('stream',key,x.message);if(!e.gone&&e.cfg){e.bad=(e.bad||0)+1;if(e.bad>20){e.err='the picture can\'t be decoded';return again(5000)}e.make();e.dec.configure(e.cfg)}}})};e.make();
@@ -2874,7 +2874,8 @@ if(ndiOn()){window.stagewall.ndi.reset();window.stagewall.ndi.on(m=>{
   if(m.t==='end'){NDI.ids.delete(m.id);e.id=null;if(!e.gone)e.again(2000);return}
   if(m.on!=null){e.on=m.on;if(m.on){e.w0=m.w;e.h0=m.h}if(typeof netStatusPost==='function')netStatusPost()}})}
 // a display computer connects to the NDI sources of all its scenarios ahead, so that they are there at Go (four at most)
-function ndiAhead(){if(!NETP||!NET.led||!state)return;const L=[];
+function ndiAhead(){if(!NETP&&state&&window.stagewall){for(const c of state.scenarios)for(const s of c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]))for(const d of liveDevs(s))if(/^stream:in:./.test(d))liveEl(d)} // (what encoders send here is there for the display computers, whatever Production itself shows)
+  if(!NETP||!NET.led||!state)return;const L=[];
   for(const c of state.scenarios){const S=c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]);for(const s of S)if(s&&NET.led.has(String(s.id)))for(const d of liveDevs(s))if(netDev(d)&&!/:$/.test(d)&&!L.includes(d))c.id===state.active?L.unshift(d):L.push(d)}
   for(const d of L.slice(0,4))liveEl(d);NDI.want=L}
 // what this computer reports: every NDI source it needs, and whether its picture comes in
