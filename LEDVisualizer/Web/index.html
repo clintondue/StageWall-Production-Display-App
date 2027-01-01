@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-zmun44o2CIoQChgYbue//XNmCp5wndRGOP81MZ62Kxo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-k6k5K2uJ5rnk+1rOq40qIblRc2713HLUVTim0fFuXGA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -40,8 +40,9 @@ input[type=number],input[type=text],input[type=password]{background:#0f1218;bord
 
 <style>
 header{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--ln);background:var(--pn);flex-wrap:wrap}
-header h1{font:600 18px/1 'Space Grotesk',sans-serif;margin:0 12px 0 0;letter-spacing:-.01em}
+header h1{font:600 18px/1 'Space Grotesk',sans-serif;margin:0 2px 0 0;letter-spacing:-.01em}
 header h1 b{color:var(--acc)}
+#cam{max-width:132px}
 .seg{display:flex;border:1px solid var(--ln);border-radius:7px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:transparent}
 .seg button.on{background:var(--btn)}
@@ -51,6 +52,7 @@ header h1 b{color:var(--acc)}
   <h1><b>StageWall</b> Production</h1>
   <select id="cam" aria-label="Camera"><option value="">Camera…</option><option value="fit">Fit all screens (F)</option><option value="foh">Front of house</option><option value="wide">Wide</option><option value="side">Side</option><option value="top">Top</option></select>
   <div class="seg" title="Gizmo mode (W / E)"><button id="m-move" class="on">Move</button><button id="m-rot">Rotate</button></div>
+  <button id="b-map" title="Mapping: put one clip on several screens. Double-clicking beside the screens in the 3D view opens it too.">Mapping</button>
   <button id="b-ao" title="Wall Patch: output screens, slices and devices. Opens in its own window.">Wall Patch</button>
   <button id="b-net" hidden title="Screen Deck: the display computers on the network, other Macs and PCs that show outputs for this Director">Screen Deck</button>
   <span class="sp"></span>
@@ -998,10 +1000,11 @@ function dxPlan(CL){
     for(const sl of sc.slices){if(!dxOn(sl))continue;if(!dxPlain(sl,sc))return null;
       const r=dxHit({x:sl.ix,y:sl.iy,w:sl.iw,h:sl.ih},all),V=[];Q.push({sl,V});if(!r)continue;let own=false,show=false;
       for(const s of L){const b=CL.boxes.get(s.id),h=dxHit(b,r);if(!h)continue;
-        if((s.layers||[]).some(l=>!l.hide&&lyIn(l,T)))return null;
-        if(!s.src){show=true;continue}if(h.w>=r.w-1e-6&&h.h>=r.h-1e-6)own=true;
-        if(s.src==='black'){V.push({P:null,clip:b});continue}
-        const el=s.src==='media'?screenMedia.get(mk2(s.id))?.el:null,P=dxP(el);if(s.src==='media'&&!el){V.push({P:null,clip:b});continue}if(!P||!P.tex)return null;V.push({P,at:dxFit(P,b,s.fit),clip:b})}
+        const M=[];for(const l of s.layers||[]){if(l.hide||!lyIn(l,T))continue;const q=mapDx(s,l,b);if(!q)return null;M.push(...q)}
+        const seen=mapLeft(h,M); // the screen's own content shows beside the mapped clip
+        if(seen&&!s.src)show=true;else if(h.w>=r.w-1e-6&&h.h>=r.h-1e-6)own=true;
+        if(seen&&s.src){const el=s.src==='media'?screenMedia.get(mk2(s.id))?.el:null,P=dxP(el);if(s.src==='black'||s.src==='media'&&!el)V.push({P:null,clip:b});else if(!P||!P.tex)return null;else V.push({P,at:dxFit(P,b,s.fit),clip:b})}
+        V.push(...M)}
       if(!own&&state.content!=='black'&&(state.content!=='test'||show)){ // the show content is seen here
         const P=state.content==='media'?dxP(media):null;if(!P||!P.tex||L.some(s=>aoIsFlat(s)&&dxHit(CL.boxes.get(s.id),r)))return null;V.unshift({P,at:dxFit(P,CL.area,'cover'),clip:CL.area})}}}
   return R}
@@ -1024,12 +1027,13 @@ function dxCuts(P){
   P.cutK=k;P.cuts=R;P.cache.clear();if(P.shown>=0)P.redo=true}
 function dxNeed(){
   const O=new Map();if(!state||!state.ao||!adv()||!OUT.wins.size||prev)return DX.cuts&&prev?DX.cuts:O;
-  const CL=aoCL||aoCompLayout(),full=new Set(),C=state.comp,all={x:0,y:0,w:C.w,h:C.h};
+  const CL=aoCL||aoCompLayout(),full=new Set(),spots=[],C=state.comp,all={x:0,y:0,w:C.w,h:C.h};
   if(state.content==='media'&&dxP(media))full.add(dxP(media).gid);
-  for(const s of state.screens)for(const l of s.layers||[])if(l.src==='media'){const P=dxP(screenMedia.get(lkey(s,l))?.el);if(P)full.add(P.gid)}
-  for(const s of state.screens){if(s.src!=='media')continue;const P=dxP(screenMedia.get(mk2(s.id))?.el),b=CL.boxes.get(s.id);if(!P||full.has(P.gid)||!b||P.w*P.h<2e5)continue;
-    const f=dxFit(P,b,s.fit),A=(O.get(P.gid)||[P])[1]||[];O.set(P.gid,[P,A]);
-    for(const id of OUT.wins.keys()){const sc=aoScr(id);const uid=id+'|'+s.id;let u=A.find(x=>x.id===uid);
+  for(const s of state.screens)for(const l of s.layers||[])if(l.src==='media'){const P=dxP(screenMedia.get(lkey(s,l))?.el),b=CL.boxes.get(s.id),q=P&&b&&mapDx(s,l,b);if(q)q.forEach((v,i)=>spots.push([P,v.at,v.clip,s.id+'#'+l.id+'.'+i]));else if(P)full.add(P.gid)}
+  for(const s of state.screens){const P=s.src==='media'&&dxP(screenMedia.get(mk2(s.id))?.el),b=CL.boxes.get(s.id);if(P&&b)spots.push([P,dxFit(P,b,s.fit),b,s.id])}
+  for(const [P,f,b,key] of spots){if(full.has(P.gid)||P.w*P.h<2e5)continue;
+    const A=(O.get(P.gid)||[P])[1]||[];O.set(P.gid,[P,A]);
+    for(const id of OUT.wins.keys()){const sc=aoScr(id);const uid=id+'|'+key;let u=A.find(x=>x.id===uid);
       for(const sl of sc?sc.slices:[]){if(!dxOn(sl))continue;let r=dxHit({x:sl.ix,y:sl.iy,w:sl.iw,h:sl.ih},all);r=r&&dxHit(r,b);r=r&&dxHit(r,f);if(!r)continue;
         const x0=(r.x-f.x)/f.w*P.w,y0=(r.y-f.y)/f.h*P.h,x1=(r.x+r.w-f.x)/f.w*P.w,y1=(r.y+r.h-f.y)/f.h*P.h;
         if(!u){u={id:uid,x0,y0,x1,y1};A.push(u)}else{u.x0=Math.min(u.x0,x0);u.y0=Math.min(u.y0,y0);u.x1=Math.max(u.x1,x1);u.y1=Math.max(u.y1,y1)}}}}
@@ -3295,7 +3299,8 @@ function mcBar(p){
 setTimeout(()=>{if(mcOn()){window.stagewall.convert.onProgress(m=>{if(MC.run&&MC.run.id===m.id)mcBar(m.p)});$('au-file').accept=MCA+','+MCV.replace('image/*,','').split(',').filter(x=>x==='video/*'||(MCX[x.slice(1)]||'').startsWith('video')).join()}},0);
 
 /* ---------- Media straight onto a screen in the 3D view ----------
-   Double-click a screen for a small menu that loads media on it; drag a file onto a screen to load it there. */
+   Double-click a screen for a small menu that loads media on it; drag a file onto a screen to load it there.
+   Double-click beside the screens for the Mapping menu. */
 // the LED screen under the pointer (3D objects in front don't get in the way)
 function screenAt(e){
   const r=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,camera);
@@ -3312,23 +3317,201 @@ function pickMedia(done){const i=document.createElement('input');i.type='file';i
 let v3m=null;
 function v3Close(){if(v3m){v3m.remove();v3m=null}}
 function v3Menu(s,x,y){
-  v3Close();const has=s.src==='media'&&baseEntry(s),m=v3m=document.createElement('div');m.id='v3-menu';m.setAttribute('role','menu');m.setAttribute('aria-label',s.name);
-  m.style.cssText='position:fixed;z-index:70;min-width:200px;padding:6px;border-radius:10px;background:#171c27;border:1px solid #2f3850;box-shadow:0 10px 32px rgba(0,0,0,.5);font:13px Inter,sans-serif;color:#e8ecf5';
-  const B='display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:8px 10px;color:inherit;font:inherit';
-  m.innerHTML=`<div style="padding:4px 10px 6px;color:#97a1b8;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px">${esc(s.name)}${has?' · '+esc(has.name):''}</div>
-    <button role="menuitem" data-a="load" style="${B}">${has?'Replace media…':'Load media…'}</button><button role="menuitem" data-a="layer" style="${B}">Add media as a layer…</button>`;
-  document.body.appendChild(m);const r=m.getBoundingClientRect();m.style.left=Math.max(6,Math.min(x,innerWidth-r.width-6))+'px';m.style.top=Math.max(6,Math.min(y,innerHeight-r.height-6))+'px';
-  m.querySelectorAll('button').forEach(b=>{b.onmouseenter=b.onfocus=()=>b.style.background='#26304a';b.onmouseleave=b.onblur=()=>b.style.background='none'});
-  m.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;v3Close();
+  const has=s.src==='media'&&baseEntry(s);
+  v3Pop(s.name+(has?' · '+has.name:''),[['load',has?'Replace media…':'Load media…'],['layer','Add media as a layer…']],x,y,a=>
     pickMedia(f=>{const t=state.screens.find(q=>q.id===s.id);if(!t)return;
       if(a==='load'){v3Drop(t,f);return}
       if(slIs(f)){select(t.id);slLoad(t,null,f);return}
       const k=mcKind(f);if(k!=='video'&&k!=='image'){toast(`${f.name} isn't a video, a picture, a PDF, or a PowerPoint or Keynote file.`);return}
-      select(t.id);addLayer(t);loadLayerMedia(t,t.layers[t.layers.length-1],f);toast(f.name+' → '+t.name+', new layer')})};
+      select(t.id);addLayer(t);loadLayerMedia(t,t.layers[t.layers.length-1],f);toast(f.name+' → '+t.name+', new layer')}))}
+// a small menu at the pointer: I = [[action, text, note]], or [null, heading]
+function v3Pop(title,I,x,y,done){
+  v3Close();const m=v3m=document.createElement('div');m.id='v3-menu';m.setAttribute('role','menu');m.setAttribute('aria-label',title);
+  m.style.cssText='position:fixed;z-index:70;min-width:200px;max-width:320px;max-height:calc(100vh - 12px);overflow:auto;padding:6px;border-radius:10px;background:#171c27;border:1px solid #2f3850;box-shadow:0 10px 32px rgba(0,0,0,.5);font:13px Inter,sans-serif;color:#e8ecf5';
+  const B='display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:8px 10px;color:inherit;font:inherit',H=h=>`<div style="padding:4px 10px 6px;color:#97a1b8;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px">${esc(h)}</div>`;
+  m.innerHTML=H(title)+I.map(([a,h,n])=>a===null?'<div style="height:1px;margin:6px 4px;background:#2f3850"></div>'+H(h):`<button role="menuitem" data-a="${esc(a)}" style="${B}">${esc(h)}${n?`<span style="display:block;margin-top:2px;color:#97a1b8;font-size:12px">${esc(n)}</span>`:''}</button>`).join('');
+  document.body.appendChild(m);const r=m.getBoundingClientRect();m.style.left=Math.max(6,Math.min(x,innerWidth-r.width-6))+'px';m.style.top=Math.max(6,Math.min(y,innerHeight-r.height-6))+'px';
+  m.querySelectorAll('button').forEach(b=>{b.onmouseenter=b.onfocus=()=>b.style.background='#26304a';b.onmouseleave=b.onblur=()=>b.style.background='none'});
+  m.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;v3Close();done(a)};
   m.onkeydown=e=>{const L=[...m.querySelectorAll('button')],i=L.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();L[(i+(e.key==='ArrowDown'?1:L.length-1))%L.length].focus()}if(e.key==='Escape'){e.stopPropagation();v3Close()}};
   m.querySelector('button').focus({preventScroll:true})}
-renderer.domElement.addEventListener('dblclick',e=>{if(NETP||tc.dragging||tc.axis&&!screenAt(e))return;const s=screenAt(e);if(!s)return;e.preventDefault();select(s.id);v3Menu(s,e.clientX+4,e.clientY+4)});
+renderer.domElement.addEventListener('dblclick',e=>{if(NETP||tc.dragging||tc.axis&&!screenAt(e))return;const s=screenAt(e);e.preventDefault();if(!s){mapMenu(e.clientX+4,e.clientY+4);return}select(s.id);v3Menu(s,e.clientX+4,e.clientY+4)});
 addEventListener('pointerdown',e=>{if(v3m&&!v3m.contains(e.target))v3Close()},true);addEventListener('blur',v3Close);addEventListener('wheel',v3Close,{passive:true});
+
+/* ---------- Mapping: one clip on several screens (StageWall Production) ----------
+   A mapping is a media layer on each of its screens: the layers have the same l.map = {id, type, w, h} and share one clip, so the
+   timeline, the outputs, display computers, Undo and scenarios treat them as any layer. type 'direct': each screen shows the whole clip.
+   type 'feed': l.fr = [{ix,iy,iw,ih, x,y,w,h, r,fh,fv,lk}], pairs of rectangles. What is in ix… on the canvas (w x h, the size of the
+   clip) shows in x… on the screen, in its pixels; r quarter turns, fh / fv flipped, lk both the same size. The last one is on top. */
+const mapOf=id=>state.screens.flatMap(s=>(s.layers||[]).filter(l=>l.map&&l.map.id===id).map(l=>[s,l]));
+const mapEl=([s,l])=>screenMedia.get(lkey(s,l))?.el;
+const mapTypes={direct:['Direct','Each screen shows the whole clip'],feed:['Feed','Cut one clip into parts and place them on the screens']};
+function mapList(){const M=new Map();for(const s of state.screens)for(const l of s.layers||[])if(l.map&&mapTypes[l.map.type]&&!M.has(l.map.id))M.set(l.map.id,l);return [...M.values()]}
+function mapFeed(s,l,b){
+  const m=l.map,el=mapEl([s,l]),kx=b.w/resW(s),ky=b.h/resH(s);if(!el||!(m.w>0&&m.h>0))return;
+  for(const q of l.fr||[]){if(!(q.iw>0&&q.ih>0&&q.w>0&&q.h>0))continue;const X=b.x+q.x*kx,Y=b.y+q.y*ky,W=q.w*kx,H=q.h*ky,odd=q.r%2;
+    cx.save();cx.beginPath();cx.rect(X,Y,W,H);cx.clip();cx.translate(X+W/2,Y+H/2);if(q.r)cx.rotate(q.r*Math.PI/2);
+    cx.scale((odd?H:W)/q.iw*(q.fh?-1:1),(odd?W:H)/q.ih*(q.fv?-1:1));cx.translate(-q.ix-q.iw/2,-q.iy-q.ih/2);FX.media(0,0,m.w,m.h,T,el,l.fit);cx.restore()}}
+/* A mapped layer as videos in places of the composition, for the straight way to the outputs; null when it has to be drawn the usual way.
+   shortcut: turned and flipped rectangles go the usual way, teach dxDraw to turn a picture when shows with many of them drop frames */
+function mapDx(s,l,b){
+  const m=l.map;if(!m||!mapTypes[m.type]||l.src!=='media'||l.pages||l.box||l.kf||l.crop||l.mask||l.rot||l.blend||l.op!=null||l.fi||l.fo||lyMatte(s,l))return null;
+  const el=mapEl([s,l]);if(!el)return [];const P=dxP(el);if(!P||!P.tex||!P.tex.every(t=>t.fmt===0xB||t.fmt===0xF))return null; // (only clips without transparency)
+  if(m.type==='direct'){const at=dxFit(P,b,l.fit||'contain'),clip=dxHit(at,b);return clip?[{P,at,clip}]:[]}
+  if(!(m.w>0&&m.h>0))return [];const f=dxFit(P,{x:0,y:0,w:m.w,h:m.h},l.fit||'contain'),kx=b.w/resW(s),ky=b.h/resH(s),R=[];
+  for(const q of l.fr||[]){if(!(q.iw>0&&q.ih>0&&q.w>0&&q.h>0))continue;if(q.r||q.fh||q.fv)return null;const X=b.x+q.x*kx,Y=b.y+q.y*ky,W=q.w*kx,H=q.h*ky,x=W/q.iw,y=H/q.ih;
+    const at={x:X+(f.x-q.ix)*x,y:Y+(f.y-q.iy)*y,w:f.w*x,h:f.h*y};let clip=dxHit({x:X,y:Y,w:W,h:H},b);clip=clip&&dxHit(clip,at);if(clip)R.push({P,at,clip})}
+  return R}
+// does anything of h still show when the clips of M lie on it?
+function mapLeft(h,M){let L=[h];for(const {clip:c} of M)L=L.flatMap(a=>{const o=dxHit(a,c);if(!o)return [a];const r=a.x+a.w,b=a.y+a.h,x=o.x+o.w,y=o.y+o.h;
+    return [{x:a.x,y:a.y,w:a.w,h:o.y-a.y},{x:a.x,y,w:a.w,h:b-y},{x:a.x,y:o.y,w:o.x-a.x,h:o.h},{x,y:o.y,w:r-x,h:o.h}].filter(z=>z.w>.01&&z.h>.01)});return L.length>0}
+// first places for a Feed: the screens side by side on the clip, from left to right as on the stage, pixel for pixel where they fit
+function mapLay(L,m){
+  const B=aoCompLayout().boxes,X=s=>B.get(s.id)?.x||0;let x=0,y=0,row=0;
+  for(const [s,l] of mapOf(m.id))for(const q of l.fr||[]){x=Math.max(x,q.ix+q.iw)}
+  for(const [s,l] of [...L].sort((a,b)=>X(a[0])-X(b[0]))){
+    const W=resW(s),H=resH(s),k=Math.min(1,m.w/W,m.h/H),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
+    if(x+w>m.w){if(y+row+h<=m.h&&row){x=0;y+=row;row=0}else x=m.w-w}
+    l.fr=[{ix:x,iy:y,iw:w,ih:h,x:0,y:0,w:W,h:H,r:0,fh:false,fv:false,lk:k===1}];x+=w;row=Math.max(row,h)}}
+// a Feed gets its canvas and first rectangles when the clip's size is known (a clip that is converted first takes longer)
+function mapReady(id){
+  const L=mapOf(id);if(!L.length)return false;const el=mapEl(L[0]),w=el&&(el.videoWidth||el.naturalWidth),h=el&&(el.videoHeight||el.naturalHeight),m=L[0][1].map;
+  if(!m.w){if(!w||!h)return false;for(const [,l] of L)l.map={...l.map,w,h}}
+  const N=L.filter(([,l])=>!l.fr);if(N.length){mapLay(N,L[0][1].map);lyDirty();commit(true)}return true}
+function mapWait(id){
+  const t0=Date.now();let said=false;const t=setInterval(()=>{if(!mapOf(id).length){clearInterval(t);return}if(mapReady(id)){clearInterval(t);fmOpen(id);return}
+    if(!said&&Date.now()-t0>3000){said=true;toast('The Feed window opens when the clip is ready.')}},200)}
+function mapAdd(s,l,e){s.layers=Array.isArray(s.layers)?s.layers:[];let n=1;while(s.layers.some(x=>x.id==='L'+n))n++;l.id='L'+n;s.layers.push(l);screenMedia.set(lkey(s,l),e);return l}
+function mapDone(){if(FM.win&&FM.id)mapReady(FM.id);syncVideos();lyDirty();renderProps();renderTracks();commit()}
+function mapMake(type,file,ids){
+  const id=aid('m'),e={el:mediaEl(file),name:file.name};
+  for(const s of state.screens)if(ids.includes(s.id))mapAdd(s,{src:'media',fit:'cover',name:mapTypes[type][0]+' · '+file.name.replace(/\.[^.]+$/,'').slice(0,40),map:{id,type}},e);
+  mapDone();audioFromVideo(file,e);if(type==='feed')mapWait(id);return id}
+// which screens it is on
+function mapScreens(id,ids){
+  const L=mapOf(id);if(!L.length)return;const [s0,l0]=L[0],e=screenMedia.get(lkey(s0,l0));
+  for(const s of state.screens)if(ids.includes(s.id)&&!L.some(([q])=>q===s)){const l=JSON.parse(JSON.stringify(l0));delete l.fr;mapAdd(s,l,e)}
+  for(const [s,l] of L)if(!ids.includes(s.id))lyDelete(s,l);
+  if(l0.map.type==='feed')mapReady(id);mapDone()}
+function mapClip(id,file){
+  const e={el:mediaEl(file),name:file.name},L=mapOf(id);for(const [s,l] of L){dropLayerMedia(s,l);l.name=mapTypes[l.map.type][0]+' · '+file.name.replace(/\.[^.]+$/,'').slice(0,40);screenMedia.set(lkey(s,l),e)}
+  mapDone();audioFromVideo(file,e)}
+function mapPick(done){pickMedia(f=>{const k=mcKind(f);if(slIs(f)||k!=='video'&&k!=='image'){toast(`${f.name} can't be mapped: choose a video or a picture.`);return}done(f)})}
+// what was selected before the first click of a double-click beside the screens took it away
+const MAPSEL={at:0,ids:[]};
+renderer.domElement.addEventListener('pointerdown',()=>{const n=performance.now();if(n-MAPSEL.at>600)MAPSEL.ids=selSet().map(s=>s.id);MAPSEL.at=n},true);
+function mapMenu(x,y,ids=MAPSEL.ids){
+  if(slkNo())return;if(!state.screens.length){toast('Add a screen first.');return}
+  const L=mapList();v3Pop('New mapping',[...Object.entries(mapTypes).map(([k,[t,n]])=>['+'+k,t,n]),...L.length?[[null,'Mappings in this scenario'],...L.map(l=>[l.map.id,l.name||mapTypes[l.map.type][0],mapOf(l.map.id).map(([s])=>s.name).join(', ')])]:[]],x,y,a=>{
+    if(a[0]==='+')mapPick(f=>mapDlg({type:a.slice(1),file:f,ids}));else mapDlg({id:a})})}
+$('b-map').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();mapMenu(r.left,r.bottom+6,selSet().map(s=>s.id))};
+// which screens, and for a mapping that exists also its clip and its rectangles
+function mapDlg({type,file,ids,id}){
+  const L=id?mapOf(id):[];if(id&&!L.length)return;if(id){type=L[0][1].map.type;ids=L.map(([s])=>s.id)}
+  document.getElementById('mapd')?.remove();const d=document.createElement('dialog');d.id='mapd';
+  d.innerHTML=`<form method="dialog"><h2>${mapTypes[type][0]} mapping</h2><p class="hint" style="margin:0 0 10px;overflow-wrap:anywhere">${esc(file?file.name:screenMedia.get(lkey(...L[0]))?.name||'No clip')}</p>
+  <div style="max-height:min(320px,45vh);overflow:auto;border:1px solid var(--ln);border-radius:8px;padding:6px 12px">${state.screens.map(s=>`<label class="chk" style="display:flex;gap:8px;min-height:32px;align-items:center"><input type="checkbox" value="${esc(s.id)}"${ids.includes(s.id)?' checked':''}>${esc(s.name)} <span class="hint">${resW(s)}×${resH(s)}</span></label>`).join('')}</div>
+  <div class="hint" role="alert" id="mapd-msg" style="min-height:20px;margin-top:8px;font-size:13px"></div>
+  <div class="row"><button type="submit" class="on">${id?'Save':'Create'}</button>${id?`${type==='feed'?'<button type="button" data-a="edit">Edit rectangles…</button>':''}<button type="button" data-a="clip">Replace clip…</button><button type="button" data-a="del" class="danger">Remove</button>`:'<button type="button" data-a="all">Select all</button>'}<button type="button" data-a="x">Cancel</button></div></form>`;
+  document.body.appendChild(d);const close=()=>{d.close();d.remove()},on=()=>[...d.querySelectorAll('input:checked')].map(i=>i.value);d.addEventListener('close',()=>d.remove());
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();const S=on();if(!S.length){d.querySelector('#mapd-msg').textContent='Tick at least one screen.';return}close();if(id)mapScreens(id,S);else mapMake(type,file,S)};
+  d.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;if(a==='all'){d.querySelectorAll('input').forEach(i=>i.checked=true);return}close();
+    if(a==='edit')mapReady(id)?fmOpen(id):mapWait(id);else if(a==='clip')mapPick(f=>mapClip(id,f));else if(a==='del'){for(const [s,l] of mapOf(id))lyDelete(s,l);mapDone();toast('Mapping removed. Undo brings it back.')}};
+  d.showModal()}
+
+/* ---------- The Feed window: the clip on the left, the screens on the right ---------- */
+var FM={win:null,id:null,sel:null,cut:'',snap:true,drag:null,key:'',side:1};
+function fmOpen(id){
+  FM.id=id;FM.sel=null;FM.key='';if(FM.win&&!FM.win.closed){FM.win.focus();return}
+  let w=null;try{w=window.open('','stagewall-feed','width=1180,height=720');if(w)w.document.body}catch(e){w=null}
+  if(!w){toast('The Feed window couldn\'t open.',1);return}
+  const d=w.document,B=(a,t,n)=>`<button data-a="${a}" title="${n}">${t}</button>`;d.open();d.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Feed mapping</title></head><body class="fm-win"><div id="fm-t">${B('add','+ Rectangle','Add a rectangle')}${B('dup','Duplicate','Duplicate the rectangle (Ctrl+D)')}${B('cutx','Cut │','Then click a rectangle where it is to be cut')}${B('cuty','Cut ─','Then click a rectangle where it is to be cut')}${B('fh','Flip ↔','Flip left and right')}${B('fv','Flip ↕','Flip top and bottom')}${B('r','Turn 90°','Turn the picture on the screen')}${B('lk','Lock sizes','Keep both rectangles the same size: one pixel of the clip is one pixel of the screen')}${B('snap','Snap','Snap to edges')}<button data-a="del" class="danger" title="Delete the rectangle (Delete)">Delete</button></div>
+<section><h2>Clip <span id="fm-c"></span></h2><canvas id="fm-0" tabindex="0" aria-label="The clip and the parts taken from it"></canvas></section><section><h2>Screens</h2><canvas id="fm-1" tabindex="0" aria-label="The screens and where the parts go"></canvas></section><aside id="fm-p"></aside></body></html>`);d.close();
+  document.querySelectorAll('link[rel=stylesheet],style').forEach(n=>d.head.appendChild(d.importNode(n,true)));
+  const st=d.createElement('style');st.textContent=`body.fm-win{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr) 236px;gap:10px;height:100vh;min-height:0;padding:10px;background:var(--bg);overflow:hidden}
+.fm-win #fm-t{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}.fm-win section{display:flex;flex-direction:column;min-width:0;min-height:0}.fm-win h2{font:600 14px 'Space Grotesk',Inter,sans-serif;margin:0 0 6px}.fm-win h2 span{color:var(--mu);font:12px Inter,sans-serif}
+.fm-win canvas{flex:1;min-height:0;width:100%;height:0;background:#0b0d12;border:1px solid var(--ln);border-radius:8px;touch-action:none}.fm-win canvas:focus-visible{outline:2px solid var(--acc)}.fm-win aside{overflow:auto;background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:12px}.fm-win aside h2:not(:first-child){margin-top:16px}`;d.head.appendChild(st);
+  try{calcInstall(w)}catch(e){}slkGuard(w);d.body.classList.toggle('locked',SLK.on);FM.win=w;FM.cut='';FM.drag=null;
+  d.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(a)fmDo(a)});
+  d.addEventListener('change',e=>{const t=e.target,q=fmCur();if(t.dataset.on!==undefined){const S=[...d.querySelectorAll('[data-on]:checked')].map(i=>i.dataset.on);if(S.length)mapScreens(FM.id,S);FM.key='';return}
+    if(!q)return;if(t.id==='fm-s'){const to=mapOf(FM.id).find(([s])=>s.id===t.value);if(to){const o=q.l.fr[q.i];q.l.fr=q.l.fr.filter(x=>x!==o);to[1].fr=[...to[1].fr,o];FM.sel={s:to[0].id,i:to[1].fr.length-1};fmSave()}return}
+    const v=parseFloat(t.value),k=t.dataset.f;if(k&&isFinite(v)){fmSet(q,{[k]:v},k[0]==='i'?0:1);fmSave()}});
+  d.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;if(e.target.closest('input,select'))return;
+    if(c&&(k==='z'||k==='y')){e.preventDefault();k==='y'||e.shiftKey?redo():undo();return}if(SLK.on)return;
+    if(c&&k==='d'){e.preventDefault();fmDo('dup')}else if(k==='delete'||k==='backspace'){e.preventDefault();fmDo('del')}else if(k==='escape')FM.cut='';
+    else if(/^arrow/.test(k)&&fmCur()){e.preventDefault();const n=e.shiftKey?10:1,x=k==='arrowleft'?-n:k==='arrowright'?n:0,y=k==='arrowup'?-n:k==='arrowdown'?n:0,q=fmCur(),o=q.l.fr[q.i];fmSet(q,FM.side?{x:o.x+x,y:o.y+y}:{ix:o.ix+x,iy:o.iy+y},FM.side);fmSave()}});
+  for(const side of [0,1]){const c=d.getElementById('fm-'+side);c.addEventListener('pointerdown',e=>fmDown(e,c,side));c.addEventListener('pointermove',e=>fmMove(e,c,side));for(const k of ['pointerup','pointercancel'])c.addEventListener(k,()=>{if(FM.drag){const on=FM.drag.on;FM.drag=null;if(on)fmSave()}})}
+  w.addEventListener('pagehide',()=>{if(FM.win===w)FM.win=null});w.requestAnimationFrame(fmTick);w.focus()}
+addEventListener('pagehide',()=>{if(FM.win&&!FM.win.closed)FM.win.close()});
+// the chosen rectangle: {s, l, i}
+function fmCur(){const c=FM.sel&&mapOf(FM.id).find(([s])=>s.id===FM.sel.s);return c&&c[1].fr&&c[1].fr[FM.sel.i]?{s:c[0],l:c[1],i:FM.sel.i}:null}
+function fmSave(){syncVideos();lyDirty();commit();FM.key=''}
+// every change makes a new list: a copied screen's layer may still share the old one
+function fmSet(q,o,side){
+  const m=q.l.map,n={...q.l.fr[q.i],...o},odd=n.r%2,a=odd?'h':'w',b=odd?'w':'h';for(const k of ['iw','ih','w','h'])n[k]=Math.max(1,n[k]);
+  if(n.lk&&side===1){n.iw=n[a];n.ih=n[b]}n.iw=Math.min(n.iw,m.w);n.ih=Math.min(n.ih,m.h);if(n.lk){n[a]=n.iw;n[b]=n.ih}
+  n.ix=Math.max(0,Math.min(m.w-n.iw,n.ix));n.iy=Math.max(0,Math.min(m.h-n.ih,n.iy));q.l.fr=q.l.fr.map((x,i)=>i===q.i?n:x);lyDirty();lySend()}
+// a point of the clip's rectangle (0…1) on the screen's rectangle, and back
+function fmTo(q,x,y){x-=.5;y-=.5;if(q.fh)x=-x;if(q.fv)y=-y;for(let i=0;i<q.r;i++)[x,y]=[-y,x];return [x+.5,y+.5]}
+function fmFrom(q,x,y){x-=.5;y-=.5;for(let i=0;i<q.r;i++)[x,y]=[y,-x];if(q.fh)x=-x;if(q.fv)y=-y;return [x+.5,y+.5]}
+function fmCut(c,side,axis,u){ // in two at u (0…1) of the side that was clicked; the other side is cut at the same place of the picture
+  const q=c.l.fr[c.i],f=side?fmFrom:fmTo,X=side?['x','y','w','h']:['ix','iy','iw','ih'],Y=side?['ix','iy','iw','ih']:['x','y','w','h'];
+  const part=(a,b)=>{const R=axis?[0,a,1,b]:[a,0,b,1],p=f(q,R[0],R[1]),r=f(q,R[2],R[3]),n={...q};[[X,R],[Y,[Math.min(p[0],r[0]),Math.min(p[1],r[1]),Math.max(p[0],r[0]),Math.max(p[1],r[1])]]].forEach(([K,Z])=>{n[K[0]]=q[K[0]]+Z[0]*q[K[2]];n[K[1]]=q[K[1]]+Z[1]*q[K[3]];n[K[2]]=(Z[2]-Z[0])*q[K[2]];n[K[3]]=(Z[3]-Z[1])*q[K[3]]});return n};
+  c.l.fr=c.l.fr.flatMap((x,i)=>i===c.i?[part(0,u),part(u,1)]:[x]);FM.sel={s:c.s.id,i:c.i};fmSave()}
+function fmDo(a){
+  if(slkNo())return;const L=mapOf(FM.id),c=fmCur(),q=c&&c.l.fr[c.i];if(!L.length||!L[0][1].map.w)return;
+  if(a==='snap'){FM.snap=!FM.snap;return}if(a==='cutx'||a==='cuty'){FM.cut=FM.cut===a?'':a;return}
+  if(a==='add'){const [s,l]=c?[c.s,c.l]:L[0],m=l.map,w=Math.round(Math.min(m.w,resW(s))/2)||1,h=Math.round(Math.min(m.h,resH(s))/2)||1;l.fr=[...l.fr||[],{ix:0,iy:0,iw:w,ih:h,x:0,y:0,w,h,r:0,fh:false,fv:false,lk:true}];FM.sel={s:s.id,i:l.fr.length-1};fmSave();return}
+  if(!c){toast('Choose a rectangle first.');return}
+  if(a==='dup'){c.l.fr=[...c.l.fr,{...q,x:q.x+20,y:q.y+20}];FM.sel={s:c.s.id,i:c.l.fr.length-1}}
+  else if(a==='del'){c.l.fr=c.l.fr.filter((x,i)=>i!==c.i);FM.sel=null}
+  else if(a==='lk')fmSet(c,{lk:!q.lk},1);
+  else if(a==='r')fmSet(c,q.lk?{r:(q.r+1)%4,w:q.h,h:q.w}:{r:(q.r+1)%4},1);
+  else if(a==='fh'||a==='fv')fmSet(c,{[q.r%2?(a==='fh'?'fv':'fh'):a]:!q[q.r%2?(a==='fh'?'fv':'fh'):a]},1); // (as it is seen on the screen)
+  else return;fmSave()}
+// the rectangles of one side, where they are drawn; the screens stand as in the composition, with the wide gaps between them made small
+function fmPlaces(){const B=aoFrontBoxes(),L=mapOf(FM.id).filter(([s])=>B.has(s.id)).map(([s,l])=>({s,l,b:{...B.get(s.id)}})),most=Math.max(...L.map(p=>Math.max(p.b.w,p.b.h)))*.12;
+  for(const [a,n] of [['x','w'],['y','h']]){let end=null,off=0;for(const p of [...L].sort((p,q)=>p.b[a]-q.b[a])){const v=p.b[a];off+=end===null?v:Math.max(0,v-end-most);end=Math.max(end??v,v+p.b[n]);p.b[a]=v-off}}
+  return L}
+const fmRects=(L,side)=>L.flatMap(p=>(p.l.fr||[]).map((q,i)=>({...p,i,r:side?{x:p.b.x+q.x,y:p.b.y+q.y,w:q.w,h:q.h}:{x:q.ix,y:q.iy,w:q.iw,h:q.ih}})));
+function fmSize(L,side){const m=L[0].l.map;return side?[Math.max(...L.map(p=>p.b.x+p.b.w)),Math.max(...L.map(p=>p.b.y+p.b.h))]:[m.w,m.h]}
+function fmView(c,L,side){const [W,H]=fmSize(L,side),k=Math.min((c.clientWidth-36)/W,(c.clientHeight-36)/H);return {k,x:(c.clientWidth-W*k)/2,y:(c.clientHeight-H*k)/2}}
+function fmAt(e,c,side){const L=fmPlaces();if(!L.length||!L[0].l.map.w)return null;const v=fmView(c,L,side),b=c.getBoundingClientRect();return {L,v,x:(e.clientX-b.left-v.x)/v.k,y:(e.clientY-b.top-v.y)/v.k,R:fmRects(L,side)}}
+const fmIn=(r,p)=>p.x>=r.x&&p.y>=r.y&&p.x<=r.x+r.w&&p.y<=r.y+r.h,fmIsSel=o=>!!FM.sel&&FM.sel.s===o.s.id&&FM.sel.i===o.i;
+function fmDown(e,c,side){
+  if(e.button||SLK.on)return;const p=fmAt(e,c,side);if(!p)return;FM.side=side;c.focus();const near=8/p.v.k,cur=p.R.find(fmIsSel);let hx=0,hy=0;
+  if(FM.cut){const o=p.R.filter(o=>fmIn(o.r,p)).pop();if(o){const y=FM.cut==='cuty',r=o.r,at=Math.round(y?p.y-r.y:p.x-r.x),n=y?r.h:r.w;if(at>0&&at<n)fmCut(o,side,y?1:0,at/n)}FM.cut='';return}
+  if(cur){const r=cur.r,E=(a,b,v)=>Math.abs(v-a)<=near?-1:Math.abs(v-b)<=near?1:0;hx=E(r.x,r.x+r.w,p.x);hy=E(r.y,r.y+r.h,p.y);if(!hx||!hy)hx=hy=0}
+  const o=hx?cur:cur&&fmIn(cur.r,p)?cur:p.R.filter(o=>fmIn(o.r,p)).pop();FM.sel=o?{s:o.s.id,i:o.i}:null;FM.key='';if(!o)return;
+  FM.drag={side,hx,hy,p,o,on:false};c.setPointerCapture(e.pointerId)}
+function fmMove(e,c,side){
+  const g=FM.drag;if(!g||g.side!==side)return;const p=fmAt(e,c,side);if(!p)return;const r={...g.o.r},dx=p.x-g.p.x,dy=p.y-g.p.y,near=8/p.v.k;if(!g.on&&Math.hypot(dx,dy)*p.v.k<3)return;g.on=true;
+  // edges to snap to: the clip, or the screens, and the other rectangles
+  const E=side?p.L.map(q=>q.b):[{x:0,y:0,w:g.o.l.map.w,h:g.o.l.map.h}];for(const o of p.R)if(!fmIsSel(o))E.push(o.r);
+  const snap=(V,a,s)=>{if(!FM.snap)return 0;let b=near,d=0;for(const q of E)for(const t of [q[a],q[a]+q[s]])for(const v of V)if(Math.abs(t-v)<b){b=Math.abs(t-v);d=t-v}return d};
+  if(g.hx){const go=(a,s,h,d)=>{let v=(h<0?r[a]:r[a]+r[s])+d;v+=snap([v],a,s);if(!side)v=Math.max(0,Math.min(a==='x'?g.o.l.map.w:g.o.l.map.h,v));const far=h<0?r[a]+r[s]:r[a];v=Math.round(h<0?Math.min(v,far-1):Math.max(v,far+1));r[s]=Math.abs(far-v);if(h<0)r[a]=v};go('x','w',g.hx,dx);go('y','h',g.hy,dy)}
+  else{r.x+=dx;r.y+=dy;r.x=Math.round(r.x+snap([r.x,r.x+r.w],'x','w'));r.y=Math.round(r.y+snap([r.y,r.y+r.h],'y','h'))}
+  const q=fmCur();if(q)fmSet(q,side?{x:r.x-g.o.b.x,y:r.y-g.o.b.y,w:r.w,h:r.h}:{ix:r.x,iy:r.y,iw:r.w,ih:r.h},side)}
+function fmTick(){const w=FM.win;if(!w||w.closed){FM.win=null;return}if(performance.now()-lastLoopT>120&&(dirty||(playing&&animated()))){drawContent();dirty=false}try{fmDraw(w.document,w.devicePixelRatio||1)}catch(e){if(!FM.err){FM.err=true;console.error('feed window',e)}}w.requestAnimationFrame(fmTick)}
+function fmDraw(d,dpr){
+  const L=fmPlaces(),ok=L.length&&L[0].l.map.w,c0=fmCur(),q0=c0&&c0.l.fr[c0.i];
+  for(const side of [0,1]){const c=d.getElementById('fm-'+side),W=Math.round(c.clientWidth*dpr),H=Math.round(c.clientHeight*dpr),g=c.getContext('2d');if(c.width!==W||c.height!==H){c.width=W;c.height=H}g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);if(!ok)continue;
+    c.style.cursor=FM.cut?'crosshair':'default';const v=fmView(c,L,side),K=v.k*dpr,px=1/v.k,kc=cx;g.setTransform(K,0,0,K,v.x*dpr,v.y*dpr);cx=g;
+    try{if(side)for(const p of L){g.save();g.beginPath();g.rect(p.b.x,p.b.y,p.b.w,p.b.h);g.fillStyle='#000';g.fill();g.clip();mapFeed(p.s,p.l,p.b);g.restore()}
+      else{const m=L[0].l.map,el=mapEl([L[0].s,L[0].l]);g.save();g.beginPath();g.rect(0,0,m.w,m.h);g.fillStyle='#000';g.fill();g.clip();if(el)FX.media(0,0,m.w,m.h,T,el,L[0].l.fit);g.restore()}}finally{cx=kc}
+    g.font=`600 ${12*px}px Inter,sans-serif`;g.textBaseline='bottom';g.lineWidth=px;g.strokeStyle='#4a5468';g.fillStyle='#97a1b8';
+    if(side)for(const p of L){g.strokeRect(p.b.x,p.b.y,p.b.w,p.b.h);g.fillText(p.s.name,p.b.x,p.b.y-3*px)}else g.strokeRect(0,0,L[0].l.map.w,L[0].l.map.h);
+    g.textBaseline='top';const R=fmRects(L,side);for(const o of [...R.filter(o=>!fmIsSel(o)),...R.filter(fmIsSel)]){const r=o.r,s=fmIsSel(o),col=COLORS[state.screens.indexOf(o.s)%COLORS.length];
+      g.fillStyle=col;g.globalAlpha=s?.28:.14;g.fillRect(r.x,r.y,r.w,r.h);g.globalAlpha=1;g.lineWidth=(s?3:1.5)*px;g.strokeStyle=s?'#fff':col;g.strokeRect(r.x,r.y,r.w,r.h);
+      const t=o.s.name+((o.l.fr.length>1)?' '+(o.i+1):''),tw=g.measureText(t).width+10*px;if(tw<r.w&&20*px<r.h){g.fillStyle='rgba(8,10,16,.75)';g.fillRect(r.x,r.y,tw,20*px);g.fillStyle='#fff';g.fillText(t,r.x+5*px,r.y+4*px)}
+      if(s){g.fillStyle='#fff';for(const X of [r.x,r.x+r.w])for(const Y of [r.y,r.y+r.h])g.fillRect(X-4*px,Y-4*px,8*px,8*px)}}}
+  for(const b of d.querySelectorAll('#fm-t button')){const a=b.dataset.a,on=a==='snap'?FM.snap:a===FM.cut||a==='lk'&&!!q0&&q0.lk;b.classList.toggle('on',on);if(['snap','lk','cutx','cuty'].includes(a))b.setAttribute('aria-pressed',on)}
+  // the numbers, drawn again when they changed and nothing is being typed
+  const key=JSON.stringify([ok,FM.sel,q0,state.screens.map(s=>[s.id,s.name]),L.map(p=>p.s.id)]),A=d.activeElement;if(key===FM.key||A&&A.matches('#fm-p input:not([type=checkbox])')&&FM.key)return;FM.key=key;
+  const P=d.getElementById('fm-p'),N=(k,t)=>`<label>${t}<input type="number" step="1" data-f="${k}" value="${+(+q0[k]).toFixed(2)}"></label>`;
+  d.getElementById('fm-c').textContent=ok?`${L[0].l.map.w}×${L[0].l.map.h}`:'';
+  P.innerHTML=!ok?'<p class="hint">This mapping isn\'t in the scenario you are editing, or its clip isn\'t ready yet.</p>':(q0?`<h2>On the clip</h2><div class="g2">${N('ix','X')}${N('iy','Y')}${N('iw','Width')}${N('ih','Height')}</div><h2>On the screen</h2><div class="g2">${N('x','X')}${N('y','Y')}${N('w','Width')}${N('h','Height')}</div><label style="margin-top:8px">Screen<select id="fm-s">${L.map(p=>`<option value="${esc(p.s.id)}"${p.s===c0.s?' selected':''}>${esc(p.s.name)}</option>`).join('')}</select></label>`:'<p class="hint" style="margin:0">Click a rectangle to move it, change its size or cut it. The left side picks a part of the clip, the right side places it.</p>')
+    +`<h2>Screens in this mapping</h2>${state.screens.map(s=>`<label class="chk" style="display:flex;gap:8px;min-height:30px;align-items:center"><input type="checkbox" data-on="${esc(s.id)}"${L.some(p=>p.s===s)?' checked':''}>${esc(s.name)}</label>`).join('')}`}
 
 /* ---------- Show control (StageWall Production) ----------
    OSC and HTTP commands (chromium/control.js) do what the buttons do; MIDI Program Change starts a
@@ -6157,6 +6340,7 @@ async function netPubSend(files,left){
     list.push(p?{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,path:p}:{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,buf:await f.arrayBuffer()})}
   const manifest={app:'StageWall Production',name:(typeof PRJ!=='undefined'&&PRJ&&PRJ.name)||lastName||'',state:netShowState(),man:Object.assign({},man,{files:files.map((f,i)=>({i,name:f.name||'file',type:f.type||guessType(f.name||''),size:f.size,k:(f.name||'')+'|'+f.size+'|'+(f.lastModified||0)}))})};
   NET.rev=await NET.api.show({manifest,files:list});NET.sentF=new Set(files.filter(f=>!left.has(f)));netClockNow();
+  if(JSON.stringify(netShowState())!==JSON.stringify(manifest.state))netStateNow(); // (edited while it was handed over)
 }
 // every edit: send the state; if the media changed, publish the show again
 // at once, for something that is being dragged (the media stay the same)
@@ -7207,7 +7391,7 @@ var SLK={on:false,at:0};
 // what may be clicked, moved or changed while locked
 const SLK_OK='#b-lock,#b-report,#msgs *,.help *,#b-play,[data-go],#scn [data-c],#sl-bar *,#snd,#cam,#panes *,#tl-tog,#master-badge,#b-net,#b-ao,#b-save,#netp-x,#au-m,#au-v,#ao-x,[data-tab],#list [data-id],#mlist [data-id],#pw-x,#pw-back,#vp *,#mcbar *,#txbar *,#save-bad *,#bk-ask *,#crash-note *,'
   +['ident','remote','audio','vol','foback'].map(a=>`#netp [data-a="${a}"]`).join(',');
-const SLK_EDIT='button,input,select,textarea,a,label,.lane,.tlh,#tl-bar,.trk,.file,#ao-stage canvas,#ao-tree *,#ao-side *';
+const SLK_EDIT='button,input,select,textarea,a,label,.lane,.tlh,#tl-bar,.trk,.file,#ao-stage canvas,.fm-win canvas,#ao-tree *,#ao-side *';
 function slkSay(){const n=Date.now();if(n-SLK.at<1200)return;SLK.at=n;toast('The show is locked. Press Locked at the top to unlock it.');
   const b=$('b-lock');b.classList.remove('hit');void b.offsetWidth;b.classList.add('hit')}
 // true (with a message) when an edit must not happen
@@ -7864,7 +8048,7 @@ function lyRect(s,l,b){if(!l.box&&!l.kf)return b;const o=lyPose(s,l,T),kx=b.w/re
 /* drawing: all layers of a screen in A0, its place in the picture that is being drawn */
 const lyMatte=(s,l)=>s.layers.some(m=>m!==l&&!m.hide&&m.mask==='layer'&&m.mlay===l.id); // it only gives another layer its shape
 function lyDrawAll(s,A0,comp){for(const l of s.layers){if(l.hide||!lyIn(l,T)||lyMatte(s,l))continue;cx.save();cx.beginPath();cx.rect(A0.x,A0.y,A0.w,A0.h);cx.clip();try{lyPaint(s,l,A0,comp)}finally{cx.restore()}}}
-function lyFill(s,l,b,A0,comp){const {x,y,w,h}=b;
+function lyFill(s,l,b,A0,comp){const {x,y,w,h}=b;if(l.map&&l.map.type==='feed'&&l.src==='media'&&!l.pages){mapFeed(s,l,b);return}
   if(l.src==='deck'){const v=typeof dkVideo==='function'&&dkVideo(s,l);if(v)FX.media(x,y,w,h,T,v,l.fit||'contain')}
   else if(l.src==='media'){if(typeof slDraw==='function')slDraw(x,y,w,h,s,l);else FX.media(x,y,w,h,T,screenMedia.get(lkey(s,l))?.el,l.fit||'contain')}
   else if(l.src==='test'){if(comp)compCard(s,b);else{cx.save();if(l.box||l.kf){cx.translate(x,y);cx.scale(w/A0.w,h/A0.h);cx.translate(-A0.x,-A0.y)}testCard(s,state.screens.indexOf(s));cx.restore()}}

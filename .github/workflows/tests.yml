@@ -46,6 +46,8 @@ jobs:
         run: node tests/app/stage.test.js
       - name: Weight and power from a panel's own figures
         run: node tests/app/panels.test.js
+      - name: One clip mapped over several screens
+        run: node tests/app/mapping.test.js
       - name: The network cable is pulled
         run: node tests/app/cable.test.js
       - name: Hours of sound don't cost memory

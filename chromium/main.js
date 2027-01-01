@@ -179,6 +179,11 @@ function createWindow() {
         width: 1180, height: 780, minWidth: 820, minHeight: 520, title: 'Wall Patch',
         backgroundColor: '#0b0d12', webPreferences: { backgroundThrottling: false, spellcheck: false } } };
     }
+    // Feed mapping, in its own window
+    if (frameName === 'stagewall-feed' && (url === 'about:blank' || url === '')) {
+      return { action: 'allow', overrideBrowserWindowOptions: { parent: over(), width: 1180, height: 720, minWidth: 820, minHeight: 480, title: 'Feed mapping',
+        backgroundColor: '#0e1015', autoHideMenuBar: true, webPreferences: { backgroundThrottling: false, spellcheck: false } } };
+    }
     // Weight & Power, in its own window
     if (frameName === 'stagewall-panels' && (url === 'about:blank' || url === '')) {
       return { action: 'allow', overrideBrowserWindowOptions: { parent: over(), width: 620, height: 760, minWidth: 440, minHeight: 400, title: 'Weight & Power',
