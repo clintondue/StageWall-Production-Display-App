@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-yCERiA+9I2kcjc03mNawAYLp50tdm6AUzMqLu9ACeLA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-ioDiIXahj+HR2AZoT/MmMTebD7nHrbxqbW+jlU4ZQ8Q='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3389,9 +3389,11 @@ function mapWait(id){
 const mapEdit=id=>{if(mapOf(id)[0]?.[1].map.type==='feed')fmOpen(id);else select(id)};
 function mapAdd(s,l,e){s.layers=Array.isArray(s.layers)?s.layers:[];let n=1;while(s.layers.some(x=>x.id==='L'+n))n++;l.id='L'+n;s.layers.push(l);screenMedia.set(lkey(s,l),e);return l}
 function mapDone(){if(FM.win&&FM.id)mapReady(FM.id);syncVideos();lyDirty();renderProps();renderTracks();commit()}
-function mapMake(type,file,ids){
+// the name it gets by itself; typed names are kept when the clip is replaced
+const mapName=(type,file)=>mapTypes[type][0]+' · '+String(file).replace(/\.[^.]+$/,'').slice(0,40);
+function mapMake(type,file,ids,name){
   const id=aid('m'),e={el:mediaEl(file),name:file.name};
-  for(const s of state.screens)if(ids.includes(s.id))mapAdd(s,{src:'media',fit:'cover',name:mapTypes[type][0]+' · '+file.name.replace(/\.[^.]+$/,'').slice(0,40),map:{id,type}},e);
+  for(const s of state.screens)if(ids.includes(s.id))mapAdd(s,{src:'media',fit:'cover',name:name||mapName(type,file.name),map:{id,type}},e);
   mapDone();audioFromVideo(file,e);if(type!=='direct')mapWait(id);return id}
 // which screens it is on
 function mapScreens(id,ids){
@@ -3400,7 +3402,7 @@ function mapScreens(id,ids){
   for(const [s,l] of L)if(!ids.includes(s.id))lyDelete(s,l);
   if(l0.map.type!=='direct')mapReady(id);mapDone();mapShow()}
 function mapClip(id,file){
-  const e={el:mediaEl(file),name:file.name},L=mapOf(id);for(const [s,l] of L){dropLayerMedia(s,l);l.name=mapTypes[l.map.type][0]+' · '+file.name.replace(/\.[^.]+$/,'').slice(0,40);screenMedia.set(lkey(s,l),e)}
+  const e={el:mediaEl(file),name:file.name},L=mapOf(id);for(const [s,l] of L){const was=screenMedia.get(lkey(s,l))?.name||'';dropLayerMedia(s,l);if(!l.name||l.name===mapName(l.map.type,was))l.name=mapName(l.map.type,file.name);screenMedia.set(lkey(s,l),e)}
   mapDone();audioFromVideo(file,e)}
 function mapPick(done){pickMedia(f=>{const k=mcKind(f);if(slIs(f)||k!=='video'&&k!=='image'){toast(`${f.name} can't be mapped: choose a video or a picture.`);return}done(f)})}
 // what was selected before the first click of a double-click beside the screens took it away
@@ -3408,21 +3410,22 @@ const MAPSEL={at:0,ids:[]};
 renderer.domElement.addEventListener('pointerdown',()=>{const n=performance.now();if(n-MAPSEL.at>600)MAPSEL.ids=selSet().map(s=>s.id);MAPSEL.at=n},true);
 function mapMenu(x,y,ids=MAPSEL.ids){
   if(slkNo())return;if(!state.screens.length){toast('Add a screen first.');return}
-  const L=mapList();v3Pop('New mapping',[...Object.entries(mapTypes).map(([k,[t,n]])=>['+'+k,t,n]),...L.length?[[null,'Mappings in this scenario'],...L.map(l=>[l.map.id,l.name||mapTypes[l.map.type][0],mapOf(l.map.id).map(([s])=>s.name).join(', ')])]:[]],x,y,a=>{
+  const L=mapList();v3Pop('New mapping',[...Object.entries(mapTypes).map(([k,[t,n]])=>['+'+k,t,n]),...L.length?[[null,'Mappings in this scenario'],...L.map(l=>[l.map.id,l.name||mapTypes[l.map.type][0],mapTypes[l.map.type][0]+': '+mapOf(l.map.id).map(([s])=>s.name).join(', ')])]:[]],x,y,a=>{
     if(a[0]==='+')mapPick(f=>mapDlg({type:a.slice(1),file:f,ids}));else mapDlg({id:a})})}
 // which screens, and for a mapping that exists also its clip and its rectangles
 function mapDlg({type,file,ids,id}){
   const L=id?mapOf(id):[];if(id&&!L.length)return;if(id){type=L[0][1].map.type;ids=L.map(([s])=>s.id)}
   document.getElementById('mapd')?.remove();const d=document.createElement('dialog');d.id='mapd';
   d.innerHTML=`<form method="dialog"><h2>${mapTypes[type][0]} mapping</h2><p class="hint" style="margin:0 0 10px;overflow-wrap:anywhere">${esc(file?file.name:screenMedia.get(lkey(...L[0]))?.name||'No clip')}</p>
+  <label for="mapd-n" class="hint" style="display:block;margin:0 0 6px">Name</label><input id="mapd-n" type="text" maxlength="60" autocomplete="off" value="${esc(id?L[0][1].name||'':mapName(type,file.name))}" style="width:100%;margin:0 0 12px;background:#0f1218;border:1px solid var(--ln);border-radius:6px;min-height:40px;padding:0 10px;font-size:16px">
   <div style="max-height:min(320px,45vh);overflow:auto;border:1px solid var(--ln);border-radius:8px;padding:6px 12px">${state.screens.map(s=>`<label class="chk" style="display:flex;gap:8px;min-height:32px;align-items:center"><input type="checkbox" value="${esc(s.id)}"${ids.includes(s.id)?' checked':''}>${esc(s.name)} <span class="hint">${resW(s)}×${resH(s)}</span></label>`).join('')}</div>
   <div class="hint" role="alert" id="mapd-msg" style="min-height:20px;margin-top:8px;font-size:13px"></div>
   <div class="row"><button type="submit" class="on">${id?'Save':'Create'}</button>${id?`${type==='direct'?'':`<button type="button" data-a="edit">${type==='feed'?'Edit rectangles…':'Move the frame'}</button>`}<button type="button" data-a="clip">Replace clip…</button><button type="button" data-a="del" class="danger">Remove</button>`:'<button type="button" data-a="all">Select all</button>'}<button type="button" data-a="x">Cancel</button></div></form>`;
   document.body.appendChild(d);const close=()=>{d.close();d.remove()},on=()=>[...d.querySelectorAll('input:checked')].map(i=>i.value);d.addEventListener('close',()=>d.remove());
-  d.querySelector('form').onsubmit=e=>{e.preventDefault();const S=on();if(!S.length){d.querySelector('#mapd-msg').textContent='Tick at least one screen.';return}close();if(id)mapScreens(id,S);else mapMake(type,file,S)};
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();const S=on();if(!S.length){d.querySelector('#mapd-msg').textContent='Tick at least one screen.';return}const name=d.querySelector('#mapd-n').value.trim();close();if(!id){mapMake(type,file,S,name);return}for(const [,l] of mapOf(id))l.name=name||mapName(type,screenMedia.get(lkey(...mapOf(id)[0]))?.name||'');mapScreens(id,S);FM.key=''};
   d.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;if(a==='all'){d.querySelectorAll('input').forEach(i=>i.checked=true);return}close();
     if(a==='edit')mapReady(id)?mapEdit(id):mapWait(id);else if(a==='clip')mapPick(f=>mapClip(id,f));else if(a==='del'){for(const [s,l] of mapOf(id))lyDelete(s,l);mapDone();if(state.sel===id)select(null);toast('Mapping removed. Undo brings it back.')}};
-  d.showModal()}
+  d.showModal();d.querySelector('#mapd-n').select()}
 
 /* ---------- Parallel: one clip sent straight onto the stage ----------
    l.map also has the frame the clip is sent from: px,py,pz its middle and prx,pry,prz its rotation (as a screen's), pw its width in metres; its
@@ -3468,7 +3471,7 @@ function mapProps(l,R){
   <h3>Frame, metres</h3><div class="g2">${N('pw','Width',.1,'min=0.1')}<label>Height<output id="pp-h" style="min-height:34px;display:flex;align-items:center"></output></label></div>
   <h3>Position, metres</h3><div class="g3">${N('px','X')}${N('py','Y')}${N('pz','Z')}</div><h3>Aim, degrees</h3><div class="g3">${N('prx','Tilt',1)}${N('pry','Yaw',1)}${N('prz','Roll',1)}</div>
   <div class="row"><button data-pa="fit" title="Cover all its screens, turned as it is">Fit to screens</button><button data-pa="front" title="Send it straight to the back, and cover all its screens">From the front</button><button data-pa="top" title="Send it straight down, for floors">From above</button></div>
-  <div class="row"><button data-pa="dlg">Screens and clip…</button></div>`;mapFill();
+  <div class="row"><button data-pa="dlg">Name, screens and clip…</button></div>`;mapFill();
   for(const e of R.querySelectorAll('[data-pp]'))e.addEventListener('input',()=>{const v=parseFloat(e.value),k=e.dataset.pp;if(isFinite(v)&&(k!=='pw'||v>=.1)){mapPut(id,{[k]:v});mapFill()}});
   for(const b of R.querySelectorAll('[data-pa]'))b.onclick=()=>{const a=b.dataset.pa;if(a==='dlg'){mapDlg({id});return}if(a!=='fit')mapPut(id,{prx:a==='top'?-90:0,pry:0,prz:0});mapAim(id);mapFill();commit()}}
 
@@ -3560,7 +3563,7 @@ function fmDraw(d,dpr){
       if(s){g.fillStyle='#fff';for(const X of [r.x,r.x+r.w])for(const Y of [r.y,r.y+r.h])g.fillRect(X-4*px,Y-4*px,8*px,8*px)}}}
   for(const b of d.querySelectorAll('#fm-t button')){const a=b.dataset.a,on=a==='snap'?FM.snap:a===FM.cut||a==='lk'&&!!q0&&q0.lk;b.classList.toggle('on',on);if(['snap','lk','cutx','cuty'].includes(a))b.setAttribute('aria-pressed',on)}
   // the numbers, drawn again when they changed and nothing is being typed
-  const key=JSON.stringify([ok,FM.sel,q0,state.screens.map(s=>[s.id,s.name]),L.map(p=>p.s.id)]),A=d.activeElement;if(key===FM.key||A&&A.matches('#fm-p input:not([type=checkbox])')&&FM.key)return;FM.key=key;
+  const key=JSON.stringify([ok,FM.sel,q0,state.screens.map(s=>[s.id,s.name]),L.map(p=>p.s.id)]),A=d.activeElement;if(key===FM.key||A&&A.matches('#fm-p input:not([type=checkbox])')&&FM.key)return;FM.key=key;d.title='Feed mapping'+(L.length&&L[0].l.name?' · '+L[0].l.name:'');
   const P=d.getElementById('fm-p'),N=(k,t)=>`<label>${t}<input type="number" step="1" data-f="${k}" value="${+(+q0[k]).toFixed(2)}"></label>`;
   d.getElementById('fm-c').textContent=ok?`${L[0].l.map.w}×${L[0].l.map.h}`:'';
   P.innerHTML=!ok?'<p class="hint">This mapping isn\'t in the scenario you are editing, or its clip isn\'t ready yet.</p>':(q0?`<h2>On the clip</h2><div class="g2">${N('ix','X')}${N('iy','Y')}${N('iw','Width')}${N('ih','Height')}</div><h2>On the screen</h2><div class="g2">${N('x','X')}${N('y','Y')}${N('w','Width')}${N('h','Height')}</div><label style="margin-top:8px">Screen<select id="fm-s">${L.map(p=>`<option value="${esc(p.s.id)}"${p.s===c0.s?' selected':''}>${esc(p.s.name)}</option>`).join('')}</select></label>`:'<p class="hint" style="margin:0">Click a rectangle to move it, change its size or cut it. The left side picks a part of the clip, the right side places it.</p>')
