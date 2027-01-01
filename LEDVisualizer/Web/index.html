@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-zad071qUTeLenUK5UFvj6M4XagjBlVuQ2MfdeFqL7yI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-efi528TXr4sCXTwHUMIhAnZPgVxs+7nDhWGIc3YuK7Q='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3509,6 +3509,18 @@ function fmAll(){const c=fmCur();return c?[c,...fmMore().map(o=>{const q=mapOf(F
 function fmShift(A,was,side,dx,dy){
   if(!side){const m=A[0].l.map,lim=(d,a,n,W)=>Math.max(-Math.min(...was.map(q=>q[a])),Math.min(W-Math.max(...was.map(q=>q[a]+q[n])),d));dx=lim(dx,'ix','iw',m.w);dy=lim(dy,'iy','ih',m.h)}
   A.forEach((q,i)=>fmSet(q,side?{x:was[i].x+dx,y:was[i].y+dy}:{ix:was[i].ix+dx,iy:was[i].iy+dy},side,was[i]))}
+// Several are resized by the corners of the box round them: one on the clip, one for each screen on the other side
+const fmRound=L=>{const x=Math.min(...L.map(r=>r.x)),y=Math.min(...L.map(r=>r.y));return {x,y,w:Math.max(...L.map(r=>r.x+r.w))-x,h:Math.max(...L.map(r=>r.y+r.h))-y}};
+function fmBoxes(R,side){const M=new Map();if(fmMore().length)for(const o of R.filter(fmIsOn)){const k=side?o.s.id:0;M.set(k,[...M.get(k)||[],o])}return [...M.values()].map(L=>({...L[0],r:fmRound(L.map(o=>o.r))}))}
+// A all of them, was: as they were; kx, ky from the corner across. Linked ones change on the other side too, and keep their places among each other
+function fmScale(A,was,side,hx,hy,kx,ky){
+  const m=A[0].l.map,at=(c,q)=>c?{x:q.x,y:q.y,w:q.w,h:q.h}:{x:q.ix,y:q.iy,w:q.iw,h:q.ih},box=(c,i)=>fmRound(was.filter((q,j)=>(!c||A[j].s===A[i].s)&&(c===side||q.lk)).map(q=>at(c,q)));
+  if(side)was.forEach((q,i)=>{if(!q.lk)return;const b=box(0,i);if(q.r%2){kx=Math.min(kx,m.h/b.h);ky=Math.min(ky,m.w/b.w)}else{kx=Math.min(kx,m.w/b.w);ky=Math.min(ky,m.h/b.h)}});
+  const put=(c,i,fx,fy)=>{const r=at(c,was[i]),b=box(c,i),ax=(p,n,h,k,max)=>{const a=h<0?b[p]+b[n]:b[p];let v=a+(r[p]-a)*k;if(!c){const lo=a+(b[p]-a)*k,hi=lo+b[n]*k;v-=lo<0?lo:Math.max(0,hi-max)}const s=Math.round(v);return [s,Math.max(1,Math.round(v+r[n]*k)-s)]};
+    const [x,w]=ax('x','w',hx,fx,m.w),[y,h]=ax('y','h',hy,fy,m.h);return c?{x,y,w,h}:{ix:x,iy:y,iw:w,ih:h}};
+  const N=was.map((q,i)=>{const n={...q,...put(side,i,kx,ky)};if(!q.lk)return n;const odd=q.r%2;Object.assign(n,put(1-side,i,odd?ky:kx,odd?kx:ky));
+    const a=odd?'h':'w',b=odd?'w':'h';if(Math.abs(q[a]-q.iw)<.01&&Math.abs(q[b]-q.ih)<.01){if(side){n.iw=n[a];n.ih=n[b]}else{n[a]=n.iw;n[b]=n.ih}}return n}); // (1:1 stays 1:1)
+  A.forEach((o,i)=>{o.l.fr=o.l.fr.map((x,j)=>j===o.i?N[i]:x)});lyDirty();lySend()}
 function fmSave(){syncVideos();lyDirty();commit();FM.key=''}
 // every change makes a new list: a copied screen's layer may still share the old one
 // (was: the rectangle before the change, or before the drag; linked sizes keep its proportion)
@@ -3552,10 +3564,11 @@ function fmDown(e,c,side){
   if(FM.cut){const o=p.R.filter(o=>fmIn(o.r,p)).pop();if(o){const y=FM.cut==='cuty',r=o.r,at=Math.round(y?p.y-r.y:p.x-r.x),n=y?r.h:r.w;if(at>0&&at<n)fmCut(o,side,y?1:0,at/n)}FM.cut='';return}
   if(e.ctrlKey||e.metaKey){ // one more, or one less
     const o=p.R.filter(o=>fmIn(o.r,p)).pop();if(!o)return;const me={s:o.s.id,i:o.i},L=FM.sel?[FM.sel,...fmMore()]:[],was=fmIsOn(o),R=L.filter(q=>q.s!==me.s||q.i!==me.i);fmPick(was?R[0]:me,was?R.slice(1):R);FM.key='';return}
-  if(cur&&!fmMore().length){const r=cur.r,E=(a,b,v)=>Math.abs(v-a)<=near?-1:Math.abs(v-b)<=near?1:0;hx=E(r.x,r.x+r.w,p.x);hy=E(r.y,r.y+r.h,p.y);if(!hx||!hy)hx=hy=0}
-  const o=hx?cur:cur&&fmIn(cur.r,p)?cur:p.R.filter(o=>fmIn(o.r,p)).sort((a,b)=>fmIsOn(a)-fmIsOn(b)).pop();FM.key='';
-  if(!o||!fmIsOn(o))FM.sel=o?{s:o.s.id,i:o.i}:null;else if(!fmIsSel(o))fmPick({s:o.s.id,i:o.i},[FM.sel,...fmMore()].filter(q=>q.s!==o.s.id||q.i!==o.i));if(!o)return;
-  const A=fmAll();FM.drag={side,hx,hy,p,o,was:{...o.l.fr[o.i]},all:A.map(q=>({...q.l.fr[q.i]})),on:false};c.setPointerCapture(e.pointerId)}
+  const many=fmMore().length>0;let grip=null;
+  for(const q of many?fmBoxes(p.R,side):cur?[cur]:[]){const r=q.r,E=(a,b,v)=>Math.abs(v-a)<=near?-1:Math.abs(v-b)<=near?1:0;hx=E(r.x,r.x+r.w,p.x);hy=E(r.y,r.y+r.h,p.y);if(hx&&hy){grip=q;break}hx=hy=0}
+  const o=hx?grip:cur&&fmIn(cur.r,p)?cur:p.R.filter(o=>fmIn(o.r,p)).sort((a,b)=>fmIsOn(a)-fmIsOn(b)).pop();FM.key='';
+  if(hx&&many);else if(!o||!fmIsOn(o))FM.sel=o?{s:o.s.id,i:o.i}:null;else if(!fmIsSel(o))fmPick({s:o.s.id,i:o.i},[FM.sel,...fmMore()].filter(q=>q.s!==o.s.id||q.i!==o.i));if(!o)return;
+  const A=fmAll();FM.drag={side,hx,hy,p,o,was:{...o.l.fr[o.i]},all:A.map(q=>({...q.l.fr[q.i]})),many:many&&!!hx,on:false};c.setPointerCapture(e.pointerId)}
 function fmMove(e,c,side){
   const g=FM.drag;if(!g||g.side!==side)return;const p=fmAt(e,c,side);if(!p)return;const r={...g.o.r},dx=p.x-g.p.x,dy=p.y-g.p.y,near=8/p.v.k;if(!g.on&&Math.hypot(dx,dy)*p.v.k<3)return;g.on=true;
   // what to snap to: edges and middles of the clip, or the screens, and of the other rectangles (mid: the middle of what is moved)
@@ -3567,6 +3580,7 @@ function fmMove(e,c,side){
       const o=g.o.r,m=g.o.l.map,a=r.w/o.w,b=r.h/o.h;let k=Math.abs(a-1)>Math.abs(b-1)?a:b;if(!side)k=Math.min(k,(g.hx<0?o.x+o.w:m.w-o.x)/o.w,(g.hy<0?o.y+o.h:m.h-o.y)/o.h);
       r.w=Math.max(1,Math.round(o.w*k));r.h=Math.max(1,Math.round(o.h*k));r.x=g.hx<0?o.x+o.w-r.w:o.x;r.y=g.hy<0?o.y+o.h-r.h:o.y}}
   else{r.x+=dx;r.y+=dy;r.x=Math.round(r.x+snap([r.x,r.x+r.w],'x','w',r.x+r.w/2));r.y=Math.round(r.y+snap([r.y,r.y+r.h],'y','h',r.y+r.h/2));const A=fmAll();if(A.length===g.all.length)fmShift(A,g.all,side,r.x-g.o.r.x,r.y-g.o.r.y);return}
+  if(g.many){const A=fmAll();if(A.length===g.all.length)fmScale(A,g.all,side,g.hx,g.hy,r.w/g.o.r.w,r.h/g.o.r.h);return}
   const q=fmCur();if(q)fmSet(q,side?{x:r.x-g.o.b.x,y:r.y-g.o.b.y,w:r.w,h:r.h}:{ix:r.x,iy:r.y,iw:r.w,ih:r.h},side,g.was)}
 function fmTick(){const w=FM.win;if(!w||w.closed){FM.win=null;return}if(performance.now()-lastLoopT>120&&(dirty||(playing&&animated()))){drawContent();dirty=false}try{fmDraw(w.document,w.devicePixelRatio||1)}catch(e){if(!FM.err){FM.err=true;console.error('feed window',e)}}w.requestAnimationFrame(fmTick)}
 function fmDraw(d,dpr){
@@ -3578,16 +3592,17 @@ function fmDraw(d,dpr){
     g.font=`600 ${12*px}px Inter,sans-serif`;g.textBaseline='bottom';g.lineWidth=px;g.strokeStyle='#4a5468';g.fillStyle='#97a1b8';
     if(side)for(const p of L){g.strokeRect(p.b.x,p.b.y,p.b.w,p.b.h);g.fillText(p.s.name,p.b.x,p.b.y-3*px)}else g.strokeRect(0,0,L[0].l.map.w,L[0].l.map.h);
     const G=FM.guide;if(G&&G.side===side){const [w,h]=fmSize(L,side);g.save();g.strokeStyle='#ffd166';g.setLineDash([5*px,4*px]);g.beginPath();if(G.x!=null){g.moveTo(G.x,-12*px);g.lineTo(G.x,h+12*px)}if(G.y!=null){g.moveTo(-12*px,G.y);g.lineTo(w+12*px,G.y)}g.stroke();g.restore()}
-    g.textBaseline='top';const R=fmRects(L,side);const many=fmMore().length>0;for(const o of [...R.filter(o=>!fmIsOn(o)),...R.filter(fmIsOn)]){const r=o.r,s=fmIsOn(o),col=COLORS[state.screens.indexOf(o.s)%COLORS.length];
+    g.textBaseline='top';const R=fmRects(L,side);const many=fmMore().length>0,grips=r=>{g.fillStyle='#fff';for(const X of [r.x,r.x+r.w])for(const Y of [r.y,r.y+r.h])g.fillRect(X-4*px,Y-4*px,8*px,8*px)};for(const o of [...R.filter(o=>!fmIsOn(o)),...R.filter(fmIsOn)]){const r=o.r,s=fmIsOn(o),col=COLORS[state.screens.indexOf(o.s)%COLORS.length];
       g.fillStyle=col;g.globalAlpha=s?.28:.14;g.fillRect(r.x,r.y,r.w,r.h);g.globalAlpha=1;g.lineWidth=(s?3:1.5)*px;g.strokeStyle=s?'#fff':col;g.strokeRect(r.x,r.y,r.w,r.h);
       const t=o.s.name+((o.l.fr.length>1)?' '+(o.i+1):''),tw=g.measureText(t).width+10*px;if(tw<r.w&&20*px<r.h){g.fillStyle='rgba(8,10,16,.75)';g.fillRect(r.x,r.y,tw,20*px);g.fillStyle='#fff';g.fillText(t,r.x+5*px,r.y+4*px)}
-      if(s&&!many){g.fillStyle='#fff';for(const X of [r.x,r.x+r.w])for(const Y of [r.y,r.y+r.h])g.fillRect(X-4*px,Y-4*px,8*px,8*px)}}}
+      if(s&&!many)grips(r)}
+    if(many)for(const {r} of fmBoxes(R,side)){g.save();g.strokeStyle='#fff';g.lineWidth=px;g.setLineDash([4*px,4*px]);g.strokeRect(r.x,r.y,r.w,r.h);g.restore();grips(r)}}
   for(const b of d.querySelectorAll('#fm-t button')){const a=b.dataset.a,on=a==='snap'?FM.snap:a===FM.cut||a==='lk'&&!!q0&&q0.lk;b.classList.toggle('on',on);if(['snap','lk','cutx','cuty'].includes(a))b.setAttribute('aria-pressed',on)}
   // the numbers, drawn again when they changed and nothing is being typed
   const key=JSON.stringify([ok,FM.sel,fmMore(),q0,state.screens.map(s=>[s.id,s.name]),L.map(p=>p.s.id)]),A=d.activeElement;if(key===FM.key||A&&A.matches('#fm-p input:not([type=checkbox])')&&FM.key)return;FM.key=key;d.title='Feed mapping'+(L.length&&L[0].l.name?' · '+L[0].l.name:'');
   const P=d.getElementById('fm-p'),N=(k,t)=>`<label>${t}<input type="number" step="1" data-f="${k}" value="${+(+q0[k]).toFixed(2)}"></label>`;
   d.getElementById('fm-c').textContent=ok?`${L[0].l.map.w}×${L[0].l.map.h}`:'';
-  P.innerHTML=!ok?'<p class="hint">This mapping isn\'t in the scenario you are editing, or its clip isn\'t ready yet.</p>':(fmAll().length>1?`<h2>${fmAll().length} rectangles</h2><p class="hint" style="margin:0">Drag one to move them all. The buttons at the top change all of them. Ctrl-click takes one out, a plain click chooses one alone.</p>`:q0?`<h2>On the clip</h2><div class="g2">${N('ix','X')}${N('iy','Y')}${N('iw','Width')}${N('ih','Height')}</div><h2>On the screen</h2><div class="g2">${N('x','X')}${N('y','Y')}${N('w','Width')}${N('h','Height')}</div><label style="margin-top:8px">Screen<select id="fm-s">${L.map(p=>`<option value="${esc(p.s.id)}"${p.s===c0.s?' selected':''}>${esc(p.s.name)}</option>`).join('')}</select></label>`:'<p class="hint" style="margin:0">Click a rectangle to move it, change its size or cut it. The left side picks a part of the clip, the right side places it. Hold Shift while you drag a corner to keep its shape, and Ctrl (Cmd on a Mac) to choose several.</p>')
+  P.innerHTML=!ok?'<p class="hint">This mapping isn\'t in the scenario you are editing, or its clip isn\'t ready yet.</p>':(fmAll().length>1?`<h2>${fmAll().length} rectangles</h2><p class="hint" style="margin:0">Drag one to move them all, or a corner of the dashed box to change their size. The buttons at the top change all of them. Ctrl-click takes one out, a plain click chooses one alone.</p>`:q0?`<h2>On the clip</h2><div class="g2">${N('ix','X')}${N('iy','Y')}${N('iw','Width')}${N('ih','Height')}</div><h2>On the screen</h2><div class="g2">${N('x','X')}${N('y','Y')}${N('w','Width')}${N('h','Height')}</div><label style="margin-top:8px">Screen<select id="fm-s">${L.map(p=>`<option value="${esc(p.s.id)}"${p.s===c0.s?' selected':''}>${esc(p.s.name)}</option>`).join('')}</select></label>`:'<p class="hint" style="margin:0">Click a rectangle to move it, change its size or cut it. The left side picks a part of the clip, the right side places it. Hold Shift while you drag a corner to keep its shape, and Ctrl (Cmd on a Mac) to choose several.</p>')
     +`<h2>Screens in this mapping</h2>${state.screens.map(s=>`<label class="chk" style="display:flex;gap:8px;min-height:30px;align-items:center"><input type="checkbox" data-on="${esc(s.id)}"${L.some(p=>p.s===s)?' checked':''}>${esc(s.name)}</label>`).join('')}`}
 
 /* ---------- Show control (StageWall Production) ----------
