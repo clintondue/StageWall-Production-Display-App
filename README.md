@@ -194,7 +194,7 @@ Good to know:
 - HDR video isn't tone-mapped, so convert it to SDR first.
 - HEIC photos aren't supported: save them as JPEG or PNG.
 
-StageWall converts everything with its own code, the video chip and the decoders of the computer. What it can't read: DXV in High Quality (Normal Quality is fine), FFV1, HuffYUV, UT Video, MagicYUV, Cinepak, JPEG 2000 video, Theora, old Flash video, and DTS and TrueHD sound. Windows Media sound, WMV 7 and 8 and DivX 3 need Windows. H.265 (HEVC) needs a computer with a decoder for it: a Mac, or Windows with a video chip that can do it or Microsoft's HEVC Video Extensions. Export those as H.264, ProRes or HAP.
+StageWall converts everything with its own code, the video chip and the decoders of the computer. The graphics card writes the HAP pictures together with the processor, whichever is free; while a show plays, the card is left to the show. The log in the crash report tells how long each step took. What it can't read: DXV in High Quality (Normal Quality is fine), FFV1, HuffYUV, UT Video, MagicYUV, Cinepak, JPEG 2000 video, Theora, old Flash video, and DTS and TrueHD sound. Windows Media sound, WMV 7 and 8 and DivX 3 need Windows. H.265 (HEVC) needs a computer with a decoder for it: a Mac, or Windows with a video chip that can do it or Microsoft's HEVC Video Extensions. Export those as H.264, ProRes or HAP.
 
 ### Showing an NDI source
 
