@@ -194,7 +194,7 @@ Good to know:
 - HDR video isn't tone-mapped, so convert it to SDR first.
 - HEIC photos aren't supported: save them as JPEG or PNG.
 
-StageWall converts everything with its own code, the video chip and the decoders of the computer. The graphics card helps the processor to write the HAP pictures. For each longer video StageWall first measures whether that is quicker on this computer. While a show plays, the card is left to the show. The log in the crash report tells how long each step took. H.265 (HEVC) works on every computer: where the video chip can't read it, StageWall decodes it itself. FFV1, HuffYUV, UT Video, MagicYUV, Cinepak, JPEG 2000, Theora, H.263 and the older Flash videos work too, and WavPack and True Audio sound. What it can't read: DXV in High Quality (Normal Quality is fine), RealVideo, Sorenson Video, Flash videos in VP6, interlaced H.265, and DTS, TrueHD and Speex sound. Windows Media sound, WMV 7 and 8 and DivX 3 need Windows. Export those as H.264, ProRes or HAP.
+StageWall converts everything with its own code, the video chip and the decoders of the computer. The graphics card helps the processor to write the HAP pictures. For each longer video StageWall first measures whether that is quicker on this computer. While a show plays, the card is left to the show. The log in the crash report tells how long each step took. H.265 (HEVC) works on every computer: where the video chip can't read it, StageWall decodes it itself. FFV1, HuffYUV, UT Video, MagicYUV, Cinepak, JPEG 2000, Theora, H.263, DivX 3, WMV 7 and 8, Sorenson Video 1 and 3 and the older Flash videos (also VP6) work too, as do DXV 3 in Normal and High Quality, with and without transparency, and WavPack, True Audio, DTS, TrueHD, Speex and Windows Media sound. Windows Media Audio Professional, Lossless and Voice need Windows. What it can't read: RealVideo. Export those as H.264, ProRes or HAP.
 
 ### Showing an NDI source
 
@@ -643,9 +643,9 @@ chromium/                      App shell (Electron), the same for Mac and Window
   oldsounds.js                 WavPack, True Audio, and the packets of .ogg and .ogv
   readers.js                   Reads MP4, MOV, MKV, WebM, AVI, WMV, WAV, AIFF … for it
   mpeg.js                      … and MPG, VOB, TS, MTS, M2TS and MXF
-  alac.js, mp2.js, ac3.js      Apple Lossless, MPEG Layer II, Dolby Digital (AC-3)
-  conv.wasm                    H.265, Theora, H.263, FFV1 and others of editing programs and old computers, ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
-  native/swmedia.c             Windows' own decoder for Windows Media sound, WMV 7 and 8 (only on Windows)
+  alac.js, mp2.js, ac3.js, …    Apple Lossless, MPEG Layer II, Dolby Digital (AC-3), DTS (dts.js), TrueHD (mlp.js), Speex, Windows Media Audio (wma.js)
+  conv.wasm                    H.265, Theora, H.263, VP6, Sorenson 1 and 3, DivX 3, WMV 7 and 8, DXV 3 High Quality, FFV1 and others of editing programs and old computers, ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
+  native/swmedia.c             Windows' own decoder for Windows Media Audio Professional, Lossless and Voice (only on Windows)
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer
   player.js                    Keeps the place in a presentation that StageWall plays: which click it is at

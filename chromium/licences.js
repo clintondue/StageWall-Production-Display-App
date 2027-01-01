@@ -23,6 +23,7 @@ function texts({ dir, res, exe }) {
   const L = [], v = path.join(dir, 'web', 'vendor'), first = (...f) => f.find((x) => fs.existsSync(x)), add = (t, f) => { if (f && fs.existsSync(f)) L.push([t, f]); };
   add('Electron', first(path.join(res, 'electron-LICENSE.txt'), path.join(exe, 'LICENSE.electron.txt'), path.join(exe, 'LICENSE')));
   add('Inter', path.join(v, 'fonts', 'LICENSE-Inter')); add('Space Grotesk', path.join(v, 'fonts', 'LICENSE-SpaceGrotesk'));
+  add('Number tables of film and sound formats', path.join(dir, 'LICENSE-tables.txt'));
   // a long collection, already a page of its own
   const big = []; const C = first(path.join(res, 'LICENSES.chromium.html'), path.join(exe, 'LICENSES.chromium.html')); if (C) big.push(['Chromium and everything in it', C]);
   return { list: L, big };
