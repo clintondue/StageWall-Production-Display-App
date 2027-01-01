@@ -1,0 +1,2 @@
+const {app}=require('electron');setTimeout(()=>process.exit(1),600000);app.on('window-all-closed',()=>{});
+app.whenReady().then(async()=>{const A=require('./chromium/own.js'),B=require('./chromium/own0.js');for(const f of ['pr.mov','p4.mov','dn.mov','tests/app/media/4k.mp4'])for(let i=0;i<4;i++)for(const [n,o] of [['card',A],['none',B]]){const r=await o.run({src:__dirname+'/'+f,out:'/tmp/o.mov',kind:'video'},{});console.log('R',f,n,(r.frames/r.seconds).toFixed(1)+'/s',i===3?r.steps:'')}app.exit()}).catch(e=>{console.log('E',e);app.exit(1)})
