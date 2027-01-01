@@ -17,7 +17,7 @@ module.exports = ({ app, ipcMain, prj }) => {
   async function mine(p, out, tell, more) {
     const id = p.id;
     for (;;) { const ac = new AbortController(); let again = false; const k = { kill: () => ac.abort(), gentle: () => { again = true; ac.abort(); } }, was = easy; kids.set(id, k); if (!was) cards.add(k);
-      try { const g = await own.run({ src: p.src, out, kind: p.kind === 'audio' ? 'audio' : 'video', easy: was, test: !!process.env.STAGEWALL_GPU_TEST, ...more }, { progress: tell, signal: ac.signal }); console.log(`converted by StageWall: ${path.basename(String(p.name || p.src))}, ${g.frames ? `${g.w}×${g.h} ${g.format}, ${g.frames} pictures` : `${g.dur.toFixed(1)} s of sound`} in ${g.seconds.toFixed(1)} s (${g.how})`); return g; }
+      try { const g = await own.run({ src: p.src, out, kind: p.kind === 'audio' ? 'audio' : 'video', easy: was, test: !!process.env.STAGEWALL_GPU_TEST, ...more }, { progress: tell, signal: ac.signal }); console.log(`converted by StageWall: ${path.basename(String(p.name || p.src))}, ${g.frames ? `${g.w}×${g.h} ${g.format}, ${g.frames} pictures` : `${g.dur.toFixed(1)} s of sound`} in ${g.seconds.toFixed(1)} s (${g.how})${g.steps ? ': ' + g.steps : ''}`); return g; }
       catch (x) { if (cancelled.has(id)) return { cancelled: true }; if (again) { tell(0); continue; } throw x; } finally { kids.delete(id); cards.delete(k); } }
   }
   const free = (d) => { try { const s = fs.statfsSync(d); return s.bavail * s.bsize; } catch (e) { return Infinity; } };
@@ -60,7 +60,7 @@ module.exports = ({ app, ipcMain, prj }) => {
       const W = where(snd ? 'audio' : 'video'), v = L.video, ext = snd ? '.wav' : '.mov';
       if (!snd) { const est = v.w * v.h * v.fps * v.dur * (v.depth === 32 || v.alpha || /^(ap4h|ap4x|png )$/.test(v.four) ? .6 : .35); if (est > free(W.dir) - 1e9) return fin({ error: `it needs about ${gb(est)} and the drive has ${gb(free(W.dir))} free` }); }
       part = path.join(W.dir, id + '.converting' + ext); const g = await mine(p, part, said); if (g.cancelled) return fin(g);
-      const n = place(W.dir, stemOf(p.name), ext, new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null; return fin(done(W, n, snd ? { type: 'audio/wav' } : { type: 'video/quicktime', how: g.how, card: g.card ? g.frames / g.seconds : undefined }));
+      const n = place(W.dir, stemOf(p.name), ext, new Set()); fs.renameSync(part, path.join(W.dir, n)); part = null; return fin(done(W, n, snd ? { type: 'audio/wav' } : { type: 'video/quicktime', how: g.how, card: g.card ? g.frames / g.seconds : undefined, aided: g.aided }));
     } catch (x) { if (x.code === 'ENOSPC') return fin({ error: 'the drive is full' }); own.unread(app, p.name || p.src, x.message); return fin({ error: why(String(x.message || x)) }); }
   });
   // the converter's own words, for people

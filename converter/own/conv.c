@@ -73,6 +73,7 @@ static uint8_t *bundle(const uint8_t *t, size_t tex, int alpha, int chunks)
 }
 OUT("blocks") uint8_t *blocks(const uint8_t *t, size_t tex, int alpha, int chunks) { return bundle(t, tex, alpha, chunks); } /* textures that the graphics card made */
 
+static int plain_; OUT("plain") void plain(int q) { plain_ = q; } /* 1: the picture comes out in RGBA, for the graphics card to make HAP of */
 /* matrix, full: what the file says (−1: what the frame itself says; else by its size). tw, th: how large it comes out (0: as it is) */
 static uint8_t *make(Src *s, int alpha, int pre, int chunks, int matrix, int full, int tw, int th)
 {
@@ -83,18 +84,18 @@ static uint8_t *make(Src *s, int alpha, int pre, int chunks, int matrix, int ful
         ZERO(s, sizeof(*s)); s->p.w = nw; s->p.h = nh; s->packed = 1; s->d[0] = (uint8_t *)b; s->st[0] = nw * 4; pre = 0;
     }
     const int w = s->p.w, h = s->p.h, W = tw ? tw : w, H = th ? th : h, bw = (W + 3) >> 2, bh = (H + 3) >> 2, one4 = alpha ? 16 : 8, stride = bw * 16 + 64; const size_t tex = (size_t)bw * bh * one4; SwYuv c = { 0 };
-    uint8_t *t = room(tex), *strip = room(stride * 4), *out; int16_t *tmp = room((w + 40) * 10); const int same = W == w && H == h; uint8_t *ln = same ? NULL : room(w * 4 + 64); uint32_t *sum = same ? NULL : room(W * 16 + 64);
+    uint8_t *t = plain_ ? room((size_t)W * 4 * H + 64) : room(tex), *strip = room(stride * 4), *out; int16_t *tmp = room((w + 40) * 10); const int same = W == w && H == h; uint8_t *ln = same ? NULL : room(w * 4 + 64); uint32_t *sum = same ? NULL : room(W * 16 + 64);
     if (matrix <= 0 || matrix == 2) matrix = s->p.matrix; if (matrix <= 0 || matrix == 2 || matrix == 3) matrix = h >= 720 || w >= 1280 ? 1 : 6; if (!s->packed && !s->p.rgb) colours(&c, matrix, full < 0 ? s->p.full : full, s->p.bits, s->p.sx, s->p.sy, s->wide);
     { int have = -1; for (int r = 0; r < bh; r++) {
-        for (int k = 0; k < 4; k++) { int y = r * 4 + k; uint8_t *q = strip + k * stride; if (y >= H) y = H - 1;
+        for (int k = 0; k < 4; k++) { int y = r * 4 + k; uint8_t *q = plain_ ? t + (size_t)y * W * 4 : strip + k * stride; if (y >= H) { if (plain_) break; y = H - 1; }
             if (same) line_of(s, &c, y, q, tmp, pre);
             else { /* smaller: every point is the mean of those it stands for; larger: the nearest */
                 int a = (int)((int64_t)y * h / H), b = (int)((int64_t)(y + 1) * h / H); if (b <= a) b = a + 1; ZERO(sum, W * 16);
                 for (int v = a; v < b; v++) { if (v != have) { line_of(s, &c, v, ln, tmp, pre); have = v; } for (int x = 0; x < W; x++) { int m = (int)((int64_t)x * w / W), n = (int)((int64_t)(x + 1) * w / W); uint32_t S[4] = { 0 }; if (n <= m) n = m + 1; for (int i = m; i < n; i++) for (int j = 0; j < 4; j++) S[j] += ln[i * 4 + j]; for (int j = 0; j < 4; j++) sum[x * 4 + j] += S[j] * 16 / (n - m); } }
                 for (int x = 0; x < W * 4; x++) q[x] = (sum[x] + (b - a) * 8) / ((b - a) * 16); }
-            for (int x = W; x < bw * 4; x++) memcpy(q + x * 4, q + (W - 1) * 4, 4); }
-        dxt_row_own(strip, stride, t + (size_t)r * bw * one4, bw * 4, alpha); } }
-    out = bundle(t, tex, alpha, chunks); info[0] = w; info[1] = h; info[2] = alpha; return out;
+            if (!plain_) for (int x = W; x < bw * 4; x++) memcpy(q + x * 4, q + (W - 1) * 4, 4); }
+        if (!plain_) dxt_row_own(strip, stride, t + (size_t)r * bw * one4, bw * 4, alpha); } }
+    if (plain_) { got = W * 4 * H; out = t; } else out = bundle(t, tex, alpha, chunks); info[0] = w; info[1] = h; info[2] = alpha; return out;
 }
 static void planes(Pic *p, Src *s, int big) /* room for a picture of 16-bit numbers, up to whole blocks of `big` */
 {
