@@ -18,7 +18,7 @@ async function whole(res, to, { hash, read }) {
   } catch (e) { fs.rmSync(part, { force: true }); throw e; }
 }
 async function pieces(url, to, { hash, read, quiet }) {
-  const part = to + '.part', h = crypto.createHash('sha256'), open = new Set(), f = await fs.promises.open(part, 'a+'); let keep = true;
+  const part = to + '.part', h = crypto.createHash('sha256'), open = new Set(), f = await fs.promises.open(part, 'a+'); let keep = true; /* (also where the other side doesn't know the file just now: it may be starting again) */
   try {
     // what came before the break
     let at = Math.max(0, Math.floor(((await f.stat()).size - 1) / PIECE) * PIECE); await f.truncate(at);
@@ -36,7 +36,7 @@ async function pieces(url, to, { hash, read, quiet }) {
     const line = async () => { while (next < total) { const a = next, before = turn; let mine; next += PIECE; turn = new Promise((ok) => { mine = ok; }); const b = await piece(a); await before; await put(b); mine(); } };
     await Promise.all(Array.from({ length: LINES }, line));
     if (h.digest('hex') !== hash) throw damaged(); await f.close(); fs.renameSync(part, to); return hash;
-  } catch (e) { keep = !full(e) && e.code !== 'DAMAGED' && typeof e.code !== 'number'; for (const r of open) r.destroy(); throw e; } finally { await f.close().catch(() => {}); if (!keep) fs.rmSync(part, { force: true }); }
+  } catch (e) { keep = !full(e) && e.code !== 'DAMAGED' && !!(await f.stat().catch(() => ({}))).size; for (const r of open) r.destroy(); throw e; } finally { await f.close().catch(() => {}); if (!keep) fs.rmSync(part, { force: true }); }
 }
 const going = new Map(); // place → what is on its way there: who asks for it again waits for the same one
 function get(url, to, o = {}) {
