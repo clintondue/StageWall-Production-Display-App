@@ -51,6 +51,15 @@ const one = (name, want) => ok(name, JSON.stringify(norm(got[0] || null)) === JS
     ok('a % that isn\'t written right gets an answer', (await get('/go/50%', {})) === 400 && (await get('/go/50%25', {})) === 200); }
   for (const p of ['/display/2/audio/loud', '/blackout/maybe', '/master/50/slow', '/nothing']) { const r = await http(p); ok('GET ' + p + ': nothing sent, Show Captain shows it failed', !got.length && !r.ok, r); }
   { const r = await http('/status'); ok('GET /status answers', r.ok, r); }
+  console.log('A lighting desk (Art-Net and sACN):');
+  { const C = require('../chromium/control.js')._test, u = dgram.createSocket('udp4'), dmx = (v, at = 0) => { const d = Buffer.alloc(512); v.forEach((x, i) => { d[at + i] = x; }); return d; };
+    const art = (uni, d) => { const h = Buffer.alloc(18); h.write('Art-Net\0', 0, 'latin1'); h.writeUInt16LE(0x5000, 8); h[11] = 14; h[14] = uni & 255; h[15] = uni >> 8; h.writeUInt16BE(d.length, 16); return Buffer.concat([h, d]); };
+    const sacn = (uni, d, opt = 0) => { const b = Buffer.alloc(126 + d.length); b.writeUInt16BE(16, 0); b.write('ASC-E1.17', 4, 'latin1'); b.writeUInt32BE(4, 18); b.writeUInt32BE(2, 40); b[108] = 100; b[112] = opt; b.writeUInt16BE(uni, 113); b[117] = 2; b.writeUInt16BE(d.length + 1, 123); d.copy(b, 126); return b; };
+    for (const [src, port, mk, uni] of [['artnet', 6454, art, 300], ['sacn', 5568, sacn, 7]]) { got.length = 0; const r = await C.dmxOn({ on: true, src, uni, addr: 101 }); ok(src + ': listens', r.ok, r); const say = async (b) => { u.send(b, port, '127.0.0.1'); await wait(40); };
+      await say(mk(uni, dmx([0, 0, 255, 0, 200], 100))); await say(mk(uni, dmx([0, 0, 255, 0, 200], 100))); await say(mk(uni + 1, dmx([9, 9, 9, 9, 9], 100))); await say(mk(uni, dmx([3, 0, 255, 0, 200], 100))); await say(Buffer.from('Art-Net\0\0\x50'));
+      ok('  its five channels, only when they change, and only from its universe', JSON.stringify(got.map((m) => [m.cmd, m.arg, m.first])) === JSON.stringify([['dmx', [0, 0, 255, 0, 200], true], ['dmx', [3, 0, 255, 0, 200], false]]), got);
+      if (src === 'sacn') { got.length = 0; await say(mk(uni, dmx([5, 5, 5, 5, 5], 100), 0x80)); ok('  a preview of another program does nothing', !got.length, got); } }
+    got.length = 0; await C.dmxOn(null); u.send(sacn(7, dmx([8], 100)), 5568, '127.0.0.1'); await wait(60); ok('switched off: nothing', !got.length, got); u.close(); }
   // a message whose parts have an impossible length: it once stopped the whole app
   { const u = dgram.createSocket('udp4'); for (const n of [-4, 0, -2147483648, 5000]) { const b = Buffer.alloc(24); b.write('#bundle\0'); b.writeInt32BE(n, 16); u.send(b, 47816, '127.0.0.1'); } await wait(100); await osc('/stagewall/next'); u.close(); one('damaged OSC messages are ignored, and the next one works', { cmd: 'next' }); }
   tell['control-remote'](null, false); { const r = await http('/blackout/on'); const a = got.map((m) => m.cmd); await osc('/stagewall/blackout', '1'); await http('/status'); ok('switched off: nothing gets through, and Production is told once', !r.ok && a.join() === 'off' && !got.length, [r, a, got]); }

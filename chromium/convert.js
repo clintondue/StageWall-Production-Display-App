@@ -8,9 +8,9 @@ module.exports = ({ app, ipcMain, prj }) => {
   let easy = false;
   ipcMain.on('conv-easy', (_e, v) => { v = !!v; if (v === easy) return; easy = v; if (v) for (const k of cards) k.gentle(); else own.hold(false, true); });
   ipcMain.on('conv-hold', (_e, v) => own.hold(!!v && easy));
-  const kids = new Map(), cancelled = new Set(), cards = new Set(); let jobs = 0; // a video's sound is read alongside a conversion
+  const kids = new Map(), cancelled = new Set(), cards = new Set(), jobs = new Set(); // the conversions that run now, by id: a video's sound, a picture or a short clip goes alongside another one
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
-  const cleanParts = (d) => { try { for (const n of fs.readdirSync(d)) if (/\.converting\.(mov|wav|png)$/.test(n)) fs.rmSync(path.join(d, n), { force: true }); } catch (e) {} };
+  const cleanParts = (d) => { try { for (const n of fs.readdirSync(d)) if (/\.converting\.(mov|wav|png)$/.test(n) && !jobs.has(n.split('.')[0])) fs.rmSync(path.join(d, n), { force: true }); } catch (e) {} };
   cleanParts(SHARED);
 
   // → what it says about its work, or {cancelled}. When a show starts meanwhile it begins again, gently
@@ -25,7 +25,7 @@ module.exports = ({ app, ipcMain, prj }) => {
   const stemOf = (n) => (path.basename(String(n || 'file')).replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|#%]+/g, '_').replace(/^\.+/, '_').trim() || 'file').slice(0, 120);
   // the next free name in a folder: Clip.mov, Clip 2.mov, …
   const place = (dir, stem, ext, used) => { let n = stem + ext, k = 2; while (fs.existsSync(path.join(dir, n)) || used.has(n.toLowerCase())) n = `${stem} ${k++}${ext}`; return n; };
-  const where = (sub) => { const c = prj && prj.current(); const dir = c ? path.join(c, sub) : /^(pdf|ppt|keynote)(\/|$)/.test(sub) ? path.join(SHARED, sub) : SHARED; fs.mkdirSync(dir, { recursive: true }); if (jobs < 2) cleanParts(dir); return { dir, sub, rel: c ? sub + '/' : null, prj: c || null }; };
+  const where = (sub) => { const c = prj && prj.current(); const dir = c ? path.join(c, sub) : /^(pdf|ppt|keynote)(\/|$)/.test(sub) ? path.join(SHARED, sub) : SHARED; fs.mkdirSync(dir, { recursive: true }); cleanParts(dir); return { dir, sub, rel: c ? sub + '/' : null, prj: c || null }; };
   const done = (W, name, extra) => { const f = path.join(W.dir, name), s = fs.statSync(f); return Object.assign({ ok: true, name, path: f, rel: W.rel ? W.rel + name : null, prj: W.prj, size: s.size, mtime: s.mtimeMs, base: prj.base(!W.prj), at: W.prj || W.dir !== SHARED ? W.sub + '/' + name : name }, extra); };
 
   // a file without a place on disk (from a .zip) arrives in pieces
@@ -50,8 +50,8 @@ module.exports = ({ app, ipcMain, prj }) => {
   ipcMain.handle('conv-cancel', (_e, id) => { cancelled.add(id); if (kids.has(id)) kids.get(id).kill('SIGKILL'); return true; });
   ipcMain.handle('conv-run', async (e, p) => {
     const id = p.id, tmpIn = String(p.src || '').startsWith(TMP); let part = null;
-    const fin = (r) => { if (part) fs.rm(part, { force: true }, () => {}); if (tmpIn) fs.rm(p.src, { force: true }, () => {}); cancelled.delete(id); jobs--; return r; };
-    jobs++;
+    const fin = (r) => { if (part) fs.rm(part, { force: true }, () => {}); if (tmpIn) fs.rm(p.src, { force: true }, () => {}); cancelled.delete(id); jobs.delete(id); return r; };
+    jobs.add(id);
     try {
       if (!p.src || !fs.existsSync(p.src)) return fin({ error: 'the file isn\'t on this computer any more' });
       const said = (f) => { try { e.sender.send('conv-progress', { id, p: Math.max(0, Math.min(1, f)) }); } catch (x) {} };
