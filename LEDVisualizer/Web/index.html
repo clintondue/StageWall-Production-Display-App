@@ -5740,7 +5740,8 @@ function blSet(ids,A,cols,ox,oy){
     Object.assign(sl,{on:true,follow:false,x:0,y:0,w:sc.w,h:sc.h,rot:0,ix:A.x+kx*(sum(W.slice(0,i))-i*ox),iy:A.y+ky*(sum(H.slice(0,j))-j*oy),iw:kx*W[i],ih:ky*H[j],soft:{on:true,l:i?ox:0,r:at(i+1,j)&&i+1<cols?ox:0,t:j?oy:0,b:at(i,j+1)?oy:0,gam:1/2.2}})}
   return [A.w/kx,A.h/ky]}
 function blOpen(){
-  const d=toolDlg('bl-dlg',520),S=state.ao.screens,V=JSON.parse(localStorage.getItem('ledviz-blend')||'null')||{ox:200,oy:200},on=new Set(S.map(s=>s.id));let cols=S.length,area='';
+  const d=toolDlg('bl-dlg',520);aoEl.ownerDocument.body.append(d); // (Wall Patch has a window of its own)
+  const S=state.ao.screens,V=JSON.parse(localStorage.getItem('ledviz-blend')||'null')||{ox:200,oy:200},on=new Set(S.map(s=>s.id));let cols=S.length,area='';
   const L=()=>S.filter(s=>on.has(s.id)),draw=()=>{const n=L().length;cols=Math.max(1,Math.min(cols,n||1));const rows=Math.ceil(n/cols),w=L()[0]?.w||0,h=L()[0]?.h||0;
     d.innerHTML=`<h3 style="margin:0 0 4px">Projector blend</h3><p style="margin:0 0 12px;opacity:.75">Makes one picture of several projectors that overlap. Each output gets one slice; its other slices are switched off. Undo brings everything back.</p>
     <b>Outputs</b> <small style="opacity:.7">left to right, then the next row</small>${S.map(s=>`<label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-o="${esc(s.id)}"${on.has(s.id)?' checked':''}> ${esc(s.name)} · ${s.w}×${s.h}</label>`).join('')}
@@ -5748,7 +5749,7 @@ function blOpen(){
     ${cols>1?`<span>Overlap left and right, px</span><input type="number" data-k="ox" min="0" max="${Math.floor(w/2)}" value="${V.ox}" style="width:80px" aria-label="Overlap left and right">`:''}${rows>1?`<span>Overlap above and below, px</span><input type="number" data-k="oy" min="0" max="${Math.floor(h/2)}" value="${V.oy}" style="width:80px" aria-label="Overlap above and below">`:''}
     <span>Picture</span><select data-k="area" aria-label="Picture" style="width:auto"><option value="">The whole composition</option>${state.screens.map(s=>`<option value="${esc(s.id)}"${s.id===area?' selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
     <p style="opacity:.75;margin:0">${n<2?'Add at least two outputs on the left first.':`The picture is ${cols*w-(cols-1)*V.ox} × ${rows*h-(rows-1)*V.oy} px on the projectors. Turn blending off in the projectors themselves.`}</p>
-    <div class="end"><button data-x>Cancel</button><button data-go class="pri"${n<2?' disabled':''}>Blend</button></div>`};
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button data-x>Cancel</button><button data-go class="pri"${n<2?' disabled':''}>Blend</button></div>`};
   draw();d.addEventListener('change',e=>{const t=e.target,k=t.dataset.k;if(t.dataset.o!=null){t.checked?on.add(t.dataset.o):on.delete(t.dataset.o);cols=L().length}else if(k==='area')area=t.value;else if(k==='cols')cols=Math.round(+t.value)||1;else if(k)V[k]=Math.max(0,Math.min(+t.max,Math.round(+t.value)||0));draw()});
   d.addEventListener('click',e=>{if(e.target.closest('[data-x]')){d.close();return}if(!e.target.closest('[data-go]'))return;
     try{localStorage.setItem('ledviz-blend',JSON.stringify(V))}catch(x){}const b=area&&aoCompLayout().boxes.get(area);blSet(L().map(s=>s.id),b?{x:b.x,y:b.y,w:b.w,h:b.h}:{x:0,y:0,w:state.comp.w,h:state.comp.h},cols,V.ox,V.oy);
