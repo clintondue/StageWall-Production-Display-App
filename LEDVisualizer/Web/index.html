@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-FH6l1Xoizat9dsTXK3VWJQkCjlKk6T6idAfsqgTX+lM='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-w/PLG379wcV2kR5NIkO1QQp08+K8kk3eCly3uiR4oPo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -5329,7 +5329,7 @@ function aoBuild(){
   <div class="ao-main"><aside id="ao-tree" aria-label="Screens and slices"></aside>
     <div id="ao-stage"><div id="ao-tools"></div><canvas id="ao-cv" tabindex="0" aria-label="Wall Patch canvas"></canvas><div id="ao-tip"></div></div>
     <aside id="ao-side" aria-label="Properties"></aside></div>`;
-  vpw.appendChild(aoEl);aoCv=aoQ('ao-cv');aoG=aoCv.getContext('2d');aoEvents();
+  vpw.appendChild(aoEl);aoCv=aoQ('ao-cv');aoG=document.createElement('canvas').getContext('2d',{alpha:false});aoEvents();
 }
 Object.assign(AO,{guides:{x:[],y:[]},tab:'out',scr:null,sel:null,maskEdit:false,identUntil:0,ledView:'media'});
 
@@ -5810,11 +5810,13 @@ function aoCanvasEvents(){
 function aoTag(g,text,x,y,col,on){g.font='600 11px Inter,sans-serif';const w=g.measureText(text).width+10;g.globalAlpha*=on?1:.85;g.fillStyle=col;g.fillRect(x,y,w,17);g.fillStyle='#fff';g.textBaseline='middle';g.fillText(text,x+5,y+9);g.globalAlpha=1}
 function aoSq(g,x,y,col){g.fillStyle='#fff';g.fillRect(x-4.5,y-4.5,9,9);g.strokeStyle=col;g.lineWidth=1.5;g.strokeRect(x-4.5,y-4.5,9,9)}
 function aoDot(g,x,y,col){g.beginPath();g.arc(x,y,6,0,7);g.fillStyle='#fff';g.fill();g.strokeStyle=col;g.lineWidth=2;g.stroke()}
-function aoDraw(){
+// drawn on a canvas that always stays in this window, then copied to the one you see: the engine crashes when a canvas writes text after the window it was in is closed
+function aoDraw(){aoPaint();if(aoCv&&aoCv.width&&aoG.canvas.width===aoCv.width&&aoG.canvas.height===aoCv.height)aoCv.getContext('2d',{alpha:false}).drawImage(aoG.canvas,0,0)}
+function aoPaint(){
   if(!state.ao||!aoCv)return;
   const r=aoCv.getBoundingClientRect();if(!r.width||!r.height)return;
   const dpr=aoEl.ownerDocument.defaultView.devicePixelRatio||1,W=Math.round(r.width*dpr),H=Math.round(r.height*dpr);
-  if(aoCv.width!==W||aoCv.height!==H){aoCv.width=W;aoCv.height=H;if(AO.fitted)AO.view=null}
+  if(aoCv.width!==W||aoCv.height!==H){aoCv.width=aoG.canvas.width=W;aoCv.height=aoG.canvas.height=H;if(AO.fitted)AO.view=null}
   aoValidate();
   // the composition (auto) or the output screen changed size: keep the view fitted and the size boxes current
   {const Wd0=aoWorld(),key=AO.tab+':'+Wd0.w+'x'+Wd0.h;if(AO.worldKey!==key){if(AO.worldKey&&AO.fitted)AO.view=null;AO.worldKey=key}
