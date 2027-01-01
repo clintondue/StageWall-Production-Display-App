@@ -12,10 +12,11 @@
 //                      /stagewall/blackout 1 (or 0) [fade s]   /stagewall/blackout/on|off|toggle [press] [fade s]
 //                      /stagewall/master 0.6 [fade s]   (every output's brightness, 0–1 or 0–100)
 //   HTTP also          /blackout/on  /blackout/off  /blackout/toggle  /blackout/on/2.5 (fade s)  /master/60  /master/60/2
+//   DMX from a lighting desk over Art-Net or sACN (UDP port 5568): five channels, only when switched on in Show Control
 //   Art-Net timecode (ArtTimeCode, UDP port 6454), only while Show Control's timecode source is Art-Net
 // Off until it is switched on in Production (File ▸ Preferences ▸ Show Control). Only computers on the local network are answered. The page does the work (the same as its buttons).
 const http = require('http'), dgram = require('dgram'), os = require('os');
-const HTTP_PORT = 47815, OSC_PORT = 47816, ARTNET_PORT = 6454;
+const HTTP_PORT = 47815, OSC_PORT = 47816, ARTNET_PORT = 6454, SACN_PORT = 5568;
 
 module.exports = function setupControl({ ipcMain, getWin, phone }) {
   let status = { scenario: null, playing: false };
@@ -23,7 +24,7 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
   let on = false, told = false; ipcMain.on('control-remote', (_e, v) => { on = !!v; });
   const refuse = () => { if (!told) told = run('off'); };
   ipcMain.on('control-status', (_e, s) => { status = s || status; });
-  ipcMain.handle('control-info', () => ({ http: HTTP_PORT, osc: OSC_PORT, artnet: ARTNET_PORT, ips: myIps(), running: { http: !!httpOk, osc: !!oscOk, artnet: !!art }, artnetError: artErr }));
+  ipcMain.handle('control-info', () => ({ http: HTTP_PORT, osc: OSC_PORT, artnet: ARTNET_PORT, ips: myIps(), sacn: SACN_PORT, running: { http: !!httpOk, osc: !!oscOk, artnet: !!art }, artnetError: artErr }));
 
   const local = (ip) => { ip = String(ip || '').replace(/^::ffff:/, '');
     return ip === '127.0.0.1' || ip === '::1' || /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip) || /^169\.254\./.test(ip) || /^2\./.test(ip) || sameSubnet(ip); };
@@ -148,7 +149,8 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
     return new Promise((resolve) => {
       const s = dgram.createSocket({ type: 'udp4', reuseAddr: true });
       s.on('message', (b, rinfo) => {
-        if (!local(rinfo.address) || !artPacket(b)) return;
+        if (!local(rinfo.address)) return; const d = dmx && dmx.src === 'artnet' && artDmx(b); if (d) return dmxIn(d, rinfo.address);
+        if (!tcOn || !artPacket(b)) return;
         const at = Number(process.hrtime.bigint()) / 1e6;
         run('artnet-tc', null, { tc: { f: b[14], s: b[15], m: b[16], h: b[17] & 31, type: b[18] & 3 }, at, from: rinfo.address });
       });
@@ -157,8 +159,34 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
     });
   }
   function artOff() { if (art) { try { art.close(); } catch (e) {} art = null; } return Promise.resolve({ ok: true }); }
-  ipcMain.handle('control-artnet', (_e, on) => (on ? artOn() : artOff()));
-  module.exports._test = { artOn, artOff };
+  let tcOn = false; ipcMain.handle('control-artnet', (_e, on) => { tcOn = !!on; return tcOn || dmx && dmx.src === 'artnet' ? artOn() : artOff(); });
 
-  return { close: () => { try { srv.close(); udp.close(); } catch (e) {} } };
+  // DMX: the channels are passed on only when one of them changes. One sender at a time: another one is heard after 2.5 s of silence
+  let dmx = null, sacn = null, from = '', heard = 0, was = '';
+  const artDmx = (b) => (b.length > 18 && b.toString('latin1', 0, 8) === 'Art-Net\0' && b.readUInt16LE(8) === 0x5000 ? { uni: b[14] | (b[15] & 127) << 8, data: b.subarray(18, 18 + b.readUInt16BE(16)) } : null);
+  // (E1.31: root, framing and DMP layer; previews, the end of a stream and other start codes don't count)
+  const sacnDmx = (b) => (b.length > 126 && b.toString('latin1', 4, 13) === 'ASC-E1.17' && b.readUInt32BE(18) === 4 && b.readUInt32BE(40) === 2 && !(b[112] & 0xc0) && b[117] === 2 && b[125] === 0 ? { uni: b.readUInt16BE(113), data: b.subarray(126, 125 + b.readUInt16BE(123)) } : null);
+  function dmxIn(d, ip) {
+    if (d.uni !== dmx.uni) return; const now = Date.now(); if (ip !== from && now - heard < 2500) return;
+    const again = ip !== from || now - heard > 2500; from = ip; heard = now;
+    const v = Array.from({ length: 5 }, (_, i) => d.data[dmx.addr - 1 + i] ?? null), k = v.join(); // (null: the desk sends fewer channels)
+    if (again || k !== was) { was = k; run('dmx', v, { from: ip, first: again }); }
+  }
+  async function dmxOn(s) {
+    const n = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v) || 0)); heard = 0; was = '';
+    if (sacn) { try { sacn.close(); } catch (e) {} sacn = null; }
+    dmx = s && s.on ? { src: s.src === 'sacn' ? 'sacn' : 'artnet', uni: s.src === 'sacn' ? n(s.uni, 1, 63999) : n(s.uni, 0, 32767), addr: n(s.addr, 1, 508) } : null;
+    if (!(dmx && dmx.src === 'artnet') && !tcOn) await artOff();
+    if (!dmx) return { ok: true }; if (dmx.src === 'artnet') return artOn();
+    return new Promise((resolve) => {
+      const k = dgram.createSocket({ type: 'udp4', reuseAddr: true }), group = '239.255.' + (dmx.uni >> 8) + '.' + (dmx.uni & 255);
+      k.on('message', (b, r) => { const d = dmx && local(r.address) && sacnDmx(b); if (d) dmxIn(d, r.address); });
+      k.on('error', (e) => { try { k.close(); } catch (x) {} if (sacn === k) sacn = null; resolve({ ok: false, error: e.message }); });
+      k.bind(SACN_PORT, () => { sacn = k; for (const ip of ['', ...myIps()]) try { k.addMembership(group, ip || undefined); } catch (e) {} resolve({ ok: true }); });
+    });
+  }
+  ipcMain.handle('control-dmx', (_e, s) => dmxOn(s));
+  module.exports._test = { artOn: () => { tcOn = true; return artOn(); }, artOff: () => { tcOn = false; return artOff(); }, dmxOn, sacnDmx };
+
+  return { close: () => { try { srv.close(); udp.close(); dmxOn(null); } catch (e) {} } };
 };

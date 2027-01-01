@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-zmun44o2CIoQChgYbue//XNmCp5wndRGOP81MZ62Kxo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-V4xFL7me1y14xqqMbT5zVtiUlFsdOexId3JF9uUNzJI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3141,7 +3141,7 @@ const mcExt=f=>(/\.([^.]+)$/.exec(f&&f.name||'')||[])[1]?.toLowerCase()||'';
 const mcType=f=>f?MCX[mcExt(f)]||f.type||'':'';
 const mcKind=f=>mcExt(f)==='obj'?'model':(mcType(f).split('/')[0]||'');
 const MCV='image/*,video/*,'+Object.entries(MCX).filter(([,t])=>!t.startsWith('audio')).map(([x])=>'.'+x).join(),MCA='audio/*,'+Object.entries(MCX).filter(([,t])=>t.startsWith('audio')).map(([x])=>'.'+x).join();
-var MC={st:new WeakMap(),q:[],run:null,n:0,done:0,total:0};
+var MC={st:new WeakMap(),q:[],run:null,side:null,took:[0,0],n:0,done:0,total:0};
 const mcOn=()=>!NETP&&!!(window.stagewall&&window.stagewall.convert);
 const mcOf=f=>MC.st.get(f);
 // a file whose place in the project is original/ (it is being, or has to be, converted)
@@ -3158,29 +3158,31 @@ async function mcCheck(f){
   if(!ok&&x==='mov'&&!track)try{const i=await hapParse(hapReader(f));const c=i&&i.codec||'';ok=/^Hap/.test(c)&&!/^Hap[YM]/.test(c);st.q=/^Hap[YM]/.test(c)}catch(e){} // HAP and HAP Alpha are used as they are; HAP Q is converted
   st.kind=k==='audio'?'audio':k==='image'?'picture':'video';
   if(ok){const held=mcHeld(f);st.s='ok';if(held)netState();return} // ready as it is: display computers may have it now
-  st.s='wait';MC.q.push(f);if(!MC.run&&MC.q.length===1){MC.done=0;MC.total=0}MC.total++;mcBar();mcNext();
+  st.s='wait';MC.q.push(f);if(!MC.run&&!MC.side&&MC.q.length===1){MC.done=0;MC.total=0;MC.took=[0,0]}MC.total++;mcBar();mcNext();
 }
 function mcScan(){
   if(!mcOn())return;const files=collectMedia().files,use=new Set(files);
   for(const f of files)if(!mcOf(f))mcCheck(f);
   const n=MC.q.length;MC.q=MC.q.filter(f=>use.has(f)||(MC.st.delete(f),false));if(MC.q.length!==n){MC.total-=n-MC.q.length;mcBar()}
-  if(MC.run&&!MC.run.stop&&!use.has(MC.run.f)){MC.run.stop=true;window.stagewall.convert.cancel(MC.run.id)}
+  for(const J of [MC.run,MC.side])if(J&&!J.stop&&!use.has(J.f)){J.stop=true;window.stagewall.convert.cancel(J.id)}
 }
 setInterval(()=>{try{mcScan()}catch(e){}},700);
 const mcFmt=k=>k==='audio'?'WAV':k==='picture'?'PNG':'HAP';
+// pictures, sounds and short clips don't wait for a long video: they go by a second lane beside it
+const mcSmall=f=>(mcOf(f)||{}).kind!=='video'||!ME.on&&f.size<4e7;
 async function mcNext(){
-  if(MC.run||!MC.q.length)return;
+  if(!MC.q.length||MC.run&&(MC.side||!MC.q.some(mcSmall)))return;const lane=MC.run?'side':'run';
   if(netHolding()){clearTimeout(MC.later);MC.later=setTimeout(mcNext,1000);return} // lining up with display computers that are already playing comes first
-  const f=MC.q.shift(),st=mcOf(f),id='c'+Date.now().toString(36)+(++MC.n),J=MC.run={f,id,t0:Date.now()};st.s='conv';mcBar();
+  const [f]=MC.q.splice(lane==='side'?MC.q.findIndex(mcSmall):0,1),st=mcOf(f),id='c'+Date.now().toString(36)+(++MC.n),J=MC[lane]={f,id,t0:Date.now()};st.s='conv';mcBar();if(lane==='run')mcNext();
   let r=null;
   try{r=await mcConvert(f,st,id);if(r&&r.ok&&!J.stop)await mcSwap(f,mcFile(r,f,st))}catch(e){r={error:String(e&&e.message||e)}}
-  if(r&&r.ok&&!J.stop){st.s='ok';MC.done++;}
+  if(r&&r.ok&&!J.stop){st.s='ok';MC.done++;if(st.kind==='video'){MC.took[0]+=Date.now()-J.t0;MC.took[1]+=f.size||0}}
   else if(collectMedia().files.includes(f)){st.s='bad';st.err=J.user?'cancelled':r&&r.error||'the converter stopped';MC.total--;
     // a video without sound, chosen as the audio track
     if(st.kind==='audio'&&mcKind(f)==='video'){for(const [k,a] of audioMap)if(a.file===f){a.el.pause();audioMap.delete(k)}renderTracks();syncVideos()}
     toast(J.user?`${f.name} wasn't converted. File ▸ Media Library can convert it later.`:`${f.name} couldn't be converted to ${mcFmt(st.kind)}: ${st.err}.`)}
   else{MC.total--;MC.st.delete(f)} // (if Undo brings it back, it is converted then)
-  MC.run=null;mcBar();if(PRJ)prjAutosave();if(MC.q.length)mcNext();else if(MC.done>0){toast(MC.done===1?`${f.name} is ready`:MC.done+' files converted and ready');MC.done=MC.total=0}
+  if(MC.side===J)MC.side=null;else{MC.run=MC.side;MC.side=null}mcBar();if(PRJ)prjAutosave();if(MC.q.length)mcNext();else if(MC.done>0&&!MC.run){toast(MC.done===1?`${f.name} is ready`:MC.done+' files converted and ready');MC.done=MC.total=0}
 }
 // the first part of a file says if a picture in it moves (project files are read over their address)
 async function mcMoves(f){try{return !!picAnim(f.__url?await zipPart(f.__url,0,Math.min(f.size,1<<20)):new Uint8Array(await f.slice(0,1<<20).arrayBuffer()))}catch(e){return false}}
@@ -3282,14 +3284,26 @@ function mcEasy(){
   if(bad&&now>ME.not&&now-ME.calm>4000){ME.bad=drop;ME.hold=now+Math.max(5,ME.len)*1000;C.hold(true);mcBar()}
   else if(!bad&&now-ME.calm>15000)ME.len=3}
 setInterval(()=>{try{mcEasy()}catch(e){}},1000);
+const mcStop=J=>{if(J){J.stop=J.user=true;window.stagewall.convert.cancel(J.id)}};
+const mcTime=s=>s<90?Math.ceil(s)+' s':Math.ceil(s/60)+' min';
+// the files that wait, in their order: one can be put first or taken out
+function mcList(b){
+  const L=MC.show=[MC.run,MC.side].filter(Boolean).map(J=>J.f).concat(MC.q),t=b.querySelector('[data-l]'),d=b.querySelector('[data-list]');if(L.length<2)MC.open=false;
+  t.hidden=L.length<2;t.textContent=L.length+' files '+(MC.open?'▾':'▴');t.title='Show the files that are converted and that wait';t.setAttribute('aria-expanded',!!MC.open);d.hidden=!MC.open;if(!MC.open)return;
+  const key=L.map(f=>f.name+mcOf(f)?.s).join('|');if(d._k===key)return;d._k=key;
+  d.innerHTML=L.map((f,i)=>{const w=MC.q.indexOf(f);return `<div style="display:flex;gap:8px;align-items:center;padding:5px 12px"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span><small style="opacity:.7">${w<0?'converting':w?'waiting':'next'}</small>${w>0?`<button data-i="${i}" data-up title="Convert this file next">First</button>`:''}<button data-i="${i}" aria-label="Don't convert ${esc(f.name)}" title="Don't convert it now. File ▸ Media Library can convert it later">✕</button></div>`}).join('')}
 // progress, at the bottom of the window
 function mcBar(p){
   let b=$('mcbar');const J=MC.run;if(!J&&!MC.q.length){if(b)b.remove();return}
   if(!b){b=document.createElement('div');b.id='mcbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;max-width:min(620px,92vw);padding:9px 12px 9px 14px;border-radius:10px;background:#171c27;border:1px solid #2f3850;color:#e8ecf5;font:13px Inter,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45)';
     b.innerHTML='<div style="min-width:0;flex:1"><div data-t style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div style="height:5px;margin-top:6px;border-radius:3px;background:#2a3245;overflow:hidden"><i style="display:block;height:100%;width:0;background:#21c7a8"></i></div></div><button data-c>Cancel</button>';
-    b.querySelector('[data-c]').onclick=()=>{const J=MC.run;if(J){J.stop=J.user=true;window.stagewall.convert.cancel(J.id)}};document.body.appendChild(b)}
-  if(!J)return;const st=mcOf(J.f)||{};if(p!=null)st.p=p;const el=(Date.now()-J.t0)/1000,left=st.p>.03&&el>4?el/st.p-el:0;
-  b.querySelector('[data-t]').textContent=`Converting ${MC.total>1?(MC.done+1)+' of '+MC.total+': ':''}${J.f.name} to ${mcFmt(st.kind)}${st.p?' · '+Math.round(st.p*100)+'%':'…'}${left>2?' · '+(left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min')+' left':''}${ME.hold?' · waiting for the show':ME.on?' · slower while the show plays':''}`;
+    b.insertAdjacentHTML('beforeend','<button data-l aria-expanded="false" style="order:-1"></button><div data-list hidden style="position:absolute;left:0;right:0;bottom:calc(100% + 8px);max-height:40vh;overflow:auto;padding:6px 0;border-radius:10px;background:#171c27;border:1px solid #2f3850;box-shadow:0 8px 28px rgba(0,0,0,.45)"></div>');
+    b.querySelector('[data-c]').onclick=()=>mcStop(MC.run);b.querySelector('[data-l]').onclick=()=>{MC.open=!MC.open;mcList(b)};
+    b.querySelector('[data-list]').onclick=e=>{const t=e.target.closest('[data-i]');if(!t)return;const f=MC.show[+t.dataset.i],J=[MC.run,MC.side].find(x=>x&&x.f===f),i=MC.q.indexOf(f);
+      if(J)mcStop(J);else if(i<0)return;else{MC.q.splice(i,1);if(t.dataset.up!=null)MC.q.unshift(f);else{Object.assign(mcOf(f),{s:'bad',err:'cancelled'});MC.total--}}mcBar()};
+    document.body.appendChild(b)}
+  mcList(b);if(!J)return;const st=mcOf(J.f)||{};if(p!=null)st.p=p;const el=(Date.now()-J.t0)/1000,left=st.p>.03&&el>4?el/st.p-el:0,vid=st.kind==='video',big=MC.q.filter(f=>mcOf(f)?.kind==='video').reduce((n,f)=>n+(f.size||0),0),by=MC.took[1]+(vid?(J.f.size||0)*(st.p||0):0),all=left&&big&&by>1e6?(MC.took[0]/1000+(vid?el:0))/by*big:0;
+  b.querySelector('[data-t]').textContent=`Converting ${MC.total>1?(MC.done+1)+' of '+MC.total+': ':''}${J.f.name} to ${mcFmt(st.kind)}${st.p?' · '+Math.round(st.p*100)+'%':'…'}${left>2?' · '+mcTime(left)+' left'+(all?', '+mcTime(left+all)+' for all files':''):''}${ME.hold?' · waiting for the show':ME.on?' · slower while the show plays':''}`;
   b.querySelector('i').style.width=((st.p||0)*100).toFixed(1)+'%';
 }
 setTimeout(()=>{if(mcOn()){window.stagewall.convert.onProgress(m=>{if(MC.run&&MC.run.id===m.id)mcBar(m.p)});$('au-file').accept=MCA+','+MCV.replace('image/*,','').split(',').filter(x=>x==='video/*'||(MCX[x.slice(1)]||'').startsWith('video')).join()}},0);
@@ -3383,6 +3397,7 @@ function ctlWake(){
 function ctlRun(m){
   if(NETP||!m)return;
   if(m.cmd==='artnet-tc'){ctlArtnet(m);return}
+  if(m.cmd==='dmx'){ctlDmx(m);return}
   if(m.cmd==='off'){toast('Another system sent a show control command, but show control is off. Switch it on in File ▸ Preferences ▸ Show Control.',1);return}
   if(!['volume','display-volume','display-audio','blackout','master','slides'].includes(m.cmd))ctlWake();
   const i=state.scenarios.findIndex(c=>c.id===ctlLive());
@@ -3501,6 +3516,30 @@ async function ctlArtnetListen(){
   CTL.artErr=r&&!r.ok?r.error||'not available':'';if(CTL.set.tcsrc!=='artnet')CTL.from='';ctlPanel(true);
 }
 if(!NETP)setTimeout(ctlArtnetListen,1500);
+/* A lighting desk over Art-Net or sACN: five channels from the start address. Only a change does something, so that
+   switching it on, or a desk that starts with everything at 0, doesn't make the outputs black. */
+const DMXC=[['Scenario','0 = nothing, 1 = scenario 1, 2 = scenario 2 …'],['Play','below 128 = pause, 128 and up = play'],['Brightness','0–255, every output'],['Blackout','128 and up = black'],['Volume','0–255']];
+var DMX={was:null,v:null,at:0,from:'',err:'',t:0};
+async function ctlDmxListen(){const c=window.stagewall&&window.stagewall.control;if(NETP||!c||!c.dmx)return;
+  const r=await c.dmx(CTL.set.dmx||null).catch(e=>({ok:false,error:String(e&&e.message||e)}));DMX.was=DMX.v=null;DMX.from='';DMX.err=r&&!r.ok?r.error||'not available':'';ctlPanel(true)}
+if(!NETP)setTimeout(ctlDmxListen,1600);
+function ctlDmx(m){const v=m.arg,w=DMX.was;DMX.v=v;DMX.from=m.from;ctlPanel(true);if(m.first||!w){clearTimeout(DMX.t);DMX.go=null;DMX.was=v.slice();return}
+  const is=i=>v[i]!=null&&v[i]!==w[i],on=i=>is(i)&&(w[i]>127)!==(v[i]>127);
+  if(on(1))ctlRun({cmd:v[1]>127?'play':'pause'});
+  if(is(2)||on(3))masterSet({lvl:is(2)?v[2]/255:undefined,bo:on(3)?(v[3]>127?1:0):undefined},0);
+  if(is(4))ctlRun({cmd:'volume',arg:v[4]/255});
+  // a scenario is started once its channel has come to rest (a fader runs through the numbers in between)
+  if(is(0)){clearTimeout(DMX.t);DMX.t=setTimeout(()=>{if(v[0])ctlRun({cmd:'go',arg:String(v[0])})},80)}
+  DMX.was=v.slice()}
+function ctlDmxHtml(){const s=CTL.set.dmx||{},a=+s.addr||1;return `<h4 style="margin:14px 0 4px">Lighting desk (DMX)</h4>
+  <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-x1="on"${s.on?' checked':''}> Let a lighting desk control the show</label>
+  ${s.on?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 0 24px"><select data-x1="src" aria-label="Protocol" style="width:auto"><option value="artnet">Art-Net</option><option value="sacn"${s.src==='sacn'?' selected':''}>sACN (E1.31)</option></select>
+    <label>Universe <input type="number" data-x1="uni" min="${s.src==='sacn'?1:0}" max="${s.src==='sacn'?63999:32767}" value="${+s.uni||0}" style="width:80px"></label><label>Start address <input type="number" data-x1="addr" min="1" max="508" value="${a}" style="width:70px"></label></div>
+  <table style="margin:8px 0 0 24px;border-spacing:0">${DMXC.map(([n,h],i)=>`<tr><td style="padding:1px 12px 1px 0;opacity:.7">${a+i}</td><td style="padding:1px 12px 1px 0">${n}</td><td style="padding:1px 12px 1px 0;opacity:.7">${h}</td><td><b>${DMX.v&&DMX.v[i]!=null?DMX.v[i]:'—'}</b></td></tr>`).join('')}</table>
+  <p style="margin:6px 0 0 24px;opacity:.75">${DMX.err?`<span style="color:#e5484d">Can't listen: ${esc(DMX.err)}</span>`:DMX.from?'Receiving from '+esc(DMX.from):'Listening · nothing received yet'}${s.src!=='sacn'?'. Universe 0 is Art-Net net 0, subnet 0, universe 0.':''} Only a channel that changes does something.</p>`:''}`}
+function ctlDmxSet(t){const s=CTL.set.dmx=Object.assign({on:false,src:'artnet',uni:0,addr:1},CTL.set.dmx),k=t.dataset.x1,sa=()=>s.src==='sacn';
+  if(k==='on')s.on=t.checked;else if(k==='src')s.src=t.value;else s[k]=Math.round(+t.value)||0;
+  s.addr=Math.max(1,Math.min(508,s.addr));s.uni=Math.max(sa()?1:0,Math.min(sa()?63999:32767,s.uni));ctlSave();ctlDmxListen()}
 async function ctlMidiStart(){
   if(NETP||CTL.midi||!navigator.requestMIDIAccess)return;
   try{CTL.midi=await navigator.requestMIDIAccess({sysex:true})}catch(e){try{CTL.midi=await navigator.requestMIDIAccess()}catch(x){return}}
@@ -3562,7 +3601,7 @@ async function ctlOpen(){
   const info=window.stagewall&&window.stagewall.control?await window.stagewall.control.info():null;
   const d=toolDlg('ctl-dlg',560);CTL.dlg=d;ctlPanel();d.showModal();
   d.addEventListener('close',()=>{if(CTL.dlg===d)CTL.dlg=null});
-  d.addEventListener('change',e=>ctlChange(e.target));
+  d.addEventListener('change',e=>e.target.dataset.x1?ctlDmxSet(e.target):ctlChange(e.target));
   d.addEventListener('click',e=>{if(e.target.closest('[data-x]'))d.close()});
   CTL.info=info;ctlPanel();
 }
@@ -3601,6 +3640,7 @@ function ctlPanel(onlyIfOpen){
 /stagewall/blackout 1 (or 0) [fade s]   /stagewall/blackout/on   …/off   …/toggle
 /stagewall/master 0.6 [fade s]</code>
   ${(I.ips||[]).length>1?`<p style="opacity:.7;margin:6px 0 0">This computer's addresses: ${(I.ips||[]).map(esc).join(', ')}</p>`:''}
+  ${window.stagewall?.control?.dmx?ctlDmxHtml():''}
   <h4 style="margin:14px 0 4px">MIDI · ${CTL.ins.length?CTL.ins.map(i=>esc(i.name)).join(', '):'no MIDI input connected'}</h4>
   <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-s="pc"${CTL.set.pc?' checked':''}> Program Change starts a scenario (program 1 = scenario 1)</label>
   <label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-s="cc7"${CTL.set.cc7?' checked':''}> Control Change 7 sets the volume</label>

@@ -49,6 +49,18 @@ static void colours(SwYuv *y, int m, int full, int bits, int sx, int sy, int wid
 }
 /* a picture whose planes have bytes (wide 0) or 16-bit numbers (1) */
 typedef struct { Pic p; int wide; const uint8_t *d[4]; ptrdiff_t st[4]; int packed; } Src; /* packed: RGBA already. st in bytes */
+/* HDR: the same colours for a usual screen, looked up in 33 × 33 × 33 of them (own.js makes those: hdrTable), and between four of them. Numbers are 64 times as large */
+static int hdr_; static int16_t cube[33 * 33 * 33 * 4] __attribute__((aligned(16))); OUT("hdr") int16_t *hdr(void) { hdr_ = 1; return cube; }
+static void hdr_line(uint8_t *o, int w)
+{
+    static uint8_t at[256]; static int16_t in[256]; if (!at[255]) for (int i = 0; i < 256; i++) { const int v = i * 32 * 256 / 255, k = v >> 8 > 31 ? 31 : v >> 8; at[i] = k; in[i] = v - k * 256; }
+    enum { RR = 33 * 33 * 4, GG = 33 * 4, BB = 4 }; static const int16_t TO[8][2] = { { BB, BB + GG }, { BB, BB + RR }, { GG, GG + BB }, { BB, BB + RR }, { RR, RR + BB }, { RR, RR + BB }, { GG, GG + RR }, { RR, RR + GG } }; /* which way first, by r ≥ g, g ≥ b, r ≥ b */
+    for (int x = 0; x < w; x++, o += 4) {
+        const int r = in[o[0]], g = in[o[1]], b = in[o[2]]; const int16_t *q = cube + at[o[0]] * RR + at[o[1]] * GG + at[o[2]] * BB; const int k = (r >= g) | (g >= b) << 1 | (r >= b) << 2, x1 = r > g ? r : g, x0 = r > g ? g : r, a = x1 > b ? x1 : b, z = x0 < b ? x0 : b, m = r + g + b - a - z, A = TO[k][0], M = TO[k][1]; /* from the largest step to the smallest */
+#define PT(d, k) wasm_i32x4_mul(wasm_i32x4_load16x4(q + (d)), wasm_i32x4_splat(k))
+        { const v128_t s = wasm_i32x4_shr(wasm_i32x4_add(wasm_i32x4_add(wasm_i32x4_add(PT(0, 256 - a), PT(A, a - m)), wasm_i32x4_add(PT(M, m - z), PT(RR + GG + BB, z))), wasm_i32x4_splat(8192)), 14), t = wasm_i16x8_narrow_i32x4(s, s); const uint32_t c = wasm_i32x4_extract_lane(wasm_u8x16_narrow_i16x8(t, t), 0); o[0] = c; o[1] = c >> 8; o[2] = c >> 16; }
+    }
+}
 static void line_of(const Src *s, const SwYuv *c, int y, uint8_t *o, int16_t *tmp, int pre)
 {
     const int w = s->p.w, h = s->p.h;
@@ -56,6 +68,7 @@ static void line_of(const Src *s, const SwYuv *c, int y, uint8_t *o, int16_t *tm
     else if (s->p.rgb) { const uint16_t *r = (const uint16_t *)(s->d[0] + y * s->st[0]), *g = (const uint16_t *)(s->d[1] + y * s->st[1]), *b = (const uint16_t *)(s->d[2] + y * s->st[2]); const int k = s->p.bits - 8, u = k ? 1 << (k - 1) : 0; for (int x = 0; x < w; x++) { int R = (r[x] + u) >> k, G = (g[x] + u) >> k, B = (b[x] + u) >> k; o[x * 4] = R > 255 ? 255 : R; o[x * 4 + 1] = G > 255 ? 255 : G; o[x * 4 + 2] = B > 255 ? 255 : B; o[x * 4 + 3] = 255; } }
     else { const int sy = s->p.sy, ch = sy ? (h + 1) >> 1 : h, a = sy ? y >> 1 : y; int n = sy ? y & 1 ? a + 1 : a - 1 : a; if (n < 0) n = 0; if (n >= ch) n = ch - 1; { const uint8_t *U[2] = { s->d[1] + a * s->st[1], s->d[1] + n * s->st[1] }, *V[2] = { s->d[2] + a * s->st[2], s->d[2] + n * s->st[2] }; yuv_line_own(c, s->d[0] + y * s->st[0], (const uint8_t *const *)U, (const uint8_t *const *)V, 3, o, tmp, w); } }
     if (s->p.alpha && !s->packed) { const uint8_t *q = s->d[3] + y * s->st[3]; const int k = s->p.bits - 8; if (s->wide) for (int x = 0; x < w; x++) { const int v = ((const uint16_t *)q)[x] >> k; o[x * 4 + 3] = v; } else for (int x = 0; x < w; x++) o[x * 4 + 3] = q[x]; }
+    if (hdr_) hdr_line(o, w);
     if (pre) for (int x = 0; x < w; x++) { const int a = o[x * 4 + 3]; if (a && a < 255) for (int i = 0; i < 3; i++) { const int v = (o[x * 4 + i] * 255 + (a >> 1)) / a; o[x * 4 + i] = v > 255 ? 255 : v; } }
 }
 static int turn; OUT("turn") void turn_(int q) { turn = q & 3; } /* quarters to the right */
