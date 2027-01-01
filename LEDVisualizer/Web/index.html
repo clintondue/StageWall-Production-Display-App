@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-j4JjFY1/noqDDcC2vkGz5uNWsxqm2Jrkb/hRuKFik2A='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-PgFgP80rB5KAlqFUu3KZuoTYqbOK5lBVKa3HciECabA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -1653,8 +1653,10 @@ function removeFromAll(id){
 function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);delete c.adv;delete c.feedInit;c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));if(Array.isArray(s.layers)){c.layers=s.layers.map(l=>({...l}));for(const l of s.layers){const m=screenMedia.get(lkey(s,l));if(m)screenMedia.set(lkey(c,l),m)}}c.x+=1;state.screens.push(c);addToAll(c);state.sel=c.id;renderAll();commit()}
 function del(){const L=selSet();if(!L.length)return;for(const s of L){removeFromAll(s.id);if(state.ao)state.ao.screens.forEach(o=>{o.slices=o.slices.filter(l=>l.auto!==s.id)});}state.screens=state.screens.filter(o=>!L.includes(o));if(L.length>1)toast(`Deleted ${L.length} screens. Undo brings them back.`);state.sel=state.screens[0]?.id||null;renderAll();commit()}
 
-$('v-led').onchange=e=>{state.led=e.target.checked;syncScreens();commit()};
-$('v-ppl').onchange=e=>{state.people=e.target.checked;$('v-aud').disabled=!state.people;renderSeats();syncScreens();commit()};
+// how the stage looks is the same in every scenario
+const viewAll=(k,v)=>{state[k]=v;for(const c of state.scenarios)if(c.snap)c.snap[k]=v};
+$('v-led').onchange=e=>{viewAll('led',e.target.checked);syncScreens();commit()};
+$('v-ppl').onchange=e=>{viewAll('people',e.target.checked);$('v-aud').disabled=!state.people;renderSeats();syncScreens();commit()};
 $('v-aud').onchange=e=>{state.audience=e.target.value;renderSeats();syncScreens();commit()};
 function renderSeats(){
   const on=state.people&&(state.audience||'stand')==='seat';$('seatopts').hidden=!on;
