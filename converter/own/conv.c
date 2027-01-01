@@ -92,11 +92,12 @@ static int plain_; OUT("plain") void plain(int q) { plain_ = q; } /* 1: the pict
 /* matrix, full: what the file says (−1: what the frame itself says; else by its size). tw, th: how large it comes out (0: as it is) */
 static uint8_t *make(Src *s, int alpha, int pre, int chunks, int matrix, int full, int tw, int th)
 {
+    const int lit = hdr_;
     if (turn) { /* first the whole picture in RGBA, then turned */
         const int w = s->p.w, h = s->p.h, nw = turn & 1 ? h : w, nh = turn & 1 ? w : h; uint32_t *a = room((size_t)w * h * 4 + 64), *b = room((size_t)w * h * 4 + 64); int16_t *t = room((w + 40) * 10); SwYuv c = { 0 }; int m = matrix; if (m <= 0 || m == 2) m = s->p.matrix; if (m <= 0 || m == 2 || m == 3) m = nh >= 720 || nw >= 1280 ? 1 : 6; if (!s->packed && !s->p.rgb) colours(&c, m, full < 0 ? s->p.full : full, s->p.bits, s->p.sx, s->p.sy, s->wide);
         { uint8_t *l = room(w * 4 + 64); for (int y = 0; y < h; y++) { line_of(s, &c, y, l, t, pre); memcpy(a + (size_t)y * w, l, w * 4); } }
         for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) b[(size_t)y * nw + x] = turn == 1 ? a[(size_t)(h - 1 - x) * w + y] : turn == 2 ? a[(size_t)(h - 1 - y) * w + w - 1 - x] : a[(size_t)x * w + w - 1 - y];
-        ZERO(s, sizeof(*s)); s->p.w = nw; s->p.h = nh; s->packed = 1; s->d[0] = (uint8_t *)b; s->st[0] = nw * 4; pre = 0;
+        ZERO(s, sizeof(*s)); s->p.w = nw; s->p.h = nh; s->packed = 1; s->d[0] = (uint8_t *)b; s->st[0] = nw * 4; pre = 0; hdr_ = 0; /* (both are done) */
     }
     const int w = s->p.w, h = s->p.h, W = tw ? tw : w, H = th ? th : h, bw = (W + 3) >> 2, bh = (H + 3) >> 2, one4 = alpha ? 16 : 8, stride = bw * 16 + 64; const size_t tex = (size_t)bw * bh * one4; SwYuv c = { 0 };
     uint8_t *t = plain_ ? room((size_t)W * 4 * H + 64) : room(tex), *strip = room(stride * 4), *out; int16_t *tmp = room((w + 40) * 10); const int same = W == w && H == h; uint8_t *ln = same ? NULL : room(w * 4 + 64); uint32_t *sum = same ? NULL : room(W * 16 + 64);
@@ -110,7 +111,7 @@ static uint8_t *make(Src *s, int alpha, int pre, int chunks, int matrix, int ful
                 for (int x = 0; x < W * 4; x++) q[x] = (sum[x] + (b - a) * 8) / ((b - a) * 16); }
             if (!plain_) for (int x = W; x < bw * 4; x++) memcpy(q + x * 4, q + (W - 1) * 4, 4); }
         if (!plain_) dxt_row_own(strip, stride, t + (size_t)r * bw * one4, bw * 4, alpha); } }
-    if (plain_) { got = W * 4 * H; out = t; } else out = bundle(t, tex, alpha, chunks); info[0] = w; info[1] = h; info[2] = alpha; return out;
+    if (plain_) { got = W * 4 * H; out = t; } else out = bundle(t, tex, alpha, chunks); info[0] = w; info[1] = h; info[2] = alpha; hdr_ = lit; return out;
 }
 static void planes(Pic *p, Src *s, int big) /* room for a picture of 16-bit numbers, up to whole blocks of `big` */
 {

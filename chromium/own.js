@@ -24,14 +24,14 @@ class Mov {
    block, two rounds of least squares, for soft gradients the best mix of two end points, for one flat colour the exact one. Two blocks in each pixel; with
    transparency (DXT5) one, and its eight steps of transparency. turn: quarters to the right, size: what comes out */
 /* HDR video for a usual screen: the white of a page (203 nits) becomes a bright grey, what is darker than half of it keeps its light, and what is brighter
-   bends up to white, by its largest colour, so that a colour stays the same colour. hdr: 16 = PQ (HDR10), 18 = HLG (iPhone, broadcast; for a screen of 1000 nits) */
+   bends up to white: half by its largest colour, which keeps a colour full, and half each colour by itself, which makes bright ones paler, as film does. hdr: 16 = PQ (HDR10), 18 = HLG (iPhone, broadcast; for a screen of 1000 nits) */
 const HDR = `vec3 sdr(vec3 v){vec3 l;if(hdr==16){vec3 p=pow(v,vec3(1./78.84375));l=pow(max(p-.8359375,0.)/(18.8515625-18.6875*p),vec3(1./.1593017578125))*10000.;}
   else{l=mix(v*v/3.,(exp((v-.55991073)/.17883277)+.28466892)/12.,step(.5,v));l*=1000.*pow(max(dot(l,vec3(.2627,.678,.0593)),1e-6),.2);}
-  l=max(mat3(1.6605,-.1246,-.0182,-.5876,1.1329,-.1006,-.0728,-.0083,1.1187)*l,0.)/203.;float m=max(l.r,max(l.g,l.b));if(m>.5)l*=(1.-.5*exp(1.-2.*m))/m;return pow(l,vec3(1./2.4));}`;
+  l=max(mat3(1.6605,-.1246,-.0182,-.5876,1.1329,-.1006,-.0728,-.0083,1.1187)*l,0.)/203.;float m=max(l.r,max(l.g,l.b));if(m>.5)l=.5*(l*(1.-.5*exp(1.-2.*m))/m+mix(l,1.-.5*exp(1.-2.*l),step(.5,l)));return pow(l,vec3(1./2.4));}`;
 // the same as a table for conv.wasm
 function hdrTable(how) { const o = new Int16Array(33 ** 3 * 4), q = (v) => { const p = v ** (1 / 78.84375); return (Math.max(p - .8359375, 0) / (18.8515625 - 18.6875 * p)) ** (1 / .1593017578125) * 1e4; }, h = (v) => (v < .5 ? v * v / 3 : (Math.exp((v - .55991073) / .17883277) + .28466892) / 12), L = Array.from({ length: 33 }, (_, i) => (how === 16 ? q : h)(i / 32));
   for (let i = 0, r = 0; r < 33; r++) for (let g = 0; g < 33; g++) for (let b = 0; b < 33; b++, i += 4) { let c = [L[r], L[g], L[b]]; if (how === 18) { const k = 1000 * Math.max(.2627 * c[0] + .678 * c[1] + .0593 * c[2], 1e-6) ** .2; c = c.map((v) => v * k); }
-    const l = [[1.6605, -.5876, -.0728], [-.1246, 1.1329, -.0083], [-.0182, -.1006, 1.1187]].map((w) => Math.max(0, w[0] * c[0] + w[1] * c[1] + w[2] * c[2]) / 203), m = Math.max(...l), k = m > .5 ? (1 - .5 * Math.exp(1 - 2 * m)) / m : 1; l.forEach((v, j) => { o[i + j] = Math.round((v * k) ** (1 / 2.4) * 255 * 64); }); } return o; }
+    const l = [[1.6605, -.5876, -.0728], [-.1246, 1.1329, -.0083], [-.0182, -.1006, 1.1187]].map((w) => Math.max(0, w[0] * c[0] + w[1] * c[1] + w[2] * c[2]) / 203), up = (v) => (v > .5 ? 1 - .5 * Math.exp(1 - 2 * v) : v), m = Math.max(...l), k = m ? up(m) / m : 1; l.forEach((v, j) => { o[i + j] = Math.round(((v * k + up(v)) / 2) ** (1 / 2.4) * 255 * 64); }); } return o; }
 const FRAG = (alpha) => `#version 300 es
 precision highp float;precision highp int;precision highp usampler2D;uniform sampler2D t;uniform usampler2D one;uniform ivec2 size;uniform int turn,hdr;out uvec4 o;
 ${HDR}
