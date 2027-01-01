@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-oGMU1fNgpdPkRGPgNQKEYJ8QSFlV4mPFHUre84srDpA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-tW5p+WRQ6cmvUNVaqQjB2Ltp9QUe40SSjkdh1Cc1PR0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -1215,7 +1215,7 @@ function renderProps(){
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
   <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="live">Live input (camera, capture card, NDI®)</option>${state.content==='black'?'':'<option value="black">Black</option>'}</select>
-  ${s.src==='live'?`<label style="margin-top:8px">Input<select id="p-dev" data-k="dev">${liveOptions(s.dev)}</select></label><p class="note" style="margin-top:6px">${liveNote(s)}</p>`:''}
+  ${s.src==='live'?liveHtml(s,'id="p-dev" data-k="dev"'):''}
   ${s.src==='crawl'?`<label style="margin-top:8px">Crawl text<input id="p-text" data-k="text" type="text" placeholder="Type the text to scroll"></label>`:''}
   <span class="file" style="display:flex;margin-top:8px"><button tabindex="-1" style="width:100%">Load media for this screen</button><input id="p-file" type="file" accept="${MCV}${SLX}" aria-label="Load media for this screen"></span>
   <label style="margin-top:8px">Fit media<select id="p-fit" data-k="fit"><option value="cover">Fill (crop)</option><option value="contain">Fit (letterbox)</option><option value="stretch">Stretch</option></select></label>
@@ -1224,6 +1224,7 @@ function renderProps(){
   <div id="lyrs">${(s.layers||[]).map((l,i)=>{const m=screenMedia.get(lkey(s,l));return `<div class="lyr" data-li="${i}">
     <div class="lyh"><input type="text" class="lyn" data-lf="name" value="${esc(l.name||'')}" placeholder="Layer ${i+2}" maxlength="60" aria-label="Name of layer ${i+2}" title="Name of this layer"><label class="chk" title="Show this layer"><input type="checkbox" data-lf="show" ${l.hide?'':'checked'}>On</label><button data-lm="-1" aria-label="Move layer down" ${i===0?'disabled':''}>↓</button><button data-lm="1" aria-label="Move layer up" ${i===s.layers.length-1?'disabled':''}>↑</button></div>
     <select data-lf="src" aria-label="Layer ${i+2} content">${(l.src==='deck'?[['deck',dkApp(l.kind)+', live'],...LSRC]:LSRC).map(([v,t])=>`<option value="${v}" ${l.src===v?'selected':''}>${t}</option>`).join('')}</select>${l.src==='deck'?dkRow(s,l,i):''}
+    ${l.src==='live'?liveHtml(l,'data-lf="dev"'):''}
     ${l.src==='crawl'?`<label style="margin-top:6px">Crawl text<input type="text" data-lf="text" value="${esc(l.text??'Live tonight')}" placeholder="Type the text to scroll" aria-label="Layer ${i+2} crawl text"></label>`:''}
     ${l.src==='media'?`<span class="file" style="display:flex;margin-top:6px"><button tabindex="-1" style="width:100%">${m?'Replace media':'Load media'}</button><input type="file" accept="${MCV}${SLX}" data-lfile aria-label="Load media for layer ${i+2}"></span>
     <label style="margin-top:6px">Fit<select data-lf="fit"><option value="contain" ${l.fit!=='cover'&&l.fit!=='stretch'?'selected':''}>Fit (letterbox)</option><option value="cover" ${l.fit==='cover'?'selected':''}>Fill (crop)</option><option value="stretch" ${l.fit==='stretch'?'selected':''}>Stretch</option></select></label>
@@ -1685,7 +1686,7 @@ function mediaEl(file){
 /* layers: a screen's base content is layer 1; s.layers holds the layers stacked above it.
    Each layer has its own content; a layer's media is stored per scenario under "scenario:screen#layer". */
 const lkey=(s,l)=>mk2(s.id)+'#'+l.id+slSuffix(l);
-const LSRC=[['media','Media'],['test','Test pattern'],['bars','Colour bars'],['sweep','Hue sweep'],['rings','Rings'],['crawl','Text crawl'],['black','Black']];
+const LSRC=[['media','Media'],['live','Live input'],['test','Test pattern'],['bars','Colour bars'],['sweep','Hue sweep'],['rings','Rings'],['crawl','Text crawl'],['black','Black']];
 function layerEls(s,pre){const k=(pre||state.active)+':'+s.id+'#';return (s.layers||[]).filter(l=>l.src==='media').map(l=>screenMedia.get(k+l.id+slSuffix(l))?.el).filter(Boolean)}
 function addLayer(s){
   s.layers=Array.isArray(s.layers)?s.layers:[];
@@ -2773,13 +2774,51 @@ async function liveDevices(){
 function liveOptions(cur){
   if(!LIVE.devs.length&&!LIVE.loading){LIVE.loading=true;liveDevices().then(()=>{if(LIVE.devs.length&&typeof renderProps==='function')renderProps()})}
   const L=LIVE.devs;
+  const own=window.stagewall&&window.stagewall.input;if(/^(web|stream):/.test(cur||''))cur=/^web:/.test(cur)?'web:':'stream:';
   const N=ndiOn()?NDI.list:[],nd=cur&&cur.startsWith('ndi:')?cur.slice(4):'',P=ndiOn()?NDI.share:[],sh=cur&&cur.startsWith('share:')?cur.slice(6):'';if(ndiOn()&&!NETP)ndiLook();
-  return `<option value="">First camera or capture card on each computer</option>`+L.map(d=>`<option value="${esc(d.label)}">${esc(d.label)}</option>`).join('')+
-    (cur&&!nd&&!sh&&!L.some(d=>d.label===cur)?`<option value="${esc(cur)}">${esc(cur)} (not on this computer)</option>`:'')+
+  return `<option value="">First camera or capture card on each computer</option>`+(own||/:$/.test(cur||'')?`<option value="web:">Web page</option><option value="stream:">Live stream (RTMP or SRT)</option>`:'')+L.map(d=>`<option value="${esc(d.label)}">${esc(d.label)}</option>`).join('')+
+    (cur&&!nd&&!sh&&!/:$/.test(cur)&&!L.some(d=>d.label===cur)?`<option value="${esc(cur)}">${esc(cur)} (not on this computer)</option>`:'')+
     (ndiOn()||nd?`<optgroup label="NDI sources on the network">${N.map(n=>`<option value="ndi:${esc(n)}">${esc(n)}</option>`).join('')}${nd&&!N.includes(nd)?`<option value="ndi:${esc(nd)}">${esc(nd)} (not on the network now)</option>`:''}${!N.length&&!nd?`<option disabled>${NDI.err==='runtime'?'NDI is not installed':NDI.known?'None found yet':'Looking…'}</option>`:''}</optgroup>`:'')+
     (ndiOn()||sh?`<optgroup label="Other programs on this computer (${SHARE})">${P.map(n=>`<option value="share:${esc(n)}">${esc(n)}</option>`).join('')}${sh&&!P.includes(sh)?`<option value="share:${esc(sh)}">${esc(sh)} (not running now)</option>`:''}${!P.length&&!sh?'<option disabled>None found yet</option>':''}</optgroup>`:'');
 }
-const SHARE=/Mac/.test(navigator.platform)?'Syphon':'Spout',netDev=d=>/^(ndi|share):/.test(d||'');
+const SHARE=/Mac/.test(navigator.platform)?'Syphon':'Spout',netDev=d=>/^(ndi|share|web|stream):/.test(d||'');
+// every live input of a screen: its own and those of its layers
+const liveDevs=s=>s?[s,...(s.layers||[])].filter(o=>o.src==='live').map(o=>o.dev||''):[];
+/* A web page ("web:1920x1080|https://…") or a live stream ("stream:" and rtmp://…, srt://… or in:name, which an encoder sends to
+   Production; display computers take that one from Production). chromium/inputs.js opens them on each computer that shows them. */
+const webOf=d=>{const m=/^web:(?:(\d+)x(\d+)\|)?(.*)$/.exec(d||'')||[];return {w:+m[1]||1920,h:+m[2]||1080,url:m[3]||''}};
+const liveName=d=>/^web:/.test(d)?webOf(d).url.replace(/^https?:\/\//,'')||'web page':/^stream:/.test(d)?d.slice(7).replace(/^in:/,'from an encoder: ')||'stream':d.replace(/^(ndi|share):/,'');
+function liveHtml(o,a){const d=o.dev||'',w=webOf(d),st=d.slice(7),inn=st.startsWith('in:');
+  return `<label style="margin-top:8px">Input<select ${a}>${liveOptions(d).replace(new RegExp('value="'+esc(/^(web|stream):/.test(d)?d.match(/^\w+:/)[0]:d).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'"'),'$& selected')}</select></label>`+
+  (/^web:/.test(d)?`<label style="margin-top:6px">Address<input type="text" data-lv="url" value="${esc(w.url)}" placeholder="https://" spellcheck="false"></label><div class="g2" style="margin-top:6px"><label>Width, px<input type="number" data-lv="w" min="16" max="8192" value="${w.w}"></label><label>Height, px<input type="number" data-lv="h" min="16" max="8192" value="${w.h}"></label></div>`:
+   /^stream:/.test(d)?`<label style="margin-top:6px">Stream<select data-lv="how"><option value="">From an address</option><option value="in"${inn?' selected':''}>An encoder or phone sends it here</option></select></label><label style="margin-top:6px">${inn?'Name of the stream':'Address'}<input type="text" data-lv="${inn?'name':'addr'}" value="${esc(inn?st.slice(3):st)}" placeholder="${inn?'camera1':'rtmp:// or srt://'}" spellcheck="false"></label>`:'')+
+  `<p class="note" data-lvs="${esc(d)}" style="margin-top:6px">${liveNote(o)}</p>`}
+// what is in the fields of a web page or stream
+document.addEventListener('change',e=>{const t=e.target,k=t.dataset&&t.dataset.lv;if(!k)return;const s=cur(),li=t.closest('[data-li]'),o=li?s&&s.layers[+li.dataset.li]:s;if(!o)return;let d=o.dev||'';
+  if(/^web:/.test(d)){const w=webOf(d);if(k==='url'){w.url=t.value.trim();if(w.url&&!/^[a-z]+:\/\//i.test(w.url))w.url='https://'+w.url}else w[k]=Math.max(16,Math.min(8192,Math.round(+t.value)||1080));d=`web:${w.w}x${w.h}|${w.url}`}
+  else if(k==='how')d=t.value?'stream:in:camera1':'stream:';else if(k==='name')d='stream:in:'+(t.value.trim().replace(/[^\w.-]+/g,'-').slice(0,60)||'camera1');else d='stream:'+t.value.trim();
+  o.dev=d;lyDirty();renderProps();renderTracks();commit()});
+var INP=new Map();
+function inEl(key){
+  const web=/^web:/.test(key),I=window.stagewall&&window.stagewall.input,e={el:document.createElement('video'),ndi:key,on:false,err:null,end(){this.gone=true;INP.delete(this.id);if(this.id)I.close(this.id);try{this.dec&&this.dec.close()}catch(x){}if(this.tr)this.tr.stop();this.el.srcObject?.getTracks().forEach(t=>t.stop());this.el.srcObject=null}};
+  e.el.muted=true;e.el.playsInline=true;LIVE.els.set(key,e);const again=ms=>{clearTimeout(e.t);e.t=setTimeout(()=>{if(LIVE.els.get(key)===e){e.end();LIVE.els.delete(key);dirty=true}},ms)};e.again=again;
+  (async()=>{
+    let v=web?webOf(key):key.slice(7);if(web?!v.url:!v||v==='in:')return; // (nothing typed yet)
+    if(!I){e.err='page';return}
+    if(!web&&NETP&&v.startsWith('in:')){if(!NET.base)return again(1000);v=`rtmp://${new URL(NET.base).host.replace(/:\d+$/,'')}/live/${encodeURIComponent(v.slice(3))}`}
+    const r=await I.open(web?'web':'stream',v);if(e.gone){if(r.id)I.close(r.id);return}if(r.error){e.err=r.error;return again(5000)}e.id=r.id;INP.set(r.id,e);
+    if(web){const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:r.source,minWidth:v.w,maxWidth:v.w,minHeight:v.h,maxHeight:v.h,maxFrameRate:60}}});if(e.gone){st.getTracks().forEach(t=>t.stop());return}st.getVideoTracks()[0].onended=()=>again(1000);e.el.srcObject=st;e.el.play().catch(()=>{});e.on=true;return}
+    e.tr=new MediaStreamTrackGenerator({kind:'video'});const w=e.tr.writable.getWriter();w.closed.catch(()=>{});e.el.srcObject=new MediaStream([e.tr]);e.el.play().catch(()=>{});
+    e.make=()=>{e.key=false;e.dec=new VideoDecoder({output:f=>{if(e.gone){f.close();return}e.on=true;e.err=null;w.write(f).catch(()=>f.close())},error:x=>{console.log('stream',key,x.message);if(!e.gone&&e.cfg){e.bad=(e.bad||0)+1;if(e.bad>20){e.err='the picture can\'t be decoded';return again(5000)}e.make();e.dec.configure(e.cfg)}}})};e.make();
+  })().catch(x=>{e.err=String(x&&x.message||x);again(5000)})}
+if(window.stagewall&&window.stagewall.input){window.stagewall.input.reset();window.stagewall.input.on(async m=>{const e=INP.get(m.id);if(!e||e.gone)return;
+  if('err' in m){e.err=m.err;e.blank=!!m.blank;dirty=true;if(LV)LV.dirty=true;return}
+  if(m.end){e.err=m.end;e.on=false;INP.delete(m.id);e.id=null;e.again(2000);return}
+  if(m.codec){const c={codec:m.codec,optimizeForLatency:true};if(m.head)c.description=m.head;e.cfg=c;e.key=false;const ok=await VideoDecoder.isConfigSupported(c).catch(()=>null);if(!ok||!ok.supported){e.err=/^(hev|hvc)/.test(m.codec)?'it is H.265, and this computer can\'t decode that live. Send H.264':'this computer has no decoder for '+m.codec;e.cfg=null;return}e.dec.configure(c);return}
+  if(!e.cfg||e.dec.state!=='configured')return;if(e.dec.decodeQueueSize>30)e.key=false;if(!e.key&&!m.key)return;e.key=true; // (too slow: on from the next whole picture)
+  try{e.dec.decode(new EncodedVideoChunk({type:m.key?'key':'delta',timestamp:m.ts,data:m.data}))}catch(x){e.key=false}})}
+// how it goes, under its settings
+setInterval(()=>{if(NETP)return;for(const p of document.querySelectorAll('[data-lvs^="web:"],[data-lvs^="stream:"]')){const t=liveNote1({dev:p.dataset.lvs});if(p._t!==t)p.innerHTML=p._t=t}},700);
 /* NDI. The helper in chromium/ndi.js receives it; a worker turns its pictures into a video track */
 var NDI={list:[],share:[],err:null,known:false,at:0,ids:new Map(),k:0};
 const ndiOn=()=>!!(window.stagewall&&window.stagewall.ndi);
@@ -2789,8 +2828,11 @@ function ndiList(r,share){const again=()=>{const e=$('p-dev');if(e&&e!==document
   const j=JSON.stringify([NDI.list,NDI.err,NDI.known]);NDI.list=(r.sources||[]).slice().sort((a,b)=>a.localeCompare(b));NDI.err=r.error;NDI.known=!!r.known;
   if(j!==JSON.stringify([NDI.list,NDI.err,NDI.known]))again()}
 setInterval(()=>{if(ndiOn()&&!NETP&&$('p-dev'))ndiLook()},3000);
-const liveNote=s=>liveNote1(s)+(ndiOn()?' <a href="https://ndi.video/" target="_blank" rel="noopener">About NDI®</a>':''); // NDI's licence asks for this link where NDI is chosen
-function liveNote1(s){const nd=(s.dev||'').startsWith('ndi:');
+const liveNote=s=>liveNote1(s)+(ndiOn()&&!/^(web|stream):/.test(s.dev||'')?' <a href="https://ndi.video/" target="_blank" rel="noopener">About NDI®</a>':''); // NDI's licence asks for this link where NDI is chosen
+function liveNote1(s){if(/^(web|stream):/.test(s.dev||'')){const e=LIVE.els.get(s.dev),web=/^web:/.test(s.dev),inn=/^stream:in:/.test(s.dev),has=web?webOf(s.dev).url:s.dev.slice(7),ip=((typeof CTL!=='undefined'&&CTL.info||{}).ips||[])[0]||'this computer';if(inn&&!(CTL.info||{}).ips)window.stagewall?.control?.info().then(i=>{CTL.info=i}).catch(()=>{});
+    const say=!has?(web?'Type the address of the page.':'Type the address of the stream.'):!e?'':e.err?`<span style="color:#ffb35c">${esc(e.err==='page'?'Shown in StageWall Production and on display computers only.':e.err)}</span>`:e.on?'<span style="color:#21c7a8">Picture comes in.</span>':inn?'Waiting for the encoder.':'Connecting…';
+    return say+(inn?` Send it to <b>rtmp://${esc(ip)}/live</b> with the stream key <b>${esc(s.dev.slice(10))}</b>. Display computers take it from this computer.`:web?' Every computer that shows it opens the page itself, without sound, so each one needs the internet connection.':has?' Every computer that shows it connects to the stream itself, without sound.':' For SRT also srt://:9000, which waits for a sender.')}
+  const nd=(s.dev||'').startsWith('ndi:');
   if((s.dev||'').startsWith('share:'))return `Each computer that shows this screen takes the picture from a program of its own with this name, over Spout on Windows or Syphon on a Mac. The program has to run on that computer.`;
   if(ndiOn()&&NDI.err==='runtime')return `${nd?'This computer can\'t show it: NDI is not installed here.':'For NDI sources,'} ${nd?'Install':'install'} the free <a href="https://ndi.video/tools/" target="_blank" rel="noopener">NDI Tools</a> on this computer and on every display computer that shows them.`;
   return nd?'Every computer that shows this screen receives the source itself, without sound. Each one needs the free <a href="https://ndi.video/tools/" target="_blank" rel="noopener">NDI Tools</a>.':'Each computer shows its own input of this name: a display computer, the capture card plugged into it.'}
@@ -2832,15 +2874,16 @@ if(ndiOn()){window.stagewall.ndi.reset();window.stagewall.ndi.on(m=>{
   if(m.t==='end'){NDI.ids.delete(m.id);e.id=null;if(!e.gone)e.again(2000);return}
   if(m.on!=null){e.on=m.on;if(m.on){e.w0=m.w;e.h0=m.h}if(typeof netStatusPost==='function')netStatusPost()}})}
 // a display computer connects to the NDI sources of all its scenarios ahead, so that they are there at Go (four at most)
-function ndiAhead(){if(!NETP||!ndiOn()||!NET.led||!state)return;const L=[];
-  for(const c of state.scenarios){const S=c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]);for(const s of S)if(s&&s.src==='live'&&netDev(s.dev)&&NET.led.has(String(s.id))&&!L.includes(s.dev))c.id===state.active?L.unshift(s.dev):L.push(s.dev)}
+function ndiAhead(){if(!NETP||!NET.led||!state)return;const L=[];
+  for(const c of state.scenarios){const S=c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]);for(const s of S)if(s&&NET.led.has(String(s.id)))for(const d of liveDevs(s))if(netDev(d)&&!/:$/.test(d)&&!L.includes(d))c.id===state.active?L.unshift(d):L.push(d)}
   for(const d of L.slice(0,4))liveEl(d);NDI.want=L}
 // what this computer reports: every NDI source it needs, and whether its picture comes in
-const ndiState=()=>(NDI.want||[]).map(d=>{const e=LIVE.els.get(d);return {n:d.slice(d.indexOf(':')+1),share:d.startsWith('share:'),on:!!(e&&e.on),err:e&&e.err||null}});
+const ndiState=()=>(NDI.want||[]).map(d=>{const e=LIVE.els.get(d);return {n:liveName(d),share:d.startsWith('share:'),in:/^(web|stream):/.test(d),on:!!(e&&e.on),err:e&&e.err||null}});
 // the video of an input (null until it shows a picture)
 function liveEl(label){
   label=label||'';let e=LIVE.els.get(label);
-  if(e)return e.el.readyState>=2?e.el:null;
+  if(e)return e.el.readyState>=2&&!e.blank?e.el:null;
+  if(/^(web|stream):/.test(label)){inEl(label);return null}
   if(netDev(label)){ndiEl(label);return null}
   e={el:document.createElement('video')};e.el.muted=true;e.el.playsInline=true;LIVE.els.set(label,e);
   (async()=>{try{
@@ -2856,7 +2899,7 @@ function liveEl(label){
 // let go of inputs no screen uses any more
 setInterval(()=>{
   const used=new Set();
-  for(const c of state.scenarios){const sc=c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]);sc.forEach(s=>{if(s&&s.src==='live')used.add(s.dev||'')})}
+  for(const c of state.scenarios){const sc=c.id===state.active?state.screens:((c.snap&&c.snap.screens)||[]);sc.forEach(s=>{for(const d of liveDevs(s))used.add(d)})}
   for(const [k,e] of LIVE.els)if(!used.has(k)&&e.ndi!=null){e.end();LIVE.els.delete(k)}
   else if(!used.has(k)){try{e.el.srcObject&&e.el.srcObject.getTracks().forEach(t=>t.stop())}catch(x){}LIVE.els.delete(k)}
 },5000);
@@ -5283,11 +5326,12 @@ function psLook(){
     if(a.bad&&a.bad.length){k='bad';W.push('Could not open '+some(a.bad))}
     if(gone.length){k='bad';W.push('No display connected for '+some(gone.map(([x])=>aoScr(x).name)))}
     if(shut.length){k='bad';W.push('Output is not open: '+some(shut.map(([x])=>aoScr(x).name)))}
-    const nd=s.ndi||[];if(nd.some(x=>x.err==='runtime')){k='bad';W.push('NDI Tools are not installed on it, for '+some(nd.filter(x=>x.err==='runtime').map(x=>x.n)))}else if(nd.some(x=>x.err==='helper')){k='bad';W.push('Its StageWall Display can\'t receive '+(nd.some(x=>x.err==='helper'&&!x.share)?'NDI':'Spout or Syphon')+': install the new version on it once by hand')}
+    const all=s.ndi||[],nd=all.filter(x=>!x.in);if(nd.some(x=>x.err==='runtime')){k='bad';W.push('NDI Tools are not installed on it, for '+some(nd.filter(x=>x.err==='runtime').map(x=>x.n)))}else if(nd.some(x=>x.err==='helper')){k='bad';W.push('Its StageWall Display can\'t receive '+(nd.some(x=>x.err==='helper'&&!x.share)?'NDI':'Spout or Syphon')+': install the new version on it once by hand')}
     if(k==='bad'){add(k,nm,W.join(' · '),{b:['retry:'+id,'Try again']});continue}
     if(!mine.length)W.push('No output uses it');
     const r=srGet(),off=(s.displays||[]).filter(d=>mine.some(([,v])=>String(v.display)===String(d.id))&&!d.hzEst&&d.hz&&!srSame(d.hz,r));
     if(off.length)W.push(`Runs at ${[...new Set(off.map(d=>srFmt(d.hz)))].join(' and ')} Hz, the system at ${srFmt(r)} Hz`);
+    for(const x of all)if(x.in&&!x.on)W.push('No picture from '+x.n+(x.err?': '+x.err:''));
     const quiet=nd.filter(x=>!x.err&&!x.on);if(quiet.length)W.push('No picture from '+(quiet.some(x=>x.share)?'':'NDI source ')+some(quiet.map(x=>x.n)));
     const D=s.cache&&s.cache.disk;if(D&&D.size&&D.free<5e9)W.push('Low on space: '+netBytes(D.free)+' free');
     if(s.gpu&&s.gpu.temp!=null&&s.gpu.temp>=GPU_HOT)W.push('Graphics card hot: '+Math.round(s.gpu.temp)+' °C');
@@ -7724,6 +7768,7 @@ function layerClip(s,l){
   if(l.src==='deck')return {label:(l.deck||'Presentation')+' · live'+(l.n?' · '+(l.pg||1)+' / '+l.n:''),pat:1};
   if(l.src==='media'){const m=screenMedia.get(lkey(s,l));return m?{label:m.name,el:m.el}:{label:'Empty layer · load media in the inspector',pat:1}}
   if(l.src==='crawl')return {label:'Text crawl · '+(l.text??'Live tonight'),pat:1};
+  if(l.src==='live')return {label:'Live input'+(l.dev?' · '+liveName(l.dev):''),pat:1};
   return {label:(LSRC.find(x=>x[0]===l.src)||[,'Layer'])[1],pat:1};
 }
 function laneClips(c,col,L,w,top){
@@ -7933,6 +7978,7 @@ function lyDrawAll(s,A0,comp){for(const l of s.layers){if(l.hide||!lyIn(l,T)||ly
 function lyFill(s,l,b,A0,comp){const {x,y,w,h}=b;
   if(l.src==='deck'){const v=typeof dkVideo==='function'&&dkVideo(s,l);if(v)FX.media(x,y,w,h,T,v,l.fit||'contain')}
   else if(l.src==='media'){if(typeof slDraw==='function')slDraw(x,y,w,h,s,l);else FX.media(x,y,w,h,T,screenMedia.get(lkey(s,l))?.el,l.fit||'contain')}
+  else if(l.src==='live')FX.media(x,y,w,h,T,liveEl(l.dev),l.fit||'contain');
   else if(l.src==='test'){if(comp)compCard(s,b);else{cx.save();if(l.box||l.kf){cx.translate(x,y);cx.scale(w/A0.w,h/A0.h);cx.translate(-A0.x,-A0.y)}testCard(s,state.screens.indexOf(s));cx.restore()}}
   else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(x,y,w,h)}
   else (FX[l.src]||FX.black)(x,y,w,h,T,l.text)}
@@ -7957,7 +8003,7 @@ function lyPaint(s,l,A0,comp,depth=0){
   const o=lyPose(s,l,T),a=o.op/100*lyFade(l,T);if(a<=0)return;const b=lyRect(s,l,A0),m=lyMode(l),r=o.r%360,c=lyCrop(l,b);if(c.w<=0||c.h<=0)return;
   const mk=l.mask==='layer'?s.layers.find(x=>x.id===l.mlay&&x!==l&&!x.hide)||null:null,soft=l.mask&&l.mask!=='layer'&&(l.mi||l.mf>0)||mk,hard=l.mask&&l.mask!=='layer'&&!soft,boxed=l.box||l.kf;
   const turn=()=>{if(r){const X=b.x+b.w/2,Y=b.y+b.h/2;cx.translate(X,Y);cx.rotate(r*Math.PI/180);cx.translate(-X,-Y)}},clip=()=>{if(boxed||l.crop||r){cx.beginPath();cx.rect(c.x,c.y,c.w,c.h);cx.clip()}if(hard){cx.beginPath();lyPath(cx,l,c);cx.clip()}};
-  const f=l.src==='media'&&l.pages&&typeof slFades!=='undefined'?slFades.get(lkey(s,l).split('@')[0]):null,plain=l.src==='black'||l.src==='deck'||l.src==='media'&&!(f&&(performance.now()-f.t)/f.d<1),M=cx.getTransform();
+  const f=l.src==='media'&&l.pages&&typeof slFades!=='undefined'?slFades.get(lkey(s,l).split('@')[0]):null,plain=l.src==='black'||l.src==='deck'||l.src==='live'||l.src==='media'&&!(f&&(performance.now()-f.t)/f.d<1),M=cx.getTransform();
   if(!soft&&(plain||a>=1&&m==='source-over')||M.b||M.c){cx.save();turn();clip();cx.globalAlpha=a;cx.globalCompositeOperation=m;lyFill(s,l,b,A0,comp);cx.restore();return}
   // on its own first; without rotation exactly on the pixels it ends up on
   const L=r||depth?-1e5:0,X1=r||depth?1e5:cx.canvas.width,Y1=r||depth?1e5:cx.canvas.height,x0=Math.max(L,Math.floor(b.x*M.a+M.e)),y0=Math.max(L,Math.floor(b.y*M.d+M.f)),w=Math.min(X1,Math.ceil((b.x+b.w)*M.a+M.e))-x0,h=Math.min(Y1,Math.ceil((b.y+b.h)*M.d+M.f))-y0;if(w<1||h<1)return;

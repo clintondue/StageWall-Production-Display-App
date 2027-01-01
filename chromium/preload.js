@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('stagewall', {
   },
   // phone remote (phone.js)
   phone: { info: () => ipcRenderer.invoke('phone-info'), set: (o) => ipcRenderer.invoke('phone-set', o) },
+  // web pages and live streams as a Live input (inputs.js)
+  input: { open: (kind, v) => ipcRenderer.invoke('input-open', kind, v), close: (id) => ipcRenderer.send('input-close', id), reset: () => ipcRenderer.send('input-reset'), on: (cb) => { ipcRenderer.removeAllListeners('input'); ipcRenderer.on('input', (_e, m) => cb(m)); } },
   // NDI sources, and with `share` those of Spout or Syphon (ndi.js)
   ndi: {
     sources: (share) => ipcRenderer.invoke('ndi-sources', !!share),

@@ -18,6 +18,18 @@
 const http = require('http'), dgram = require('dgram'), os = require('os');
 const HTTP_PORT = 47815, OSC_PORT = 47816, ARTNET_PORT = 6454, SACN_PORT = 5568;
 
+// an address of the local network
+function local(ip) { ip = String(ip || '').replace(/^::ffff:/, '');
+  return ip === '127.0.0.1' || ip === '::1' || /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip) || /^169\.254\./.test(ip) || /^2\./.test(ip) || sameSubnet(ip); }
+function sameSubnet(ip) {
+  const n = (a) => a.split('.').reduce((x, y) => (x << 8) + (+y), 0) >>> 0;
+  for (const l of Object.values(os.networkInterfaces()).flat()) {
+    if (!l || l.family !== 'IPv4' || l.internal || !l.netmask) continue;
+    try { const m = n(l.netmask); if ((n(l.address) & m) === (n(ip) & m)) return true; } catch (e) {}
+  }
+  return false;
+}
+
 module.exports = function setupControl({ ipcMain, getWin, phone }) {
   let status = { scenario: null, playing: false };
   // switched on in the page (CTL.set.remote); the phone remote has its own key, and Art-Net timecode its own switch
@@ -26,16 +38,6 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
   ipcMain.on('control-status', (_e, s) => { status = s || status; });
   ipcMain.handle('control-info', () => ({ http: HTTP_PORT, osc: OSC_PORT, artnet: ARTNET_PORT, ips: myIps(), sacn: SACN_PORT, running: { http: !!httpOk, osc: !!oscOk, artnet: !!art }, artnetError: artErr }));
 
-  const local = (ip) => { ip = String(ip || '').replace(/^::ffff:/, '');
-    return ip === '127.0.0.1' || ip === '::1' || /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip) || /^169\.254\./.test(ip) || /^2\./.test(ip) || sameSubnet(ip); };
-  function sameSubnet(ip) {
-    const n = (a) => a.split('.').reduce((x, y) => (x << 8) + (+y), 0) >>> 0;
-    for (const l of Object.values(os.networkInterfaces()).flat()) {
-      if (!l || l.family !== 'IPv4' || l.internal || !l.netmask) continue;
-      try { const m = n(l.netmask); if ((n(l.address) & m) === (n(ip) & m)) return true; } catch (e) {}
-    }
-    return false;
-  }
   function myIps() { return Object.values(os.networkInterfaces()).flat().filter((l) => l && l.family === 'IPv4' && !l.internal).map((l) => l.address); }
   const run = (cmd, arg, extra) => { const w = getWin(); if (!w || w.isDestroyed()) return false; w.webContents.send('control', Object.assign({ cmd, arg }, extra || {})); return true; };
 
@@ -190,3 +192,4 @@ module.exports = function setupControl({ ipcMain, getWin, phone }) {
 
   return { close: () => { try { srv.close(); udp.close(); dmxOn(null); } catch (e) {} } };
 };
+module.exports.local = local;

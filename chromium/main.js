@@ -58,6 +58,7 @@ if (!LOCKED) { try { require('./control.js')({ ipcMain, getWin: () => win, phone
 // graphics-card temperature and load, every 5 seconds
 try { require('./gpu.js')({ ipcMain, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } }); } catch (e) { console.error('gpu readings', e); }
 try { require('./ndi.js')({ app, ipcMain, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } }); } catch (e) { console.error('ndi', e); }
+try { require('./inputs.js')({ app, ipcMain, getWin: () => win, BrowserWindow, local: require('./control.js').local }); } catch (e) { console.error('inputs', e); }
 const NET = require('./net.js')({ app, ipcMain, getWin: () => win, BrowserWindow, locked: LOCKED, project: () => (LOCKED ? null : PRJ),
   screenAway: LOCKED ? () => { if (!ghost) awayShown = true; remoteAway = true; toGhost(false); } : null,
   screenBack: LOCKED ? () => { remoteAway = false; if (awayShown) showScreen(); awayShown = false; } : null });
