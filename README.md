@@ -326,7 +326,7 @@ A computer with an up-to-date browser, such as Chrome, Edge, Firefox or Safari, 
 
 ### What you can do
 
-- Build the stage from flat, curved, ribbon, column, floor, ceiling, arc and cylinder screens, import OBJ models, and add people for scale.
+- Build the stage from flat, curved, ribbon, column, floor, ceiling, arc and cylinder screens, import OBJ models, and add people for scale. The models, the people and the LED pixel look are the same in every scenario. Tick a model in the list on the left to show or hide it.
 - Put pictures, videos, test patterns and layers on the screens, and add sound.
 - Make scenarios with crossfades, and play them with **Go** or the keys 1–9.
 - Look at the stage from front of house, wide, side or top, or move the camera freely.
