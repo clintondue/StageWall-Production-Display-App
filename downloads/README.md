@@ -31,10 +31,6 @@ StageWall Previz is for design and preview. To play a show on LED screens, use S
 
 Questions, problems or legal notices: [clinton.due@gmail.com](mailto:clinton.due@gmail.com)
 
-## Source code of older versions
-
-StageWall 1.5.0 and older included a separate program, [FFmpeg](https://ffmpeg.org), to convert media. Its source code and its licences stay in [`third-party-source`](third-party-source), and StageWall's changes to it in [`converter-source`](converter-source). Newer versions don't contain it.
-
 ## Third-party software and trademarks
 
 StageWall is made with other software too, such as Electron: see the [full list](THIRD-PARTY.md). From version 1.4.1 it is also in the app: **Help ▸ Licences**.
