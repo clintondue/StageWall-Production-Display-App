@@ -1,0 +1,58 @@
+// DTS sound (films, cameras, .dts), for StageWall's own converter: the core, up to five speakers and the low one. Copyright (C) 2027 Clinton Due. Written after ETSI TS 102 114.
+// shortcut: of DTS-HD and 96 kHz only the core inside is played (it is a whole sound of its own); a seventh speaker isn't read; files with DTS Express alone are refused
+const no = (w) => { throw new Error(w); }, T = require('./dtsvq.js'), D = new DataView(T.buffer, T.byteOffset, T.length); let at = 0;
+const list = (n, by, f) => { const o = Float64Array.from({ length: n }, (_, i) => f(at + i * by)); at += n * by; return o; }, f32 = (p) => D.getFloat32(p, true), u32 = (p) => D.getUint32(p, true);
+const PRED = list(16384, 2, (p) => D.getInt16(p, true)), HIGH = list(32768, 1, (p) => D.getInt8(p)), FIR = [list(512, 4, f32), list(512, 4, f32)], LFE = [null, null, list(512, 4, f32)]; LFE[1] = list(512, 4, f32); const LOUD6 = list(64, 4, u32), LOUD7 = list(128, 4, u32), STEP = list(32, 4, u32), FINE = list(32, 4, u32), JOINT = list(129, 4, f32);
+const BOOKS = []; while (at < T.length) { const n = T[at++], e = []; let most = 0; for (let i = 0; i < n; i++, at += 5) { e.push([D.getInt16(at, true), T[at + 2], D.getUint16(at + 3, true)]); most = Math.max(most, T[at + 2]); } BOOKS.push({ e, most, t: null }); }
+const ABITS = 0, TMODE = 5, SCALES = 9, SOUND = [0, 14, 15, 18, 21, 24, 27, 34, 41, 48, 55], LEVELS = [0, 3, 5, 7, 9, 13, 17, 25], WORD = [0, 7, 10, 12, 13, 15, 17, 19], ADJ = [1, 1.125, 1.25, 1.4375], RATES = [0, 8000, 16000, 32000, 0, 0, 11025, 22050, 44100, 0, 0, 12000, 24000, 48000];
+// for each way the speakers stand: where each of them goes in a WAV (left, right, middle, low, left and right behind)
+const SEATS = [[0], [0, 1], [0, 1], [0, 1], [0, 1], [2, 0, 1], [0, 1, 4], [2, 0, 1, 4], [0, 1, 4, 5], [2, 0, 1, 4, 5]];
+class Bits {
+  constructor(b) { this.b = b; this.p = 0; this.n = b.length * 8; }
+  look() { const b = this.b, q = this.p >> 3; return ((b[q] << 24 | b[q + 1] << 16 | b[q + 2] << 8 | b[q + 3]) << (this.p & 7) | (b[q + 4] || 0) >> 8 - (this.p & 7)) >>> 0; }
+  get(n) { if (!n) return 0; if (this.p + n > this.n) no('damaged'); const v = this.look() >>> 32 - n; this.p += n; return v; }
+  code(i) { const B = BOOKS[i], m = B.most; if (!B.t) { B.t = new Int32Array(1 << m); for (const [v, l, c] of B.e) B.t.fill(v << 5 | l, c << m - l, c + 1 << m - l); } const q = B.t[this.look() >>> 32 - m]; this.p += q & 31; if (this.p > this.n) no('damaged'); return q >> 5; }
+}
+// a frame in bytes as they should be: some files swap them, or put only 14 bits in 16. → [bytes, how long it was]
+function whole(b, p) {
+  const s = b.length - p < 12 ? 0 : b.readUInt32BE(p); if (s === 0x7ffe8001) { const n = ((b[p + 5] & 3) << 12 | b[p + 6] << 4 | b[p + 7] >> 4) + 1; return n < 96 ? null : [b.subarray(p, p + n), n]; }
+  const k = { 0xfe7f0180: 0, 0x1fffe800: 1, 0xff1f00e8: 2 }[s]; if (k === undefined) return null; const word = (i) => (k === 1 ? b.readUInt16BE(i) : b.readUInt16LE(i)); if (!k) { const c = Buffer.from(b.subarray(p, p + 8)).swap16(), n = ((c[5] & 3) << 12 | c[6] << 4 | c[7] >> 4) + 1, e = n + (n & 1); return n < 96 ? null : [Buffer.from(b.subarray(p, p + e - ((b.length - p < e ? b.length - p : e) & 1))).swap16().subarray(0, n), e]; }
+  const un = (words) => { const o = Buffer.alloc(words * 14 >> 3); let v = 0, n = 0, q = 0; for (let i = 0; i < words && p + 2 * i + 2 <= b.length; i++) { v = (v << 14 | word(p + 2 * i) & 0x3fff) & 0x3fffff; n += 14; while (n >= 8) { o[q++] = v >> n - 8 & 255; n -= 8; } } return o; }, c = un(6), n = ((c[5] & 3) << 12 | c[6] << 4 | c[7] >> 4) + 1, w = Math.ceil(n * 8 / 14); return n < 96 ? null : [un(w + 1).subarray(0, n), w + (w & 1) << 1];
+}
+const OUT = Math.SQRT2 / 262144, COS = Float64Array.from({ length: 1024 }, (_, i) => Math.cos(((i >> 5) * 2 + 1) * ((i & 31) * 2 + 1) * Math.PI / 128)); // [point, band]
+/* 32 bands become sound, 32 numbers at a time */
+class Join { constructor() { this.x = new Float64Array(1024); this.p = 512; this.z = new Float64Array(64); }
+  put(band, n, F, o, at) { if (this.p < 32) { this.x.copyWithin(544, 0, 480); this.p = 544; } const p = this.p -= 32, x = this.x, z = this.z; for (let k = 0; k < 32; k++) { let s = 0; for (let i = 0, q = k * 32; i < n; i++) s += band[i] * COS[q + i]; x[p + k] = s; }
+    for (let i = 0; i < 32; i++) { const m = 31 - i; let a = z[i], b = 0; for (let j = 0; j < 512; j += 64) { const u = x[p + i + j], v = x[p + m + j]; a += F[i + j] * (u - v); b -= F[32 + i + j] * (u + v); } o[at + i] = a * OUT; z[i] = z[32 + i] + b; z[32 + i] = 0; } } }
+module.exports = () => {
+  let chans = 0; const S = Array.from({ length: 5 }, () => ({ join: new Join(), old: new Float64Array(128) })), deep = new Float64Array(8);
+  function frame(b, wide) {
+    const R = new Bits(b), g = (n) => R.get(n); g(32); const normal = g(1), short = g(5) + 1; const crc = g(1), blocks = g(7) + 1; g(14); const mode = g(6), rate = RATES[g(4)], fast = g(5); g(1); const dyn = g(1), time = g(1), aux = g(1); g(1); g(3); g(1); const sync = g(1), lff = g(2); if (!g(1)) for (const s of S) s.old.fill(0); if (crc) g(16); const filt = g(1); g(4); g(2); g(3); const front = g(1), back = g(1); g(4); void normal; void short; void time; void aux;
+    if (mode > 9 || !rate || lff === 3 || blocks & 7 && normal) no('an unusual kind of DTS'); const subs = g(4) + 1, N = g(3) + 1, seat = SEATS[mode]; if (N !== seat.length) no('an unusual kind of DTS'); const all = (n) => Array.from({ length: N }, () => g(n)), SUBS = all(5).map((v) => v + 2), VQ = all(5).map((v) => v + 1), JX = all(3), TH = all(2), SH = all(3), BH = all(3); if (SUBS.some((v) => v > 32) || SH.includes(7) || BH.includes(7)) no('damaged');
+    const SEL = [], AD = []; for (let n = 1; n < 11; n++) SEL[n] = all(n < 2 ? 1 : n < 6 ? 2 : 3); for (let n = 1; n < 11; n++) AD[n] = SEL[n].map((s) => (s < (n < 2 ? 1 : n < 6 ? 3 : 7) ? ADJ[g(2)] : 1)); if (crc) g(16);
+    const O = Array.from({ length: wide ? 6 : seat.length + (lff ? 1 : 0) }, () => new Float64Array(blocks * 32)), step = fast === 31 ? FINE : STEP; let row = 0, low = 0;
+    for (let s = 0; s < subs; s++) {
+      const nss = g(2) + 1, part = g(3), rows = nss * 8, C = Array.from({ length: N }, (_, c) => ({ pm: [], pv: [], ab: new Uint8Array(32), tm: new Uint8Array(32), a: new Float64Array(32), b: new Float64Array(32), m: Array.from({ length: rows }, () => new Float64Array(32)), c }));
+      for (const q of C) for (let n = 0; n < SUBS[q.c]; n++) q.pm.push(g(1)); for (const q of C) for (let n = 0; n < SUBS[q.c]; n++) q.pv.push(q.pm[n] ? g(12) * 4 : 0); for (const q of C) for (let n = 0; n < VQ[q.c]; n++) { const k = BH[q.c]; q.ab[n] = k < 5 ? R.code(ABITS + k) : g(k - 1); if (q.ab[n] > 26) no('damaged'); }
+      if (nss > 1) for (const q of C) for (let n = 0; n < VQ[q.c]; n++) if (q.ab[n]) q.tm[n] = R.code(TMODE + TH[q.c]);
+      for (const q of C) { const k = SH[q.c]; let sum = 0; const loud = () => { sum = k < 5 ? sum + R.code(SCALES + k) : g(k + 1); const v = (k === 6 ? LOUD7 : LOUD6)[sum]; return v === undefined ? no('damaged') : v; }; for (let n = 0; n < SUBS[q.c]; n++) { if (n >= VQ[q.c]) q.a[n] = loud(); else if (q.ab[n]) { q.a[n] = loud(); if (q.tm[n]) q.b[n] = loud(); } } }
+      const js = JX.map((j) => (j ? g(3) : 0)), jf = JX.map((j, c) => { const o = []; if (j) for (let n = SUBS[c]; n < SUBS[j - 1]; n++) o[n] = JOINT[(js[c] < 5 ? R.code(SCALES + js[c]) : g(js[c] + 1)) + 64]; return o; }); if (dyn) g(8); if (crc) g(16);
+      for (const q of C) for (let n = VQ[q.c]; n < SUBS[q.c]; n++) { const v = g(10) * 32; for (let m = 0; m < rows; m++) q.m[m][n] = HIGH[v + m] / 16 * q.a[n]; }
+      if (lff) { const n = 2 * lff * nss, x = Array.from({ length: n }, () => g(8) << 24 >> 24), k = LOUD7[g(8)] * .035 / 8388608, by = 512 / 8 / (lff === 1 ? .5 : 1), F = LFE[lff], taps = 512 / by, o = O[wide ? 3 : O.length - 1]; for (const v of x) { deep.copyWithin(1, 0, 7); deep[0] = v * k; for (let i = 0; i < by && low < o.length; i++, low++) { let a = 0; for (let j = 0; j < taps; j++) a += F[i + j * by] * deep[j]; o[low] = a; } } }
+      for (let ss = 0; ss < nss; ss++) { const base = ss * 8, cnt = part && ss === nss - 1 ? part : 8; for (const q of C) for (let n = 0; n < VQ[q.c]; n++) { const a = q.ab[n], sel = a && a < 11 ? SEL[a][q.c] : 9, k = step[a] / 4194304 * (q.tm[n] && ss >= q.tm[n] ? q.b[n] : q.a[n]) * (a && a < 11 ? AD[a][q.c] : 1);
+          if (!a) { /* nothing */ } else if (a < 11 && sel < (a < 2 ? 1 : a < 6 ? 3 : 7)) for (let m = 0; m < cnt; m++) q.m[base + m][n] = R.code(SOUND[a] + sel) * k; else if (a < 8) for (let m = 0; m < cnt; m += 4) { let v = g(WORD[a]); const l = LEVELS[a]; for (let i = 0; i < 4; i++) { if (m + i < cnt) q.m[base + m + i][n] = (v % l - (l >> 1)) * k; v = v / l | 0; } } else for (let m = 0; m < cnt; m++) q.m[base + m][n] = (g(a - 3) << 35 - a >> 35 - a) * k;
+          if (q.pm[n]) { const old = S[q.c].old, v = q.pv[n]; for (let m = 0; m < cnt; m++) { const r = base + m; let s = 0; for (let j = 1; j < 5; j++) s += PRED[v + j - 1] * (r >= j ? q.m[r - j][n] : old[(r - j + 4) * 32 + n]); q.m[r][n] += s / 8192; } } }
+        if ((ss === nss - 1 || sync) && g(16) !== 0xffff) no('damaged'); }
+      const used = SUBS.map((v, c) => (JX[c] ? Math.max(v, SUBS[JX[c] - 1]) : v)); JX.forEach((j, c) => { if (j) for (let n = SUBS[c]; n < SUBS[j - 1]; n++) for (let m = 0; m < rows; m++) C[c].m[m][n] = C[j - 1].m[m][n] * (jf[c][n] ?? no('damaged')); });
+      for (const q of C) for (let r = 0; r < 4; r++) S[q.c].old.set(q.m[rows - 4 + r], r * 32);
+      const mix = (a, b) => { for (let m = 0; m < rows; m++) for (let n = 0; n < 32; n++) { const x = C[a].m[m][n], y = C[b].m[m][n]; C[a].m[m][n] = x + y; C[b].m[m][n] = x - y; } used[a] = used[b] = Math.max(used[a], used[b]); }; if ((front || mode === 3) && mode > 1) { const l = seat.indexOf(0); mix(l, l + 1); } if (back && mode > 7) mix(N - 2, N - 1);
+      for (let m = 0; m < rows && row < blocks; m++, row++) for (const q of C) S[q.c].join.put(q.m[m], used[q.c], FIR[filt], O[wide ? seat[q.c] : q.c], row * 32);
+    }
+    if (!wide && mode > 4) { const L = seat.map((s, c) => [s, O[c]]); if (lff) L.push([3, O[N]]); return L.sort((a, b) => a[0] - b[0]).map((x) => x[1]); } return O;
+  }
+  // packet(one or more frames) → [the numbers of every channel, from −1 to 1]
+  return { packet(b) { const F = []; for (let p = 0; p + 12 <= b.length;) { const w = whole(b, p); if (!w) { p += 1; continue; } if (p + w[1] > b.length + 1) break; F.push(frame(w[0], chans === 6)); p += w[1]; } if (!F.length) no('damaged'); if (!chans) chans = F[0].length; if (F.length === 1) return F[0]; return F[0].map((_, c) => { const o = new Float64Array(F.reduce((n, f) => n + f[c].length, 0)); let q = 0; for (const f of F) { o.set(f[c], q); q += f[c].length; } return o; }); } };
+};
+// for the readers of files: a frame at p → { n: bytes, rate, channels, len: numbers } or null
+module.exports.find = (b, p) => { const w = whole(b, p); if (!w || w[0].length < 15) return null; const h = w[0], mode = (h[7] & 15) << 2 | h[8] >> 6, rate = RATES[h[8] >> 2 & 15], lff = h[10] >> 1 & 3; let n = w[1], open = false; const q = p + n; if (b[p] === 0x7f) { if (q + 10 > b.length) open = true; else if (b.readUInt32BE(q) === 0x64582025) { const v = b.readUIntBE(q + 5, 5), long = Math.floor(v / 2 ** 37) % 2; n += (long ? Math.floor(v / 2 ** 5) % 2 ** 20 : Math.floor(v / 2 ** 13) % 65536) + 1; } } /* (what DTS-HD adds lies behind it) */
+  return mode > 9 || !rate ? null : { n, open, rate, channels: SEATS[mode].length + (lff ? 1 : 0), len: (((h[4] & 1) << 6 | h[5] >> 2) + 1) * 32 }; };
