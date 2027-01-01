@@ -156,7 +156,7 @@ cp "$SRC/AppIcon.icns" "$STAGE/.VolumeIcon.icns"
 # a volume with this name may still be mounted from an earlier build
 [ -d "/Volumes/$NAME" ] && hdiutil detach "/Volumes/$NAME" -force >/dev/null 2>&1 || true
 again hdiutil create -quiet -srcfolder "$STAGE" -volname "$NAME" -fs HFS+ -format UDRW -ov "$RW"
-MNT="$(again hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\//{print $NF; exit}')"
+SEEN="$(again hdiutil attach -readwrite -noverify -noautoopen "$RW")"; MNT="$(awk -F'\t' '/\/Volumes\//{print $NF; exit}' <<<"$SEEN")"; DISK="$(awk '/^\/dev\//{print $1; exit}' <<<"$SEEN")"
 command -v SetFile >/dev/null 2>&1 && SetFile -a C "$MNT" || true
 
 # Finder window layout: background, icon size and positions. If Finder can't be
@@ -194,7 +194,8 @@ rm -f "$OUT/layout.applescript"
 
 chmod -Rf go-w "$MNT" 2>/dev/null || true
 sync
-hdiutil detach "$MNT" -quiet || again hdiutil detach "$MNT" -force -quiet # (busy for a moment, now and then)
+gone(){ hdiutil detach "$DISK" -force || ! hdiutil info | grep -q "^$DISK[[:space:]]"; } # (by its device: a try that fails can have closed the volume already)
+hdiutil detach "$DISK" -quiet || again gone # (busy for a moment, now and then)
 again hdiutil convert "$RW" -quiet -format UDZO -imagekey zlib-level=9 -ov -o "$DMG"
 rm -rf "$RW" "$STAGE"
 if [ -n "$DEV_ID_APP$SIGN_TEST" ]; then ./sign-mac.sh dmg "$DMG"; ./sign-mac.sh notarize "$DMG"; ./sign-mac.sh verify "$DMG"; fi
