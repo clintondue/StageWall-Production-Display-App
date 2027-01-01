@@ -34,7 +34,7 @@ def('Shadow', 'color:1:Color angle:2:f=315 offset:3:f=5 radius:4:i=1 opacity:5:f
 def('Shape', 'super:1:Drawable style:2:Ref pathsource:3:PathSource head_line_end:4:LineEnd tail_line_end:5:LineEnd');
 def('ConnectionLine', 'super:1:Shape'); def('Group', 'super:1:Drawable children:2:Ref*'); def('Mask', 'super:1:Drawable pathsource:2:PathSource');
 def('Image', 'super:1:Drawable style:3:Ref mask:5:Ref data:11:Ref thumbnailData:12:Ref originalData:13:Ref adjustedImageData:15:Ref enhancedImageData:17:Ref');
-def('Movie', 'super:1:Drawable loopOptionAsInteger:6 volume:7:f autoPlay:8:b audioOnly:9:b movieData:14:Ref posterImageData:15:Ref audioOnlyImageData:16:Ref loop_option:24 playsAcrossSlides:28:b');
+def('Movie', 'super:1:Drawable startTime:3:f endTime:4:f loopOptionAsInteger:6 volume:7:f autoPlay:8:b audioOnly:9:b movieData:14:Ref posterImageData:15:Ref audioOnlyImageData:16:Ref loop_option:24 playsAcrossSlides:28:b');
 // styles
 def('Style', 'parent:3:Ref');
 def('ShapeStyle', 'super:1:Style shape_properties:11:ShapeLook');
