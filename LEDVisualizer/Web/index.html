@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-anAYr4LZQuEDXhN5AG3Gg8l6lhQCSlC7hbKRhOvpuwg='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-j4JjFY1/noqDDcC2vkGz5uNWsxqm2Jrkb/hRuKFik2A='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -85,7 +85,7 @@ aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 aside label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mu)}
 label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13px;min-height:32px}
-label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
+label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}label.chk:has(input:disabled){opacity:.45}
 .rng input{accent-color:var(--acc);width:100%}
 .ph{display:flex;gap:8px;align-items:center}.ph .chk{flex:none}
 .ph input[type=text]{font-weight:600}
@@ -8095,6 +8095,7 @@ function loop(now){
   if(playing){T+=dt;if(!NETP&&!LV&&!prev)netFollowMedia();const o=tOut();if(T>=o){if(netLed()&&netClockFresh())T=o;else endReached(o)}else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
   if(LV)lvTick(dt);
   lyTick();
+  {const v=$('p-vis'),p=ctlPlaying();if(v&&v.disabled!==p){v.disabled=p;v.parentNode.title=p?'Pause the timeline to switch a screen on or off':''}} // no screen goes dark by a slip while the show plays
   if(LOOPFB)return; // the timer only keeps the clock and the scenario logic running; drawing without frames would pile up video frames
   pvTick(now);if(!outPaced()&&(dirty||(playing&&animated()))&&pvDraw(now,dirty===true)){drawContent();dirty=false}
   if(LV&&(AO.open||OUT.wins.size)&&(LV.playing||LV.dirty))lvDraw();
