@@ -108,7 +108,7 @@ const HELPER = process.env.STAGEWALL_SWMEDIA || (process.platform === 'win32' ? 
 async function windows(what, src) {
   const c = require('child_process').spawn(HELPER, [what, src], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); let err = '', gone = null; c.stderr.on('data', (d) => { err = (err + d).slice(-300); }); c.on('error', (e) => { gone = e.message; c.stdout.destroy(); });
   const over = new Promise((y) => c.on('close', y)), it = c.stdout[Symbol.asyncIterator](); let L = [], n = 0; const take = async (k) => { while (n < k) { const q = await it.next().catch(() => ({ done: true })); if (q.done) return null; L.push(q.value); n += q.value.length; } const b = L.length === 1 ? L[0] : Buffer.concat(L, n), o = b.subarray(0, k); n -= k; L = n ? [b.subarray(k)] : []; return o; };
-  const bad = async () => { const v = await Promise.race([over, new Promise((y) => setTimeout(y, 5000))]); if (v !== 0) no('Windows can\'t read it: ' + (gone || err.trim() || 'stopped')); };
+  const bad = async () => { const v = await Promise.race([over, new Promise((y) => setTimeout(y, 60000))]); if (v !== 0) no('Windows can\'t read it: ' + (gone || err.trim() || 'stopped')); };
   const h = await take(16); if (!h) { await bad(); no('Windows can\'t read it'); } let first = null;
   return { head: [4, 8, 12].map((o) => h.readUInt32LE(o)), stop: () => c.kill(), next: async () => { const q = await take(12); if (!q) { await bad(); return null; } const t = Number(q.readBigInt64LE(0)) / 1e7; if (first === null) first = t; const b = await take(q.readUInt32LE(8)); if (!b) { await bad(); return null; } return { t: t - first, b }; } };
 }
