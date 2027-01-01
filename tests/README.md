@@ -43,6 +43,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/pictures.test.js` | The same in the app: added to a screen they become PNG without ffmpeg |
 | `app/alpha.test.js` | The same in the app, and animated PNG, WebP and AVIF move, in the media library and on a slide |
 | `app/pptmore.test.js` | PowerPoint's changing colours, triggers and trimmed videos, as PowerPoint writes them |
+| `app/pptshow.test.js` | A bounce, a font inside the file and PowerPoint's special transitions |
 | `licences.test.js` | Every library in the app is on the list with its licence text; Microsoft's files come from Microsoft |
 | `update.test.js` | Which installer belongs to which computer, which versions are newer, going back on a Mac |
 | `app/shows.test.js` | **Shows from every version so far** (`tests/shows/`) open with all their media, keep every setting when saved again, and are kept as they were |
