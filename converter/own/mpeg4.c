@@ -1,6 +1,6 @@
 /* MPEG-4 Part 2 (DivX, Xvid, and MP4 files of old cameras), for StageWall's own converter: written after the standard (ISO/IEC 14496-2). Copyright (C) 2026 Clinton Due.
  * Simple and Advanced Simple: I, P, B and S pictures, four vectors, quarter points, global motion, interlaced, both ways to quantise, video packets
- * shortcut: no data partitioning, no H.263 short header, no shapes: such a file is refused and goes the old way, when someone has one */
+ * shortcut: no data partitioning, no shapes: such a file is refused and goes the old way, when someone has one */
 #include "own.h"
 #include "own_wave.h"
 #include "mpeg4_tables.h"
@@ -249,5 +249,35 @@ int mpeg4(const uint8_t *s, size_t n, int id)
             else { int r = 0; if (M.have && !M.low && M.held) r = show(M.next); /* the one that waited for the B pictures in front of it */ M.past = M.next; M.cur = &M.shot[0]; if (M.cur == M.past) M.cur++; M.cur->id = id; picture(&b); M.next = M.cur; if (M.have < 2) M.have++; if (M.low) r = show(M.cur); else M.held = 1; seen = 1 + r; }
         } p = e;
     }
+}
+/* H.263 (ITU-T H.263: 3GP files of old phones) and the video of old Flash files (Sorenson H.263). Their macroblocks are those of MPEG-4 without its predictions.
+ * shortcut: none of the optional tools of H.263 (overlapped blocks, arithmetic coding, PB pictures, its deblocking), until a file with one turns up */
+static int plainer(Bits *b, int16_t *c, int i, int flash) /* the numbers of a block */
+{
+    for (i--;;) { int q = code(b, TC[1], 12), last, run, lev; if (q < 0 || b->left < 0) return -1; if (q != 0xFFF) { last = q >> 11; run = q >> 5 & 63; lev = q & 31; if (get(b, 1)) lev = -lev; }
+        else if (flash) { const int k = get(b, 1) ? 11 : 7; last = get(b, 1); run = get(b, 6); lev = get(b, k); if (lev >> (k - 1)) lev -= 1 << k; } else { last = get(b, 1); run = get(b, 6); lev = get(b, 8); if (lev > 127) lev -= 256; if (lev == -128) { lev = get(b, 5); q = get(b, 6); lev |= (q > 31 ? q - 64 : q) * 32; } }
+        i += run + 1; if (i > 63) return -1; c[SCAN[0][i]] = lev; if (last) return 0; }
+}
+static int simple(Bits *b, int x, int y, int flash)
+{
+    static int16_t c[64] __attribute__((aligned(16))); const int i = y * M.mw + x, st = M.st; Move *m = M.mv + i; int k, t, cbp, py, self = !M.type; ZERO(m, sizeof(*m)); M.pack[i] = M.packet;
+    do { if (M.type && get(b, 1)) { m->skip = 1; copy(M.past, x, y, m->v, 0, 0, 0); return 0; } k = M.type ? code(b, MB_P, 9) : code(b, MB_I, 9); } while (k == 32 && b->left > 0); if (k < 0) return -1; if (M.type) { t = k >> 2; self = t > 2; if (self) t = t == 4; } else t = k >> 2 & 1;
+    py = code(b, PY, 6); if (py < 0) return -1; cbp = (self ? py : 15 - py) << 2 | (k & 3); if (self ? t : t == 1) quant(b);
+    if (self) m->intra = 1; else if (t == 2) { for (int q = 0; q < 4; q++) { const Mv p = expect(x, y, q); m->v[q].x = one(b, p.x, 1); m->v[q].y = one(b, p.y, 1); } copy(M.past, x, y, m->v, 1, 0, 0); } else { const Mv p = expect(x, y, 0); Mv v; v.x = one(b, p.x, 1); v.y = one(b, p.y, 1); for (int q = 0; q < 4; q++) m->v[q] = v; copy(M.past, x, y, m->v, 0, 0, 0); }
+    for (int q = 0; q < 6; q++) { const int on = cbp >> (5 - q) & 1; uint8_t *o = q > 3 ? M.cur->d[q - 3] + y * 8 * (st >> 1) + x * 8 : M.cur->d[0] + (y * 16 + (q >> 1) * 8) * st + x * 16 + (q & 1) * 8; int dc = 0; if (!self && !on) continue; ZERO(c, 128); if (self) { dc = get(b, 8); dc = (dc == 255 ? 128 : dc) * 8; } if (on && plainer(b, c, self, flash) < 0) return -1; unquant(c, self, M.q); if (self) c[0] = dc; points(c, o, q > 3 ? st >> 1 : st, !self); }
+    return b->left < 0 ? -1 : 0;
+}
+int h263(const uint8_t *s, size_t n, int id, int flash)
+{
+    Bits b; int w = 0, h = 0, f, drop = 0, way = 0, per; const Mv z = { 0, 0 }; static const int16_t SZ[2][8][2] = { { { 0 }, { 128, 96 }, { 176, 144 }, { 352, 288 }, { 704, 576 }, { 1408, 1152 } }, { { 0 }, { 0 }, { 352, 288 }, { 176, 144 }, { 128, 96 }, { 320, 240 }, { 160, 120 } } }; M.bad = 0; rest = 0; if (n < 8) return -1; bits(&b, s, (int)n); M.round = 0; M.mpegq = M.qpel = M.lace = M.sprite = 0; M.ff = 1; M.low = 1; M.ok = 1;
+    if (flash) { if (get(&b, 17) != 1) return -1; way = get(&b, 5); if (way > 1) return -1; get(&b, 8); f = get(&b, 3); if (f < 2) { w = get(&b, f ? 16 : 8); h = get(&b, f ? 16 : 8); } else { w = SZ[1][f][0]; h = SZ[1][f][1]; } M.type = get(&b, 2); if (M.type == 3) return -1; if (M.type == 2) { M.type = 1; drop = 1; } get(&b, 1); M.q = get(&b, 5); }
+    else { if (get(&b, 22) != 32) return -1; get(&b, 8); if (get(&b, 2) != 2) return -1; get(&b, 3); f = get(&b, 3); if (f && f < 6) { w = SZ[0][f][0]; h = SZ[0][f][1]; M.type = get(&b, 1); if (get(&b, 4) & 7) return -1; }
+        else if (f == 7) { const int all = get(&b, 3); int own = 0; if (all == 1) { f = get(&b, 3); own = get(&b, 1); if (get(&b, 10) || get(&b, 4) != 8) return -1; M.two = f; } else { if (all) return -1; f = M.two; } M.type = get(&b, 3); if (M.type > 1 || get(&b, 2)) return -1; M.round = get(&b, 1); get(&b, 3); if (get(&b, 1)) return -1; if (all == 1) { if (f == 6) { const int a = get(&b, 4); w = (get(&b, 9) + 1) * 4; get(&b, 1); h = get(&b, 9) * 4; if (a == 15) get(&b, 16); } else if (f && f < 6) { w = SZ[0][f][0]; h = SZ[0][f][1]; } if (own) return -1; } else { w = M.w; h = M.h; } } else return -1;
+        M.q = get(&b, 5); if (f != 7 && !M.two && get(&b, 1)) return -1; }
+    while (get(&b, 1)) { get(&b, 8); if (b.left < 0) return -1; } if (w != M.w || h != M.h || !M.q || (M.type && !M.next)) return -1;
+    M.past = M.next; M.cur = &M.shot[0]; if (M.cur == M.past) M.cur++; M.cur->id = id; M.packet = 1; ZERO(M.pack, (size_t)M.mw * M.mh * sizeof(int)); per = M.h <= 400 ? 1 : M.h <= 800 ? 2 : 4;
+    for (int i = 0, lost = 0; i < M.mw * M.mh; i++) { const int x = i % M.mw, y = i / M.mw; if (!x && y && !flash && y % per == 0 && !lost && !peek(&b, 16)) { skip(&b, 16); while (b.left > 0 && !get(&b, 1)) {} if (get(&b, 5) == y / per) { get(&b, 2); M.q = get(&b, 5); if (!M.q) M.q = 1; M.packet++; } else { M.bad++; lost = 1; } }
+        if (!lost && simple(&b, x, y, flash && way) < 0) { M.bad++; lost = 1; } if (lost) { ZERO(M.mv + i, sizeof(Move)); if (M.past) copy(M.past, x, y, &z, 0, 0, 0); } }
+    { Shot *c = M.cur; if (!drop) M.next = c; show(c); } return 1;
 }
 int mpeg4_last(void) { if (!M.held) return 0; M.held = 0; return show(M.next); } /* at the end: the one that still waits */

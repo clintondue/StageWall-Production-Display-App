@@ -17,12 +17,14 @@ extern uint8_t __heap_base; static uintptr_t top, base;
 void *room(size_t n) { const uintptr_t p = (top + 63) & ~(uintptr_t)63, e = p + n, have = __builtin_wasm_memory_size(0) * 65536ul; if (e > have && __builtin_wasm_memory_grow(0, (e - have + 65535) >> 16) == (size_t)-1) __builtin_trap(); top = e; return (void *)p; }
 static void empty(void) { if (!base) base = (uintptr_t)&__heap_base; top = base; }
 static void *keep(size_t n) { void *p; empty(); p = room(n); memset(p, 0, n); base = top; return p; } /* stays from frame to frame */
+static void *grow(size_t n) { void *p = room(n); memset(p, 0, n); base = top; return p; } /* the same, behind the packet that is being read */
 #define OUT(n) __attribute__((export_name(n)))
 #else
 #include <stdlib.h>
 void *room(size_t n) { return aligned_alloc(64, (n + 127) & ~(size_t)63); }
 static void empty(void) {}
 static void *keep(size_t n) { return calloc(n, 1); }
+static void *grow(size_t n) { return calloc(n, 1); }
 #define OUT(n)
 #endif
 #define ABS(x) ((x) < 0 ? -(x) : (x))
@@ -105,6 +107,8 @@ static void planes(Pic *p, Src *s, int big) /* room for a picture of 16-bit numb
 static int gw, gh, gd, gf; static uint8_t *last; /* what the file says: width, height, depth, which kind of it; the picture before */
 OUT("about") void about(int w, int h, int d, int f) { gw = w; gh = h; gd = d; gf = f; last = 0; cfhd_ready(0, 0); }
 /* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR, 8: Notch LC, 9: DV, 10: CineForm */
+static Pic old_; /* kinds from 11 on (old.c): opened with what the file says about them, in front of the first frame. info() has whether it is see-through */
+OUT("told") int told(int kind, const uint8_t *in, size_t n, int d) { const int r = old_open(kind, in, n, gw, gh, d, grow, &old_); info[2] = old_.alpha; return r; }
 OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, int pre, int chunks, int matrix, int full, int tw, int th)
 {
     Src s; Pic p; ZERO(&s, sizeof(s)); ZERO(&p, sizeof(p)); got = wrong = 0;
@@ -118,6 +122,7 @@ OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, in
     else if (kind == 8) { if (notch_head(in, n, gw, gh, &p) < 0) return 0; planes(&p, &s, 16); wrong = notch(in, n, &p, room); if (wrong < 0) return 0; }
     else if (kind == 9) { if (dv_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = dv(in, n, &p); if (wrong < 0) return 0; }
     else if (kind == 10) { if (cfhd_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = cfhd(in, n, &p, room); if (wrong < 0) return 0; }
+    else if (kind > 10) { p = old_; planes(&p, &s, 16); wrong = old(in, n, &p); if (wrong < 0) return 0; }
     else return 0;
     if (alpha < 0) alpha = s.p.alpha; return make(&s, alpha, pre, chunks, matrix, full, tw, th);
 }
@@ -132,10 +137,11 @@ OUT("head") int head(int kind, const uint8_t *in, size_t n) /* what a frame says
 {
     Pic p; static uint8_t H[1024] __attribute__((aligned(16))); ZERO(&p, sizeof(p)); if (kind == 10) info[5] = cfhd_two(in, n); if (kind == 10 ? cfhd_head(in, n, &p) < 0 : kind == 7 ? dnx_head(in, n, &p) < 0 : kind != 1 || prores_head(in, n, &p, H) < 0) return -1; info[0] = p.w; info[1] = p.h; info[2] = p.alpha; info[3] = p.bits; info[4] = p.matrix; return 0;
 }
-/* a video whose pictures build on each other, one worker for all of them: opened with what the file says about it, then packet by packet. made: the picture, as YUV 4:2:0; info has which packet it is from. kind: 0 MPEG-4, 1 WMV 9, 2 VC-1 Advanced, 3 MPEG-1 and 2 */
-static uint8_t about_[4096]; static int sort;
-OUT("vopen") int vopen(int kind, int w, int h, const uint8_t *in, size_t n) { sort = kind; if (n > sizeof(about_)) n = sizeof(about_); memcpy(about_, in, n); info[2] = 0; return kind == 3 ? mpeg2_open(w, h, about_, n, keep) : kind ? vc1_open(w, h, about_, n, kind == 2, keep) : mpeg4_open(w, h, about_, n, keep); }
-OUT("vframe") int vframe(uint8_t *in, size_t n, int id) { return sort == 3 ? mpeg2(in, n, id) : sort ? vc1(in, n, id) : mpeg4(in, n, id); }
+/* a video whose pictures build on each other, one worker for all of them: opened with what the file says about it, then packet by packet. made: the picture, as YUV 4:2:0; info has which packet it is from. kind: 0 MPEG-4, 1 WMV 9, 2 VC-1 Advanced, 3 MPEG-1 and 2, 4 H.265, 5 H.263, 6 old Flash, 7 Theora */
+static uint8_t about_[1 << 16]; static int sort;
+OUT("vopen") int vopen(int kind, int w, int h, const uint8_t *in, size_t n) { sort = kind; if (n > sizeof(about_)) n = sizeof(about_); memcpy(about_, in, n); info[2] = 0; if (kind == 7) return theora_open(w, h, about_, n, keep); if (kind == 4) return hevc_open(w, h, about_, n, grow); return kind == 3 ? mpeg2_open(w, h, about_, n, keep) : kind && kind < 5 ? vc1_open(w, h, about_, n, kind == 2, keep) : mpeg4_open(w, h, about_, n, keep); }
+OUT("vframe") int vframe(uint8_t *in, size_t n, int id) { return sort == 7 ? theora(in, n, id) : sort > 4 ? h263(in, n, id, sort == 6) : sort == 4 ? hevc(in, n, id) : sort == 3 ? mpeg2(in, n, id) : sort ? vc1(in, n, id) : mpeg4(in, n, id); }
 OUT("vrest") int vrest(void) { return sort ? 0 : (int)mpeg4_rest(); }
-OUT("vlast") int vlast(void) { return sort == 3 ? mpeg2_last() : sort ? vc1_last() : mpeg4_last(); }
-OUT("vmade") uint8_t *vmade(void) { return sort == 3 ? mpeg2_made(info, info + 1, info + 2) : (sort ? vc1_made : mpeg4_made)(info, info + 1); }
+OUT("vmore") int vmore(void) { return sort == 4 ? hevc_more(0) : 0; } /* H.265 can have several ready at once */
+OUT("vlast") int vlast(void) { return sort == 4 ? hevc_more(1) : sort == 3 ? mpeg2_last() : sort > 4 ? 0 : sort ? vc1_last() : mpeg4_last(); }
+OUT("vmade") uint8_t *vmade(void) { return sort == 7 ? theora_made(info, info + 1, info + 2) : sort == 4 ? hevc_made(info, info + 1, info + 2) : sort == 3 ? mpeg2_made(info, info + 1, info + 2) : (sort && sort < 5 ? vc1_made : mpeg4_made)(info, info + 1); }
