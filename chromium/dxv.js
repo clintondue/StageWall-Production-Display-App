@@ -1,10 +1,10 @@
 // DXV pictures (Resolume), for StageWall's own converter: unpacked into the textures of a graphics card, which HAP stores too, so nothing is lost. Copyright (C) 2026 Clinton Due.
-//   dxv(bytes, w, h) → { alpha, tex: the blocks of w × h } or throws. The High Quality kinds (YCG6, YG10) aren't read
+//   dxv(bytes, w, h) → { alpha, tex: the blocks of w × h } or throws. The High Quality kinds (YCG6, YG10) are read by converter/own/dxvhq.c
 const bad = () => { throw new Error('damaged'); };
-// what each picture begins with: {alpha, raw: not packed, old: the first version of it, at: where the rest begins}
+// what each picture begins with: {alpha, hq, raw: not packed, old: the first version of it, at: where the rest begins}
 function head(b) {
-  if (b.length < 12) bad(); const k = b.readUInt32LE(0); for (const [name, tag] of [['DXT1', 0x44585431], ['DXT5', 0x44585435], ['YCG6', 0x59434736], ['YG10', 0x59473130]]) if (k === tag) { if (name[0] === 'Y') throw new Error('the format DXV High Quality'); return { alpha: name === 'DXT5', raw: !!b[6], at: 12 }; }
-  const t = b[3]; if (!(t & 0x40) && !(t & 0x20) && (t & 15) !== 2) bad(); return { alpha: !!(t & 0x40), raw: !!(t & 0x80), old: true, at: 4 };
+  if (b.length < 12) bad(); const k = b.readUInt32LE(0); for (const [name, tag] of [['DXT1', 0x44585431], ['DXT5', 0x44585435], ['YCG6', 0x59434736], ['YG10', 0x59473130]]) if (k === tag) { if (b[4] < 4 || b[6] > 1) bad(); return { alpha: name === 'DXT5' || name === 'YG10', hq: name[0] === 'Y', raw: !!b[6], at: 12 }; }
+  const t = b[3]; return { alpha: !!(t & 0x40), raw: !!(t & 0x80), old: true, at: 4 };
 }
 // copies of bytes that came before, and new ones (LZF)
 function lzf(b, p, o) { let q = 0; while (p < b.length && q < o.length) { const c = b[p++]; if (c < 32) { const n = c + 1; if (p + n > b.length || q + n > o.length) bad(); o.set(b.subarray(p, p + n), q); p += n; q += n; } else { let n = c >> 5; if (n === 7) n += b[p++]; let s = q - ((c & 31) << 8) - b[p++] - 1; n += 2; if (s < 0 || q + n > o.length) bad(); while (n--) o[q++] = o[s++]; } } if (q < o.length) bad(); }
@@ -16,7 +16,7 @@ function words(b, p, O, alpha) {
   for (let i = 0; i < step; i++) O[i] = word();
   while (at + 2 <= n) {
     if (alpha) { // first how solid its points are
-      if (run) { run--; pair(4); } else { const k = two(); if (k === 0) { let m = many(byte()) + 1; for (; m && at + 4 <= n; m--) { pair(4); pair(4); } continue; } if (k === 1) { run = many(byte()); pair(4); } else if (k === 2) pair(8 + short()); else { if (at + 2 > n) bad(); O[at++] = word(); O[at++] = word(); } } }
+      if (run) { run--; pair(4); } else { const k = two(); if (k === 0) { let m = many(byte()) + 1; for (; m && at + 4 <= n; m--) { pair(4); pair(4); } continue; } if (k === 1) { run = many(byte()); pair(4); } else if (k === 2) pair((short() + 2) * 4); else { if (at + 2 > n) bad(); O[at++] = word(); O[at++] = word(); } } }
     if (from()) pair(back); else { if (at + 2 > n) bad(); one(); one(); } }
 }
 module.exports = (b, w, h) => {

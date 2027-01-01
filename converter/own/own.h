@@ -59,6 +59,7 @@ int notch(const uint8_t *s, size_t n, Pic *p, void *(*room)(size_t));
 #endif
 #ifndef OWN_PLAIN
 #define OWN_PLAIN
+int dxvhq(const uint8_t *s, size_t n, int w, int h, uint8_t *o, ptrdiff_t st, void *(*room)(size_t));
 int hap(const uint8_t *s, size_t n, int w, int h, uint8_t *o, ptrdiff_t st, void *(*room)(size_t));
 int animation(const uint8_t *s, size_t n, int w, int h, int depth, uint8_t *o, ptrdiff_t st);
 int bare(const uint8_t *s, size_t n, int w, int h, int fmt, int down, uint8_t *o, ptrdiff_t st);

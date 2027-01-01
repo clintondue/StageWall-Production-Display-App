@@ -106,7 +106,7 @@ static void planes(Pic *p, Src *s, int big) /* room for a picture of 16-bit numb
 }
 static int gw, gh, gd, gf; static uint8_t *last; /* what the file says: width, height, depth, which kind of it; the picture before */
 OUT("about") void about(int w, int h, int d, int f) { gw = w; gh = h; gd = d; gf = f; last = 0; cfhd_ready(0, 0); }
-/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR, 8: Notch LC, 9: DV, 10: CineForm */
+/* kinds of frames. 1: ProRes, 2: HAP, 3: QuickTime Animation, 4: not packed, RGB (gf: how), 5: not packed, YUV in one stream (gf), 6: the same in planes (gf: 1 I420, 2 YV12, 3 NV12), 7: DNxHD and DNxHR, 8: Notch LC, 9: DV, 10: CineForm, from 11: old.c, 40: DXV High Quality */
 static Pic old_; /* kinds from 11 on (old.c): opened with what the file says about them, in front of the first frame. info() has whether it is see-through */
 OUT("told") int told(int kind, const uint8_t *in, size_t n, int d) { const int r = old_open(kind, in, n, gw, gh, d, grow, &old_); info[2] = old_.alpha; return r; }
 OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, int pre, int chunks, int matrix, int full, int tw, int th)
@@ -122,6 +122,7 @@ OUT("frame") uint8_t *frame(int kind, const uint8_t *in, size_t n, int alpha, in
     else if (kind == 8) { if (notch_head(in, n, gw, gh, &p) < 0) return 0; planes(&p, &s, 16); wrong = notch(in, n, &p, room); if (wrong < 0) return 0; }
     else if (kind == 9) { if (dv_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = dv(in, n, &p); if (wrong < 0) return 0; }
     else if (kind == 10) { if (cfhd_head(in, n, &p) < 0) return 0; planes(&p, &s, 16); wrong = cfhd(in, n, &p, room); if (wrong < 0) return 0; }
+    else if (kind == 40) { uint8_t *o = room((size_t)gw * gh * 4); const int a = dxvhq(in, n, gw, gh, o, gw * 4, room); if (a < 0) return 0; s.p.w = gw; s.p.h = gh; s.p.alpha = a; s.packed = 1; s.d[0] = o; s.st[0] = gw * 4; }
     else if (kind > 10) { p = old_; planes(&p, &s, 16); wrong = old(in, n, &p); if (wrong < 0) return 0; }
     else return 0;
     if (alpha < 0) alpha = s.p.alpha; return make(&s, alpha, pre, chunks, matrix, full, tw, th);
