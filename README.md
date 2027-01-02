@@ -369,7 +369,7 @@ For the show itself, use StageWall Production.
 
 ### Saving
 
-Press **Save** to keep a show: with media it becomes one **.zip** with everything inside (up to 4 GB), without media a small **.json**. The browser remembers the stage by itself, but not its media, so save before you close the page.
+Press **Save** to keep a show: with media it becomes one **.zip** with everything inside, of any size, without media a small **.json**. The browser remembers the stage by itself, but not its media, so save before you close the page.
 
 ### Moving shows between Previz and Production
 

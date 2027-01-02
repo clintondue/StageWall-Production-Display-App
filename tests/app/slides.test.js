@@ -32,6 +32,8 @@ o.writestr('ppt/charts/chart9.xml',area);o.writestr('ppt/media/x.wmf',b'\\xd7\\x
   await inside(PROD, `window.zzD=async b64=>{const q=await pptxSteps(new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))]),()=>{});return {q,F:{q,S:q.scene,w:1280,h:720}}};
     window.zzN=[];dkNote=m=>zzN.push(m);window.zzP=(d,...L)=>{const c=new OffscreenCanvas(1280,720),g=c.getContext('2d');g.drawImage(d.bmp,d.x*1280,d.y*720,d.w*1280,d.h*720);return L.map(([x,y])=>[...g.getImageData(x,y,1,1).data])};return 1`);
   const b64 = (f) => fs.readFileSync(f).toString('base64');
+  // a date that keeps up to date goes to the drawing with its language
+  ok('a date keeps the language of its text, other text has none', await inside(PROD, `const d=new DOMParser().parseFromString('<a:p xmlns:a="'+PX.A+'"><a:r><a:rPr lang="en-GB"/><a:t>x</a:t></a:r><a:fld type="datetime1"><a:rPr lang="en-GB"/><a:t>y</a:t></a:fld></a:p>','application/xml');pxProof(d);return [...d.getElementsByTagNameNS(PX.A,'rPr')].map(e=>e.getAttribute('lang')).join()`) === 'zxx,en-GB');
   await inside(PROD, `window.O=await zzD('${b64(odd)}');window.O1=await fxDrawn(O.F,O.F.S[0],O.F.S[0].layers[0]);return 1`);
   const p = await inside(PROD, 'return O1&&zzP(O1,[180,540],[180,370],[5,365],[700,40],[1100,40],[640,150])'), near = (a, b, k = 12) => a && a.every((v, i) => Math.abs(v - b[i]) <= k);
   ok('a round gradient: white in the middle, blue at the side', p && near(p[0], [255, 255, 255, 255]) && p[1][2] === 255 && p[1][0] < 110, p); ok('nothing outside of the ellipse', near(p && p[2], [192, 0, 0, 255]), p && p[2]);

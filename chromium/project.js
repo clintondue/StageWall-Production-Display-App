@@ -44,7 +44,8 @@ module.exports = ({ app, ipcMain }) => {
   const open = (d, n) => { make(d); cur = d; return { dir: d, file: path.join(d, n + '.json'), name: n, root: ROOT() }; };
 
   // Export for StageWall Previz: one .zip with show.json and every media file under media/, the same as the
-  // web version saves, written straight from the files on disk (stored, not compressed) so big videos are fine
+  // web version saves, written straight from the files on disk (stored, not compressed) so big videos are fine.
+  // Any size: what doesn't fit in the 32-bit fields of a .zip goes into its ZIP64 fields, as zipMany in the page does
   const crc32 = require('zlib').crc32;
   const crcFile = (f) => new Promise((res, rej) => { let c = 0; fs.createReadStream(f, { highWaterMark: 1 << 20 }).on('data', (b) => { c = crc32(b, c); }).on('end', () => res(c)).on('error', rej); });
   ipcMain.handle('prj-export', async (e, p) => {
@@ -52,22 +53,22 @@ module.exports = ({ app, ipcMain }) => {
     const files = Array.isArray(p && p.files) ? p.files : [];
     for (const f of files) { let st = null; try { st = fs.statSync(String(f.path)); } catch (x) {} if (!st || !st.isFile()) return { error: (f.name || 'A media file') + ' isn\'t on this computer any more' }; f.size = st.size; }
     const json = Buffer.from(String(p.json || ''), 'utf8'), total = json.length + files.reduce((a, f) => a + f.size, 0);
-    if (total > 4e9) return { error: 'The show and its media are over 4 GB, too large for one .zip' };
     const w = BrowserWindow.fromWebContents(e.sender);
     const r = process.env.STAGEWALL_TEST_SAVE ? { filePath: process.env.STAGEWALL_TEST_SAVE } : await dialog.showSaveDialog(w, { title: 'Export for StageWall Previz', buttonLabel: 'Export',
       defaultPath: path.join(app.getPath('documents'), (clean(p.name) || 'Show') + '.zip'), filters: [{ name: 'StageWall show with media', extensions: ['zip'] }] });
     if (r.canceled || !r.filePath) return { canceled: true };
     const out = r.filePath.replace(/(\.zip)?$/i, '.zip'), part = out + '.part';
     const d = new Date(), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
-    const fd = fs.openSync(part, 'w'); let off = 0, done = 0; const cds = [];
-    const write = (b) => { fs.writeSync(fd, b); off += b.length; };
+    const fd = fs.openSync(part, 'w'); let off = 0, done = 0, n = 0; const cds = [];
+    const write = (b) => { for (let i = 0; i < b.length;) i += fs.writeSync(fd, b, i); off += b.length; };
+    const M = 0xffffffff, big = (...v) => { const b = Buffer.alloc(4 + 8 * v.length); b.writeUInt16LE(1, 0); b.writeUInt16LE(8 * v.length, 2); v.forEach((n, i) => b.writeBigUInt64LE(BigInt(n), 4 + 8 * i)); return v.length ? b : Buffer.alloc(0); };
     const header = (name, size, crc) => {
-      const nm = Buffer.from(name, 'utf8'), lh = Buffer.alloc(30 + nm.length), ch = Buffer.alloc(46 + nm.length);
-      lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(tm, 10); lh.writeUInt16LE(dt, 12);
-      lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(size, 18); lh.writeUInt32LE(size, 22); lh.writeUInt16LE(nm.length, 26); nm.copy(lh, 30);
-      ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(tm, 12); ch.writeUInt16LE(dt, 14);
-      ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(size, 20); ch.writeUInt32LE(size, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42); nm.copy(ch, 46);
-      cds.push(ch); write(lh);
+      const nm = Buffer.from(name, 'utf8'), lh = Buffer.alloc(30 + nm.length), ch = Buffer.alloc(46 + nm.length), L = size >= M, far = off >= M, sz = L ? M : size, v = L || far ? 45 : 20, lx = big(...(L ? [size, size] : [])), cx = big(...(L ? [size, size] : []), ...(far ? [off] : []));
+      lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(v, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(tm, 10); lh.writeUInt16LE(dt, 12);
+      lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(sz, 18); lh.writeUInt32LE(sz, 22); lh.writeUInt16LE(nm.length, 26); lh.writeUInt16LE(lx.length, 28); nm.copy(lh, 30);
+      ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(v, 4); ch.writeUInt16LE(v, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(tm, 12); ch.writeUInt16LE(dt, 14);
+      ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(sz, 20); ch.writeUInt32LE(sz, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt16LE(cx.length, 30); ch.writeUInt32LE(far ? M : off, 42); nm.copy(ch, 46);
+      cds.push(ch, cx); n++; write(lh); write(lx);
     };
     const prog = () => { try { e.sender.send('prj-export-progress', Math.min(1, done / Math.max(1, total))); } catch (x) {} };
     try {
@@ -77,12 +78,14 @@ module.exports = ({ app, ipcMain }) => {
         await new Promise((res, rej) => { const s = fs.createReadStream(f.path, { highWaterMark: 1 << 20 }); let t = 0;
           s.on('data', (b) => { write(b); done += b.length; if (Date.now() - t > 200) { t = Date.now(); prog(); } }).on('end', res).on('error', rej); });
       }
-      const cd = Buffer.concat(cds), eo = Buffer.alloc(22);
-      eo.writeUInt32LE(0x06054b50, 0); eo.writeUInt16LE(cds.length, 8); eo.writeUInt16LE(cds.length, 10); eo.writeUInt32LE(cd.length, 12); eo.writeUInt32LE(off, 16);
-      write(cd); write(eo); fs.closeSync(fd);
+      const cd = Buffer.concat(cds), at = off, eo = Buffer.alloc(22), L = at >= M || n >= 0xffff; write(cd);
+      if (L) { const e6 = Buffer.alloc(76), q = (v, o) => e6.writeBigUInt64LE(BigInt(v), o); // the ZIP64 end record, and where it is
+        e6.writeUInt32LE(0x06064b50, 0); q(44, 4); e6.writeUInt16LE(45, 12); e6.writeUInt16LE(45, 14); q(n, 24); q(n, 32); q(cd.length, 40); q(at, 48); e6.writeUInt32LE(0x07064b50, 56); q(off, 64); e6.writeUInt32LE(1, 72); write(e6); }
+      eo.writeUInt32LE(0x06054b50, 0); eo.writeUInt16LE(L ? 0xffff : n, 8); eo.writeUInt16LE(L ? 0xffff : n, 10); eo.writeUInt32LE(cd.length, 12); eo.writeUInt32LE(L ? M : at, 16);
+      write(eo); fs.closeSync(fd);
       fs.rmSync(out, { force: true }); fs.renameSync(part, out); prog();
       return { ok: true, file: out, name: path.basename(out), n: files.length };
-    } catch (x) { try { fs.closeSync(fd); } catch (y) {} try { fs.rmSync(part, { force: true }); } catch (y) {} return { error: 'The export couldn\'t be written: ' + (x.message || x) }; }
+    } catch (x) { try { fs.closeSync(fd); } catch (y) {} try { fs.rmSync(part, { force: true }); } catch (y) {} return { error: x.code === 'EFBIG' ? 'This drive can\'t hold files over 4 GB (it is formatted as FAT32). Save to another drive, or format it as exFAT.' : x.code === 'ENOSPC' ? 'The export couldn\'t be written: the drive is full' : 'The export couldn\'t be written: ' + (x.message || x) }; }
   });
   // Version history: <project>/history/<name> YYYY-MM-DD HH.MM.SS.json
   const HIST = 'history', KEEP = 20;
@@ -183,11 +186,12 @@ module.exports = ({ app, ipcMain }) => {
   });
   // is the file in the project the same as the one that comes in? The same name and size isn't enough: a WAV that was exported again often has both
   const sumOf = async (f) => { const h = crypto.createHash('sha256'); for await (const d of fs.createReadStream(f, { highWaterMark: 1 << 20 })) h.update(d); return h.digest('hex'); };
-  const sameFile = async (dest, m) => { try { if (fs.statSync(dest).size !== m.size) return false; const a = m.src && fs.existsSync(m.src) ? await sumOf(m.src) : m.buf ? crypto.createHash('sha256').update(Buffer.from(m.buf)).digest('hex') : null; return !!a && a === await sumOf(dest); } catch (e) { return false; } };
+  const sameFile = async (dest, m) => { try { if (fs.statSync(dest).size !== m.size) return false; return !!m.src && fs.existsSync(m.src) && await sumOf(m.src) === await sumOf(dest); } catch (e) { return false; } };
   // save: write the show file and copy into the project the media that isn't there yet. What couldn't be copied is in "failed"
+  // (media from a .zip comes from conv-put's folder, in pieces: it moves from there)
   ipcMain.handle('prj-save', async (_e, p) => {
     const dir = path.dirname(p.file); if (dir !== cur) return { error: 'not current' };
-    make(dir); const rels = [], failed = [], bad = (m, why) => { rels.push(null); failed.push({ name: path.basename(String(m.rel || '')), why: String(why || '') }); };
+    make(dir); const IN = path.join(app.getPath('userData'), 'convert-in'), rels = [], failed = [], bad = (m, why) => { rels.push(null); failed.push({ name: path.basename(String(m.rel || '')), why: String(why || '') }); };
     for (const m of p.media || []) {
       let rel = String(m.rel || '').replace(/\\/g, '/'), dest = path.join(dir, ...rel.split('/'));
       if (!inside(dir, dest)) { bad(m, 'name'); continue; }
@@ -199,13 +203,13 @@ module.exports = ({ app, ipcMain }) => {
         if (!fs.existsSync(dest)) {
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           const tmp = dest + '.part';
-          if (m.src && fs.existsSync(m.src)) await fs.promises.copyFile(m.src, tmp);
-          else if (m.buf) await fs.promises.writeFile(tmp, Buffer.from(m.buf));
+          if (m.src && fs.existsSync(m.src)) { let moved = false; if (path.dirname(m.src) === IN) try { fs.renameSync(m.src, tmp); moved = true; } catch (e) {} if (!moved) await fs.promises.copyFile(m.src, tmp); } // (another drive: copied)
           else { bad(m, 'the file isn\'t there any more'); continue; }
           fs.renameSync(tmp, dest);
         }
         rels.push(rel);
       } catch (e) { fs.rm(dest + '.part', { force: true }, () => {}); bad(m, e.code || e.message); }
+      finally { if (m.src && path.dirname(m.src) === IN) fs.rmSync(m.src, { force: true }); }
     }
     const show = JSON.parse(p.json);
     if (show.project && Array.isArray(show.project.files)) show.project.files.forEach((f, i) => { if (rels[i]) f.path = rels[i]; });

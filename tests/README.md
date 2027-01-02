@@ -42,6 +42,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/oldslides.test.js` | Old PowerPoint files (.ppt) and OpenDocument (.odp), read by StageWall itself: slide changes, animations, what is drawn |
 | `app/pdf.test.js` | PDF pages in the app: colours, pictures, letters and lines where they should be |
 | `app/ash.test.js` | Ash View, the 3D view: drawing, handles, walking round, choosing, models, a lost graphics card |
+| `app/plain.test.js` | The same where the computer gives no WebGL: the screens, what hides what, and HAP videos |
 | `app/pictures.test.js` | The same in the app: added to a screen they become PNG |
 | `app/alpha.test.js` | The same in the app, and animated PNG, WebP and AVIF move, in the media library and on a slide |
 | `app/pptmore.test.js` | PowerPoint's changing colours, triggers and trimmed videos, as PowerPoint writes them |

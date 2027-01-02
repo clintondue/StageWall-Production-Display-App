@@ -1,5 +1,5 @@
 /* Ash View: StageWall's own 3D engine, for the view of the stage. Copyright (C) 2026 Clinton Due.
-   Things in a scene (screens, models, people, lines) drawn with WebGL 2, or WebGL 1; a camera to walk round with; handles to move and turn a thing; OBJ models; what is under the pointer.
+   Things in a scene (screens, models, people, lines) drawn with WebGL 2, or WebGL 1, or without either (PlainRenderer); a camera to walk round with; handles to move and turn a thing; OBJ models; what is under the pointer.
    Lengths are metres, y is up, angles are radians. The names of its parts are the usual ones of 3D programs.
    shortcut: only what the view needs. Lights are one from the sky and up to four from a direction, no shadows; handles take it that groups stand at zero */
 (() => { 'use strict';
@@ -57,7 +57,7 @@ class BufferGeometry {
 }
 // a net of (across + 1) × (down + 1) points; f gives [place, normal] for u and v from 0 to 1
 const net = (d, across, down, f, skip) => { const o = d.p.length / 3; for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) { const u = i / across, v = j / down, [p, n] = f(u, v); d.p.push(...p); d.n.push(...n); d.t.push(u, 1 - v); } for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) { const a = o + j * (across + 1) + i, b = a + across + 1; if (!(skip && skip(j, 0))) d.i.push(a, b, a + 1); if (!(skip && skip(j, 1))) d.i.push(b, b + 1, a + 1); } return d; }, shell = () => ({ p: [], n: [], t: [], i: [] });
-class PlaneGeometry extends BufferGeometry { constructor(w = 1, h = 1, a = 1, b = 1) { super(net(shell(), Math.floor(a), Math.floor(b), (u, v) => [[(u - .5) * w, (.5 - v) * h, 0], [0, 0, 1]])); } }
+class PlaneGeometry extends BufferGeometry { constructor(w = 1, h = 1, a = 1, b = 1) { super(net(shell(), Math.floor(a), Math.floor(b), (u, v) => [[(u - .5) * w, (.5 - v) * h, 0], [0, 0, 1]])); this.across = Math.floor(a); this.down = Math.floor(b); } }
 class BoxGeometry extends BufferGeometry { constructor(w = 1, h = 1, d = 1) { const D = shell(), s = [w / 2, h / 2, d / 2]; for (const [x, y, z, sx, sy, sz] of [[2, 1, 0, -1, -1, 1], [2, 1, 0, 1, -1, -1], [0, 2, 1, 1, 1, 1], [0, 2, 1, 1, -1, -1], [0, 1, 2, 1, -1, 1], [0, 1, 2, -1, -1, -1]]) net(D, 1, 1, (u, v) => { const p = [0, 0, 0], n = [0, 0, 0]; p[x] = (2 * u - 1) * sx * s[x]; p[y] = (2 * v - 1) * sy * s[y]; p[z] = sz * s[z]; n[z] = sz; return [p, n]; }); super(D); } }
 class CylinderGeometry extends BufferGeometry { constructor(rt = 1, rb = 1, h = 1, seg = 8) { const D = shell(), k = (rb - rt) / h, l = Math.hypot(1, k); net(D, seg, 1, (u, v) => { const a = u * 2 * Math.PI, r = rt + (rb - rt) * v; return [[r * Math.sin(a), (.5 - v) * h, r * Math.cos(a)], [Math.sin(a) / l, k / l, Math.cos(a) / l]]; }); for (const [r, s] of [[rt, 1], [rb, -1]]) if (r > 0) { const o = D.p.length / 3; D.p.push(0, s * h / 2, 0); D.n.push(0, s, 0); D.t.push(.5, .5); for (let i = 0; i <= seg; i++) { const a = i / seg * 2 * Math.PI; D.p.push(r * Math.sin(a), s * h / 2, r * Math.cos(a)); D.n.push(0, s, 0); D.t.push(.5, .5); if (i < seg) D.i.push(...(s > 0 ? [o + i + 1, o + i + 2, o] : [o + i + 2, o + i + 1, o])); } } super(D); } }
 class SphereGeometry extends BufferGeometry { constructor(r = 1, a = 8, b = 6, p0 = 0, pl = Math.PI * 2, t0 = 0, tl = Math.PI) { super(net(shell(), a, b, (u, v) => { const p = p0 + u * pl, t = t0 + v * tl, n = [-Math.cos(p) * Math.sin(t), Math.cos(t), Math.sin(p) * Math.sin(t)]; return [n.map((x) => x * r), n]; }, (j, k) => k ? j === b - 1 && t0 + tl >= Math.PI - EPS : j === 0 && t0 <= EPS)); } }
@@ -121,6 +121,113 @@ class WebGLRenderer {
   }
 }
 
+/* ---------- drawing without WebGL (Safari in Lockdown Mode, a graphics card that gives none): the same scene with the browser's own 2D drawing ----------
+   Far things first, near ones over them. What stands still is drawn once and kept, so a playing show only redraws its screens.
+   shortcut: things that cut through each other can show in the wrong order, people are outlines, models above 20000 triangles too, no LED dots and no shine; WebGL is used wherever there is one */
+const AROUND = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) AROUND.push([x, y, z]);
+const css = (r, g, b) => `rgb(${Math.round(clamp(r, 0, 1) * 255)},${Math.round(clamp(g, 0, 1) * 255)},${Math.round(clamp(b, 0, 1) * 255)})`;
+// the outline round some points [x, y]
+const hull = (P) => { P.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const half = (L) => { const H = []; for (const p of L) { while (H.length > 1) { const a = H[H.length - 2], b = H[H.length - 1]; if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break; H.pop(); } H.push(p); } H.pop(); return H; }; const a = half(P); return a.concat(half(P.reverse())); };
+const area = (P) => { let s = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) s += P[j][0] * P[i][1] - P[i][0] * P[j][1]; return s; };
+const path = (g, P) => { g.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) g.lineTo(P[i][0], P[i][1]); g.closePath(); };
+class PlainRenderer {
+  constructor({ canvas }) { this.domElement = canvas; this.g = canvas.getContext('2d', { alpha: false }); this.ratio = 1; this.w = canvas.width; this.h = canvas.height; this.capabilities = { maxTextureSize: 4096, isWebGL2: false }; this.ids = new WeakMap(); this.n = 0; this.ends = new WeakMap(); this.key = ''; this.kept = null; }
+  getContext() { return this.g; } getPixelRatio() { return this.ratio; }
+  id(o) { let i = this.ids.get(o); if (!i) this.ids.set(o, i = ++this.n); return i; }
+  // the points of a shape that reach furthest in 26 directions
+  reach(g) { const p = g.attributes.position, k = this.ends.get(g); if (k && k.v === p.version) return k.L; const S = new Set(); for (const [x, y, z] of AROUND) { let best = -Infinity, at = 0; for (let i = 0; i < p.count; i++) { const d = p.getX(i) * x + p.getY(i) * y + p.getZ(i) * z; if (d > best + 1e-9) { best = d; at = i; } } S.add(at); } const L = [...S].map((i) => [p.getX(i), p.getY(i), p.getZ(i)]); this.ends.set(g, { v: p.version, L }); return L; }
+  render(scene, camera) {
+    const g = this.g, c = this.domElement, W = c.width, H = c.height; if (!W || !H) return; scene.updateMatrixWorld(); camera.updateMatrixWorld();
+    const view = camera.matrixWorld.clone().invert(), eye = new Vector3().setFromMatrixPosition(camera.matrixWorld), near = camera.near, still = [], lines = [], own = [], over = [], top = [], sun = []; let hemi = null;
+    const walk = (o, up) => { if (!o.visible) return; up = up || o.onTop; if (o.isLight) { if (o.groundColor) hemi = o; else sun.push(o); } else if (o.isMesh || o.isLine) { const k = o.material && o.material.kind, p = o.geometry.attributes.position; if (p && p.count) (up ? top : o instanceof GridHelper ? lines : o.isLine || k === 'flat' ? over : k === 'lit' ? still : own).push(o); } for (const d of o.children) walk(d, up); }; walk(scene, false);
+    const F = scene.fog, proj = new Matrix4().multiplyMatrices(camera.projectionMatrix, view), cam = { near, W, H, eye, dir: new Vector3(0, 0, -1).transformDirection(camera.matrixWorld), far: (d) => { const t = F ? clamp((d - F.near) / (F.far - F.near), 0, 1) : 0; return t * t * (3 - 2 * t); } };
+    const S = own.filter((o) => o.geometry.across && o.material.uniforms.map).map((o) => this.screen(o, proj, cam)).filter(Boolean);
+    S.sort((a, b) => { const x = a.behind(b.at) && !b.behind(a.at), y = b.behind(a.at) && !a.behind(b.at); return x !== y ? (x ? 1 : -1) : b.d - a.d; });
+    const lamps = sun.map((l) => ({ d: new Vector3().setFromMatrixPosition(l.matrixWorld).normalize(), c: l.color, k: l.intensity }));
+    const key = [W, H, ...proj.elements, ...[...still, ...lines, ...own].map((o) => { const m = o.material, a = o.geometry.attributes.position; return [this.id(o), this.id(o.geometry), a.version, ...o.matrixWorld.elements, ...(m && m.color ? [m.color.r, m.color.g, m.color.b] : []), o.isInstancedMesh ? [o.count, o.instanceMatrix.version, o.instanceColor && o.instanceColor.version] : ''].join(); }), ...lamps.map((l) => [l.d.x, l.d.y, l.d.z, l.k].join())].join('|');
+    const same = key === this.key; this.key = key; if (!same) this.kept = null;
+    const b = scene.background; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = b ? css(b.r, b.g, b.b) : '#000'; g.fillRect(0, 0, W, H);
+    let Q = null; const parts = () => Q || (Q = this.sortOut(still, lines, S, proj, view, cam, F, hemi, lamps));
+    // the second time nothing moved, each part is kept as a picture
+    if (same && !this.kept) this.kept = parts().map((L) => { if (!L.length) return null; const k = document.createElement('canvas'); k.width = W; k.height = H; this.paint(k.getContext('2d'), L); return k; });
+    for (let i = 0; i <= S.length; i++) { if (this.kept) { if (this.kept[i]) g.drawImage(this.kept[i], 0, 0); } else this.paint(g, parts()[i]); if (i < S.length) S[i].draw(g); }
+    for (const o of over) this.mark(g, o, proj, cam, F); for (const o of top) this.mark(g, o, proj, cam, null);
+  }
+  // a point, seen: [x, y, how far]
+  see(e, x, y, z, k) { const w = e[3] * x + e[7] * y + e[11] * z + e[15], q = w > 1e-9 ? 1 / w : 0; return [((e[0] * x + e[4] * y + e[8] * z + e[12]) * q + 1) * k.W / 2, (1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) * q) * k.H / 2, w]; }
+  // a shape in space, cut off where it comes too near the eye
+  cut(e, P, k) { const w = (p) => e[3] * p[0] + e[7] * p[1] + e[11] * p[2] + e[15], R = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], p = w(a), q = w(b); if (p >= k.near) R.push(this.see(e, ...a, k)); if ((p < k.near) !== (q < k.near)) { const t = (k.near * 1.0001 - p) / (q - p); R.push(this.see(e, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, k)); } } return R; }
+  // what is behind the first screen, what stands between the screens, and what is before the last
+  sortOut(still, lines, S, proj, view, k, F, hemi, lamps) {
+    const G = [[]]; for (let i = 0; i < S.length; i++) G.push([]); const floor = [], e = proj.elements, W = new Matrix4();
+    const shade = (c, metal, n, d) => { const o = [0, 0, 0], h = .5 * n.y + .5, f = F ? k.far(d) : 0; ['r', 'g', 'b'].forEach((q, i) => { let l = hemi ? (hemi.groundColor[q] + (hemi.color[q] - hemi.groundColor[q]) * h) * hemi.intensity : 0; for (const s of lamps) l += Math.max(0, n.dot(s.d)) * s.c[q] * s.k; const v = c[q] * (1 - metal) * l; o[i] = f ? v + (F.color[q] - v) * f : v; }); return css(...o); };
+    const put = (P, d, at, col, seam) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of P) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } if (x1 < 0 || y1 < 0 || x0 > k.W || y0 > k.H) return; let i = 0; while (i < S.length && !(x1 > S[i].x0 && x0 < S[i].x1 && y1 > S[i].y0 && y0 < S[i].y1 && S[i].behind(at))) i++; G[i].push({ P, d, col, seam }); };
+    const ends = (L, m, n, c, metal, first = 0) => { const M = m.elements, P = L.map(([x, y, z]) => this.see(n, x, y, z, k)); if (P.some((p) => p[2] < k.near)) return; const at = new Vector3(M[12], M[13], M[14]), to = k.eye.clone().sub(at).normalize(); to.y += .35; put(hull(P), this.see(e, at.x, at.y, at.z, k)[2] - first * .01, at, shade(c, metal, to.normalize(), P[0][2]), false); };
+    let many = 0; // (two parts of a person in one place, such as hair and head: the one added later is over the other)
+    for (const o of still) {
+      const p = o.geometry.attributes.position, I = o.geometry.index && o.geometry.index.array, n = I ? I.length : p.count, m = o.material, M = o.matrixWorld;
+      if (o.isInstancedMesh) { const L = this.reach(o.geometry), one = new Matrix4(), A = o.instanceMatrix.array, C = o.instanceColor && o.instanceColor.array; for (let i = 0; i < o.count; i++) { one.elements = A.subarray(i * 16, i * 16 + 16); W.multiplyMatrices(M, one); ends(L, W, new Matrix4().multiplyMatrices(proj, W).elements, C ? { r: C[i * 3] * m.color.r, g: C[i * 3 + 1] * m.color.g, b: C[i * 3 + 2] * m.color.b } : m.color, m.metalness, many); } many++; continue; }
+      if (n > 60000) { const q = new Matrix4().multiplyMatrices(proj, M), mid = new Matrix4().copy(M), at = o.geometry.box().getCenter(new Vector3()).applyMatrix4(M); mid.elements[12] = at.x; mid.elements[13] = at.y; mid.elements[14] = at.z; ends(this.reach(o.geometry), mid, q.elements, m.color, m.metalness); continue; }
+      const V = []; for (let i = 0; i < p.count; i++) { const v = new Vector3().fromBufferAttribute(p, i).applyMatrix4(M); V.push([v.x, v.y, v.z]); } const flip = M.determinant() < 0;
+      // the far side of a solid thing goes under its near side; which way round its faces were made shows from its volume
+      const mid = o.geometry.box().getCenter(new Vector3()).applyMatrix4(M), deep = new Box3().setFromObject(o).getSize(new Vector3()).length(); let vol = 0; for (let i = 0; i + 2 < n; i += 3) { const [a, b, c] = [0, 1, 2].map((j) => V[I ? I[i + j] : i + j]), x = a[0] - mid.x, y = a[1] - mid.y, z = a[2] - mid.z, q = b[0] - mid.x, r = b[1] - mid.y, t = b[2] - mid.z, u = c[0] - mid.x, v = c[1] - mid.y, w = c[2] - mid.z; vol += x * (r * w - t * v) + y * (t * u - q * w) + z * (q * v - r * u); } const out = (Math.sign(vol) || 1) * (flip ? -1 : 1);
+      for (let i = 0; i + 2 < n; i += 3) {
+        const T = [0, 1, 2].map((j) => V[I ? I[i + j] : i + j]), [A, B, C] = T, P = this.cut(e, T, k); if (P.length < 3) continue;
+        const N = new Vector3(B[0] - A[0], B[1] - A[1], B[2] - A[2]).cross(new Vector3(C[0] - A[0], C[1] - A[1], C[2] - A[2])), big = N.length(); if (!big) continue; if (flip) N.multiplyScalar(-1); N.normalize();
+        const at = new Vector3((A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3); const faces = N.dot(k.eye.clone().sub(at)), hid = faces * out < 0 ? deep : 0; if (faces < 0) { if (m.side !== DoubleSide) continue; N.multiplyScalar(-1); }
+        const d = P.reduce((s, q) => s + q[2], 0) / P.length + hid;
+        // the floor of the hall: under everything else, and it fades into the distance, row by row
+        if (big > 1e4 && N.y > .999) { const f = k.dir, l = Math.hypot(f.x, f.z), dy = A[1] - k.eye.y, row = (q) => { const t = (q - f.y * dy) / l / l; return this.see(e, k.eye.x + f.x * t, A[1], k.eye.z + f.z * t, k)[1]; }, y0 = F && l > 1e-6 ? row(F.far) : NaN, y1 = F && l > 1e-6 ? row(F.near) : NaN; let col = shade(m.color, m.metalness, N, 0); if (isFinite(y0) && isFinite(y1) && Math.abs(y1 - y0) > .5) { col = this.g.createLinearGradient(0, y0, 0, y1); for (let j = 0; j <= 8; j++) col.addColorStop(j / 8, shade(m.color, m.metalness, N, F.far + (F.near - F.far) * j / 8)); } floor.push({ P, d, col, seam: true }); continue; }
+        put(P, d, at, shade(m.color, m.metalness, N, d - hid), true);
+      }
+    }
+    for (const L of G) L.sort((a, b) => b.d - a.d); G[0].unshift(...floor, ...lines.map((o) => ({ lines: this.strokes(o, proj, k, F) }))); return G;
+  }
+  paint(g, L) { g.lineWidth = .8; g.lineJoin = 'round'; for (const o of L) { if (o.lines) { this.stroke(g, o.lines); continue; } g.beginPath(); path(g, o.P); g.fillStyle = o.col; g.fill(); if (o.seam) { g.strokeStyle = o.col; g.stroke(); } } }
+  // lines, by colour; a long one in pieces, as it fades
+  strokes(o, proj, k, F) {
+    const e = new Matrix4().multiplyMatrices(proj, o.matrixWorld).elements, p = o.geometry.attributes.position, C = o.geometry.attributes.color, R = new Map(), at = (i) => [p.getX(i), p.getY(i), p.getZ(i)];
+    for (let i = 0; i + 1 < p.count; i += 2) { const P = this.cut(e, [at(i), at(i + 1)], k); if (P.length < 2) continue; const [a, b] = P, n = F && Math.max(a[2], b[2]) > F.near ? 8 : 1, c = C ? [C.getX(i) * o.color.r, C.getY(i) * o.color.g, C.getZ(i) * o.color.b] : [o.color.r, o.color.g, o.color.b];
+      for (let j = 0; j < n; j++) { const q = (t) => { const w = 1 / ((1 - t) / a[2] + t / b[2]); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, w]; }, u = q(j / n), v = q((j + 1) / n), f = F ? Math.round(k.far((u[2] + v[2]) / 2) * 8) / 8 : 0, s = css(...c.map((x, z) => x + ((F ? [F.color.r, F.color.g, F.color.b][z] : 0) - x) * f)); if (!R.has(s)) R.set(s, []); R.get(s).push(u, v); } } return R;
+  }
+  stroke(g, R) { g.lineWidth = 1; for (const [s, L] of R) { g.strokeStyle = s; g.beginPath(); for (let i = 0; i < L.length; i += 2) { g.moveTo(L[i][0], L[i][1]); g.lineTo(L[i + 1][0], L[i + 1][1]); } g.stroke(); } }
+  // frames, arrows and handles: over everything
+  mark(g, o, proj, k, F) {
+    if (o.isLine) { this.stroke(g, this.strokes(o, proj, k, F)); return; } const e = new Matrix4().multiplyMatrices(proj, o.matrixWorld).elements, p = o.geometry.attributes.position, I = o.geometry.index && o.geometry.index.array, n = I ? I.length : p.count, c = o.cut, m = o.material; g.beginPath();
+    for (let i = 0; i + 2 < n; i += 3) { const T = [0, 1, 2].map((j) => { const a = I ? I[i + j] : i + j; return [p.getX(a), p.getY(a), p.getZ(a)]; }); if (c && T.reduce((s, q) => s + q[0] * c.x + q[1] * c.y + q[2] * c.z, 0) < 0) continue; const P = this.cut(e, T, k); if (P.length < 3) continue; path(g, area(P) < 0 ? P.reverse() : P); }
+    g.globalAlpha = m.opacity; g.fillStyle = css(m.color.r, m.color.g, m.color.b); g.fill(); g.globalAlpha = 1;
+  }
+  // an LED screen: strips of its shape, each with its part of the picture
+  screen(o, proj, k) {
+    const geo = o.geometry, p = geo.attributes.position, n = geo.across, last = geo.down * (n + 1), e = new Matrix4().multiplyMatrices(proj, o.matrixWorld).elements, M = o.matrixWorld.elements, U = o.material.uniforms; let flat = true; for (let i = 1; i <= n && flat; i++) flat = Math.abs(p.getZ(i) - p.getZ(0)) < 1e-6;
+    const step = flat ? n : Math.ceil(n / 48), C = []; for (let i = 0; ; i = Math.min(n, i + step)) { const q = (j) => { const x = p.getX(j), y = p.getY(j), z = p.getZ(j); return [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[3] * x + e[7] * y + e[11] * z + e[15]]; }; C.push({ u: i / n, a: q(i), b: q(last + i) }); if (i === n) break; }
+    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], px = (c) => [(c[0] / c[2] + 1) * k.W / 2, (1 - c[1] / c[2]) * k.H / 2], runs = []; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i + 1 < C.length; i++) { const A = C[i], B = C[i + 1]; if (Math.min(A.a[2], A.b[2], B.a[2], B.b[2]) < k.near) { /* partly behind the eye: what is left of it, in small strips */ if (B.u - A.u > 1 / 64) { C.splice(i + 1, 0, { u: (A.u + B.u) / 2, a: mix(A.a, B.a, .5), b: mix(A.b, B.b, .5) }); i--; } continue; }
+      const Q = [px(A.a), px(B.a), px(B.b), px(A.b)], front = area(Q) > 0, r = runs[runs.length - 1]; for (const q of Q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } const s = { A, B, Q }; if (r && r.front === front && r.L[r.L.length - 1].B === A) r.L.push(s); else runs.push({ front, L: [s] }); }
+    if (!runs.length || x1 < 0 || y1 < 0 || x0 > k.W || y0 > k.H) return null; for (const r of runs) r.d = r.L.reduce((s, q) => s + q.A.a[2], 0) / r.L.length; runs.sort((a, b) => b.d - a.d);
+    const at = new Vector3(M[12], M[13], M[14]), N = new Vector3(M[8], M[9], M[10]), side = Math.sign(k.eye.clone().sub(at).dot(N)) || 1;
+    return { x0, y0, x1, y1, at, d: at.distanceTo(k.eye), behind: (v) => ((v.x - at.x) * N.x + (v.y - at.y) * N.y + (v.z - at.z) * N.z) * side < 0, draw: (g) => { for (const r of runs) {
+      g.save(); g.beginPath(); path(g, [...r.L.map((s) => s.Q[0]), r.L[r.L.length - 1].Q[1], r.L[r.L.length - 1].Q[2], ...r.L.map((s) => s.Q[3]).reverse()]); g.fillStyle = r.front ? '#000' : 'rgb(22,23,27)'; g.fill(); g.clip();
+      if (r.front) { const f = clamp(U.fade.value, 0, 1); if (f < 1 && U.prect.value.z > 0) this.picture(g, r.L, U.pmap.value.image, U.prect.value, mix, px); g.globalAlpha = f; if (f > 0) this.picture(g, r.L, U.map.value.image, U.rect.value, mix, px); g.globalAlpha = 1; if (U.bright.value < 1) { g.globalAlpha = 1 - Math.max(0, U.bright.value); g.fillStyle = '#000'; g.fillRect(0, 0, k.W, k.H); g.globalAlpha = 1; } }
+      // where one panel meets the next
+      const X = U.panels.value.x, Y = U.panels.value.y, wide = Math.abs(x1 - x0) / X, high = Math.abs(y1 - y0) / Y, dim = r.front ? .45 * U.led.value : 1; if (dim > 0 && Math.min(wide, high) > 3) { g.globalAlpha = dim; g.strokeStyle = r.front ? '#000' : 'rgb(51,54,61)'; g.lineWidth = 1; g.beginPath(); for (const s of r.L) { for (let i = Math.ceil(s.A.u * X - 1e-6); i <= s.B.u * X + 1e-6; i++) { const t = (i / X - s.A.u) / (s.B.u - s.A.u), a = px(mix(s.A.a, s.B.a, t)), b = px(mix(s.A.b, s.B.b, t)); g.moveTo(...a); g.lineTo(...b); } for (let j = 0; j <= Y; j++) { g.moveTo(...px(mix(s.A.a, s.A.b, j / Y))); g.lineTo(...px(mix(s.B.a, s.B.b, j / Y))); } } g.stroke(); }
+      g.restore(); } } };
+  }
+  // the picture in pieces small enough to be straight, each half a pixel too large so that no gaps show
+  picture(g, L, img, R, mix, px) {
+    const iw = img.width, ih = img.height, X0 = R.x * iw, Y0 = R.y * ih, RW = R.z * iw, RH = R.w * ih; if (!(iw && ih && RW > 0 && RH > 0)) return; const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    for (const { A, B, Q } of L) {
+      const [a, b, c, d] = Q, bend = Math.hypot(a[0] - b[0] + c[0] - d[0], a[1] - b[1] + c[1] - d[1]), need = (l, p, q) => Math.sqrt(l * Math.abs(p - q) / Math.min(p, q) / 2), n = (v) => clamp(Math.ceil(v), 1, 20), nx = n(Math.max(Math.sqrt(bend / 2), need(len(a, b), A.a[2], B.a[2]))), ny = n(Math.max(Math.sqrt(bend / 2), need(len(a, d), A.a[2], A.b[2])));
+      const G = []; for (let j = 0; j <= ny; j++) { const l = mix(A.a, A.b, j / ny), r = mix(B.a, B.b, j / ny); for (let i = 0; i <= nx; i++) G.push(px(mix(l, r, i / nx))); }
+      const sw = (B.u - A.u) * RW / nx, sh = RH / ny; if (!(sw > 0)) continue;
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const o = j * (nx + 1) + i, p = G[o], q = G[o + 1], s = G[o + nx + 1], t = G[o + nx + 2], ax = (q[0] - p[0] + t[0] - s[0]) / 2, ay = (q[1] - p[1] + t[1] - s[1]) / 2, bx = (s[0] - p[0] + t[0] - q[0]) / 2, by = (s[1] - p[1] + t[1] - q[1]) / 2, w = Math.hypot(ax, ay), h = Math.hypot(bx, by); if (w < .01 || h < .01) continue;
+        const u0 = A.u * RW + i * sw, v0 = j * sh, ex = Math.min(1, .6 / w), ey = Math.min(1, .6 / h), l = Math.max(0, u0 - ex * sw), r = Math.min(RW, u0 + sw + ex * sw), y = Math.max(0, v0 - ey * sh), z = Math.min(RH, v0 + sh + ey * sh), mx = (p[0] + q[0] + s[0] + t[0]) / 4, my = (p[1] + q[1] + s[1] + t[1]) / 4;
+        g.setTransform(ax / sw, ay / sw, bx / sh, by / sh, mx - ax * (u0 / sw + .5) - bx * (v0 / sh + .5), my - ay * (u0 / sw + .5) - by * (v0 / sh + .5)); g.imageSmoothingEnabled = w < sw * 2; g.drawImage(img, X0 + l, Y0 + y, r - l, z - y, l, y, r - l, z - y); }
+    } g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+}
+for (const f of ['setPixelRatio', 'setSize']) PlainRenderer.prototype[f] = WebGLRenderer.prototype[f];
+
 /* ---------- what is under the pointer ---------- */
 class Raycaster {
   constructor() { this.origin = new Vector3(); this.direction = new Vector3(0, 0, -1); }
@@ -180,5 +287,5 @@ class OBJLoader {
       else if (k === 'f') { const F = w.slice(1).map((x) => { const q = x.split('/'); return [num(parseInt(q[0], 10), V.length / 3), q[1] ? num(parseInt(q[1], 10), T.length / 2) : -1, q[2] ? num(parseInt(q[2], 10), N.length / 3) : -1]; }); if (F.some((f) => !(f[0] >= 0 && f[0] * 3 < V.length))) continue; for (let i = 1; i + 1 < F.length; i++) { const A = [F[0], F[i], F[i + 1]]; let flat = null; for (const [v, t, n] of A) { cur.p.push(V[v * 3], V[v * 3 + 1], V[v * 3 + 2]); if (T.length) cur.t.push(T[t * 2] || 0, T[t * 2 + 1] || 0); if (n >= 0 && n * 3 < N.length) { cur.some = true; cur.n.push(N[n * 3], N[n * 3 + 1], N[n * 3 + 2]); } else { if (!flat) { const [a1, b1, c1] = A.map((f) => new Vector3(V[f[0] * 3], V[f[0] * 3 + 1], V[f[0] * 3 + 2])); flat = c1.sub(b1).cross(a1.sub(b1)).normalize(); } cur.n.push(flat.x, flat.y, flat.z); } } } } } flush(); return out;
   }
 }
-window.ASH = { Vector2, Vector3, Vector4, Quaternion, Euler, Matrix4, Color, Fog, Box3, BufferAttribute, BufferGeometry, PlaneGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, Object3D, Group, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, MeshStandardMaterial, ShaderMaterial, FlatMaterial, Mesh, InstancedMesh, GridHelper, BoxHelper, CanvasTexture, WebGLRenderer, Raycaster, OrbitControls, TransformControls, OBJLoader, DoubleSide, LinearFilter };
+window.ASH = { Vector2, Vector3, Vector4, Quaternion, Euler, Matrix4, Color, Fog, Box3, BufferAttribute, BufferGeometry, PlaneGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, Object3D, Group, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, MeshStandardMaterial, ShaderMaterial, FlatMaterial, Mesh, InstancedMesh, GridHelper, BoxHelper, CanvasTexture, WebGLRenderer, PlainRenderer, Raycaster, OrbitControls, TransformControls, OBJLoader, DoubleSide, LinearFilter };
 })();

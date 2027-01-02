@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-803WNM/7VNM/1AA/E7RESIZ9SAf6DA6WW5KoQhB5bWs='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-8iiispEMdbLgGv1GtPG9kWMKJAOnLrpxNhQVIEvSLgQ='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -422,7 +422,8 @@ const byId=id=>state.screens.find(s=>s.id===id);
 /* ---------- the stage in 3D: Ash View (ash.js) ---------- */
 const vp=$('vp');
 // Some Macs hand out a WebGL context that is already lost, especially right at startup.
-// Try WebGL 2, then WebGL 1, then without antialiasing; if all fail, reload and try again.
+// Try WebGL 2, then WebGL 1, then without antialiasing; if a context was lost, reload and try again.
+// Where there is no WebGL at all (Safari in Lockdown Mode), Ash View draws without it.
 function makeRenderer(){
   const tries=[['webgl2',true],['webgl',true],['webgl',false],['experimental-webgl',false]],why=[];
   for(const [kind,aa] of tries){
@@ -435,23 +436,22 @@ function makeRenderer(){
     }catch(e){why.push(kind+': '+(e&&e.message||e))}
   }
   const n=+((location.hash.match(/glretry=(\d)/)||[])[1]||0);
-  if(n<3){location.hash='glretry='+(n+1);setTimeout(()=>location.reload(),700*(n+1));
+  if(n<3&&why.some(w=>!/not available$/.test(w))){location.hash='glretry='+(n+1);setTimeout(()=>location.reload(),700*(n+1));
     window.__ledvizSay&&__ledvizSay('Starting the 3D engine, try '+(n+2)+' of 4…');throw new Error('retrying WebGL')}
-  window.__ledvizSay&&__ledvizSay('WebGL (3D graphics) could not start on this computer.\n'+why.join('\n'));
-  throw new Error('WebGL unavailable');
+  console.warn('no WebGL, Ash View draws without it: '+why.join('; '));return new ASH.PlainRenderer({canvas:document.createElement('canvas')});
 }
 const renderer=makeRenderer();
 // which graphics chip draws the 3D view; warn when there is no graphics acceleration at all
-const GPU_NAME=(()=>{try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''}catch(e){return ''}})();
+const PLAIN=renderer instanceof ASH.PlainRenderer,GPU_NAME=PLAIN?'none (no WebGL)':(()=>{try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''}catch(e){return ''}})();
 // after a crash, StageWall Production offers the crash report (a bar, not a dialog: the show may have to go on at once)
 setTimeout(async()=>{const C=window.stagewall&&window.stagewall.crash;if(NETP||!C)return;let why='';try{why=await C.last()}catch(e){}if(!why)return;
   const b=document.createElement('div');b.id='crash-note';b.setAttribute('role','status');
   b.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;width:max-content;max-width:min(680px,92vw);display:flex;gap:12px;align-items:center;background:var(--pn);border:1px solid var(--ln);color:var(--tx,#e8ebf2);padding:10px 12px 10px 16px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
   b.innerHTML=`<span>${why==='page'?'<b>StageWall had a crash and started this window again.</b>':'<b>StageWall didn\'t close normally last time.</b>'} A crash report helps us fix it. It's saved on this computer for you to send.</span><button class="pri" data-a="s" style="white-space:nowrap;flex:none">Save Crash Report</button><button data-a="x" style="flex:none" aria-label="Close">✕</button>`;
   b.querySelector('[data-a=x]').onclick=()=>b.remove();b.querySelector('[data-a=s]').onclick=async()=>{const r=await C.save();if(r&&r.ok)b.remove()};document.body.appendChild(b)},4000);
-setTimeout(()=>{if(NETP||!/SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(GPU_NAME))return;const b=document.createElement('div');b.id='gpu-warn';
+setTimeout(()=>{if(NETP||!PLAIN&&!/SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(GPU_NAME))return;const b=document.createElement('div');b.id='gpu-warn';
   b.style.cssText='position:relative;pointer-events:auto;background:#3a1e12;border:1px solid #c8642a;color:#ffd9c2;padding:10px 38px 10px 14px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
-  b.innerHTML='<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
+  b.innerHTML=(PLAIN?'<b>Simpler 3D view.</b> 3D graphics (WebGL) are off on this computer, so Ash View draws the stage without them. On a Mac this is often Lockdown Mode (System Settings → Privacy &amp; Security).':'<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.')+'<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
   b.querySelector('button').onclick=()=>b.remove();$('msgs').prepend(b)},1500);
 if(/glretry=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
 renderer.domElement.addEventListener('webglcontextlost',e=>e.preventDefault());
@@ -2196,7 +2196,7 @@ async function saveShow(name){
     show.packed=man;
     try{toast('Packing '+files.length+' media file'+(files.length>1?'s':'')+'…');
       data=await zipMany([{name:'show.json',blob:new Blob([JSON.stringify(show,null,1)],{type:'application/json'})},...files.map((f,i)=>({name:man.files[i].path,blob:f}))],p=>{$('hud').textContent='Packing media… '+Math.round(p*100)+'%'});
-    }catch(e){toast(e.message==='too big'?'The media is over 4 GB, too large to pack into one file.':'The media couldn\'t be packed.');return}
+    }catch(e){toast('The media couldn\'t be packed.');return}
     name=name.replace(/\.json$/i,'')+'.zip';
   }
   const d=dlc||nativeDl()||await window.claude?.use?.('downloads').catch(()=>null);
@@ -2255,6 +2255,7 @@ $('io-reset').onclick=()=>{load(sample());commit();io.close()};
    The show is saved there as <Name>.json, with its media copied into those folders, and saved again
    by itself a moment after every change. Opening a show from elsewhere makes its own project folder
    and gathers its media there. At start, Production reopens the last project. */
+var PRJ_IN=false; // a show from elsewhere is being opened: its media aren't in a project folder yet
 var PRJ=null,PRJAPI=null,PRJBUSY=Promise.resolve(),PRJ_MISS=[];
 const prjSub=f=>{if(f.__sub)return f.__sub;if(dkIs(f))return dkKind(f.name);if(mcOriginal(f))return 'original';const t=f.type||guessType(f.name||'');return /^audio\//.test(t)?'audio':/\.obj$/i.test(f.name||'')?'obj':'video'};
 const prjSafe=n=>(n||'file').replace(/[\\/:*?"<>|#]+/g,'_').replace(/^\.+/,'_');
@@ -2278,6 +2279,12 @@ function prjShow(){
   const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,showStamp(),{project:Object.assign({},man,{files:files.map((f,i)=>(Object.assign({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')},f.__orig?{orig:f.__orig}:null))).concat(gone.map(m=>m.x))})});
   return {files,rels,show,gone};
 }
+// media for the project folder. What has no place on disk (from a .zip) goes over in pieces: it can be larger than the memory
+async function prjGive(f,rel){
+  let src=window.stagewall.filePath(f);
+  if(!src){const C=window.stagewall.convert,N=32<<20,id=f.__in=f.__in||'p'+Date.now().toString(36)+(++MC.n); // (the same again when a save is tried again)
+    for(let o=0;o<Math.max(1,f.size);o+=N){src=await C.put(id,await f.slice(o,o+N).arrayBuffer(),o===0);if(f.size>N)$('hud').textContent=`Copying ${f.name}… ${Math.round(Math.min(1,(o+N)/f.size)*100)}%`}}
+  return {rel,src,size:f.size}}
 // save the project: the show file, plus copies of media that isn't in the project folder yet
 function prjSave(loud){
   if(!PRJ||!PRJAPI)return Promise.resolve(false);
@@ -2286,14 +2293,12 @@ function prjSave(loud){
     const {files,rels,show,gone}=prjShow(),media=[];let nw=0;
     for(let i=0;i<files.length;i++){const f=files[i];
       if(f.__rel&&f.__prj===PRJ.dir){media.push({rel:f.__rel,keep:true});continue}
-      const src=window.stagewall.filePath?window.stagewall.filePath(f):'';nw++;
-      media.push(src?{rel:rels[i],src,size:f.size}:{rel:rels[i],buf:await f.arrayBuffer(),size:f.size})}
-    if(nw&&loud!==false)toast(`Copying ${nw} media file${nw>1?'s':''} into the project folder…`);
+      if(!nw++&&loud!==false)toast('Copying media into the project folder…');media.push(await prjGive(f,rels[i]))}
     for(const m of gone)media.push({rel:m.path,keep:true});
     // the originals of converted videos, kept in original/
     const own=files.filter(f=>f.__origFile&&!f.__orig),of=own.map(f=>f.__origFile);
     for(let i=0;i<of.length;i++){const f=of[i];if(f.__rel&&f.__prj===PRJ.dir){own[i].__orig=f.__rel;media.push({rel:f.__rel,keep:true});continue}
-      const src=f.__path||window.stagewall.filePath(f),rel='original/'+prjSafe(f.name);media.push(src?{rel,src,size:f.size}:{rel,buf:await f.arrayBuffer(),size:f.size})}
+      media.push(await prjGive(f,'original/'+prjSafe(f.name)))}
     // presentations added before there was a project: the file itself comes along with its pages
     for(const f of files)if(f.__deck){media.push(f.__deck);delete f.__deck}
     const r=await PRJAPI.save({file:PRJ.file,json:JSON.stringify(show),media});
@@ -2359,12 +2364,12 @@ async function prjOpenFile(f){
     if(p&&/\.json$/i.test(f.name)){let st=null;try{st=JSON.parse(await f.text())}catch(e){}
       if(!st){const r=await PRJAPI.read(p);if(r&&r.good){await prjRescue(p,r);return}}
       if(st&&st.project&&Array.isArray(st.screens)){if(!await prjLeave())return;const r=await PRJAPI.read(p);if(r&&!r.error){const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing from the project folder`:''));return}}}
-    if(!await prjLeave())return;let n;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
+    if(!await prjLeave())return;let n;PRJ_IN=true;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
     const r=await PRJAPI.importAs(cleanName(f.name));if(!r||r.error)throw 0;
     PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;
     await prjSave(false);
     toast('Opened '+f.name+(n?' · media copied':'')+' · project folder Documents/StageWall/'+r.name);
-  }catch(e){toast(f.name+' is not a show file')}
+  }catch(e){toast(f.name+' is not a show file')}finally{PRJ_IN=false}
 }
 // New: ask for the project name
 function prjNewDialog(){
@@ -3009,8 +3014,29 @@ function hapBusy(){
 const hapKind=t=>t.fmt===0xF?'ycocg':t.fmt===0xB?'rgb':t.fmt===0x1?'alpha':'rgba';
 function hapUp(G,t,unit,fmt,q){const gl=G.gl,f=HAPFMT[fmt];if(!f)throw new Error('HAP texture format '+fmt+' isn\'t supported');const ex=G.ext[f[0]];if(!ex)throw new Error('This computer\'s graphics can\'t show this kind of HAP');
   gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.compressedTexImage2D(gl.TEXTURE_2D,0,ex[f[1]],q.w,q.h,0,q.data)}
+// without WebGL: the same pictures, unpacked here. Too slow for the full size? Then half or a quarter of it
+const hapCan=f=>hapGL()?!!HAPFMT[f]:[0xB,0xE,0xF,0x1].includes(f);
+function hapPlain(P,texs){
+  const t0=performance.now(),main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main),st=P.step||1,W=Math.ceil(P.w/st),H=Math.ceil(P.h/st),c=HAP.pcv||(HAP.pcv=document.createElement('canvas')),g=c.getContext('2d');
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H}const im=g.createImageData(W,H),D=im.data,col=new Uint8Array(16),A=new Uint8Array(8),off=st>>1;
+  const each=(q,size,f)=>{for(let by=0,o=0;by<q.h;by+=4)for(let bx=0;bx<q.w;bx+=4,o+=size)f(q.data,o,q.x+bx,q.y+by)},
+    put=(x,y,f)=>{for(let j=off;j<4;j+=st)for(let i=off;i<4;i+=st){const X=(x+i-off)/st,Y=(y+j-off)/st;if(X<W&&Y<H)f((Y*W+X)*4,j*4+i)}},
+    alpha=(d,o,x,y,k)=>{const a=d[o],b=d[o+1];A[0]=a;A[1]=b;if(a>b)for(let i=1;i<7;i++)A[i+1]=((7-i)*a+i*b)/7;else{for(let i=1;i<5;i++)A[i+1]=((5-i)*a+i*b)/5;A[6]=0;A[7]=255}
+      const lo=d[o+2]|d[o+3]<<8|d[o+4]<<16,hi=d[o+5]|d[o+6]<<8|d[o+7]<<16;put(x,y,(p,i)=>{const v=A[(i<8?lo>>i*3:hi>>(i-8)*3)&7];if(k===4)D[p]=D[p+1]=D[p+2]=v,D[p+3]=255;else D[p+k]=v})},
+    color=(d,o,x,y,one,ycc)=>{const a=d[o]|d[o+1]<<8,b=d[o+2]|d[o+3]<<8;for(const [v,k] of [[a,0],[b,4]]){const r=v>>11,e=v>>5&63,l=v&31;col[k]=r<<3|r>>2;col[k+1]=e<<2|e>>4;col[k+2]=l<<3|l>>2}
+      const four=!one||a>b;for(let k=0;k<3;k++){const u=col[k],v=col[4+k];col[8+k]=four?(2*u+v)/3:(u+v)/2;col[12+k]=four?(u+2*v)/3:0}
+      const B=d[o+4]|d[o+5]<<8|d[o+6]<<16|d[o+7]<<24;put(x,y,(p,i)=>{const k=(B>>>i*2&3)*4;if(ycc){const Y=D[p+3],s=col[k+2]/8+1,co=(col[k]-128)/s,cg=(col[k+1]-128)/s;D[p]=Y+co-cg;D[p+1]=Y+cg;D[p+2]=Y-co-cg;D[p+3]=255}else{D[p]=col[k];D[p+1]=col[k+1];D[p+2]=col[k+2];if(one)D[p+3]=255}})};
+  // a quarter of the size, plain HAP: one dot of each block, in one go (JavaScript is slow in Lockdown Mode)
+  if(st===4&&main.fmt===0xB){const px=new Uint32Array(D.buffer);for(const {data:d,w,h,x,y} of main.parts)for(let by=0,o=0;by<h;by+=4){let t=((y+by)/4)*W+x/4;const end=y+by<P.h?t+Math.min(w/4,W-x/4):t;for(let bx=0;bx<w;bx+=4,o+=8,t++){if(t>=end)continue;
+    const a=d[o]|d[o+1]<<8,b=d[o+2]|d[o+3]<<8,i=d[o+6]>>4&3,k=i<2?i*3:a>b?i-1:i===2?1.5:-1;if(k<0){px[t]=0xff000000;continue}const j=3-k;
+    px[t]=0xff000000|((a&31)*j+(b&31)*k)*2.742<<16|((a>>5&63)*j+(b>>5&63)*k)*1.349<<8|((a>>11)*j+(b>>11)*k)*2.742}}}
+  else for(const q of main.parts)if(main.fmt===0xB)each(q,8,(d,o,x,y)=>color(d,o,x,y,true));else if(main.fmt===0x1)each(q,8,(d,o,x,y)=>alpha(d,o,x,y,4));else each(q,16,(d,o,x,y)=>{alpha(d,o,x,y,3);color(d,o+8,x,y,false,main.fmt===0xF)});
+  if(al)for(const q of al.parts)each(q,8,(d,o,x,y)=>alpha(d,o,x,y,3));
+  g.putImageData(im,0,0);P.g.clearRect(0,0,P.w,P.h);P.g.drawImage(c,0,0,W,H,0,0,W*st,H*st);const t=performance.now()-t0;if(t>24&&st<4)P.step=st*2;else if(t<4&&st>1)P.step=st/2;
+}
 // draw one decoded frame into the player's own canvas
 function hapShow(P,texs){
+  if(!hapGL()){hapPlain(P,texs);return}
   const G=hapFor(P.w,P.h),gl=G&&G.gl;if(!gl)throw new Error('This computer\'s graphics can\'t show HAP textures');
   gl.clearColor(0,0,0,0);gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,G.cv.width,G.cv.height);gl.clear(gl.COLOR_BUFFER_BIT);
   const main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main),k=hapKind(main),p=G.prog[k];gl.useProgram(p);
@@ -3128,7 +3154,7 @@ class HapPlayer{
     let best=-1,bd=1e9;for(const k of this.cache.keys()){const d=back(k);if(d<n/2&&d<bd){bd=d;best=k}}
     if(best>=0&&(best!==this.shown||this.redo)&&(this.redo||this.shown<0||back(this.shown)>=n/2||back(best)<back(this.shown)||this.seekingFlag||!this.playing)&&
       (!hapBusy()||this.shown<0||this.seekingFlag&&performance.now()-this.seekAt>300)){ // a video's first frame isn't kept waiting by the ones that play
-      this.tex=this.cache.get(best);this.stale=true;this.no++;this.redo=false;if(!hapGL()||!HAPFMT[this.tex[0].fmt]){this.fail(new Error('This computer\'s graphics can\'t show HAP textures'));return}
+      this.tex=this.cache.get(best);this.stale=true;this.no++;this.redo=false;if(!this.tex.every(t=>hapCan(t.fmt))){this.fail(new Error('This computer\'s graphics can\'t show HAP textures'));return}
       if(this.playing&&this.shown>=0){const gap=(best-this.shown+n)%n;if(gap>1&&gap<n/2)this.dropped+=gap-1}
       this.shown=best;this.total++;
       if(this.ready<4){this.ready=4;this.v.dispatchEvent(new Event('loadeddata'));this.v.dispatchEvent(new Event('canplay'))}
@@ -3149,7 +3175,6 @@ function hapMaybe(v,src,name,type){
     let P0=null,info=null;
     for(let k=0;k<10;k++){try{P0=hapReader(src);info=await hapParse(P0);if(info)break}catch(e){}await new Promise(r=>setTimeout(r,1000))}
     if(!info||!/^Hap/.test(info.codec||''))return;
-    if(!hapGL()){if(typeof toast==='function')toast((name||'This video')+' is HAP, but this computer\'s graphics can\'t show HAP.');return}
     try{v.removeAttribute('src');HTMLMediaElement.prototype.load.call(v)}catch(e){}
     const P=new HapPlayer(v,src,name);P.rd=P0;await P.open(info);
     if(typeof syncVideos==='function')syncVideos(); // plays it if it's on a playing screen
@@ -4261,11 +4286,11 @@ const ZIPI=/^ppt\/media\/.*\.(png|jpe?g|jfif|bmp|webp|gif)$/i,ZIPO=/^ppt\/embedd
 // (plain bytes: the browser keeps only so much in Blobs, and then breaks the next read off)
 async function zipPart(src,a,b){if(src instanceof Blob)return new Uint8Array(await src.slice(a,b).arrayBuffer());const r=await fetch(src,{headers:{Range:`bytes=${a}-${b-1}`},cache:'no-store'});if(r.status!==206){r.body&&r.body.cancel();throw new Error('the file couldn\'t be read ('+r.status+')')}return new Uint8Array(await r.arrayBuffer())}
 async function zipSize(src){if(src instanceof Blob)return src.size;const r=await fetch(src,{method:'HEAD',cache:'no-store'});if(!r.ok)throw new Error('the file couldn\'t be read ('+r.status+')');return +r.headers.get('Content-Length')}
-// `out`: what stays in the file besides large pictures and objects
-async function zipRead(src,out=ZIPV){
+// what is in a .zip of any size: [{name,how,crc,cs,size,h}], and where its list begins
+async function zipList(src){
   const read=(a,b)=>zipPart(src,a,b),size=await zipSize(src),t0=Math.max(0,size-65557),t=size>22?await read(t0,size):new Uint8Array(0),tv=new DataView(t.buffer);
   let e=t.length-22;while(e>=0&&tv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('this isn\'t a PowerPoint file, or it\'s damaged');
-  const m=new Map(),D=new TextDecoder(),L=[],big=(v,o)=>Number(v.getBigUint64(o,true)),M=0xffffffff;let n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true);
+  const D=new TextDecoder(),L=[],big=(v,o)=>Number(v.getBigUint64(o,true)),M=0xffffffff;let n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true);
   // (more than 4 GB: ZIP64 keeps the large numbers elsewhere)
   if(e>=20&&tv.getUint32(e-20,true)===0x07064b50){const o=big(tv,e-12),v=o+56<=size?new DataView((await read(o,o+56)).buffer):null;if(!v||v.getUint32(0,true)!==0x06064b50)throw new Error('this file is damaged');n=big(v,32);cl=big(v,40);c0=big(v,48)}
   if(c0+cl>size)throw new Error('this file is damaged');
@@ -4274,6 +4299,10 @@ async function zipRead(src,out=ZIPV){
     const q={name,how:v.getUint16(o+10,true),crc:v.getUint32(o+16,true),cs:v.getUint32(o+20,true),size:v.getUint32(o+24,true),h:v.getUint32(o+42,true)};
     for(let p=o+46+a,z=p+v.getUint16(o+30,true);p+4<=z;p+=4+v.getUint16(p+2,true))if(v.getUint16(p,true)===1){let w=p+4;for(const k of ['size','cs','h'])if(q[k]===M){q[k]=big(v,w);w+=8}}
     L.push(q);o+=46+a+v.getUint16(o+30,true)+v.getUint16(o+32,true)}
+  return {L,c0}}
+// `out`: what stays in the file besides large pictures and objects
+async function zipRead(src,out=ZIPV){
+  const read=(a,b)=>zipPart(src,a,b),{L,c0}=await zipList(src),m=new Map();
   // everything else is read in runs of up to 32 MB
   const S=[...L].sort((x,y)=>x.h-y.h);S.forEach((x,i)=>x.end=i+1<S.length?S[i+1].h:c0);let run=null;
   const at=(d,p)=>p+30+d.getUint16(p+26,true)+d.getUint16(p+28,true),flush=async()=>{if(!run)return;const R=run;run=null;const d=await read(R[0].h,R[R.length-1].end),dv=new DataView(d.buffer);for(const x of R){const p=at(dv,x.h-R[0].h);if(p+x.cs>d.length)throw new Error('this file is damaged');x.raw=d.subarray(p,p+x.cs)}};
@@ -4392,7 +4421,7 @@ const pxFont=(()=>{let g,seen=new Map();const w=(f,b)=>{g.font=`72px ${f?`"${f.r
 const PXF=[[/^(helvetica|sf |san francisco|avenir|proxima|graphik|gotham|montserrat|lato|roboto|open sans|inter|futura|gill sans|optima|verdana|tahoma|trebuchet|segoe|aptos|calibri|lucida grande|geneva|hiragino sans)/i,['Arial','Liberation Sans','Helvetica Neue','Helvetica']],[/^(times|georgia|baskerville|garamond|palatino|didot|bodoni|cambria|hoefler|charter|new york|superclarendon|iowan)/i,['Georgia','Times New Roman','Liberation Serif']],[/^(menlo|monaco|courier|sf mono|consolas|andale)/i,['Consolas','Courier New','Menlo','Liberation Mono']],[/condensed|^impact|^din|^bebas|^oswald/i,['Arial Narrow','Impact','Arial','Liberation Sans']],[/^(pingfang|heiti|stheiti|hiragino sans gb|songti)/i,['Microsoft YaHei','PingFang SC']],[/^(geeza|al nile|baghdad|damascus|al bayan)/i,['Segoe UI','Tahoma','Geeza Pro']]];
 function pxFonts(doc,miss,own){for(const t of ['latin','ea','cs','buFont','sym'])for(const e of [...doc.getElementsByTagNameNS(PX.A,t)]){const n=e.getAttribute('typeface');if(!n||own.has(n)||pxFont(n)||/^(symbol|wingdings|webdings)/i.test(n))continue;const m=PXF.find(x=>x[0].test(n)),to=m&&m[1].find(pxFont)||pxFont(n.split(' ').slice(0,-1).join(' '))&&n.split(' ').slice(0,-1).join(' ')||['Arial','Liberation Sans'].find(pxFont);if(t!=='buFont')miss.add(n);if(to){e.setAttribute('typeface',to);const r=e.parentNode;if(t==='latin'&&/medium|semi ?bold|demi/i.test(n)&&/rPr$/i.test(r.localName)&&r.getAttribute('b')!=='1'){r.setAttribute('b','1');if(m===PXF[0]&&+r.getAttribute('sz'))r.setAttribute('spc',String((+r.getAttribute('spc')||0)-Math.round(r.getAttribute('sz')*.018)))} /* (bold runs wider than the medium it stands for) */}}}
 // no language: the player would underline words that it doesn't know in red
-function pxProof(d){for(const n of ['r','fld','br'])for(const e of [...d.getElementsByTagNameNS(PX.A,n)])if(!xKid(e,'rPr'))e.insertBefore(d.createElementNS(PX.A,'a:rPr'),e.firstChild);for(const n of ['rPr','defRPr','endParaRPr'])for(const e of d.getElementsByTagNameNS(PX.A,n)){e.setAttribute('lang','zxx');e.setAttribute('noProof','1');e.removeAttribute('altLang');e.removeAttribute('err')}}
+function pxProof(d){for(const n of ['r','fld','br'])for(const e of [...d.getElementsByTagNameNS(PX.A,n)])if(!xKid(e,'rPr'))e.insertBefore(d.createElementNS(PX.A,'a:rPr'),e.firstChild);for(const n of ['rPr','defRPr','endParaRPr'])for(const e of d.getElementsByTagNameNS(PX.A,n)){if(e.parentNode.localName!=='fld')e.setAttribute('lang','zxx');/* (a date is written in the language of its text) */e.setAttribute('noProof','1');e.removeAttribute('altLang');e.removeAttribute('err')}}
 async function pptxSteps(src,say){
   const Z=src instanceof Map?src:await zipRead(src),D=new DOMParser(),S=new XMLSerializer(),text=async p=>{const f=Z.get(p);return f?new TextDecoder().decode(await zipGet(f)):null},xml=async p=>{const t=await text(p);if(t===null)return null;const d=D.parseFromString(t.replace(/^\uFEFF/,''),'application/xml');if(d.getElementsByTagName('parsererror').length)throw new Error('part of this file can\'t be read');return d},str=d=>{const t=S.serializeToString(d);return t.startsWith('<?xml')?t:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t};
   const top=await xml('_rels/.rels'),main=relTo('',xAll(top,'Relationship').find(r=>/\/officeDocument$/.test(r.getAttribute('Type'))).getAttribute('Target')),pres=await xml(main),pr=await xml(relOf(main)),ct=await xml('[Content_Types].xml');
@@ -6440,6 +6469,7 @@ function netScnFiles(id){const S=new Set(),add=f=>f&&S.add(f);add(showMedia.get(
 async function netPubLoop(){
   const run=new Map(),bad=new Set(),R=NET.pubRead=new Map(),T0=Date.now();let sent=-1,left0=null,at=0,done=0,n=0,last='';
   for(;;){
+    while(PRJ_IN)await new Promise(r=>setTimeout(r,200)); // (the displays get media from the project folder, not through the memory)
     const want=NET.pubWant,{files}=mcSend(collectMedia()),P=files.map(f=>({f,p:netPathOf(f)})).filter(x=>x.p),ids=await NET.api.ids(P.map(x=>x.p));
     const need=P.filter((x,i)=>!ids[i]&&!bad.has(x.p)),left=new Set(need.map(x=>x.f)),live=netLiveId(),order=[live,state.active,...state.scenarios.map(c=>c.id)],of=new Map([...new Set(order)].map(id=>[id,netScnFiles(id)]));
     const rank=x=>{let i=0;for(const S of of.values()){if(S.has(x.f))return i;i++}return i};need.sort((a,b)=>rank(a)-rank(b));
@@ -8389,40 +8419,37 @@ async function toWav(file,say){
 }
 function crcTab(){if(!CRCT){CRCT=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;CRCT[i]=c>>>0}}return CRCT}
 async function crcBlob(b,onP){const t=crcTab();let c=0xFFFFFFFF,done=0;const rd=b.stream().getReader();for(;;){const {done:d,value:v}=await rd.read();if(d)break;for(let i=0;i<v.length;i++)c=t[(c^v[i])&255]^(c>>>8);done+=v.length;onP&&onP(done)}return (c^0xFFFFFFFF)>>>0}
-// stored (uncompressed) zip of several files; Blobs are referenced, not copied
+// stored (uncompressed) zip of several files; Blobs are referenced, not copied. Any size: what doesn't fit in the 32-bit
+// fields of a .zip goes into its ZIP64 fields, as prj-export in project.js does
 async function zipMany(entries,onP){
   const parts=[],cds=[],d=new Date(),dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(),tm=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1);
   const total=entries.reduce((a,e)=>a+e.blob.size,0);let off=0,base=0;
-  if(total>4e9)throw new Error('too big');
+  const M=0xffffffff,big=(...v)=>{const b=new Uint8Array(v.length?4+8*v.length:0),d=new DataView(b.buffer);if(v.length){d.setUint16(0,1,true);d.setUint16(2,8*v.length,true)}v.forEach((n,i)=>d.setBigUint64(4+8*i,BigInt(n),true));return b};
   for(const e of entries){
     const nm=new TextEncoder().encode(e.name),sz=e.blob.size,crc=await crcBlob(e.blob,n=>onP&&onP((base+n)/Math.max(1,total)));base+=sz;
+    const L=sz>=M,far=off>=M,s4=L?M:sz,ver=L||far?45:20,lx=big(...(L?[sz,sz]:[])),cx=big(...(L?[sz,sz]:[]),...(far?[off]:[]));
     const lh=new Uint8Array(30+nm.length),l=new DataView(lh.buffer);
-    l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x0800,true);l.setUint16(10,tm,true);l.setUint16(12,dt,true);
-    l.setUint32(14,crc,true);l.setUint32(18,sz,true);l.setUint32(22,sz,true);l.setUint16(26,nm.length,true);lh.set(nm,30);
+    l.setUint32(0,0x04034b50,true);l.setUint16(4,ver,true);l.setUint16(6,0x0800,true);l.setUint16(10,tm,true);l.setUint16(12,dt,true);
+    l.setUint32(14,crc,true);l.setUint32(18,s4,true);l.setUint32(22,s4,true);l.setUint16(26,nm.length,true);l.setUint16(28,lx.length,true);lh.set(nm,30);
     const ch=new Uint8Array(46+nm.length),c=new DataView(ch.buffer);
-    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);
-    c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);ch.set(nm,46);
-    parts.push(lh,e.blob);cds.push(ch);off+=lh.length+sz;
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,ver,true);c.setUint16(6,ver,true);c.setUint16(8,0x0800,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);
+    c.setUint32(16,crc,true);c.setUint32(20,s4,true);c.setUint32(24,s4,true);c.setUint16(28,nm.length,true);c.setUint16(30,cx.length,true);c.setUint32(42,far?M:off,true);ch.set(nm,46);
+    parts.push(lh,lx,e.blob);cds.push(ch,cx);off+=lh.length+lx.length+sz;
   }
   const cdSize=cds.reduce((a,c)=>a+c.length,0),eo=new Uint8Array(22),ed=new DataView(eo.buffer);
-  ed.setUint32(0,0x06054b50,true);ed.setUint16(8,entries.length,true);ed.setUint16(10,entries.length,true);ed.setUint32(12,cdSize,true);ed.setUint32(16,off,true);
-  return new Blob([...parts,...cds,eo],{type:'application/zip'});
+  const n=entries.length,L=off>=M||n>=0xffff,e6=new Uint8Array(L?76:0),n2=L?0xffff:n;
+  if(L){const d=new DataView(e6.buffer),q=(o,v)=>d.setBigUint64(o,BigInt(v),true); // the ZIP64 end record, and where it is
+    d.setUint32(0,0x06064b50,true);q(4,44);d.setUint16(12,45,true);d.setUint16(14,45,true);q(24,n);q(32,n);q(40,cdSize);q(48,off);d.setUint32(56,0x07064b50,true);q(64,off+cdSize);d.setUint32(72,1,true)}
+  ed.setUint32(0,0x06054b50,true);ed.setUint16(8,n2,true);ed.setUint16(10,n2,true);ed.setUint32(12,cdSize,true);ed.setUint32(16,L?M:off,true);
+  return new Blob([...parts,...cds,e6,eo],{type:'application/zip'});
 }
 async function readZip(file){
-  const N=file.size,tl=new Uint8Array(await file.slice(Math.max(0,N-65557)).arrayBuffer()),tv=new DataView(tl.buffer);
-  let p=-1;for(let i=tl.length-22;i>=0;i--)if(tv.getUint32(i,true)===0x06054b50){p=i;break}
-  if(p<0)throw new Error('not a zip');
-  const n=tv.getUint16(p+10,true),cs=tv.getUint32(p+12,true),co=tv.getUint32(p+16,true);
-  const cd=new DataView(await file.slice(co,co+cs).arrayBuffer()),out=new Map(),dec=new TextDecoder();let q=0;
-  for(let i=0;i<n;i++){
-    if(cd.getUint32(q,true)!==0x02014b50)break;
-    const m=cd.getUint16(q+10,true),csz=cd.getUint32(q+20,true),nl=cd.getUint16(q+28,true),xl=cd.getUint16(q+30,true),cl=cd.getUint16(q+32,true),lo=cd.getUint32(q+42,true);
-    const name=dec.decode(new Uint8Array(cd.buffer,q+46,nl));q+=46+nl+xl+cl;
-    const lhv=new DataView(await file.slice(lo,lo+30).arrayBuffer()),st=lo+30+lhv.getUint16(26,true)+lhv.getUint16(28,true);
-    let b=file.slice(st,st+csz);
-    if(m===8){if(!window.DecompressionStream)throw new Error('deflate');b=await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}
-    else if(m!==0)continue;
-    out.set(name,b);
+  const out=new Map();
+  for(const x of (await zipList(file)).L){
+    const st=x.h+30+await zipSkip({src:file,h:x.h});let b=file.slice(st,st+x.cs);
+    if(x.how===8){if(!window.DecompressionStream)throw new Error('deflate');b=await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}
+    else if(x.how!==0)continue;
+    out.set(x.name,b);
   }
   return out;
 }
