@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-Y1uHXb3ZlUfsK+IOoHpU6Sl74XtZKjGUIHV9jDHYkHc='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-OJu0Bfw8KgSfF6zGz4kO46CRE6MOWbdr3HRYit1eGVk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -938,6 +938,10 @@ function aoNeedRect(){
       k=Math.max(k,(sl.w||0)/sl.iw,(sl.h||0)/sl.ih)}} // k: the most detail any slice shows (output pixels per composition pixel)
   return x1>x0&&y1>y0?{x:x0-2,y:y0-2,w:x1-x0+4,h:y1-y0+4,k:Math.min(1,Math.max(k*1.05,0.05))}:null;
 }
+/* Edges lie on whole pixels of the picture that is drawn, and two parts that touch share theirs. With an edge inside a pixel
+   each of them covers only a part of it, and what is under them (black) shows through as a thin line. */
+const cmpAt=(v,o)=>Math.round((v-o)*KC)/KC+o,cmpPx=b=>{const x=cmpAt(b.x,CMPX),y=cmpAt(b.y,CMPY);return {x,y,w:cmpAt(b.x+b.w,CMPX)-x,h:cmpAt(b.y+b.h,CMPY)-y}};
+const quadPx=sl=>{const q=quad(sl);if(sl.pin.some(v=>v)||(sl.rot||0)%90)return q;const m=cx.getTransform(),at=(v,k,o)=>(Math.round(v*k+o)-o)/k;return q.map(([x,y])=>[at(x,m.a,m.e),at(y,m.d,m.f)])};
 const aoBoxHit=(b,r)=>b.x<r.x+r.w&&b.x+b.w>r.x&&b.y<r.y+r.h&&b.y+b.h>r.y;
 function drawComp(){
   // A display computer draws only the part of the composition its own outputs read, at full size (its real
@@ -950,7 +954,7 @@ function drawComp(){
   const kc=cx;cx=cmpx;cx.setTransform(KC,0,0,KC,-CMPX*KC,-CMPY*KC);cx.save();if(DX.R){dxClip(cx,DX.R.map(r=>dxOut(r,KC,CMPX,CMPY)));cx.setTransform(KC,0,0,KC,-CMPX*KC,-CMPY*KC)}if(NR){cx.beginPath();cx.rect(NR.x,NR.y,NR.w,NR.h);cx.clip()}cx.fillStyle='#000';cx.fillRect(0,0,C.w,C.h);
   try{
     if(NETP&&!NR)return;
-    const CL=aoCL||aoCompLayout(),fb=CL.boxes,A=CL.area,L=state.screens.filter(s=>s.vis&&fb.has(s.id)&&(!NR||aoBoxHit(fb.get(s.id),NR))&&(!DX.R||DX.R.some(r=>aoBoxHit(fb.get(s.id),r)))),up=L.filter(s=>!aoIsFlat(s)),fl=L.filter(s=>aoIsFlat(s));
+    const CL=aoCL||aoCompLayout(),A=cmpPx(CL.area),L=state.screens.filter(s=>s.vis&&CL.boxes.has(s.id)&&(!NR||aoBoxHit(CL.boxes.get(s.id),NR))&&(!DX.R||DX.R.some(r=>aoBoxHit(CL.boxes.get(s.id),r)))),fb=new Map(L.map(s=>[s.id,cmpPx(CL.boxes.get(s.id))])),up=L.filter(s=>!aoIsFlat(s)),fl=L.filter(s=>aoIsFlat(s));
     if(state.content==='test')L.forEach(s=>compCard(s,fb.get(s.id)));
     else{const fn=FX[state.content]||FX.black;
       cx.save();cx.beginPath();cx.rect(A.x,A.y,A.w,A.h);cx.clip();fn(A.x,A.y,A.w,A.h,T);cx.restore();
@@ -1124,7 +1128,8 @@ function aoColor(sl,sc){const a=sl.col,b=sc.col,m=k=>a[k]*b[k]/100;return {op:m(
 function aoBlit(t,tw,th,sl){
   const C=state.comp,x0=sl.ix,y0=sl.iy,x1=sl.ix+sl.iw,y1=sl.iy+sl.ih,ax=Math.max(0,x0),ay=Math.max(0,y0),bx=Math.min(C.w,x1),by=Math.min(C.h,y1);
   if(bx<=ax||by<=ay)return;
-  t.drawImage(cmp,(ax-CMPX)*KC,(ay-CMPY)*KC,(bx-ax)*KC,(by-ay)*KC,(ax-x0)/sl.iw*tw,(ay-y0)/sl.ih*th,(bx-ax)/sl.iw*tw,(by-ay)/sl.ih*th);
+  const X=Math.round((ax-CMPX)*KC),Y=Math.round((ay-CMPY)*KC); // (whole pixels, as the LED screens in it: see cmpPx)
+  t.drawImage(cmp,X,Y,Math.max(1,Math.round((bx-CMPX)*KC)-X),Math.max(1,Math.round((by-CMPY)*KC)-Y),(ax-x0)/sl.iw*tw,(ay-y0)/sl.ih*th,(bx-ax)/sl.iw*tw,(by-ay)/sl.ih*th);
 }
 function drawSlice(sl,sc){
   let tw=Math.max(1,Math.round(sl.w*S)),th=Math.max(1,Math.round(sl.h*S));
@@ -1134,7 +1139,7 @@ function drawSlice(sl,sc){
   // Direct path: a slice with no colour change, mask, soft edge or corner pins is drawn straight from the
   // composition onto the output (one copy instead of two, and no picture of its own in memory)
   if(!sl.pin.some(v=>v)&&!(sl.mask.on&&sl.mask.pts.length>=3)&&!sl.soft.on&&col.br===100&&col.ct===100&&col.r>=100&&col.g>=100&&col.b>=100){
-    const q=quad(sl),m=aff([[0,0],[tw,0],[0,th]],[q[0],q[1],q[3]]);if(!m)return;aoTmp.delete(sl.id);
+    const q=quadPx(sl),m=aff([[0,0],[tw,0],[0,th]],[q[0],q[1],q[3]]);if(!m)return;aoTmp.delete(sl.id);
     cx.save();cx.beginPath();q.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();cx.clip();cx.transform(...m);
     cx.translate(sl.fh?tw:0,sl.fv?th:0);cx.scale(sl.fh?-1:1,sl.fv?-1:1);cx.globalAlpha=Math.max(0,Math.min(1,col.op/100));
     aoBlit(cx,tw,th,sl);cx.restore();return;
@@ -1163,7 +1168,7 @@ function drawSlice(sl,sc){
     if(Tp>0)ramp(0,0,0,Tp,[0,0,tw,Tp]);if(B>0)ramp(0,th,0,th-B,[0,th-B,tw,B]);
   }
   t.globalCompositeOperation='source-over';
-  cx.globalAlpha=Math.max(0,Math.min(1,col.op/100));aoWarp(c,quad(sl),sl.pin.some(v=>v));cx.globalAlpha=1;
+  cx.globalAlpha=Math.max(0,Math.min(1,col.op/100));aoWarp(c,quadPx(sl),sl.pin.some(v=>v));cx.globalAlpha=1;
 }
 function advDraw(L){
   if(!state.ao)return;
