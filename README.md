@@ -172,9 +172,9 @@ StageWall Production plays three kinds of media, and converts everything else to
 | HAP and HAP Alpha (.mov), WAV and PNG | Used as they are |
 
 - **Transparency is kept** from ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation, CineForm, PNG in MOV, JPEG 2000, FFV1, Ut Video, MagicYUV, DXV 3, Flash VP6, WebM (VP8 and VP9) and uncompressed RGBA.
-- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. What it can't read is listed in `not-read.txt` in the app's data folder.
+- **You can keep working.** Conversion runs in the background, one file at a time, with its progress at the bottom of the window and a **Cancel** button. A new picture shows at once; a video or sound plays once it is converted, at the right moment of the show. With no show playing on this computer it uses the whole processor, below other programs. What it can't read is listed in `not-read.txt` in the app's data folder.
 - **Display computers only get the converted file**, so a new video appears on the outputs once it's ready. Convert before the show, not during it.
-- **Projects from before** are converted when you open them. Display computers keep playing the old files until the new ones are ready.
+- **Projects from before** are converted when you open them. Display computers play each file once it is converted, so open such a project well before the show.
 - **Size and frame rate** stay the same. Nothing is scaled. The largest video is 16384 px on a side.
 - **Originals** are kept in the project's **original** folder, because browsers can't play HAP: **Export for StageWall Previz** sends the original videos. If you don't use Previz, you can delete that folder to save space.
 - **If a file can't be converted**, Production says why. **File ▸ Media Library** shows it as *not converted*, with a **Convert** button to try again.
@@ -200,7 +200,7 @@ Good to know:
 - HDR video isn't tone-mapped, so convert it to SDR first.
 - HEIC photos aren't supported: save them as JPEG or PNG.
 
-**What StageWall can read.** It converts everything with its own code, the video chip and the decoders of the computer. No other program is needed.
+**What StageWall can read.** It converts everything with its own code, the video chip and the decoders of the computer. No other program is needed, and FFmpeg isn't part of it.
 
 | | Formats |
 |---|---|
@@ -210,7 +210,8 @@ Good to know:
 | Older video | DivX, Xvid and MPEG-4, DivX 3, WMV 7 to 9, Sorenson Video 1 and 3, Flash (also VP6), H.263, Theora, Cinepak |
 | Sound | AAC, MP3, MP2, Opus, Vorbis, FLAC, Apple Lossless, Dolby Digital (AC-3 and E-AC-3), DTS, TrueHD, Windows Media, Speex, WavPack, True Audio, WAV, AIFF |
 
-- **H.265 works on every computer:** where the video chip can't read it, StageWall decodes it itself.
+- **H.264 and H.265 work on every computer:** where the video chip can't read them, StageWall decodes them itself.
+- **HE-AAC v2** (radio at very low rates) is read in mono.
 - **Windows Media Audio Professional, Lossless and Voice** are only read on Windows.
 - **RealVideo can't be read.** Neither can Sorenson Video 3 files with a watermark. Export those as H.264, ProRes or HAP.
 - **Of Dolby Atmos and DTS-HD sound**, StageWall takes the ordinary surround sound that is in the same file.
@@ -254,7 +255,7 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 - **The animations and transitions in the file play as they are written there**: what moves, from where, how long, and whether it waits for a click or starts by itself. That goes for .pptx, .ppsx and .key files. Text that comes letter by letter, word by word or line by line plays that way too. Each thing on a slide is drawn once and then moved by the graphics card.
 - **→ goes to the next click**, as in PowerPoint. Slides with a time go on by themselves.
 - **It shows at once on Go.** Every computer opens the presentations of the coming scenarios ahead of time and keeps them waiting at slide 1. How many depends on its memory: about 2 with 8 GB, 5 with 16 GB, 8 with 32 GB. The layer says **Ready** in the inspector.
-- **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. MP4 (H.264), MP3 and WAV play as they are. ProRes, Animation and HAP videos play too, also **see-through ones** (ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation): each computer makes them ready once, when the file is opened, which takes a while for long videos. A video that was trimmed in PowerPoint or Keynote plays only the part that was kept, and stays on the last picture of it. Animated pictures (GIF, PNG, WebP, AVIF) move on the slide.
+- **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. Everything StageWall can read plays, also **see-through videos** (ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation). Each computer makes them ready once, when the file is opened (HAP videos play as they are). That takes a while for long videos, so open the presentation before the show. They take up as much room as other converted videos, and are removed when no presentation used them for a month. A video that was trimmed in PowerPoint or Keynote plays only the part that was kept, and stays on the last picture of it. Animated pictures (GIF, PNG, WebP, AVIF) move on the slide.
 - **Not everything looks exactly the same as in PowerPoint.** 3D and special transitions (such as Curtains, Vortex or Origami) are StageWall's own drawing of them, close but not the same picture by picture, and links don't work. A font saved inside the file is used if it isn't packed; otherwise install it on each computer. Something that PowerPoint shows when a button on the slide is clicked (a trigger) comes with the next clicks, after those of the slide. Old .ppt files and OpenDocument .odp files are read by StageWall itself, with their animations and slide changes. A picture on a slide that can't be read is left out, and the layer says which slide. Install the presentation's fonts on every display computer. Go through each file once before the show.
 - **When it must be exactly PowerPoint:** set **Play with** on the layer to **PowerPoint**. The real program then plays the file on every display computer that has it, and sends its live picture to those that don't. Its sound comes straight from that computer, not through StageWall's volume; if main and backup both run it, open only one at the mixer. PowerPoint must be activated, and on a Mac StageWall needs **Screen Recording** and **Automation** in System Settings ▸ Privacy & Security.
 
@@ -626,7 +627,7 @@ The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when
 | `Make Display Installer.command` | StageWall Display for Mac (in `build-display/`) |
 | `Make Windows App.command` | StageWall Production and StageWall Display for Windows (Setup.exe and a portable .zip of each, in `build-windows/`) |
 
-The first time, right-click the file ▸ **Open**. The Windows build needs NSIS and Node.js and cabextract (`brew install makensis node cabextract`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display.
+The first time, right-click the file ▸ **Open**. The Windows build needs NSIS, Node.js, cabextract and mingw-w64 (`brew install makensis node cabextract mingw-w64`); the Mac build needs Apple's Command Line Tools (`xcode-select --install`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display.
 
 ### Updating the page from the web version
 
@@ -665,8 +666,9 @@ chromium/                      App shell (Electron), the same for Mac and Window
   oldsounds.js                 WavPack, True Audio, and the packets of .ogg and .ogv
   readers.js                   Reads MP4, MOV, MKV, WebM, AVI, WMV, WAV, AIFF … for it
   mpeg.js                      … and MPG, VOB, TS, MTS, M2TS and MXF
-  alac.js, mp2.js, ac3.js, …    Apple Lossless, MPEG Layer II, Dolby Digital (AC-3), DTS (dts.js), TrueHD (mlp.js), Speex, Windows Media Audio (wma.js)
-  conv.wasm                    H.265, Theora, H.263, VP6, Sorenson 1 and 3, DivX 3, WMV 7 and 8, DXV 3 High Quality, FFV1 and others of editing programs and old computers, ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
+  alac.js, mp2.js, ac3.js, …    AAC (aac.js), Apple Lossless, MPEG Layer II, Dolby Digital (AC-3), DTS (dts.js), TrueHD (mlp.js), Speex, Windows Media Audio (wma.js)
+  conv.wasm                    H.264, H.265, Theora, H.263, VP6, Sorenson 1 and 3, DivX 3, WMV 7 and 8, DXV 3 High Quality, FFV1 and others of editing programs and old computers, ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
+  native/swwave.c              StageWall's own WAV reader. It is packed as libffmpeg.dylib / ffmpeg.dll: Electron looks for a file of that name, and doesn't start without it
   native/swmedia.c             Windows' own decoder for Windows Media Audio Professional, Lossless and Voice (only on Windows)
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer
@@ -677,6 +679,7 @@ LEDVisualizer/                 Also the app's icon, its version for the Mac (Inf
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg
 build-windows.sh               Builds the Windows Setup.exe and portable .zip
+own-library.sh                 Takes FFmpeg out of Electron, and stops the build if anything of it is left
 Make *.command                 Double-click builders for a Mac
 .github/workflows/             The cloud build
 ```

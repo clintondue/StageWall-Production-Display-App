@@ -1,7 +1,7 @@
 // StageWall's own WAV reader. It stands in the place where Electron looks for FFmpeg (libffmpeg.dylib, ffmpeg.dll), so the apps carry no FFmpeg.
 // Electron asks that library 45 things. This one answers those that open, read and seek a .wav file; to everything else it says that it can't.
 // The sound itself is decoded by Chromium. Nothing here comes from FFmpeg: only the names of the calls, and where Electron looks for each number. Copyright (C) 2027 Clinton Due.
-// Those places belong to one version of Electron. Before another one: node tests/swwave.js (it plays .wav files of every kind), then write its number here.
+// Those places belong to one version of Electron. Before another one: node tests/app/swwave.test.js (it plays .wav files of every kind), then write its number here.
 //   made for Electron 45.8.2
 //   Mac: clang -O2 -dynamiclib -install_name @loader_path/libffmpeg.dylib -o libffmpeg.dylib swwave.c    Windows: x86_64-w64-mingw32-gcc -O2 -shared -static -s -o ffmpeg.dll swwave.c
 #include <stdint.h>

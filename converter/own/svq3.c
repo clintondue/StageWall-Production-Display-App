@@ -38,7 +38,7 @@ static void fetch(uint8_t *o, const uint8_t *s, int st, int pw, int ph, int x, i
         { { { 1, 0, 0, 0, 0, 1, 0 }, { 2, 1, 0, 0, 1, 683, 11 }, { 1, 2, 0, 0, 1, 683, 11 } }, { { 2, 0, 1, 0, 1, 683, 11 }, { 4, 3, 3, 2, 6, 2731, 15 }, { 3, 4, 2, 3, 6, 2731, 15 } }, { { 1, 0, 2, 0, 1, 683, 11 }, { 3, 2, 4, 3, 6, 2731, 15 }, { 2, 3, 3, 4, 6, 2731, 15 } } } };
     const int16_t *k = W[fine][fy][fx]; const int a = k[0], b = k[1], c = k[2], d = k[3], r = k[4], u = k[5], z = k[6]; uint8_t t[17 * 17]; int from = st; const uint8_t *q = s + (ptrdiff_t)y * st + x;
     if (x < 0 || y < 0 || x + n >= pw || y + m >= ph) { for (int j = 0; j <= m; j++) for (int i = 0; i <= n; i++) t[j * 17 + i] = s[IN(y + j, 0, ph - 1) * st + IN(x + i, 0, pw - 1)]; q = t; from = 17; }
-#ifdef JUDGE /* (ffmpeg forgets to mix when a part is 2 wide: only to compare with it) */
+#ifdef JUDGE /* (another decoder forgets to mix when a part is 2 wide: only to compare with it) */
     if (n == 2 && fx && fy && fine == 1) mix = 0;
 #endif
     for (int j = 0; j < m; j++, o += st, q += from) for (int i = 0; i < n; i++) { const int v = ((a * q[i] + b * q[i + 1] + c * q[i + from] + d * q[i + from + 1] + r) * u) >> z; o[i] = mix ? (o[i] + v + 1) >> 1 : v; }

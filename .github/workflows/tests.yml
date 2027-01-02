@@ -56,5 +56,9 @@ jobs:
         run: node tests/app/wave.test.js
       - name: A PowerPoint file with gigabytes of video
         run: node tests/app/deck.test.js
+      - name: The converter reads every format without FFmpeg
+        run: node tests/app/own.test.js
+      - name: StageWall's own WAV reader
+        run: node tests/app/swwave.test.js
       - name: With StageWall Display 1.4.1
         run: node tests/app/old.test.js

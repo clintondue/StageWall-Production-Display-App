@@ -11,5 +11,6 @@ ok('the list, the trademarks and the links are there', /<table>/.test(html) && /
 ok('it is written as a page, not as Markdown, and texts can\'t become code', !/\*\*|\]\(/.test(html.split('Licence texts')[0]) && /electron &lt;text&gt;/.test(html));
 ok('whose number tables are in the decoders', ['Karpelès Lab', 'Kostya Shishkov', 'Amrit Rosell', 'Rainbaby', 'Apache License'].every((n) => read('chromium', 'LICENSE-tables.txt').includes(n))); const vendor = fs.readdirSync(path.join(ROOT, 'LEDVisualizer', 'Web', 'vendor')); ok('no library without its licence in the page\'s vendor folder', vendor.join() === 'fonts' && vendor.every((v) => fs.readdirSync(path.join(ROOT, 'LEDVisualizer', 'Web', 'vendor', v)).some((f) => /^LICENSE/.test(f))), vendor);
 const one = (re, ...f) => (re.exec(read(...f)) || [])[1], has = (n, v) => ok(`the list names ${n} ${v}`, !!v && md.includes(v));
+ok('both builds take FFmpeg out, for the Electron that the WAV reader was made for', [['build.sh', /ELECTRON_VERSION="([\d.]+)"/], ['build-windows.sh', /^EV="([\d.]+)"/m]].every(([f, v]) => /^ *\.\/own-library\.sh /m.test(read(f)) && read('chromium', 'native', 'swwave.c').includes('made for Electron ' + one(v, f))));
 has('Electron', one(/ELECTRON_VERSION="([\d.]+)"/, 'build.sh'));
 done('licence');

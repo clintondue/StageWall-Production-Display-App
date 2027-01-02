@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Windows (64-bit) version. Runs on a Mac or Linux; needs curl, unzip, zip and Node.js.
+# Builds the Windows (64-bit) version. Runs on a Mac or Linux; needs curl, unzip, zip, Node.js and mingw-w64.
 #   ./build-windows.sh                →  build-windows/StageWall Production Setup.exe, which installs both apps, and
 #                                        StageWall Display Setup.exe, which installs only Display (+ a portable .zip of each)
 #   ROLE=display ./build-windows.sh   →  only build-windows/StageWall Display Setup.exe (+ portable .zip)
@@ -38,6 +38,7 @@ if [ ! -f "$CACHE/resedit/node_modules/resedit/package.json" ]; then
 fi
 RESEDIT="$(pwd)/$CACHE/resedit" node installer/windows/brand.js "$DIR/$NAME.exe" installer/windows/StageWall.ico "$NAME" "$VERSION"
 rm -f "$DIR/resources/default_app.asar"
+./own-library.sh win "$DIR" "$DIR/LICENSES.chromium.html" "$EV"
 mkdir -p "$DIR/resources/app"
 cp chromium/*.js chromium/conv.wasm chromium/LICENSE-tables.txt downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$DIR/resources/app/"
 cp "$PKGJSON" "$DIR/resources/app/package.json"
@@ -45,11 +46,10 @@ cp -R LEDVisualizer/Web "$DIR/resources/app/web"
 [ "$ROLE" = display ] || cp -R chromium/demo "$DIR/resources/app/demo" # the demo show
 # the NDI receiver: uses the NDI runtime installed on the PC, brings none
 mkdir -p "$DIR/resources/app/bin"
-if command -v x86_64-w64-mingw32-gcc >/dev/null; then x86_64-w64-mingw32-gcc -O3 -static -s -o "$DIR/resources/app/bin/swndi.exe" chromium/native/swndi.c -lws2_32
-  # Spout: pictures from and to other programs on this PC
-  x86_64-w64-mingw32-gcc -O3 -static -s -o "$DIR/resources/app/bin/swshare.exe" chromium/native/swshare.c -ld3d11 -ldxgi -lws2_32 -lwinmm
-  x86_64-w64-mingw32-gcc -O2 -static -s -o "$DIR/resources/app/bin/swmedia.exe" chromium/native/swmedia.c -lmfreadwrite -lmfplat -lmfuuid -lole32 -lshell32
-else echo "  (no mingw-w64: this build can't receive NDI and Spout, or read old Windows Media)"; fi
+x86_64-w64-mingw32-gcc -O3 -static -s -o "$DIR/resources/app/bin/swndi.exe" chromium/native/swndi.c -lws2_32
+# Spout: pictures from and to other programs on this PC
+x86_64-w64-mingw32-gcc -O3 -static -s -o "$DIR/resources/app/bin/swshare.exe" chromium/native/swshare.c -ld3d11 -ldxgi -lws2_32 -lwinmm
+x86_64-w64-mingw32-gcc -O2 -static -s -o "$DIR/resources/app/bin/swmedia.exe" chromium/native/swmedia.c -lmfreadwrite -lmfplat -lmfuuid -lole32 -lshell32
 signed sign "$DIR"; signed verify "$DIR"
 
 if command -v makensis >/dev/null; then

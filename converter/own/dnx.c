@@ -10,7 +10,7 @@ static const struct { short id; uint8_t set, weight, p, full; } KIND[20] = { /* 
     { 1253, 1, 1, 32, 0 }, { 1256, 0, 10, 32, 1 }, { 1258, 5, 9, 32, 0 }, { 1259, 1, 1, 32, 0 }, { 1260, 1, 6, 32, 0 }, { 1270, 0, 10, 32, 1 }, { 1271, 0, 0, 32, 0 }, { 1272, 2, 2, 32, 0 }, { 1273, 1, 1, 32, 0 }, { 1274, 1, 1, 32, 0 } };
 static const uint8_t ZIG[64] = { 0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63 };
 
-/* rgb: 1 green, blue, red (as FFmpeg writes it, marked as not RGB); after the standard red, green, blue: 2 with all levels, 3 with the levels of video */
+/* rgb: 1 green, blue, red (as some programs write it, marked as not RGB); after the standard red, green, blue: 2 with all levels, 3 with the levels of video */
 typedef struct { int k, w, h, fields, bits, rgb, matrix, lines; const uint8_t *body; } Head;
 static int head(const uint8_t *s, size_t n, Head *H)
 {
