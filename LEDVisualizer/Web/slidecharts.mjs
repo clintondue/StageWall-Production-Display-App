@@ -3,16 +3,46 @@
 import { El } from './slidexml.mjs';
 
 const NUMS = { General: 1 };
-// a number the way a format of Excel shows it: 0, 0.00, #,##0, 0%, with what stands before and after it
+const plain = (v) => { const a = Math.abs(v); return a && (a >= 1e11 || a < 1e-9) ? v.toExponential(2) : String(+v.toPrecision(10)); };
+// a number the way a format of Excel shows it: 0, 0.00, #,##0, 0%, 0.0,,"M", # ?/?, [h]:mm, with what stands before and after it, and parts for more, less and zero
+const PIECE = /"[^"]*"?|\\.|\[[^\]]*\]|[_*].|AM\/PM|A\/P|General|E[+-]|y+|m+|d+|h+|s+|./gi, IF = /^\[(<=|>=|<>|=|<|>)\s*(-?[\d.]+)\]$/, TIME = /^(\[?(h+|m+|s+)\]?|y+|d+|AM\/PM|A\/P)$/i;
 export function format(v, f) {
-  if (v === null || v === undefined || Number.isNaN(v)) return ''; if (typeof v !== 'number') return String(v); if (!f || NUMS[f] || /general/i.test(f)) { const a = Math.abs(v); return a && (a >= 1e11 || a < 1e-9) ? v.toExponential(2) : String(+v.toPrecision(10)); }
-  const S = f.split(';'); let p = v < 0 && S[1] ? S[1] : v === 0 && S[2] ? S[2] : S[0]; const own = v < 0 && !!S[1]; p = p.replace(/\[[^\]]*\]/g, (m) => /^\[\$([^-\]]*)/.exec(m)?.[1] || '').replace(/_./g, '').replace(/\*./g, '');
-  if (/[ymdhs]/i.test(p.replace(/"[^"]*"/g, '')) && !/[0#]/.test(p)) return date(v, p);
-  const m = /[#0?][#0?,]*(\.[0#?]+)?([eE][+-]?0+)?/.exec(p.replace(/"[^"]*"/g, (q) => q.replace(/[#0?]/g, '\u0001'))); if (!m) return p.replace(/["\\]/g, ''); const body = m[0], pct = /%/.test(p), k = /(,+)(?=\.|$)/.exec(body), dec = m[1] ? m[1].slice(1) : ''; let n = Math.abs(v) * (pct ? 100 : 1); if (k && /[#0],+$/.test(body.replace(/\..*/, ''))) n /= 1000 ** k[1].length;
-  let s = m[2] ? n.toExponential(dec.length).toUpperCase() : n.toFixed(Math.min(20, dec.length)); const opt = (dec.match(/#+$/) || [''])[0].length; if (opt) s = s.replace(new RegExp(`0{1,${opt}}$`), '').replace(/\.$/, ''); if (/[#0],[#0]/.test(body)) s = s.replace(/^\d+/, (q) => q.replace(/\B(?=(\d{3})+$)/g, ',')); if (!/0/.test(body.split('.')[0])) s = s.replace(/^0(?=\.)/, '');
-  return (v < 0 && !own && +s !== 0 ? '-' : '') + p.slice(0, m.index).replace(/["\\]/g, '') + s + p.slice(m.index + body.length).replace(/["\\]/g, '');
+  if (v === null || v === undefined || Number.isNaN(v)) return ''; if (typeof v !== 'number') return String(v); if (!f || /^general$/i.test(f)) return plain(v);
+  const S = [[]]; for (const t of f.match(PIECE)) if (t === ';') S.push([]); else S[S.length - 1].push(t);
+  let P, own = false; const is = (s) => { const c = s.map((t) => IF.exec(t)).find(Boolean); return !c || { '<': v < +c[2], '>': v > +c[2], '<=': v <= +c[2], '>=': v >= +c[2], '=': v === +c[2], '<>': v !== +c[2] }[c[1]]; };
+  if (S.some((s) => s.some((t) => IF.test(t)))) P = S.slice(0, 3).find(is) || S[0]; else { own = v < 0 && S.length > 1; P = own ? S[1] : v === 0 && S.length > 2 ? S[2] : S[0]; }
+  // what stays as it is, and what stands for something
+  const L = []; for (const t of P) { const q = t[0]; if (q === '_' || q === '*') continue; if (q === '"') L.push({ s: t.replace(/"/g, '') }); else if (q === '\\') L.push({ s: t.slice(1) }); else if (q === '[' && !TIME.test(t)) { const m = /^\[\$([^-\]]*)/.exec(t); if (m) L.push({ s: m[1] }); } else L.push({ t }); }
+  const at = (re) => L.map((e, i) => (e.t && re.test(e.t) ? i : -1)).filter((i) => i >= 0), all = (out) => L.map((e, i) => out[i] ?? e.s ?? e.t).join(''), D = at(/^[#0?]$/); if (!L.length) return '';
+  if (at(TIME).length && (!D.length || /s\]?\.0+$/i.test(L.slice(0, D[D.length - 1] + 1).map((e) => e.t || ' ').join('')))) return date(v, L, D.length);
+  const out = {}, minus = v < 0 && !own ? '-' : ''; for (const i of at(/^(general|@)$/i)) out[i] = plain(Math.abs(v)); if (!D.length) return minus + all(out);
+  // commas: between the places they make groups of three, right behind them each one divides by 1000
+  let n = Math.abs(v) * 100 ** at(/^%$/).length, three = false; const E = at(/^e[+-]$/i)[0] ?? L.length, dot = at(/^\.$/).find((i) => i > D[0] - 2 && i < E) ?? E, whole = D.filter((i) => i < dot), part = D.filter((i) => i > dot && i < E);
+  for (const i of at(/^,$/)) { if (whole.some((d) => d < i) && whole.some((d) => d > i)) { three = true; out[i] = ''; } else { let k = i; while (k && L[k].t === ',') k--; if (D.includes(k)) { n /= 1000; out[i] = ''; } } }
+  n = +n.toPrecision(15);
+  const over = at(/^\/$/).find((i) => i > D[0]); if (over !== undefined) return minus + fraction(n, L, D, over, all);
+  const round = (x, d) => (/e/.test(x) ? x.toFixed(d) : Number(Math.round(Number(x + 'e' + d)) + 'e-' + d).toFixed(d)); let power = 0; if (E < L.length) { power = n ? Math.floor(Math.log10(n)) : 0; if (+round(n / 10 ** power, part.length) >= 10) power++; n = +(n / 10 ** power).toPrecision(15); const e = D.filter((i) => i > E); out[E] = 'E' + (power < 0 ? '-' : L[E].t[1] === '+' ? '+' : ''); e.forEach((i, k) => (out[i] = k ? '' : String(Math.abs(power)).padStart(e.length, '0'))); }
+  const [a, b = ''] = round(n, Math.min(20, part.length)).split('.'), digits = a === '0' ? [] : [...a]; let c = 0; const put = (d) => (three && c && c % 3 === 0 ? (c++, d + ',') : (c++, d));
+  for (let k = whole.length - 1; k >= 0; k--) { const i = whole[k]; let s = digits.length ? put(digits.pop()) : L[i].t === '0' ? put('0') : ''; if (!k) while (digits.length) s = put(digits.pop()) + s; out[i] = s; }
+  let seen = false; for (let i = whole[0]; i < (whole[whole.length - 1] ?? 0); i++) { if (whole.includes(i)) seen = seen || !!out[i]; else if (!seen && !(L[i].s ?? L[i].t).trim()) out[i] = ''; }
+  const keep = part.reduce((m, i, k) => (L[i].t === '0' || +b[k] ? k + 1 : m), 0); part.forEach((i, k) => (out[i] = k < keep ? b[k] ?? '0' : '')); if (dot < E && !keep) out[dot] = '';
+  return (+a || +b ? minus : '') + all(out);
 }
-function date(v, f) { const d = new Date(Date.UTC(1899, 11, 30) + v * 864e5), M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], D = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], z = (n) => String(n).padStart(2, '0'); let h = false; return f.replace(/"([^"]*)"|\\(.)|yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|hh|h|ss|s|AM\/PM/gi, (t, a, b) => { if (a !== undefined) return a; if (b) return b; const l = t.toLowerCase(), was = h; h = l[0] === 'h'; switch (l) { case 'yyyy': return d.getUTCFullYear(); case 'yy': return z(d.getUTCFullYear() % 100); case 'mmmm': return M[d.getUTCMonth()]; case 'mmm': return M[d.getUTCMonth()].slice(0, 3); case 'mm': return z(was ? d.getUTCMinutes() : d.getUTCMonth() + 1); case 'm': return was ? d.getUTCMinutes() : d.getUTCMonth() + 1; case 'dddd': return D[d.getUTCDay()]; case 'ddd': return D[d.getUTCDay()].slice(0, 3); case 'dd': return z(d.getUTCDate()); case 'd': return d.getUTCDate(); case 'hh': return z(d.getUTCHours()); case 'h': return d.getUTCHours(); case 'ss': return z(d.getUTCSeconds()); case 's': return d.getUTCSeconds(); default: return d.getUTCHours() < 12 ? 'AM' : 'PM'; } }); }
+// # ?/? or 0/8: the nearest one that has room
+function fraction(n, L, D, over, all) {
+  const out = {}; let k = over; const up = [], down = D.filter((i) => i > over), fixed = L.slice(over + 1).map((e) => e.t || ' ').join('').match(/^\s*(\d+)/); while (D.includes(k - 1)) up.unshift(--k); const whole = D.filter((i) => i < (up[0] ?? over)); let w = whole.length ? Math.floor(n) : 0, r = n - w, a = 0, b = 1, best = Infinity;
+  for (const d of fixed && +fixed[1] ? [+fixed[1]] : Array.from({ length: 10 ** Math.min(3, down.length || 1) - 1 }, (_, i) => i + 1)) { const u = Math.round(r * d), e = Math.abs(r - u / d); if (e < best - 1e-12) { best = e; a = u; b = d; } }
+  if (whole.length && a === b) { w++; a = 0; } whole.forEach((i, j) => (out[i] = j ? '' : w || !a || L[i].t === '0' ? String(w) : '')); up.forEach((i, j) => (out[i] = j ? '' : String(a))); if (!fixed || !+fixed[1]) down.forEach((i, j) => (out[i] = j ? '' : String(b)));
+  if (whole.length && !a) for (let i = whole[whole.length - 1] + 1; i < L.length; i++) if (i <= (down[down.length - 1] ?? over) || /^\d$/.test(L[i].t || '')) out[i] = ''; return all(out).trim();
+}
+function date(v, L, more) {
+  const M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], W = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], z = (n) => String(n).padStart(2, '0');
+  const t = Math.round(v * 86400 * 10 ** more) / 10 ** more, d = new Date(Date.UTC(1899, 11, 30) + Math.round(t * 1000)), noon = L.some((e) => /^a(m\/pm|\/p)$/i.test(e.t || '')), kind = (i, by) => { for (i += by; L[i]; i += by) if (TIME.test(L[i].t || '')) return L[i].t.replace('[', '')[0].toLowerCase(); return ''; }; let p = 0; if (Number.isNaN(+d)) return plain(v);
+  return L.map((e, i) => { if (e.s !== undefined) return e.s; const k = e.t.toLowerCase(), two = (n) => (k.length > 1 ? z(n) : String(n)); if (/^[0#?]$/.test(k)) return (t % 1).toFixed(more).slice(2)[p++] ?? ''; if (!TIME.test(k)) return e.t;
+    if (k[0] === '[') return String(Math.floor(t / { h: 3600, m: 60, s: 1 }[k[1]])).padStart(k.length - 2, '0'); // (all of them, also more than a day)
+    switch (k[0]) { case 'y': return k.length > 2 ? d.getUTCFullYear() : z(d.getUTCFullYear() % 100); case 'd': return k.length > 3 ? W[d.getUTCDay()] : k.length > 2 ? W[d.getUTCDay()].slice(0, 3) : two(d.getUTCDate()); case 'h': return two(noon ? d.getUTCHours() % 12 || 12 : d.getUTCHours()); case 's': return two(d.getUTCSeconds());
+      case 'm': if (k.length < 3 && (kind(i, -1) === 'h' || kind(i, 1) === 's')) return two(d.getUTCMinutes()); return k.length === 5 ? M[d.getUTCMonth()][0] : k.length > 3 ? M[d.getUTCMonth()] : k.length > 2 ? M[d.getUTCMonth()].slice(0, 3) : two(d.getUTCMonth() + 1); default: return (d.getUTCHours() < 12 ? 'AM' : 'PM').slice(0, k === 'a/p' ? 1 : 2); } }).join('');
+}
 // round steps for an axis from a to b, about n of them
 export function steps(a, b, n = 6) { if (!(b > a)) b = a + 1; const r = (b - a) / n, p = 10 ** Math.floor(Math.log10(r)), s = [1, 2, 5, 10].find((q) => q * p >= r * .999) * p; return s; }
 
