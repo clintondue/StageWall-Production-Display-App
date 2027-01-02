@@ -50,9 +50,11 @@ const same = (a, b) => fs.readFileSync(a).equals(fs.readFileSync(b));
   back.kill('SIGKILL'); await wait(1500); await H.free(BACK); H.launch(path.join(H.TMP, 'back'), BACK, { more: { STAGEWALL_TEST_HTTP_PORT: '47830' } }); await H.ready(BACK);
   ok('the backup restarts: it is still in charge', await until(() => page(BACK, 'return NET.bkInCharge&&netPlayersOnline().length===1'), 25000));
   ok('with the changes made there', await page(BACK, "return state.scenarios[0].name") === 'Changed on the backup');
-  // you give the show back to the main one: the backup's own changes stay in its history
-  await page(BACK, `netBackupSet('');await new Promise(r=>setTimeout(r,500));netBackupSet('${id}');return 1`);
+  // you give the show back to the main one: the backup's own changes stay in its history, also one from a moment ago that isn't saved yet
+  // (the copy arrives late here, so that the save that waits would come in between)
+  await page(BACK, `const A=NET.api;NET.api=Object.assign({},A,{mirror:async p=>{const r=await A.mirror(p);if(!r.same)await new Promise(q=>setTimeout(q,2500));return r}});netBackupSet('');await new Promise(r=>setTimeout(r,500));state.scenarios[0].name='Changed at the last moment';commit();netBackupSet('${id}');return 1`);
   ok('standing by again: it has the main one\'s show', await until(() => page(BACK, "return state.scenarios[0].name==='Doors'"), 20000));
-  const h = path.join(dir, 'history'); ok('and what was changed on the backup is kept', fs.readdirSync(h).some((x) => x.includes('(changed on this backup)') && fs.readFileSync(path.join(h, x), 'utf8').includes('Changed on the backup')), fs.readdirSync(h));
+  await wait(3000); ok('and it stays', await page(BACK, 'return state.scenarios[0].name') === 'Doors' && JSON.parse(fs.readFileSync(path.join(dir, path.basename(dir).replace(/ \(backup.*/, '') + '.json'), 'utf8')).scenarios[0].name === 'Doors');
+  const h = path.join(dir, 'history'); ok('and what was changed on the backup is kept', fs.readdirSync(h).some((x) => x.includes('(changed on this backup)') && fs.readFileSync(path.join(h, x), 'utf8').includes('Changed at the last moment')), fs.readdirSync(h));
   H.quit(); done('backup');
 })().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });

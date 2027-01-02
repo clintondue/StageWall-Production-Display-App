@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-MHGfTVT6lYJO+bZMEhwl73E6gpAvHGwxkuaC8BEEmIA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-ghYJ4qtUWeZmu8KJdqMnfkzYZUndSStR558ev3JAzOU='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -7232,6 +7232,8 @@ async function mirTick(o){
   if(!mirOn()||!PRJREADY||!PRJAPI||NET.mirRun||Date.now()-(NET.mirT||0)<2000)return;NET.mirRun=true;NET.mirT=Date.now();
   const M=NET.mir=NET.mir||{},id=NET.bk.id;
   try{
+    // (what was changed here a moment ago is saved first, and goes into the history. Saved later, it would lie over the copy)
+    if(prjAutosave.on)await prjSave(false);else await PRJBUSY;if(!mirOn()||NET.bk.id!==id)return;
     const r=await NET.api.mirror({host:o.host,port:o.port,id,have:M.rev||''});if(!mirOn()||NET.bk.id!==id)return;
     if(!r||r.error){const e=(r&&r.error)||'The show couldn\'t be copied';if(M.err!==e){M.err=e;M.busy=false;netRender(true)}return}
     if(!r.same)await mirLoad(M,r);
