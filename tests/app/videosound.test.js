@@ -78,5 +78,26 @@ const clip = fs.readFileSync(path.join(__dirname, 'media', 'clip-hap.mov')).toSt
     for(const s of state.screens){s.src='black';s.layers=[]}audioMap.set(state.active,makeAudio(g));xaAdd(f);window.C2=state.active;commit();netPublishShow();goScn(C2);return 1`);
   ok('both tracks of the second scenario play', await is('other.wav,song.wav'), await hear()); await inside(PROD, 'goScn(C);return 1');
   ok('and the song goes on as main sound of the first', await until(async () => (await hear()).includes('song.wav'), 25000), await hear()); await wait(2500); ok('and keeps playing', (await hear()).includes('song.wav'), await hear());
+  console.log('Audio deleted on the timeline, while its file is used elsewhere in the show:');
+  // every player that sounds, also one that no track has any more
+  const raw = () => inside(DISP, "return [...new Set([...(NET.aus||new Map()).values()].flatMap(x=>x._pool||[x]))].filter(a=>!a.el.paused&&(a.gain?a.gain.gain.value:a.el.volume)>0).map(a=>a._f.name).sort().join()"), quiet = (name, ms = 12000) => until(async () => !(await raw()).split(',').includes(name), ms);
+  const has = (name) => until(async () => (await raw()).split(',').includes(name), 25000), x = (js) => inside(PROD, js + ';return 1');
+  ok('the song plays', await has('song.wav'), await raw()); await x("document.getElementById('au-x').click()"); ok('the main sound, also an extra track of another scenario: silent on the display', await quiet('song.wav'), await raw());
+  await x("audioMap.set(C,makeAudio(tone('one.wav',700,20)));commit()"); ok('another one plays', await has('one.wav'), await raw()); await x("document.getElementById('au-x').click()"); ok('the only use of a file: silent', await quiet('one.wav'), await raw());
+  await x("audioMap.set(C,makeAudio(tone('again.wav',500,20)));commit();dupScn(C)"); await wait(1000); await x('cueScn(C)'); ok('a scenario with its copy plays', await has('again.wav'), await raw()); await x("document.getElementById('au-x').click()"); ok('deleted in one of them: silent', await quiet('again.wav'), await raw());
+  await x("window.X1=xaAdd(tone('extra.wav',600,20)).id"); ok('an extra track plays', await has('extra.wav'), await raw()); await x("document.querySelector('[data-xx=\"'+X1+'\"]').click()"); ok('deleted: silent', await quiet('extra.wav'), await raw());
+  await x("{const f=tone('both.wav',800,20);audioMap.set(C,makeAudio(f));window.X2=xaAdd(f).id}"); ok('one file as main sound and extra track plays', await has('both.wav'), await raw()); await wait(1500);
+  await x("document.querySelector('[data-xx=\"'+X2+'\"]').click()"); await wait(4000); ok('the extra track deleted: once only', (await raw()).split(',').filter((n) => n === 'both.wav').length === 1, await raw());
+  await x('undo()'); await wait(4000); await x("document.getElementById('au-x').click()"); await wait(4000); ok('the main sound deleted: the extra track alone', (await raw()).split(',').filter((n) => n === 'both.wav').length === 1, await raw());
+  console.log('Audio added:');
+  await x("for(const t of [...state.xa||[]])xaDel(t.id);audioMap.set(C,makeAudio(tone('here.wav',650,20)));state.ach='@prod';commit()"); await wait(2500); ok('a sound for Production only is silent on the display', await quiet('here.wav', 1), await raw());
+  await x("document.getElementById('au-x').click();loadAudio(tone('next.wav',750,20))"); ok('the one added after it plays there', await has('next.wav'), await raw());
+  await x('undo();undo()'); ok('Undo brings the first back as it was', await inside(PROD, "return state.ach==='@prod'&&curAudio().name==='here.wav'"));
+  // a video that converts for a long time: the sound doesn't wait for it
+  const mp2 = fs.readFileSync(path.join(__dirname, 'media', 'formats', 'short.mp2')).toString('base64'), mp4 = fs.readFileSync(path.join(__dirname, 'media', 'formats', 'halves.mp4')).toString('base64');
+  await x(`const F=(b,n,t)=>new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n,{type:t}),run=mcConvert;window.vids=0;mcConvert=async(f,st,id)=>{if(st.kind==='video'){await new Promise(r=>window.go=r);vids++}return run(f,st,id)};
+    loadScreenMedia(state.screens[0],F('${mp4}','long1.mp4','video/mp4'));loadScreenMedia(state.screens[1],F('${mp4}','long2.mp4','video/mp4'));await new Promise(r=>setTimeout(r,1500));state.ach='';loadAudio(F('${mp2}','quick.mp2','audio/mpeg'))`);
+  ok('a sound is converted next to a video, and plays', await has('quick.wav') && await inside(PROD, "return vids===0&&MC.run.f.name==='long1.mp4'&&!MC.side&&MC.q.length===1"), await raw());
+  await x('go();await new Promise(r=>{const t=setInterval(()=>{if(MC.run&&MC.run.f.name==="long2.mp4"){clearInterval(t);r()}},100)});go()'); ok('then both videos, one by one', await until(() => inside(PROD, 'return vids===2&&!MC.run&&!MC.q.length&&MC.done===0'), 40000));
   H.quit(); done('videosound');
 })().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });
