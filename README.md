@@ -207,12 +207,13 @@ Good to know:
 | Today's video | H.264, H.265 (HEVC, also interlaced), AV1, VP8, VP9 |
 | Editing and playback | ProRes, DNxHD and DNxHR, CineForm, Notch LC, HAP, DXV 3 (Normal and High Quality, with and without transparency), QuickTime Animation, DV, FFV1, HuffYUV, Ut Video, MagicYUV, JPEG 2000, Motion JPEG, uncompressed |
 | Broadcast and discs | MPEG-1, MPEG-2, VC-1 |
-| Older video | DivX, Xvid and MPEG-4, DivX 3, WMV 7 to 9, Sorenson Video 1 and 3, Flash (also VP6), H.263, Theora, Cinepak |
-| Sound | AAC, MP3, MP2, Opus, Vorbis, FLAC, Apple Lossless, Dolby Digital (AC-3 and E-AC-3), DTS, TrueHD, Windows Media, Speex, WavPack, True Audio, WAV, AIFF |
+| Older video | DivX, Xvid and MPEG-4, WMV 9, Flash (also VP6), H.263, Theora, Cinepak |
+| Sound | AAC, MP3, MP2, Opus, Vorbis, FLAC, Apple Lossless, Dolby Digital (AC-3 and E-AC-3), DTS, TrueHD, Windows Media, WavPack, True Audio, WAV, AIFF |
 
 - **H.265 works on every computer:** where the video chip can't read it, StageWall decodes it itself.
 - **Windows Media Audio Professional, Lossless and Voice** are only read on Windows.
-- **RealVideo can't be read.** Neither can Sorenson Video 3 files with a watermark. Export those as H.264, ProRes or HAP.
+- **RealVideo, Sorenson Video 1 and 3 (old QuickTime) and Speex sound can't be read.** Convert those to H.264, ProRes, HAP or WAV first.
+- **DivX 3 and Windows Media Video 7 and 8** are only read on Windows, by Windows' own decoder.
 - **Of Dolby Atmos and DTS-HD sound**, StageWall takes the ordinary surround sound that is in the same file.
 - **The graphics card helps** to write the HAP pictures. For each longer video StageWall first measures whether that is quicker on this computer. While a show plays, the card is left to the show. The log in the crash report tells how long each step took.
 
@@ -665,8 +666,8 @@ chromium/                      App shell (Electron), the same for Mac and Window
   oldsounds.js                 WavPack, True Audio, and the packets of .ogg and .ogv
   readers.js                   Reads MP4, MOV, MKV, WebM, AVI, WMV, WAV, AIFF … for it
   mpeg.js                      … and MPG, VOB, TS, MTS, M2TS and MXF
-  alac.js, mp2.js, ac3.js, …    Apple Lossless, MPEG Layer II, Dolby Digital (AC-3), DTS (dts.js), TrueHD (mlp.js), Speex, Windows Media Audio (wma.js)
-  conv.wasm                    H.265, Theora, H.263, VP6, Sorenson 1 and 3, DivX 3, WMV 7 and 8, DXV 3 High Quality, FFV1 and others of editing programs and old computers, ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
+  alac.js, mp2.js, ac3.js, …    Apple Lossless, MPEG Layer II, Dolby Digital (AC-3), DTS (dts.js), TrueHD (mlp.js), Windows Media Audio (wma.js)
+  conv.wasm                    H.265, Theora, H.263, VP6, DXV 3 High Quality, FFV1 and others of editing programs and old computers, ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
   native/swmedia.c             Windows' own decoder for Windows Media Audio Professional, Lossless and Voice (only on Windows)
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer

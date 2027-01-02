@@ -1,7 +1,7 @@
 The film and sound decoders of StageWall are its own. The fixed numbers of some formats (code books, filters) and the description of one come from these projects.
 
 MIT License, for each of these:
-  OxideAV (oxideav-svq, oxideav-msmpeg4, oxideav-wma, oxideav-dts, oxideav-speex): Copyright (c) 2026 Karpelès Lab Inc.
+  OxideAV (oxideav-wma, oxideav-dts, oxideav-aac, oxideav-h264): Copyright (c) 2026 Karpelès Lab Inc.
   NihAV, its VP6 decoder: Copyright (c) 2021 Kostya Shishkov
   DXVKit: Copyright (c) 2026 Amrit Rosell
 
