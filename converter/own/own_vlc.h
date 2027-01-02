@@ -1,4 +1,4 @@
-/* StageWall's own converter: code books of pairs {code, length}, also long ones (VC-1, Windows Media Video 7 and 8). Copyright (C) 2026 Clinton Due. */
+/* StageWall's own converter: code books of pairs {code, length}, also long ones (VC-1). Copyright (C) 2026 Clinton Due. */
 typedef struct { uint16_t t[4096]; const uint32_t (*c)[2]; int n; } Vlc;
 static void vlc(Vlc *v, const uint32_t (*c)[2], int n) { v->c = c; v->n = n; for (int i = 0; i < n; i++) if (c[i][1] <= 12) for (int k = 0; k < 1 << (12 - c[i][1]); k++) v->t[(c[i][0] << (12 - c[i][1])) + k] = c[i][1] << 12 | i; }
 static inline int code(Bits *b, const Vlc *v)

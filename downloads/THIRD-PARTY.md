@@ -7,7 +7,7 @@ StageWall is made with the software below. It belongs to its authors and is used
 | Software | What it does | Licence |
 |---|---|---|
 | [Electron](https://www.electronjs.org) 45.8.2 | Runs the apps | MIT |
-| [Chromium](https://www.chromium.org) and [Node.js](https://nodejs.org), with their own components | Part of Electron: draws the pages, plays media | BSD, MIT and others |
+| [Chromium](https://www.chromium.org) and [Node.js](https://nodejs.org), with their own components | Part of Electron: draws the pages, plays media. Without FFmpeg, which StageWall takes out: its own code reads the files instead | BSD, MIT and others |
 | [Inter](https://github.com/rsms/inter) and [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | Fonts of the apps | SIL Open Font License 1.1 |
 | Number tables from [OxideAV](https://github.com/OxideAV), [NihAV](https://nihav.org) (VP6), [DXVKit](https://github.com/AmritusG/dxvkit) and [truehdd](https://github.com/truehdd/truehdd) | Fixed numbers and descriptions of some film and sound formats, for StageWall's own decoders | MIT; truehdd: Apache 2.0 |
 

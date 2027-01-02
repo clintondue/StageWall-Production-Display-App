@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-OJu0Bfw8KgSfF6zGz4kO46CRE6MOWbdr3HRYit1eGVk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-fhn6QrjwX78toKsgg9udX8g/YfXNZcCDJmH4VoCgUYU='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -180,12 +180,13 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}label.c
 </main>
 
 <style>
-footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--ln);background:var(--pn);flex-wrap:wrap}
+#tl-size{position:absolute;left:0;right:0;top:-5px;height:10px;z-index:5;cursor:ns-resize;touch-action:none}#tl-size::after{content:'';position:absolute;left:0;right:0;top:4px;height:2px}#tl-size:hover::after,#tl-size:focus-visible::after,#tl-size.on::after{background:var(--acc)}#tl-size:focus-visible{outline:none}
+footer{position:relative;display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--ln);background:var(--pn);flex-wrap:wrap}
 #b-play{width:44px;padding:0;font-size:16px}
 #tl{flex-basis:100%}
 #tl-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-#tlg{position:relative;display:grid;grid-template-columns:178px minmax(0,1fr);gap:3px 8px;max-height:190px;overflow:hidden auto;padding-right:2px}
-#tlg.closed #tl-tracks{display:none}
+#tlg{position:relative;display:grid;grid-template-columns:178px minmax(0,1fr);gap:3px 8px;align-content:start;max-height:190px;overflow:hidden auto;padding-right:2px}
+#tlg.closed #tl-tracks{display:none}#tlg.closed{height:auto!important}
 #tl-tracks{display:contents}
 .tll{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);overflow:hidden;white-space:nowrap;min-height:26px}
 .tll i{width:8px;height:8px;border-radius:2px;flex:none}
@@ -240,6 +241,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
 #stats{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--mu)}
 #stats b{display:block;color:var(--ink);font:600 15px/1.1 'Space Grotesk',sans-serif}
 @media(max-width:900px){
+  #tl-size{display:none}
   #left,#right{width:auto}
   #vpw,#left,#right{grid-column:1;grid-row:auto}
   body{overflow:auto;height:auto}
@@ -255,6 +257,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
 }
 </style>
 <footer>
+  <div id="tl-size" role="separator" aria-orientation="horizontal" aria-label="Height of the bottom panel" tabindex="0" title="Drag to change the height of this panel. Double-click for the usual height"></div>
   <div id="tl" aria-label="Scenario timeline">
     <div id="tl-top"><span id="tl-name"></span><span id="tl-info"></span><span class="sp"></span>
       <button id="tl-si" title="Set the in point to the playhead (I)">Set in</button><button id="tl-so" title="Set the out point to the playhead (O)">Set out</button><button id="tl-cl">Clear</button><button id="tl-au" title="Send each track to its own outputs of an audio interface, and add more audio tracks">Audio channels</button><button id="tl-tog" aria-expanded="true">Tracks ▾</button></div>
@@ -419,7 +422,8 @@ const byId=id=>state.screens.find(s=>s.id===id);
 /* ---------- the stage in 3D: Ash View (ash.js) ---------- */
 const vp=$('vp');
 // Some Macs hand out a WebGL context that is already lost, especially right at startup.
-// Try WebGL 2, then WebGL 1, then without antialiasing; if all fail, reload and try again.
+// Try WebGL 2, then WebGL 1, then without antialiasing; if a context was lost, reload and try again.
+// Where there is no WebGL at all (Safari in Lockdown Mode), Ash View draws without it; the apps ask again first, as a graphics card can be away for a moment.
 function makeRenderer(){
   const tries=[['webgl2',true],['webgl',true],['webgl',false],['experimental-webgl',false]],why=[];
   for(const [kind,aa] of tries){
@@ -432,26 +436,28 @@ function makeRenderer(){
     }catch(e){why.push(kind+': '+(e&&e.message||e))}
   }
   const n=+((location.hash.match(/glretry=(\d)/)||[])[1]||0);
-  if(n<3){location.hash='glretry='+(n+1);setTimeout(()=>location.reload(),700*(n+1));
+  if(n<3&&(window.stagewall||why.some(w=>!/not available$/.test(w)))){location.hash='glretry='+(n+1);setTimeout(()=>location.reload(),700*(n+1));
     window.__ledvizSay&&__ledvizSay('Starting the 3D engine, try '+(n+2)+' of 4…');throw new Error('retrying WebGL')}
-  window.__ledvizSay&&__ledvizSay('WebGL (3D graphics) could not start on this computer.\n'+why.join('\n'));
-  throw new Error('WebGL unavailable');
+  console.warn('no WebGL, Ash View draws without it: '+why.join('; '));return new ASH.PlainRenderer({canvas:document.createElement('canvas')});
 }
 const renderer=makeRenderer();
 // which graphics chip draws the 3D view; warn when there is no graphics acceleration at all
-const GPU_NAME=(()=>{try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''}catch(e){return ''}})();
+const PLAIN=renderer instanceof ASH.PlainRenderer,GPU_NAME=PLAIN?'none (no WebGL)':(()=>{try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''}catch(e){return ''}})();
 // after a crash, StageWall Production offers the crash report (a bar, not a dialog: the show may have to go on at once)
 setTimeout(async()=>{const C=window.stagewall&&window.stagewall.crash;if(NETP||!C)return;let why='';try{why=await C.last()}catch(e){}if(!why)return;
   const b=document.createElement('div');b.id='crash-note';b.setAttribute('role','status');
   b.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;width:max-content;max-width:min(680px,92vw);display:flex;gap:12px;align-items:center;background:var(--pn);border:1px solid var(--ln);color:var(--tx,#e8ebf2);padding:10px 12px 10px 16px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
   b.innerHTML=`<span>${why==='page'?'<b>StageWall had a crash and started this window again.</b>':'<b>StageWall didn\'t close normally last time.</b>'} A crash report helps us fix it. It's saved on this computer for you to send.</span><button class="pri" data-a="s" style="white-space:nowrap;flex:none">Save Crash Report</button><button data-a="x" style="flex:none" aria-label="Close">✕</button>`;
   b.querySelector('[data-a=x]').onclick=()=>b.remove();b.querySelector('[data-a=s]').onclick=async()=>{const r=await C.save();if(r&&r.ok)b.remove()};document.body.appendChild(b)},4000);
-setTimeout(()=>{if(NETP||!/SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(GPU_NAME))return;const b=document.createElement('div');b.id='gpu-warn';
+setTimeout(()=>{if(NETP||!PLAIN&&!/SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(GPU_NAME))return;const b=document.createElement('div');b.id='gpu-warn';
   b.style.cssText='position:relative;pointer-events:auto;background:#3a1e12;border:1px solid #c8642a;color:#ffd9c2;padding:10px 38px 10px 14px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
-  b.innerHTML='<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
+  b.innerHTML=(PLAIN?'<b>Simpler 3D view.</b> 3D graphics (WebGL) are off on this computer, so Ash View draws the stage without them. On a Mac this is often Lockdown Mode (System Settings → Privacy &amp; Security).':'<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.')+'<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
   b.querySelector('button').onclick=()=>b.remove();$('msgs').prepend(b)},1500);
 if(/glretry=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
-renderer.domElement.addEventListener('webglcontextlost',e=>e.preventDefault());
+// after a few graphics crashes Chromium turns the card off until the program starts again: then the operator has to know
+let GPU_LOST=0;const gpuGone=()=>PLAIN||!!GPU_LOST&&performance.now()-GPU_LOST>6000;
+renderer.domElement.addEventListener('webglcontextrestored',()=>{GPU_LOST=0});
+renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();GPU_LOST=performance.now();setTimeout(()=>{if(!NETP&&gpuGone())toast('The graphics card stopped. HAP videos may look less sharp. Save the show, then start StageWall again.')},6500)});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 vp.appendChild(renderer.domElement);
 $('loading').remove();
@@ -645,7 +651,7 @@ const box=new ASH.BoxHelper(undefined,0x4f7bff);box.visible=false;scene.add(box)
 const tc=new ASH.TransformControls(camera,renderer.domElement);tc.setSize(.8);scene.add(tc);
 tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;msGrab(e.value);if(!e.value)commit()});
 tc.addEventListener('objectChange',()=>{
-  const o=tc.object;
+  const o=tc.object;if(o&&o===mapG){mapDragged(o);return}
   const md=o&&modelById(o.userData.model);
   if(md){md.x=+o.position.x.toFixed(3);md.y=+o.position.y.toFixed(3);md.z=+o.position.z.toFixed(3);md.rx=+deg(o.rotation.x).toFixed(1);md.ry=+deg(o.rotation.y).toFixed(1);md.rz=+deg(o.rotation.z).toFixed(1);box.setFromObject(o);for(const k of ['x','y','z','rx','ry','rz']){const el=$('pm-'+k);if(el&&document.activeElement!==el)el.value=md[k]}return}
   const s=o&&byId(o.userData.id);if(!s)return;
@@ -668,8 +674,8 @@ function syncScreens(){
     const a=atlas.get(s.id);u.rect.value.set(a.x/AW,a.y/AH,a.w/AW,a.h/AH);u.res.value.set(resW(s),resH(s));u.panels.value.set(s.pw,s.ph);
     u.bright.value=1;u.led.value=state.led?1:0;
   }
-  const m=meshes.get(state.sel)||modelById(state.sel)?.pivot;
-  if(m&&m.visible){if(tc.object!==m)tc.attach(m);box.setFromObject(m);box.visible=true}else{tc.detach();box.visible=false}
+  const pr=mapShow(),m=meshes.get(state.sel)||modelById(state.sel)?.pivot||pr;
+  if(m&&m.visible){if(tc.object!==m)tc.attach(m);if(m!==pr)box.setFromObject(m);box.visible=m!==pr}else{tc.detach();box.visible=false}
   msFrames();
   dirty=true;
   people.visible=state.people;
@@ -918,15 +924,20 @@ function triDraw(src,s3,d3,e,G){
   if(x1>x0&&y1>y0)cx_.drawImage(src,x0,y0,x1-x0,y1-y0,x0,y0,x1-x0,y1-y0);
   cx_.restore();
 }
+// Where the corners of a slice are painted, so that two slices side by side show no dark line between them: an edge in the
+// middle of a pixel is half black in both. Upright: on whole pixels. Others: half a pixel larger, over the neighbour's edge
+function aoEdge(g,q){const m=g.getTransform();
+  if([0,1].some(a=>Math.abs(q[0][a]-q[1][a])+Math.abs(q[3][a]-q[2][a])+Math.abs(q[0][1-a]-q[3][1-a])+Math.abs(q[1][1-a]-q[2][1-a])<.01))return q.map(([x,y])=>[(Math.round(x*m.a+m.e)-m.e)/m.a,(Math.round(y*m.d+m.f)-m.f)/m.d]);
+  const cx=(q[0][0]+q[1][0]+q[2][0]+q[3][0])/4,cy=(q[0][1]+q[1][1]+q[2][1]+q[3][1])/4;return q.map(([x,y])=>[x+Math.sign(x-cx)*.5/m.a,y+Math.sign(y-cy)*.5/m.d])}
 // put a finished slice image onto its quad: one affine draw, or a fine mesh when corner-pinned
-function aoWarp(src,q,pinned,G,ee){
-  const g=G||cx,sw=src.width,sh=src.height;
+function aoWarp(src,q,pinned){
+  const g=cx,sw=src.width,sh=src.height;q=aoEdge(g,q);
   if(!pinned){const m=aff([[0,0],[sw,0],[0,sh]],[q[0],q[1],q[3]]);if(!m)return;
     g.save();g.beginPath();q.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.clip();g.transform(...m);g.drawImage(src,0,0);g.restore();return}
-  const H=sq2q(q),N=12,P=[],Q=[],e=ee??.7/S;
+  const H=sq2q(q),N=12,P=[],Q=[],e=1.5/S;
   for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){P.push(H(i/N,j/N));Q.push([i/N*sw,j/N*sh])}
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k0=j*(N+1)+i,k1=k0+1,k2=k0+N+2,k3=k0+N+1;
-    triDraw(src,[Q[k0],Q[k1],Q[k2]],[P[k0],P[k1],P[k2]],e,G);triDraw(src,[Q[k0],Q[k2],Q[k3]],[P[k0],P[k2],P[k3]],e,G)}
+    triDraw(src,[Q[k0],Q[k1],Q[k2]],[P[k0],P[k1],P[k2]],e);triDraw(src,[Q[k0],Q[k2],Q[k3]],[P[k0],P[k2],P[k3]],e)}
 }
 // The composition is the stage seen from the front: the show content spans across the LED screens
 // (as Span across screens does), and a screen playing its own content shows it in its place.
@@ -941,7 +952,6 @@ function aoNeedRect(){
 /* Edges lie on whole pixels of the picture that is drawn, and two parts that touch share theirs. With an edge inside a pixel
    each of them covers only a part of it, and what is under them (black) shows through as a thin line. */
 const cmpAt=(v,o)=>Math.round((v-o)*KC)/KC+o,cmpPx=b=>{const x=cmpAt(b.x,CMPX),y=cmpAt(b.y,CMPY);return {x,y,w:cmpAt(b.x+b.w,CMPX)-x,h:cmpAt(b.y+b.h,CMPY)-y}};
-const quadPx=sl=>{const q=quad(sl);if(sl.pin.some(v=>v)||(sl.rot||0)%90)return q;const m=cx.getTransform(),at=(v,k,o)=>(Math.round(v*k+o)-o)/k;return q.map(([x,y])=>[at(x,m.a,m.e),at(y,m.d,m.f)])};
 const aoBoxHit=(b,r)=>b.x<r.x+r.w&&b.x+b.w>r.x&&b.y<r.y+r.h&&b.y+b.h>r.y;
 function drawComp(){
   // A display computer draws only the part of the composition its own outputs read, at full size (its real
@@ -1002,10 +1012,11 @@ function dxPlan(CL){
     for(const sl of sc.slices){if(!dxOn(sl))continue;if(!dxPlain(sl,sc))return null;
       const r=dxHit({x:sl.ix,y:sl.iy,w:sl.iw,h:sl.ih},all),V=[];Q.push({sl,V});if(!r)continue;let own=false,show=false;
       for(const s of L){const b=CL.boxes.get(s.id),h=dxHit(b,r);if(!h)continue;
-        if((s.layers||[]).some(l=>!l.hide&&lyIn(l,T)))return null;
-        if(!s.src){show=true;continue}if(h.w>=r.w-1e-6&&h.h>=r.h-1e-6)own=true;
-        if(s.src==='black'){V.push({P:null,clip:b});continue}
-        const el=s.src==='media'?screenMedia.get(mk2(s.id))?.el:null,P=dxP(el);if(s.src==='media'&&!el){V.push({P:null,clip:b});continue}if(!P||!P.tex)return null;V.push({P,at:dxFit(P,b,s.fit),clip:b})}
+        const M=[];for(const l of s.layers||[]){if(l.hide||!lyIn(l,T))continue;const q=mapDx(s,l,b);if(!q)return null;M.push(...q)}
+        const seen=mapLeft(h,M); // the screen's own content shows beside the mapped clip
+        if(seen&&!s.src)show=true;else if(h.w>=r.w-1e-6&&h.h>=r.h-1e-6)own=true;
+        if(seen&&s.src){const el=s.src==='media'?screenMedia.get(mk2(s.id))?.el:null,P=dxP(el);if(s.src==='black'||s.src==='media'&&!el)V.push({P:null,clip:b});else if(!P||!P.tex)return null;else V.push({P,at:dxFit(P,b,s.fit),clip:b})}
+        V.push(...M)}
       if(!own&&state.content!=='black'&&(state.content!=='test'||show)){ // the show content is seen here
         const P=state.content==='media'?dxP(media):null;if(!P||!P.tex||L.some(s=>aoIsFlat(s)&&dxHit(CL.boxes.get(s.id),r)))return null;V.unshift({P,at:dxFit(P,CL.area,'cover'),clip:CL.area})}}}
   return R}
@@ -1028,12 +1039,13 @@ function dxCuts(P){
   P.cutK=k;P.cuts=R;P.cache.clear();if(P.shown>=0)P.redo=true}
 function dxNeed(){
   const O=new Map();if(!state||!state.ao||!adv()||!OUT.wins.size||prev)return DX.cuts&&prev?DX.cuts:O;
-  const CL=aoCL||aoCompLayout(),full=new Set(),C=state.comp,all={x:0,y:0,w:C.w,h:C.h};
+  const CL=aoCL||aoCompLayout(),full=new Set(),spots=[],C=state.comp,all={x:0,y:0,w:C.w,h:C.h};
   if(state.content==='media'&&dxP(media))full.add(dxP(media).gid);
-  for(const s of state.screens)for(const l of s.layers||[])if(l.src==='media'){const P=dxP(screenMedia.get(lkey(s,l))?.el);if(P)full.add(P.gid)}
-  for(const s of state.screens){if(s.src!=='media')continue;const P=dxP(screenMedia.get(mk2(s.id))?.el),b=CL.boxes.get(s.id);if(!P||full.has(P.gid)||!b||P.w*P.h<2e5)continue;
-    const f=dxFit(P,b,s.fit),A=(O.get(P.gid)||[P])[1]||[];O.set(P.gid,[P,A]);
-    for(const id of OUT.wins.keys()){const sc=aoScr(id);const uid=id+'|'+s.id;let u=A.find(x=>x.id===uid);
+  for(const s of state.screens)for(const l of s.layers||[])if(l.src==='media'){const P=dxP(screenMedia.get(lkey(s,l))?.el),b=CL.boxes.get(s.id),q=P&&b&&mapDx(s,l,b);if(q)q.forEach((v,i)=>spots.push([P,v.at,v.clip,s.id+'#'+l.id+(l.map.type==='parallel'?'':'.'+i)]));else if(P)full.add(P.gid)}
+  for(const s of state.screens){const P=s.src==='media'&&dxP(screenMedia.get(mk2(s.id))?.el),b=CL.boxes.get(s.id);if(P&&b)spots.push([P,dxFit(P,b,s.fit),b,s.id])}
+  for(const [P,f,b,key] of spots){if(full.has(P.gid)||P.w*P.h<2e5)continue;
+    const A=(O.get(P.gid)||[P])[1]||[];O.set(P.gid,[P,A]);
+    for(const id of OUT.wins.keys()){const sc=aoScr(id);const uid=id+'|'+key;let u=A.find(x=>x.id===uid);
       for(const sl of sc?sc.slices:[]){if(!dxOn(sl))continue;let r=dxHit({x:sl.ix,y:sl.iy,w:sl.iw,h:sl.ih},all);r=r&&dxHit(r,b);r=r&&dxHit(r,f);if(!r)continue;
         const x0=(r.x-f.x)/f.w*P.w,y0=(r.y-f.y)/f.h*P.h,x1=(r.x+r.w-f.x)/f.w*P.w,y1=(r.y+r.h-f.y)/f.h*P.h;
         if(!u){u={id:uid,x0,y0,x1,y1};A.push(u)}else{u.x0=Math.min(u.x0,x0);u.y0=Math.min(u.y0,y0);u.x1=Math.max(u.x1,x1);u.y1=Math.max(u.y1,y1)}}}}
@@ -1087,7 +1099,8 @@ const dxKeySrc=(src,el)=>src==='media'?dxKeyEl(el):src==='live'?'l'+(++DX.ver):D
 function dxLook(s,b){
   const base=s.src?s.src+dxKeySrc(s.src,s.src==='media'?screenMedia.get(mk2(s.id))?.el:null):'show'+dxKeySrc(state.content,media),L=[];
   const one=l=>{const o=lyPose(s,l,T),el=l.src==='media'?screenMedia.get(lkey(s,l))?.el:null,f=l.pages?slFades.get(lkey(s,l).split('@')[0]):null,fading=f&&(performance.now()-f.t)/f.d<1.1;
-    return [l.id,l.src==='deck'?'d'+(++DX.ver):fading?'f'+(++DX.ver):dxKeySrc(l.src,el),o.x,o.y,o.w,o.h,o.op,o.r,lyFade(l,T).toFixed(4)].join('|')};
+    const mk=l.map?JSON.stringify([l.map,l.fr,l.map.type==='parallel'&&meshes.get(s.id)?.matrixWorld.elements]):'';
+    return [l.id,mk,l.src==='deck'?'d'+(++DX.ver):fading?'f'+(++DX.ver):dxKeySrc(l.src,el),o.x,o.y,o.w,o.h,o.op,o.r,lyFade(l,T).toFixed(4)].join('|')};
   for(const l of s.layers||[]){if(l.hide||!lyIn(l,T)||lyMatte(s,l))continue;const o=lyPose(s,l,T),m=l.mask==='layer'?s.layers.find(x=>x.id===l.mlay&&!x.hide):null,kx=b.w/resW(s),ky=b.h/resH(s);
     const a=o.r*Math.PI/180,c=Math.abs(Math.cos(a)),n=Math.abs(Math.sin(a)),w=o.w*c+o.h*n,h=o.w*n+o.h*c;L.push({id:l.id,k:one(l)+(m?'/'+one(m)+lyIn(m,T):''),r:{x:b.x+(o.x+o.w/2-w/2)*kx-3,y:b.y+(o.y+o.h/2-h/2)*ky-3,w:w*kx+6,h:h*ky+6}})}
   return {base,L}}
@@ -1128,8 +1141,9 @@ function aoColor(sl,sc){const a=sl.col,b=sc.col,m=k=>a[k]*b[k]/100;return {op:m(
 function aoBlit(t,tw,th,sl){
   const C=state.comp,x0=sl.ix,y0=sl.iy,x1=sl.ix+sl.iw,y1=sl.iy+sl.ih,ax=Math.max(0,x0),ay=Math.max(0,y0),bx=Math.min(C.w,x1),by=Math.min(C.h,y1);
   if(bx<=ax||by<=ay)return;
-  const X=Math.round((ax-CMPX)*KC),Y=Math.round((ay-CMPY)*KC); // (whole pixels, as the LED screens in it: see cmpPx)
-  t.drawImage(cmp,X,Y,Math.max(1,Math.round((bx-CMPX)*KC)-X),Math.max(1,Math.round((by-CMPY)*KC)-Y),(ax-x0)/sl.iw*tw,(ay-y0)/sl.ih*th,(bx-ax)/sl.iw*tw,(by-ay)/sl.ih*th);
+  // (whole pixels of the composition only: when it is drawn smaller, the pixel at a screen's edge is partly what is beside the screen)
+  const up=v=>Math.ceil(v-1e-4),dn=v=>Math.floor(v+1e-4),l=up((ax-CMPX)*KC),p=up((ay-CMPY)*KC),w=Math.max(1,dn((bx-CMPX)*KC)-l),h=Math.max(1,dn((by-CMPY)*KC)-p);
+  t.drawImage(cmp,l,p,w,h,(ax-x0)/sl.iw*tw,(ay-y0)/sl.ih*th,(bx-ax)/sl.iw*tw,(by-ay)/sl.ih*th);
 }
 function drawSlice(sl,sc){
   let tw=Math.max(1,Math.round(sl.w*S)),th=Math.max(1,Math.round(sl.h*S));
@@ -1139,7 +1153,7 @@ function drawSlice(sl,sc){
   // Direct path: a slice with no colour change, mask, soft edge or corner pins is drawn straight from the
   // composition onto the output (one copy instead of two, and no picture of its own in memory)
   if(!sl.pin.some(v=>v)&&!(sl.mask.on&&sl.mask.pts.length>=3)&&!sl.soft.on&&col.br===100&&col.ct===100&&col.r>=100&&col.g>=100&&col.b>=100){
-    const q=quadPx(sl),m=aff([[0,0],[tw,0],[0,th]],[q[0],q[1],q[3]]);if(!m)return;aoTmp.delete(sl.id);
+    const q=aoEdge(cx,quad(sl)),m=aff([[0,0],[tw,0],[0,th]],[q[0],q[1],q[3]]);if(!m)return;aoTmp.delete(sl.id);
     cx.save();cx.beginPath();q.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();cx.clip();cx.transform(...m);
     cx.translate(sl.fh?tw:0,sl.fv?th:0);cx.scale(sl.fh?-1:1,sl.fv?-1:1);cx.globalAlpha=Math.max(0,Math.min(1,col.op/100));
     aoBlit(cx,tw,th,sl);cx.restore();return;
@@ -1168,7 +1182,7 @@ function drawSlice(sl,sc){
     if(Tp>0)ramp(0,0,0,Tp,[0,0,tw,Tp]);if(B>0)ramp(0,th,0,th-B,[0,th-B,tw,B]);
   }
   t.globalCompositeOperation='source-over';
-  cx.globalAlpha=Math.max(0,Math.min(1,col.op/100));aoWarp(c,quadPx(sl),sl.pin.some(v=>v));cx.globalAlpha=1;
+  cx.globalAlpha=Math.max(0,Math.min(1,col.op/100));aoWarp(c,quad(sl),sl.pin.some(v=>v));cx.globalAlpha=1;
 }
 function advDraw(L){
   if(!state.ao)return;
@@ -1209,6 +1223,7 @@ function renderProps(){
   if(s&&s.src==='crawl'&&s.text==null)s.text=state.text||'Live tonight';
   if(inspAudio&&auOf(inspAudio)){renderAudioProps(R);return}
   if(md){renderModelProps(md,R);return}
+  const pr=mapSel();if(pr){mapProps(pr,R);return}
   if(selSet().length>1){renderMulti(selSet(),R);return}
   if(!s){R.innerHTML=state.screens.length?'<p class="hint">Select a screen on the stage or in the list to edit it.</p>':'<p class="hint">The stage is empty. Start with a flat LED screen, or pick another kind under Add a screen.</p><button class="on" style="width:100%">Add your first screen</button>';
     if(!state.screens.length)R.querySelector('button').onclick=()=>document.querySelector('[data-add=flat]').click();return}
@@ -1504,6 +1519,19 @@ $('sc-add').onclick=()=>{
   state.scenarios.splice(state.scenarios.indexOf(a)+1,0,c);if(LV||playing){commit();cueScn(c.id)}else{T=0;applySnap(c)}renderAll();commit();
   startRename(c.id);
 };
+// a copy of a scenario with all its content, right after it. Its videos and sounds get players of their own, so a fade between the two shows both
+function dupScn(id){
+  const a=act(),from=state.scenarios.find(c=>c.id===id);if(!from||slkNo())return;a.snap=snap();
+  let k=1;while(state.scenarios.some(c=>c.id==='c'+k))k++;const c=JSON.parse(JSON.stringify(from)),names=new Set(state.scenarios.map(x=>x.name));
+  c.id='c'+k;delete c.tc; // (a timecode belongs to one scenario)
+  c.name=from.name+' copy';for(let n=2;names.has(c.name);n++)c.name=from.name+' copy '+n;
+  const E=new Map(),own=(x,make)=>{if(!x)return x;if(!E.has(x))E.set(x,make(x));return E.get(x)},vid=el=>el&&el.tagName==='VIDEO'&&el._file?own(el,e=>mediaEl(e._file)):el;
+  const snd=au=>au&&au.file?own(au,o=>{const n=makeAudio(o.file,!!o.video);if(o.video)n.video=vid(o.video);return n}):au;
+  copyMedia(from.id,c.id);if(showMedia.has(c.id))showMedia.set(c.id,vid(showMedia.get(c.id)));
+  for(const [k,au] of audioMap)if(k===c.id||k.startsWith(c.id+'~'))audioMap.set(k,snd(au));
+  for(const [k,m] of screenMedia)if(k.startsWith(c.id+':'))screenMedia.set(k,own(m,o=>({...o,el:vid(o.el),...o.au?{au:snd(o.au)}:{}})));
+  state.scenarios.splice(state.scenarios.indexOf(from)+1,0,c);if(LV||playing){commit();cueScn(c.id)}else{T=c.snap?.tin||0;applySnap(c)}renderAll();commit();startRename(c.id)}
+$('scn').addEventListener('contextmenu',e=>{const b=e.target.closest('[data-c]');if(!b)return;e.preventDefault();if(slkNo())return;const c=state.scenarios.find(x=>x.id===b.dataset.c);if(c)v3Pop(c.name,[['dup','Duplicate']],e.clientX+2,e.clientY+2,()=>dupScn(c.id))});
 let delTimer=0;
 $('sc-del').onclick=()=>{
   const b=$('sc-del');if(state.scenarios.length<2)return;
@@ -1573,7 +1601,7 @@ function msFrames(){const S=selSet(),L=S.length>1?S.filter(s=>s.id!==state.sel):
 /* ---------- Stage report ----------
    What a client or a rigging crew needs, as a PDF: pictures of the stage, every screen's size, pixels, place, weight and power, and the pixel maps. */
 function stageShot(){
-  const c=renderer.domElement,P=camera.position.clone(),Q=camera.quaternion.clone(),hid=[tc,box,...msB].map(o=>[o,o.visible]);if(!c.width||!c.height)return '';
+  const c=renderer.domElement,P=camera.position.clone(),Q=camera.quaternion.clone(),hid=[tc,box,mapG,...msB].map(o=>[o,o.visible]);if(!c.width||!c.height)return '';
   try{hid.forEach(([o])=>{o.visible=false});drawContent();const v=viewOf(new ASH.Vector3(...CAMS.wide));camera.position.copy(v.p);camera.lookAt(v.t);camera.updateMatrixWorld(true);renderer.render(scene,camera);return c.toDataURL('image/jpeg',.88)
   }finally{camera.position.copy(P);camera.quaternion.copy(Q);camera.updateMatrixWorld(true);hid.forEach(([o,v])=>{o.visible=v});dirty=true}}
 // a drawing to scale, on a grid in metres. h, v: the axes across and up the page; the numbers are those in the tables
@@ -1901,9 +1929,13 @@ function videoAudios(scn,pre){
   // one clip on several screens can share its sound: silent only when all are muted, and the first that isn't says how loud and where it plays
   return out.map(x=>{const g=out.filter(y=>y.au===x.au),f=g.find(y=>!y.muted)||g[0];return {...x,muted:f.muted,vol:f.muted?0:f.vol??1,ch:f.ch,pan:f.pan}});
 }
+// one mapping has one sound: one row, on the first of its screens, for all of them
+const auMates=o=>o.map?mapOf(o.map.id).map(([,l])=>l):[o];
+const auFirst=l=>!l.map||mapOf(l.map.id).find(([s,q])=>layerEntry(s,q)?.au)?.[1]===l;
 // volume, pan and channels of a video's sound, changed on one screen: the same on every screen that shares it
 function auSame(o){const L=state.screens.flatMap(s=>[[s,baseEntry(s)],...(s.layers||[]).map(l=>[l,layerEntry(s,l)])]),au=L.find(x=>x[0]===o)?.[1]?.au;
-  if(au)for(const [q,e] of L)if(q!==o&&e?.au===au)for(const k of ['ach','apan','avol'])if(k in o)q[k]=o[k];else delete q[k]}
+  if(au)for(const [q,e] of L)if(q!==o&&e?.au===au)for(const k of ['ach','apan','avol'])if(k in o)q[k]=o[k];else delete q[k];
+  for(const q of auMates(o))if(o.vmute)q.vmute=true;else delete q.vmute}
 function loadScreenMedia(s,file){
   if(!file||!s)return;if(slIs(file)){slLoad(s,null,file);return} // slides go on a layer of their own
   const key=mk2(s.id);mediaDrop(k=>k===key);
@@ -1951,9 +1983,9 @@ renderer.domElement.addEventListener('pointerup',e=>{
   if(!down)return;const d=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;
   if(d>4||tc.dragging||tc.axis)return;
   const r=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
-  ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([...meshes.values(),...models.map(m=>m.pivot)].filter(m=>m.visible),true)[0];
-  let o=hit&&hit.object;while(o&&!o.userData.id&&!o.userData.model)o=o.parent;
-  const id=o?(o.userData.id||o.userData.model):null,how=selHow(e)&&'add';
+  ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([...meshes.values(),...models.map(m=>m.pivot),mapG].filter(m=>m.visible),true)[0];
+  let o=hit&&hit.object;while(o&&!o.userData.id&&!o.userData.model&&!o.userData.map)o=o.parent;
+  const id=o?(o.userData.id||o.userData.model||o.userData.map):null,how=selHow(e)&&'add';
   if(how&&!id)return;select(id,how);
 });
 
@@ -2178,7 +2210,7 @@ async function saveShow(name){
     show.packed=man;
     try{toast('Packing '+files.length+' media file'+(files.length>1?'s':'')+'…');
       data=await zipMany([{name:'show.json',blob:new Blob([JSON.stringify(show,null,1)],{type:'application/json'})},...files.map((f,i)=>({name:man.files[i].path,blob:f}))],p=>{$('hud').textContent='Packing media… '+Math.round(p*100)+'%'});
-    }catch(e){toast(e.message==='too big'?'The media is over 4 GB, too large to pack into one file.':'The media couldn\'t be packed.');return}
+    }catch(e){toast('The media couldn\'t be packed.');return}
     name=name.replace(/\.json$/i,'')+'.zip';
   }
   const d=dlc||nativeDl()||await window.claude?.use?.('downloads').catch(()=>null);
@@ -2196,6 +2228,10 @@ function clearAllMedia(){
   [...models].forEach(m=>{modelGroup.remove(m.pivot);m.pivot.traverse(o=>o.geometry?.dispose())});models.length=0;
 }
 const guessType=n=>{const x=(n.split('.').pop()||'').toLowerCase();return ({mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg'})[x]||''};
+// one clip on several screens: its sound is read once, and they share it (a screen that was deleted meanwhile leaves it to the next)
+async function sndOnce(file,L){
+  for(const en of L){const o=L.find(x=>x.au);if(o)en.au=o.au;else{await audioFromVideo(file,en);if(!en.au&&[...screenMedia.values()].includes(en))return}}
+  syncVideos();renderTracks()}
 async function openShow(f){
   let st,ents=null;
   if(/\.zip$/i.test(f.name)||f.type.includes('zip')){ents=await readZip(f);const j=ents.get('show.json');if(!j)throw 0;st=JSON.parse(await j.text())}
@@ -2208,8 +2244,9 @@ async function openShow(f){
     const fo=(man.files||[]).map(x=>{const b=ents.get(x.path);return b?new File([b],x.name,{type:x.type||guessType(x.name)}):null});
     const vis=new Map(),aus=new Map();
     const el=i=>{if(!fo[i])return null;if(!vis.has(i))vis.set(i,mediaEl(fo[i]));return vis.get(i)};
-    for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
-    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;if(vaCut(st,k))continue;const same=[...screenMedia.values()].find(x=>x!==en&&x.el===e&&x.au);if(same)en.au=same.au;else audioFromVideo(fo[i],en)}}
+    const snd=new Map();for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
+    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;if(!vaCut(st,k))snd.set(i,[...snd.get(i)||[],en])}}
+    for(const [i,L] of snd)sndOnce(fo[i],L);
     for(const [c,i] of Object.entries(man.audio||{})){if(!fo[i])continue;if(!aus.has(i))aus.set(i,makeAudio(fo[i]));audioMap.set(c,aus.get(i));n++}
     for(const md of man.models||[]){const fl=fo[md.i];if(!fl)continue;try{const m=addModel(md.name+'.obj',await fl.text());m.file=fl;Object.assign(m,{unit:md.unit,scale:md.scale,x:md.x,y:md.y,z:md.z,rx:md.rx,ry:md.ry,rz:md.rz,vis:md.vis});applyModel(m);n++}catch(e){}}
   }
@@ -2232,6 +2269,7 @@ $('io-reset').onclick=()=>{load(sample());commit();io.close()};
    The show is saved there as <Name>.json, with its media copied into those folders, and saved again
    by itself a moment after every change. Opening a show from elsewhere makes its own project folder
    and gathers its media there. At start, Production reopens the last project. */
+var PRJ_IN=false; // a show from elsewhere is being opened: its media aren't in a project folder yet
 var PRJ=null,PRJAPI=null,PRJBUSY=Promise.resolve(),PRJ_MISS=[];
 const prjSub=f=>{if(f.__sub)return f.__sub;if(dkIs(f))return dkKind(f.name);if(mcOriginal(f))return 'original';const t=f.type||guessType(f.name||'');return /^audio\//.test(t)?'audio':/\.obj$/i.test(f.name||'')?'obj':'video'};
 const prjSafe=n=>(n||'file').replace(/[\\/:*?"<>|#]+/g,'_').replace(/^\.+/,'_');
@@ -2255,6 +2293,12 @@ function prjShow(){
   const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,showStamp(),{project:Object.assign({},man,{files:files.map((f,i)=>(Object.assign({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')},f.__orig?{orig:f.__orig}:null))).concat(gone.map(m=>m.x))})});
   return {files,rels,show,gone};
 }
+// media for the project folder. What has no place on disk (from a .zip) goes over in pieces: it can be larger than the memory
+async function prjGive(f,rel){
+  let src=window.stagewall.filePath(f);
+  if(!src){const C=window.stagewall.convert,N=32<<20,id=f.__in=f.__in||'p'+Date.now().toString(36)+(++MC.n); // (the same again when a save is tried again)
+    for(let o=0;o<Math.max(1,f.size);o+=N){src=await C.put(id,await f.slice(o,o+N).arrayBuffer(),o===0);if(f.size>N)$('hud').textContent=`Copying ${f.name}… ${Math.round(Math.min(1,(o+N)/f.size)*100)}%`}}
+  return {rel,src,size:f.size}}
 // save the project: the show file, plus copies of media that isn't in the project folder yet
 function prjSave(loud){
   if(!PRJ||!PRJAPI)return Promise.resolve(false);
@@ -2263,14 +2307,12 @@ function prjSave(loud){
     const {files,rels,show,gone}=prjShow(),media=[];let nw=0;
     for(let i=0;i<files.length;i++){const f=files[i];
       if(f.__rel&&f.__prj===PRJ.dir){media.push({rel:f.__rel,keep:true});continue}
-      const src=window.stagewall.filePath?window.stagewall.filePath(f):'';nw++;
-      media.push(src?{rel:rels[i],src,size:f.size}:{rel:rels[i],buf:await f.arrayBuffer(),size:f.size})}
-    if(nw&&loud!==false)toast(`Copying ${nw} media file${nw>1?'s':''} into the project folder…`);
+      if(!nw++&&loud!==false)toast('Copying media into the project folder…');media.push(await prjGive(f,rels[i]))}
     for(const m of gone)media.push({rel:m.path,keep:true});
     // the originals of converted videos, kept in original/
     const own=files.filter(f=>f.__origFile&&!f.__orig),of=own.map(f=>f.__origFile);
     for(let i=0;i<of.length;i++){const f=of[i];if(f.__rel&&f.__prj===PRJ.dir){own[i].__orig=f.__rel;media.push({rel:f.__rel,keep:true});continue}
-      const src=f.__path||window.stagewall.filePath(f),rel='original/'+prjSafe(f.name);media.push(src?{rel,src,size:f.size}:{rel,buf:await f.arrayBuffer(),size:f.size})}
+      media.push(await prjGive(f,'original/'+prjSafe(f.name)))}
     // presentations added before there was a project: the file itself comes along with its pages
     for(const f of files)if(f.__deck){media.push(f.__deck);delete f.__deck}
     const r=await PRJAPI.save({file:PRJ.file,json:JSON.stringify(show),media});
@@ -2336,12 +2378,12 @@ async function prjOpenFile(f){
     if(p&&/\.json$/i.test(f.name)){let st=null;try{st=JSON.parse(await f.text())}catch(e){}
       if(!st){const r=await PRJAPI.read(p);if(r&&r.good){await prjRescue(p,r);return}}
       if(st&&st.project&&Array.isArray(st.screens)){if(!await prjLeave())return;const r=await PRJAPI.read(p);if(r&&!r.error){const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing from the project folder`:''));return}}}
-    if(!await prjLeave())return;let n;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
+    if(!await prjLeave())return;let n;PRJ_IN=true;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
     const r=await PRJAPI.importAs(cleanName(f.name));if(!r||r.error)throw 0;
     PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;
     await prjSave(false);
     toast('Opened '+f.name+(n?' · media copied':'')+' · project folder Documents/StageWall/'+r.name);
-  }catch(e){toast(f.name+' is not a show file')}
+  }catch(e){toast(f.name+' is not a show file')}finally{PRJ_IN=false}
 }
 // New: ask for the project name
 function prjNewDialog(){
@@ -2996,7 +3038,7 @@ onmessage=async e=>{const m=e.data;
   try{const buf=await hold(m);F.delete(m.p+'|'+m.i);const u=new Uint8Array(buf),s=sec(u,0),out=[];
     if(s.type===0x0D){let o=s.hdr;const end=s.hdr+s.size;while(o<end){const t=sec(u,o);out.push(tex(u,o,m.W,m.H,m.R));o+=t.hdr+t.size}}else out.push(tex(u,0,m.W,m.H,m.R));
     postMessage({id:m.id,tex:out},out.flatMap(t=>t.parts.map(q=>q.data.buffer)))}catch(x){postMessage({id:m.id,err:String(x&&x.message||x)})}};`;
-var HAP={gl:null,cv:null,prog:{},ext:{},workers:[],wq:new Map(),wid:0,rr:0,players:new Set(),failed:false};
+var HAP={gl:null,cv:null,prog:{},ext:{},workers:[],wq:new Map(),wid:0,rr:0,players:new Set(),failed:false,off:0,had:false};
 function hapWorker(){
   if(!HAP.workers.length){const url=URL.createObjectURL(new Blob([HAPW],{type:'text/javascript'}));
     const n=Math.max(2,Math.min(8,(navigator.hardwareConcurrency||4)-2));
@@ -3010,7 +3052,8 @@ function hapDecode(m){return new Promise(res=>{const W=hapWorker(),id=++HAP.wid;
 // video loaded, and copying out of it cost every small video as much as that one, even while it wasn't playing.)
 // Four at most, as a page can't have many: then the one not used for longest changes its size
 HAP.G=[];
-function hapGL(){if(HAP.failed)return null;if(!HAP.G.length)hapMake();return HAP.G[0]?HAP.G[0].gl:null}
+// (no card right now, such as after it crashed: ask again every 3 seconds)
+function hapGL(){if(HAP.failed||performance.now()<HAP.off)return null;if(!HAP.G.length)hapMake();return HAP.G[0]?HAP.G[0].gl:null}
 function hapFor(w,h){
   if(!hapGL())return null;const now=performance.now(),L=HAP.G,fit=G=>{G.at=now;return G},size=G=>{G.cv.width=w;G.cv.height=h;return fit(G)};
   const same=L.find(G=>G.cv.width===w&&G.cv.height===h);if(same)return fit(same);
@@ -3023,7 +3066,7 @@ function hapMake(){
   const first=!HAP.G.length,G={prog:{},ext:{},fl:[],at:0};
   const cv=document.createElement('canvas');cv.width=16;cv.height=16;
   const opt={alpha:true,premultipliedAlpha:true,antialias:false,depth:false,preserveDrawingBuffer:false},gl=cv.getContext('webgl2',opt)||cv.getContext('webgl',opt);
-  if(!gl){if(first)HAP.failed=true;return null}
+  if(!gl||gl.isContextLost()){if(first)HAP.off=performance.now()+3000;return null}
   G.ext.s3tc=gl.getExtension('WEBGL_compressed_texture_s3tc');G.ext.rgtc=gl.getExtension('EXT_texture_compression_rgtc');G.ext.bptc=gl.getExtension('EXT_texture_compression_bptc');
   if(!G.ext.s3tc){if(first)HAP.failed=true;return null}
   const vs=`attribute vec2 p;varying vec2 uv;uniform vec2 sc;void main(){uv=vec2((p.x*.5+.5)*sc.x,(.5-p.y*.5)*sc.y);gl_Position=vec4(p,0.,1.);}`;
@@ -3051,8 +3094,29 @@ function hapBusy(){
 const hapKind=t=>t.fmt===0xF?'ycocg':t.fmt===0xB?'rgb':t.fmt===0x1?'alpha':'rgba';
 function hapUp(G,t,unit,fmt,q){const gl=G.gl,f=HAPFMT[fmt];if(!f)throw new Error('HAP texture format '+fmt+' isn\'t supported');const ex=G.ext[f[0]];if(!ex)throw new Error('This computer\'s graphics can\'t show this kind of HAP');
   gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.compressedTexImage2D(gl.TEXTURE_2D,0,ex[f[1]],q.w,q.h,0,q.data)}
+// without WebGL: the same pictures, unpacked here. Too slow for the full size? Then half or a quarter of it
+const hapOwn=f=>[0xB,0xE,0xF,0x1].includes(f),hapCan=f=>hapGL()||HAP.had?!!HAPFMT[f]:hapOwn(f);
+function hapPlain(P,texs){
+  const t0=performance.now(),main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main),st=P.step||1,W=Math.ceil(P.w/st),H=Math.ceil(P.h/st),c=HAP.pcv||(HAP.pcv=document.createElement('canvas')),g=c.getContext('2d');
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H}const im=g.createImageData(W,H),D=im.data,col=new Uint8Array(16),A=new Uint8Array(8),off=st>>1;
+  const each=(q,size,f)=>{for(let by=0,o=0;by<q.h;by+=4)for(let bx=0;bx<q.w;bx+=4,o+=size)f(q.data,o,q.x+bx,q.y+by)},
+    put=(x,y,f)=>{for(let j=off;j<4;j+=st)for(let i=off;i<4;i+=st){const X=(x+i-off)/st,Y=(y+j-off)/st;if(X<W&&Y<H)f((Y*W+X)*4,j*4+i)}},
+    alpha=(d,o,x,y,k)=>{const a=d[o],b=d[o+1];A[0]=a;A[1]=b;if(a>b)for(let i=1;i<7;i++)A[i+1]=((7-i)*a+i*b)/7;else{for(let i=1;i<5;i++)A[i+1]=((5-i)*a+i*b)/5;A[6]=0;A[7]=255}
+      const lo=d[o+2]|d[o+3]<<8|d[o+4]<<16,hi=d[o+5]|d[o+6]<<8|d[o+7]<<16;put(x,y,(p,i)=>{const v=A[(i<8?lo>>i*3:hi>>(i-8)*3)&7];if(k===4)D[p]=D[p+1]=D[p+2]=v,D[p+3]=255;else D[p+k]=v})},
+    color=(d,o,x,y,one,ycc)=>{const a=d[o]|d[o+1]<<8,b=d[o+2]|d[o+3]<<8;for(const [v,k] of [[a,0],[b,4]]){const r=v>>11,e=v>>5&63,l=v&31;col[k]=r<<3|r>>2;col[k+1]=e<<2|e>>4;col[k+2]=l<<3|l>>2}
+      const four=!one||a>b;for(let k=0;k<3;k++){const u=col[k],v=col[4+k];col[8+k]=four?(2*u+v)/3:(u+v)/2;col[12+k]=four?(u+2*v)/3:0}
+      const B=d[o+4]|d[o+5]<<8|d[o+6]<<16|d[o+7]<<24;put(x,y,(p,i)=>{const k=(B>>>i*2&3)*4;if(ycc){const Y=D[p+3],s=col[k+2]/8+1,co=(col[k]-128)/s,cg=(col[k+1]-128)/s;D[p]=Y+co-cg;D[p+1]=Y+cg;D[p+2]=Y-co-cg;D[p+3]=255}else{D[p]=col[k];D[p+1]=col[k+1];D[p+2]=col[k+2];if(one)D[p+3]=255}})};
+  // a quarter of the size, plain HAP: one dot of each block, in one go (JavaScript is slow in Lockdown Mode)
+  if(st===4&&main.fmt===0xB){const px=new Uint32Array(D.buffer);for(const {data:d,w,h,x,y} of main.parts)for(let by=0,o=0;by<h;by+=4){let t=((y+by)/4)*W+x/4;const end=y+by<P.h?t+Math.min(w/4,W-x/4):t;for(let bx=0;bx<w;bx+=4,o+=8,t++){if(t>=end)continue;
+    const a=d[o]|d[o+1]<<8,b=d[o+2]|d[o+3]<<8,i=d[o+6]>>4&3,k=i<2?i*3:a>b?i-1:i===2?1.5:-1;if(k<0){px[t]=0xff000000;continue}const j=3-k;
+    px[t]=0xff000000|((a&31)*j+(b&31)*k)*2.742<<16|((a>>5&63)*j+(b>>5&63)*k)*1.349<<8|((a>>11)*j+(b>>11)*k)*2.742}}}
+  else for(const q of main.parts)if(main.fmt===0xB)each(q,8,(d,o,x,y)=>color(d,o,x,y,true));else if(main.fmt===0x1)each(q,8,(d,o,x,y)=>alpha(d,o,x,y,4));else each(q,16,(d,o,x,y)=>{alpha(d,o,x,y,3);color(d,o+8,x,y,false,main.fmt===0xF)});
+  if(al)for(const q of al.parts)each(q,8,(d,o,x,y)=>alpha(d,o,x,y,3));
+  g.putImageData(im,0,0);P.g.clearRect(0,0,P.w,P.h);P.g.drawImage(c,0,0,W,H,0,0,W*st,H*st);const t=performance.now()-t0;if(t>24&&st<4)P.step=st*2;else if(t<4&&st>1)P.step=st/2;
+}
 // draw one decoded frame into the player's own canvas
 function hapShow(P,texs){
+  if(!hapGL()){if(texs.every(t=>hapOwn(t.fmt)))hapPlain(P,texs);return} // (HAP R waits for the card, with its last picture)
   const G=hapFor(P.w,P.h),gl=G&&G.gl;if(!gl)throw new Error('This computer\'s graphics can\'t show HAP textures');
   gl.clearColor(0,0,0,0);gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,G.cv.width,G.cv.height);gl.clear(gl.COLOR_BUFFER_BIT);
   const main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main),k=hapKind(main),p=G.prog[k];gl.useProgram(p);
@@ -3170,7 +3234,7 @@ class HapPlayer{
     let best=-1,bd=1e9;for(const k of this.cache.keys()){const d=back(k);if(d<n/2&&d<bd){bd=d;best=k}}
     if(best>=0&&(best!==this.shown||this.redo)&&(this.redo||this.shown<0||back(this.shown)>=n/2||back(best)<back(this.shown)||this.seekingFlag||!this.playing)&&
       (!hapBusy()||this.shown<0||this.seekingFlag&&performance.now()-this.seekAt>300)){ // a video's first frame isn't kept waiting by the ones that play
-      this.tex=this.cache.get(best);this.stale=true;this.no++;this.redo=false;if(!hapGL()||!HAPFMT[this.tex[0].fmt]){this.fail(new Error('This computer\'s graphics can\'t show HAP textures'));return}
+      this.tex=this.cache.get(best);this.stale=true;this.no++;this.redo=false;if(!this.tex.every(t=>hapCan(t.fmt))){this.fail(new Error('This computer\'s graphics can\'t show HAP textures'));return}
       if(this.playing&&this.shown>=0){const gap=(best-this.shown+n)%n;if(gap>1&&gap<n/2)this.dropped+=gap-1}
       this.shown=best;this.total++;
       if(this.ready<4){this.ready=4;this.v.dispatchEvent(new Event('loadeddata'));this.v.dispatchEvent(new Event('canplay'))}
@@ -3191,7 +3255,6 @@ function hapMaybe(v,src,name,type){
     let P0=null,info=null;
     for(let k=0;k<10;k++){try{P0=hapReader(src);info=await hapParse(P0);if(info)break}catch(e){}await new Promise(r=>setTimeout(r,1000))}
     if(!info||!/^Hap/.test(info.codec||''))return;
-    if(!hapGL()){if(typeof toast==='function')toast((name||'This video')+' is HAP, but this computer\'s graphics can\'t show HAP.');return}
     try{v.removeAttribute('src');HTMLMediaElement.prototype.load.call(v)}catch(e){}
     const P=new HapPlayer(v,src,name);P.rd=P0;await P.open(info);
     if(typeof syncVideos==='function')syncVideos(); // plays it if it's on a playing screen
@@ -3203,7 +3266,7 @@ function hapRelease(el){if(el&&el._hap){const P=el._hap;P.dead=true;HAP.players.
 /* ---------- Media formats ----------
    StageWall Production plays HAP video (HAP, or HAP Alpha with transparency), WAV audio and PNG pictures. Any other file that is added, or that an
    opened show still has, is converted in the background (chromium/convert.js) and swapped in where it was used.
-   Until then Production previews the original; display computers only get the converted file. A video's original
+   Until then Production shows the original only if it is a picture; display computers only get the converted file. A video's original
    is kept in the project's original/ folder, for Export for StageWall Previz (browsers can't play HAP). */
 const MCX={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',mkv:'video/x-matroska',avi:'video/x-msvideo',mxf:'video/mxf',mpg:'video/mpeg',mpeg:'video/mpeg',m2v:'video/mpeg',vob:'video/mpeg',mts:'video/mp2t',m2ts:'video/mp2t',ts:'video/mp2t',wmv:'video/x-ms-wmv',flv:'video/x-flv',ogv:'video/ogg','3gp':'video/3gpp',dv:'video/x-dv',y4m:'video/x-y4m',
   mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',flac:'audio/flac',aif:'audio/aiff',aiff:'audio/aiff',wma:'audio/x-ms-wma',ac3:'audio/ac3',mp2:'audio/mpeg',dts:'audio/vnd.dts',thd:'audio/x-thd',mlp:'audio/x-mlp',spx:'audio/ogg',wv:'audio/x-wavpack',tta:'audio/x-tta',caf:'audio/x-caf',w64:'audio/x-w64',au:'audio/basic',
@@ -3217,8 +3280,8 @@ const mcOn=()=>!NETP&&!!(window.stagewall&&window.stagewall.convert);
 const mcOf=f=>MC.st.get(f);
 // a file whose place in the project is original/ (it is being, or has to be, converted)
 const mcOriginal=f=>{if(!mcOn())return false;const s=mcOf(f);return s?/wait|conv|bad/.test(s.s):!/^(png|wav|mov|obj)$/.test(mcExt(f))};
-// display computers don't get a new file before it is converted (a show that was opened with it keeps it meanwhile)
-const mcHeld=f=>{if(!mcOn()||mcKind(f)==='model'||f.__opened)return false;const s=mcOf(f);return !s||s.s!=='ok'};
+// display computers don't get a file before it is converted (they can show a picture of a show that was opened with it meanwhile)
+const mcHeld=f=>{if(!mcOn()||mcKind(f)==='model'||f.__opened&&mcKind(f)==='image')return false;const s=mcOf(f);return !s||s.s!=='ok'};
 function mcSend(c){ // what collectMedia() found, without the files that are held back
   if(!c.files.some(mcHeld))return c;
   const ix=new Map(),files=[];c.files.forEach((f,i)=>{if(!mcHeld(f)){ix.set(i,files.length);files.push(f)}});
@@ -3239,12 +3302,12 @@ function mcScan(){
 }
 setInterval(()=>{try{mcScan()}catch(e){}},700);
 const mcFmt=k=>k==='audio'?'WAV':k==='picture'?'PNG':'HAP';
-// pictures, sounds and short clips don't wait for a long video: they go by a second lane beside it
+// pictures, sounds and short clips don't wait for a long video: they go by a second lane beside it. A sound goes first: it takes seconds, and the displays wait for it
 const mcSmall=f=>(mcOf(f)||{}).kind!=='video'||!ME.on&&f.size<4e7;
 async function mcNext(){
   if(!MC.q.length||MC.run&&(MC.side||!MC.q.some(mcSmall)))return;const lane=MC.run?'side':'run';
   if(netHolding()){clearTimeout(MC.later);MC.later=setTimeout(mcNext,1000);return} // lining up with display computers that are already playing comes first
-  const [f]=MC.q.splice(lane==='side'?MC.q.findIndex(mcSmall):0,1),st=mcOf(f),id='c'+Date.now().toString(36)+(++MC.n),J=MC[lane]={f,id,t0:Date.now()};st.s='conv';mcBar();if(lane==='run')mcNext();
+  const a=MC.q.findIndex(f=>mcOf(f).kind==='audio'),[f]=MC.q.splice(a>=0?a:lane==='side'?MC.q.findIndex(mcSmall):0,1),st=mcOf(f),id='c'+Date.now().toString(36)+(++MC.n),J=MC[lane]={f,id,t0:Date.now()};st.s='conv';mcBar();if(lane==='run')mcNext();
   let r=null;
   try{r=await mcConvert(f,st,id);if(r&&r.ok&&!J.stop)await mcSwap(f,mcFile(r,f,st))}catch(e){r={error:String(e&&e.message||e)}}
   if(r&&r.ok&&!J.stop){st.s='ok';MC.done++;if(st.kind==='video'){MC.took[0]+=Date.now()-J.t0;MC.took[1]+=f.size||0}}
@@ -3380,7 +3443,8 @@ function mcBar(p){
 setTimeout(()=>{if(mcOn()){window.stagewall.convert.onProgress(m=>{if(MC.run&&MC.run.id===m.id)mcBar(m.p)});$('au-file').accept=MCA+','+MCV.replace('image/*,','').split(',').filter(x=>x==='video/*'||(MCX[x.slice(1)]||'').startsWith('video')).join()}},0);
 
 /* ---------- Media straight onto a screen in the 3D view ----------
-   Double-click a screen for a small menu that loads media on it; drag a file onto a screen to load it there. */
+   Double-click a screen for a small menu that loads media on it; drag a file onto a screen to load it there.
+   Double-click beside the screens for the Mapping menu. */
 // the LED screen under the pointer (3D objects in front don't get in the way)
 function screenAt(e){
   const r=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,camera);
@@ -3397,23 +3461,307 @@ function pickMedia(done){const i=document.createElement('input');i.type='file';i
 let v3m=null;
 function v3Close(){if(v3m){v3m.remove();v3m=null}}
 function v3Menu(s,x,y){
-  v3Close();const has=s.src==='media'&&baseEntry(s),m=v3m=document.createElement('div');m.id='v3-menu';m.setAttribute('role','menu');m.setAttribute('aria-label',s.name);
-  m.style.cssText='position:fixed;z-index:70;min-width:200px;padding:6px;border-radius:10px;background:#171c27;border:1px solid #2f3850;box-shadow:0 10px 32px rgba(0,0,0,.5);font:13px Inter,sans-serif;color:#e8ecf5';
-  const B='display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:8px 10px;color:inherit;font:inherit';
-  m.innerHTML=`<div style="padding:4px 10px 6px;color:#97a1b8;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px">${esc(s.name)}${has?' · '+esc(has.name):''}</div>
-    <button role="menuitem" data-a="load" style="${B}">${has?'Replace media…':'Load media…'}</button><button role="menuitem" data-a="layer" style="${B}">Add media as a layer…</button>`;
-  document.body.appendChild(m);const r=m.getBoundingClientRect();m.style.left=Math.max(6,Math.min(x,innerWidth-r.width-6))+'px';m.style.top=Math.max(6,Math.min(y,innerHeight-r.height-6))+'px';
-  m.querySelectorAll('button').forEach(b=>{b.onmouseenter=b.onfocus=()=>b.style.background='#26304a';b.onmouseleave=b.onblur=()=>b.style.background='none'});
-  m.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;v3Close();
+  const has=s.src==='media'&&baseEntry(s);
+  v3Pop(s.name+(has?' · '+has.name:''),[['load',has?'Replace media…':'Load media…'],['layer','Add media as a layer…']],x,y,a=>
     pickMedia(f=>{const t=state.screens.find(q=>q.id===s.id);if(!t)return;
       if(a==='load'){v3Drop(t,f);return}
       if(slIs(f)){select(t.id);slLoad(t,null,f);return}
       const k=mcKind(f);if(k!=='video'&&k!=='image'){toast(`${f.name} isn't a video, a picture, a PDF, or a PowerPoint or Keynote file.`);return}
-      select(t.id);addLayer(t);loadLayerMedia(t,t.layers[t.layers.length-1],f);toast(f.name+' → '+t.name+', new layer')})};
+      select(t.id);addLayer(t);loadLayerMedia(t,t.layers[t.layers.length-1],f);toast(f.name+' → '+t.name+', new layer')}))}
+// a small menu at the pointer: I = [[action, text, note]], or [null, heading]
+function v3Pop(title,I,x,y,done){
+  v3Close();const m=v3m=document.createElement('div');m.id='v3-menu';m.setAttribute('role','menu');m.setAttribute('aria-label',title);
+  m.style.cssText='position:fixed;z-index:70;min-width:200px;max-width:320px;max-height:calc(100vh - 12px);overflow:auto;padding:6px;border-radius:10px;background:#171c27;border:1px solid #2f3850;box-shadow:0 10px 32px rgba(0,0,0,.5);font:13px Inter,sans-serif;color:#e8ecf5';
+  const B='display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:8px 10px;color:inherit;font:inherit',H=h=>`<div style="padding:4px 10px 6px;color:#97a1b8;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px">${esc(h)}</div>`;
+  m.innerHTML=H(title)+I.map(([a,h,n])=>a===null?'<div style="height:1px;margin:6px 4px;background:#2f3850"></div>'+H(h):`<button role="menuitem" data-a="${esc(a)}" style="${B}">${esc(h)}${n?`<span style="display:block;margin-top:2px;color:#97a1b8;font-size:12px">${esc(n)}</span>`:''}</button>`).join('');
+  document.body.appendChild(m);const r=m.getBoundingClientRect();m.style.left=Math.max(6,Math.min(x,innerWidth-r.width-6))+'px';m.style.top=Math.max(6,Math.min(y,innerHeight-r.height-6))+'px';
+  m.querySelectorAll('button').forEach(b=>{b.onmouseenter=b.onfocus=()=>b.style.background='#26304a';b.onmouseleave=b.onblur=()=>b.style.background='none'});
+  m.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;v3Close();done(a)};
   m.onkeydown=e=>{const L=[...m.querySelectorAll('button')],i=L.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();L[(i+(e.key==='ArrowDown'?1:L.length-1))%L.length].focus()}if(e.key==='Escape'){e.stopPropagation();v3Close()}};
   m.querySelector('button').focus({preventScroll:true})}
-renderer.domElement.addEventListener('dblclick',e=>{if(NETP||tc.dragging||tc.axis&&!screenAt(e))return;const s=screenAt(e);if(!s)return;e.preventDefault();select(s.id);v3Menu(s,e.clientX+4,e.clientY+4)});
+renderer.domElement.addEventListener('dblclick',e=>{if(NETP||tc.dragging||tc.axis&&!screenAt(e))return;const s=screenAt(e);e.preventDefault();if(!s){mapMenu(e.clientX+4,e.clientY+4);return}select(s.id);v3Menu(s,e.clientX+4,e.clientY+4)});
 addEventListener('pointerdown',e=>{if(v3m&&!v3m.contains(e.target))v3Close()},true);addEventListener('blur',v3Close);addEventListener('wheel',v3Close,{passive:true});
+
+/* ---------- Mapping: one clip on several screens (StageWall Production) ----------
+   A mapping is a media layer on each of its screens: the layers have the same l.map = {id, type, w, h} and share one clip, so the
+   timeline, the outputs, display computers, Undo and scenarios treat them as any layer. type 'direct': each screen shows the whole clip.
+   type 'feed': l.fr = [{ix,iy,iw,ih, x,y,w,h, r,fh,fv,lk}], pairs of rectangles. What is in ix… on the canvas (w x h, the size of the
+   clip) shows in x… on the screen, in its pixels; r quarter turns, fh / fv flipped, lk linked: a new size on one side changes the other, in the same proportion. The last one is on top. */
+const mapOf=id=>state.screens.flatMap(s=>(s.layers||[]).filter(l=>l.map&&l.map.id===id).map(l=>[s,l]));
+const mapEl=([s,l])=>screenMedia.get(lkey(s,l))?.el;
+const mapTypes={direct:['Direct','Each screen shows the whole clip'],feed:['Feed','Cut one clip into parts and place them on the screens'],parallel:['Parallel','Send one clip straight onto the stage, across gaps and angles']};
+function mapList(){const M=new Map();for(const s of state.screens)for(const l of s.layers||[])if(l.map&&mapTypes[l.map.type]&&!M.has(l.map.id))M.set(l.map.id,l);return [...M.values()]}
+function mapFeed(s,l,b){
+  const m=l.map,el=mapEl([s,l]),kx=b.w/resW(s),ky=b.h/resH(s);if(!el||!(m.w>0&&m.h>0))return;
+  for(const q of l.fr||[]){if(!(q.iw>0&&q.ih>0&&q.w>0&&q.h>0))continue;const X=b.x+q.x*kx,Y=b.y+q.y*ky,W=q.w*kx,H=q.h*ky,odd=q.r%2;
+    cx.save();cx.beginPath();cx.rect(X,Y,W,H);cx.clip();cx.translate(X+W/2,Y+H/2);if(q.r)cx.rotate(q.r*Math.PI/2);
+    cx.scale((odd?H:W)/q.iw*(q.fh?-1:1),(odd?W:H)/q.ih*(q.fv?-1:1));cx.translate(-q.ix-q.iw/2,-q.iy-q.ih/2);FX.media(0,0,m.w,m.h,T,el,l.fit);cx.restore()}}
+/* A mapped layer as videos in places of the composition, for the straight way to the outputs; null when it has to be drawn the usual way.
+   shortcut: turned and flipped rectangles go the usual way, teach dxDraw to turn a picture when shows with many of them drop frames */
+function mapDx(s,l,b){
+  const m=l.map;if(!m||!mapTypes[m.type]||l.src!=='media'||l.pages||l.box||l.kf||l.crop||l.mask||l.rot||l.blend||l.op!=null||l.fi||l.fo||lyMatte(s,l))return null;
+  const el=mapEl([s,l]);if(!el)return [];const P=dxP(el);if(!P||!P.tex||!P.tex.every(t=>t.fmt===0xB||t.fmt===0xF))return null; // (only clips without transparency)
+  if(m.type==='direct'){const at=dxFit(P,b,l.fit||'contain'),clip=dxHit(at,b);return clip?[{P,at,clip}]:[]}
+  if(!(m.w>0&&m.h>0))return [];const f=dxFit(P,{x:0,y:0,w:m.w,h:m.h},l.fit||'contain'),kx=b.w/resW(s),ky=b.h/resH(s),R=[];
+  if(m.type==='parallel'){ // straight on, or turned only left and right: the picture stays upright on the screen
+    for(const {m:[a,c,d,e,X,Y],clip:z} of mapStrips(s,l,b)){if(!(a>0&&e>0)||Math.abs(c)*m.w>.3||Math.abs(d)*m.h>.3)return null;
+      const at={x:a*f.x+X,y:e*f.y+Y,w:a*f.w,h:e*f.h};let clip=dxHit(z,at);clip=clip&&dxHit(clip,{x:X,y:Y,w:a*m.w,h:e*m.h});if(clip)R.push({P,at,clip})}
+    return R}
+  for(const q of l.fr||[]){if(!(q.iw>0&&q.ih>0&&q.w>0&&q.h>0))continue;if(q.r||q.fh||q.fv)return null;const X=b.x+q.x*kx,Y=b.y+q.y*ky,W=q.w*kx,H=q.h*ky,x=W/q.iw,y=H/q.ih;
+    const at={x:X+(f.x-q.ix)*x,y:Y+(f.y-q.iy)*y,w:f.w*x,h:f.h*y};let clip=dxHit({x:X,y:Y,w:W,h:H},b);clip=clip&&dxHit(clip,at);if(clip)R.push({P,at,clip})}
+  return R}
+// does anything of h still show when the clips of M lie on it?
+function mapLeft(h,M){let L=[h];for(const {clip:c} of M)L=L.flatMap(a=>{const o=dxHit(a,c);if(!o)return [a];const r=a.x+a.w,b=a.y+a.h,x=o.x+o.w,y=o.y+o.h;
+    return [{x:a.x,y:a.y,w:a.w,h:o.y-a.y},{x:a.x,y,w:a.w,h:b-y},{x:a.x,y:o.y,w:o.x-a.x,h:o.h},{x,y:o.y,w:r-x,h:o.h}].filter(z=>z.w>.01&&z.h>.01)});return L.length>0}
+// first places for a Feed: the screens side by side on the clip, from left to right as on the stage, pixel for pixel where they fit
+function mapLay(L,m){
+  const B=aoCompLayout().boxes,X=s=>B.get(s.id)?.x||0;let x=0,y=0,row=0;
+  for(const [s,l] of mapOf(m.id))for(const q of l.fr||[]){x=Math.max(x,q.ix+q.iw)}
+  for(const [s,l] of [...L].sort((a,b)=>X(a[0])-X(b[0]))){
+    const W=resW(s),H=resH(s),k=Math.min(1,m.w/W,m.h/H),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
+    if(x+w>m.w){if(y+row+h<=m.h&&row){x=0;y+=row;row=0}else x=m.w-w}
+    l.fr=[{ix:x,iy:y,iw:w,ih:h,x:0,y:0,w:W,h:H,r:0,fh:false,fv:false,lk:true}];x+=w;row=Math.max(row,h)}}
+// a Feed gets its canvas and first rectangles when the clip's size is known (a clip that is converted first takes longer).
+// Another clip of another size: the canvas becomes that size, and the rectangles on it keep their proportions
+function mapReady(id){
+  const L=mapOf(id);if(!L.length)return false;const el=mapEl(L[0]),w=el&&(el.videoWidth||el.naturalWidth),h=el&&(el.videoHeight||el.naturalHeight),m=L[0][1].map;
+  if(!w||!h){if(!m.w)return false}else if(!m.w)for(const [,l] of L)l.map={...l.map,w,h};
+  else if(m.w!==w||m.h!==h){const x=w/m.w,y=h/m.h;for(const [,l] of L){l.map={...l.map,w,h};if(l.fr)l.fr=l.fr.map(q=>({...q,ix:q.ix*x,iy:q.iy*y,iw:q.iw*x,ih:q.ih*y}))}lyDirty();mapShow();mapFill();FM.key='';commit(true)}
+  if(m.nw&&w&&h){for(const [,l] of L){l.map={...l.map};delete l.map.nw}commit(true)}
+  if(m.type==='parallel'){if(!m.pw){mapPut(id,{prx:L.every(([s])=>aoIsFlat(s))?(L[0][0].rx>0?90:-90):0,pry:0,prz:0,pw:1});mapAim(id);commit(true)}return true}
+  const N=L.filter(([,l])=>!l.fr);if(N.length){mapLay(N,L[0][1].map);lyDirty();commit(true)}return true}
+// whatever still waits for its clip's size gets it, also after another scenario or a restart came between (nw: another clip, its size isn't known yet)
+setInterval(()=>{if(NETP||!state)return;for(const {map:m} of mapList())if(m.type!=='direct'&&(m.nw||!m.w||(m.type==='feed'?mapOf(m.id).some(([,l])=>!l.fr):!m.pw))){const el=mapEl(mapOf(m.id)[0]);if(el&&(el.videoWidth||el.naturalWidth))mapReady(m.id)}},250);
+function mapWait(id){ // and its editor opens then
+  const t0=Date.now();let said=false;const t=setInterval(()=>{if(!mapOf(id).length){clearInterval(t);return}if(mapReady(id)){clearInterval(t);mapEdit(id);return}
+    if(!said&&Date.now()-t0>3000){said=true;toast('The mapping opens when the clip is ready.')}},200)}
+const mapEdit=id=>{if(mapOf(id)[0]?.[1].map.type==='feed')fmOpen(id);else select(id)};
+function mapAdd(s,l,e){s.layers=Array.isArray(s.layers)?s.layers:[];let n=1;while(s.layers.some(x=>x.id==='L'+n))n++;l.id='L'+n;s.layers.push(l);screenMedia.set(lkey(s,l),e);return l}
+function mapDone(){if(FM.win&&FM.id)mapReady(FM.id);syncVideos();lyDirty();renderProps();renderTracks();commit()}
+// the name it gets by itself; typed names are kept when the clip is replaced
+const mapName=(type,file)=>mapTypes[type][0]+' · '+String(file).replace(/\.[^.]+$/,'').slice(0,40);
+function mapMake(type,file,ids,name){
+  const id=aid('m'),e={el:mediaEl(file),name:file.name};
+  for(const s of state.screens)if(ids.includes(s.id))mapAdd(s,{src:'media',fit:'cover',name:name||mapName(type,file.name),map:{id,type}},e);
+  mapDone();audioFromVideo(file,e);if(type!=='direct')mapWait(id);return id}
+// which screens it is on
+function mapScreens(id,ids){
+  const L=mapOf(id);if(!L.length)return;const [s0,l0]=L[0],e=screenMedia.get(lkey(s0,l0));
+  for(const s of state.screens)if(ids.includes(s.id)&&!L.some(([q])=>q===s)){const l=JSON.parse(JSON.stringify(l0));delete l.fr;mapAdd(s,l,e)}
+  for(const [s,l] of L)if(!ids.includes(s.id))lyDelete(s,l);
+  if(l0.map.type!=='direct')mapReady(id);mapDone();mapShow()}
+function mapClip(id,file){
+  const e={el:mediaEl(file),name:file.name},L=mapOf(id);for(const [s,l] of L){const was=screenMedia.get(lkey(s,l))?.name||'';dropLayerMedia(s,l);if(!l.name||l.name===mapName(l.map.type,was))l.name=mapName(l.map.type,file.name);if(l.map.type!=='direct')l.map={...l.map,nw:true};screenMedia.set(lkey(s,l),e)}
+  mapDone();audioFromVideo(file,e)}
+function mapPick(done){pickMedia(f=>{const k=mcKind(f);if(slIs(f)||k!=='video'&&k!=='image'){toast(`${f.name} can't be mapped: choose a video or a picture.`);return}done(f)})}
+// what was selected before the first click of a double-click beside the screens took it away
+const MAPSEL={at:0,ids:[]};
+renderer.domElement.addEventListener('pointerdown',()=>{const n=performance.now();if(n-MAPSEL.at>600)MAPSEL.ids=selSet().map(s=>s.id);MAPSEL.at=n},true);
+function mapMenu(x,y,ids=MAPSEL.ids){
+  if(slkNo())return;if(!state.screens.length){toast('Add a screen first.');return}
+  const L=mapList();v3Pop('New mapping',[...Object.entries(mapTypes).map(([k,[t,n]])=>['+'+k,t,n]),...L.length?[[null,'Mappings in this scenario'],...L.map(l=>[l.map.id,l.name||mapTypes[l.map.type][0],mapTypes[l.map.type][0]+': '+mapOf(l.map.id).map(([s])=>s.name).join(', ')])]:[]],x,y,a=>{
+    if(a[0]==='+')mapPick(f=>mapDlg({type:a.slice(1),file:f,ids}));else mapDlg({id:a})})}
+// which screens, and for a mapping that exists also its clip and its rectangles
+function mapDlg({type,file,ids,id}){
+  const L=id?mapOf(id):[];if(id&&!L.length)return;if(id){type=L[0][1].map.type;ids=L.map(([s])=>s.id)}
+  document.getElementById('mapd')?.remove();const d=document.createElement('dialog');d.id='mapd';
+  d.innerHTML=`<form method="dialog"><h2>${mapTypes[type][0]} mapping</h2><p class="hint" style="margin:0 0 10px;overflow-wrap:anywhere">${esc(file?file.name:screenMedia.get(lkey(...L[0]))?.name||'No clip')}</p>
+  <label for="mapd-n" class="hint" style="display:block;margin:0 0 6px">Name</label><input id="mapd-n" type="text" maxlength="60" autocomplete="off" value="${esc(id?L[0][1].name||'':mapName(type,file.name))}" style="width:100%;margin:0 0 12px;background:#0f1218;border:1px solid var(--ln);border-radius:6px;min-height:40px;padding:0 10px;font-size:16px">
+  <div style="max-height:min(320px,45vh);overflow:auto;border:1px solid var(--ln);border-radius:8px;padding:6px 12px">${state.screens.map(s=>`<label class="chk" style="display:flex;gap:8px;min-height:32px;align-items:center"><input type="checkbox" value="${esc(s.id)}"${ids.includes(s.id)?' checked':''}>${esc(s.name)} <span class="hint">${resW(s)}×${resH(s)}</span></label>`).join('')}</div>
+  <div class="hint" role="alert" id="mapd-msg" style="min-height:20px;margin-top:8px;font-size:13px"></div>
+  <div class="row"><button type="submit" class="on">${id?'Save':'Create'}</button>${id?`${type==='direct'?'':`<button type="button" data-a="edit">${type==='feed'?'Edit rectangles…':'Move the frame'}</button>`}<button type="button" data-a="clip">Replace clip…</button><button type="button" data-a="del" class="danger">Remove</button>`:'<button type="button" data-a="all">Select all</button>'}<button type="button" data-a="x">Cancel</button></div></form>`;
+  document.body.appendChild(d);const close=()=>{d.close();d.remove()},on=()=>[...d.querySelectorAll('input:checked')].map(i=>i.value);d.addEventListener('close',()=>d.remove());
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();const S=on();if(!S.length){d.querySelector('#mapd-msg').textContent='Tick at least one screen.';return}const name=d.querySelector('#mapd-n').value.trim();close();if(!id){mapMake(type,file,S,name);return}for(const [,l] of mapOf(id))l.name=name||mapName(type,screenMedia.get(lkey(...mapOf(id)[0]))?.name||'');mapScreens(id,S);FM.key=''};
+  d.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;if(a==='all'){d.querySelectorAll('input').forEach(i=>i.checked=true);return}close();
+    if(a==='edit')mapReady(id)?mapEdit(id):mapWait(id);else if(a==='clip')mapPick(f=>mapClip(id,f));else if(a==='del'){for(const [s,l] of mapOf(id))lyDelete(s,l);mapDone();if(state.sel===id)select(null);toast('Mapping removed. Undo brings it back.')}};
+  d.showModal();d.querySelector('#mapd-n').select()}
+
+/* ---------- Parallel: one clip sent straight onto the stage ----------
+   l.map also has the frame the clip is sent from: px,py,pz its middle and prx,pry,prz its rotation (as a screen's), pw its width in metres, ph its
+   height (without it the height follows the clip); free: width and height change on their own. It sends along its own -z, and the picture keeps its size however far it goes. Each screen, or each strip of a
+   curved one, is flat, so what lands on it is the clip moved by one affine matrix. */
+const mapT=new ASH.Object3D();mapT.rotation.order='YXZ';
+const mapH=m=>m.ph>0?m.ph:m.pw*m.h/m.w;
+function mapFrom(m){mapT.position.set(+m.px||0,+m.py||0,+m.pz||0);mapT.rotation.set(rad(+m.prx||0),rad(+m.pry||0),rad(+m.prz||0));mapT.updateMatrixWorld(true);return mapT.matrixWorld.clone()}
+// [{m, clip}]: m takes the clip's canvas to the place in b where it lands, clip is the strip it lands on
+function mapStrips(s,l,b){
+  const m=l.map,mesh=meshes.get(s.id);if(!mesh||!(m.w>0&&m.h>0&&m.pw>0))return [];mesh.updateMatrixWorld(true);
+  const M=mapFrom(m).invert().multiply(mesh.matrixWorld),p=mesh.geometry.attributes.position,n=p.count/2-1,ph=mapH(m),v=new ASH.Vector3(),R=[];
+  const at=i=>{v.fromBufferAttribute(p,i).applyMatrix4(M);return [(v.x/m.pw+.5)*m.w,(.5-v.y/ph)*m.h]};
+  for(let i=0;i<n;i++){const x=b.x+b.w*i/n,w=b.w/n,A=aff([at(i),at(i+1),at(i+n+1)],[[x,b.y],[x+w,b.y],[x,b.y+b.h]]);if(A&&A.every(isFinite))R.push({m:A,clip:{x,y:b.y,w,h:b.h}})}
+  return R}
+function mapParallel(s,l,b){
+  const m=l.map,el=mapEl([s,l]);if(!el)return;
+  for(const {m:A,clip:c} of mapStrips(s,l,b)){cx.save();cx.beginPath();cx.rect(c.x,c.y,Math.min(c.w+1,b.x+b.w-c.x),c.h);cx.clip(); // (a little over the next strip, so no line shows between them)
+    cx.transform(...A);cx.beginPath();cx.rect(0,0,m.w,m.h);cx.clip();FX.media(0,0,m.w,m.h,T,el,l.fit);cx.restore()}}
+// a frame that covers all its screens, in front of them; it keeps the way it is turned
+function mapAim(id){
+  const L=mapOf(id).filter(([s])=>meshes.has(s.id)),m=L[0]&&L[0][1].map;if(!m||!m.w)return;
+  const I=mapFrom({...m,px:0,py:0,pz:0}),back=I.clone().invert(),B=new ASH.Box3(),v=new ASH.Vector3();
+  for(const [s] of L){const q=meshes.get(s.id),p=q.geometry.attributes.position;q.updateMatrixWorld(true);for(let i=0;i<p.count;i++)B.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(q.matrixWorld).applyMatrix4(back))}
+  const c=v.set((B.min.x+B.max.x)/2,(B.min.y+B.max.y)/2,B.max.z+1.5).applyMatrix4(I),n=x=>+x.toFixed(3);
+  const w=Math.max(.1,B.max.x-B.min.x),h=Math.max(.1,B.max.y-B.min.y),r=m.pw/mapH(m),W=m.free?w:Math.max(w,h*r);
+  mapPut(id,{px:n(c.x),py:n(c.y),pz:n(c.z),pw:n(W),...m.free||m.ph?{ph:n(m.free?h:W/r)}:{}})}
+// a new width or height; locked, the other one follows in the same proportion
+function mapSize(id,k,v){const m=mapSel().map,r=m.pw/mapH(m),n=x=>+Math.max(.01,x).toFixed(3),w=k==='pw'?v:m.free?m.pw:v*r,h=k==='ph'?v:m.free?mapH(m):v/r;mapPut(id,{pw:n(w),...m.free||m.ph?{ph:n(h)}:{}})}
+function mapPut(id,o){for(const [,l] of mapOf(id))l.map={...l.map,...o};lyDirty();mapShow();lySend()}
+// the frame of the chosen Parallel mapping in the 3D view: its edges, the way it sends, and lines from its corners
+const mapSel=()=>{const L=state?mapOf(state.sel):[];return L.length&&L[0][1].map.type==='parallel'&&L[0][1].map.pw?L[0][1]:null};
+const mapG=new ASH.Group();mapG.rotation.order='YXZ';mapG.visible=false;scene.add(mapG);
+{const g=new ASH.BoxGeometry(1,1,1),teal=new ASH.FlatMaterial(0x21c7a8),ray=new ASH.FlatMaterial(0x21c7a8,.45),way=new ASH.FlatMaterial(0xffd166);for(const m of [teal,teal,teal,teal,ray,ray,ray,ray,way,way])mapG.add(new ASH.Mesh(g,m))}
+function mapShow(){
+  const l=mapSel();mapG.visible=!!l;if(!l)return null;const m=l.map,W=m.pw,H=mapH(m),t=Math.max(.03,W*.005);mapG.userData.map=m.id;
+  mapG.position.set(m.px,m.py,m.pz);mapG.rotation.set(rad(m.prx),rad(m.pry),rad(m.prz));mapG.updateMatrixWorld(true);
+  const I=mapG.matrixWorld.clone().invert(),v=new ASH.Vector3();let far=1;for(const [s] of mapOf(m.id)){const q=meshes.get(s.id);if(!q)continue;q.updateMatrixWorld(true);const p=q.geometry.attributes.position;for(let i=0;i<p.count;i++)far=Math.max(far,-v.fromBufferAttribute(p,i).applyMatrix4(q.matrixWorld).applyMatrix4(I).z)}
+  const put=(i,x,y,z,a,b,c)=>{const q=mapG.children[i];q.position.set(x,y,z);q.scale.set(a,b,c)};
+  put(0,0,H/2,0,W+t,t,t);put(1,0,-H/2,0,W+t,t,t);put(2,-W/2,0,0,t,H,t);put(3,W/2,0,0,t,H,t);
+  [[-1,1],[1,1],[1,-1],[-1,-1]].forEach(([x,y],i)=>put(4+i,x*W/2,y*H/2,-far/2,t/3,t/3,far));const k=Math.min(1.2,far*.6);put(8,0,0,-k/2,t*1.2,t*1.2,k);put(9,0,0,-k,t*4,t*4,t*4);return mapG}
+function mapDragged(o){const d=x=>+x.toFixed(3),g=x=>+deg(x).toFixed(1);mapPut(o.userData.map,{px:d(o.position.x),py:d(o.position.y),pz:d(o.position.z),prx:g(o.rotation.x),pry:g(o.rotation.y),prz:g(o.rotation.z)});mapFill()}
+function mapFill(){const l=mapSel();if(!l)return;const m=l.map;for(const e of $('props').querySelectorAll('[data-pp]'))if(e!==document.activeElement)e.value=e.dataset.pp==='ph'?+mapH(m).toFixed(3):m[e.dataset.pp];
+  $('pp-lock').checked=!m.free;$('pp-orig').hidden=!m.ph||Math.abs(m.pw/m.ph/(m.w/m.h)-1)<.002}
+function mapProps(l,R){
+  const N=(k,t,st=.1,ex='')=>`<label>${t}<input data-pp="${k}" type="number" step="${st}" ${ex}></label>`,id=l.map.id;
+  R.innerHTML=`<p style="margin:0 0 4px;font-weight:600;overflow-wrap:anywhere">${esc(l.name||'Parallel')}</p><p class="hint" style="margin:0 0 8px">${esc(mapOf(id).map(([s])=>s.name).join(', '))}</p>
+  <h3>Frame, metres</h3><div class="g2">${N('pw','Width',.1,'min=0.1')}${N('ph','Height',.1,'min=0.1')}</div>
+  <label class="chk" style="display:flex;gap:8px;align-items:center;min-height:32px;margin-top:6px"><input type="checkbox" id="pp-lock">Lock aspect ratio</label><button id="pp-orig" hidden style="width:100%;margin-top:4px" title="Give the frame the clip's own proportions again">Clip's own shape</button>
+  <h3>Position, metres</h3><div class="g3">${N('px','X')}${N('py','Y')}${N('pz','Z')}</div><h3>Aim, degrees</h3><div class="g3">${N('prx','Tilt',1)}${N('pry','Yaw',1)}${N('prz','Roll',1)}</div>
+  <div class="row"><button data-pa="fit" title="Cover all its screens, turned as it is">Fit to screens</button><button data-pa="front" title="Send it straight to the back, and cover all its screens">From the front</button><button data-pa="top" title="Send it straight down, for floors">From above</button></div>
+  <div class="row"><button data-pa="dlg">Name, screens and clip…</button></div>`;mapFill();
+  for(const e of R.querySelectorAll('[data-pp]'))e.addEventListener('input',()=>{const v=parseFloat(e.value),k=e.dataset.pp;if(!isFinite(v))return;if(k==='pw'||k==='ph'){if(v>=.1)mapSize(id,k,v)}else mapPut(id,{[k]:v});mapFill()});
+  $('pp-lock').onchange=e=>{mapPut(id,{free:e.target.checked?undefined:true});mapFill()};$('pp-orig').onclick=()=>{mapPut(id,{ph:undefined});mapFill();commit()};
+  for(const b of R.querySelectorAll('[data-pa]'))b.onclick=()=>{const a=b.dataset.pa;if(a==='dlg'){mapDlg({id});return}if(a!=='fit')mapPut(id,{prx:a==='top'?-90:0,pry:0,prz:0});mapAim(id);mapFill();commit()}}
+
+/* ---------- The Feed window: the clip on the left, the screens on the right ---------- */
+var FM={win:null,id:null,sel:null,cut:'',snap:true,drag:null,key:'',side:1};
+function fmOpen(id){
+  FM.id=id;FM.sel=null;FM.key='';if(FM.win&&!FM.win.closed){FM.win.focus();return}
+  let w=null;try{w=window.open('','stagewall-feed','width=1180,height=720');if(w)w.document.body}catch(e){w=null}
+  if(!w){toast('The Feed window couldn\'t open.',1);return}
+  const d=w.document,B=(a,t,n)=>`<button data-a="${a}" title="${n}">${t}</button>`;d.open();d.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Feed mapping</title></head><body class="fm-win"><div id="fm-t">${B('add','+ Rectangle','Add a rectangle')}${B('dup','Duplicate','Duplicate the rectangle (Ctrl+D)')}${B('cutx','Cut │','Then click a rectangle where it is to be cut')}${B('cuty','Cut ─','Then click a rectangle where it is to be cut')}${B('fh','Flip ↔','Flip left and right')}${B('fv','Flip ↕','Flip top and bottom')}${B('r','Turn 90°','Turn the picture on the screen')}${B('lk','Link sizes','A new size on one side changes the other, in the same proportion')}${B('one','1:1 pixels','One pixel of the clip is one pixel of the screen')}${B('snap','Snap','Snap to edges and middles')}<button data-a="del" class="danger" title="Delete the rectangle (Delete)">Delete</button></div>
+<section><h2>Clip <span id="fm-c"></span></h2><canvas id="fm-0" tabindex="0" aria-label="The clip and the parts taken from it"></canvas></section><section><h2>Screens</h2><canvas id="fm-1" tabindex="0" aria-label="The screens and where the parts go"></canvas></section><aside id="fm-p"></aside></body></html>`);d.close();
+  document.querySelectorAll('link[rel=stylesheet],style').forEach(n=>d.head.appendChild(d.importNode(n,true)));
+  const st=d.createElement('style');st.textContent=`body.fm-win{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr) 236px;gap:10px;height:100vh;min-height:0;padding:10px;background:var(--bg);overflow:hidden}
+.fm-win #fm-t{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}.fm-win section{display:flex;flex-direction:column;min-width:0;min-height:0}.fm-win h2{font:600 14px 'Space Grotesk',Inter,sans-serif;margin:0 0 6px}.fm-win h2 span{color:var(--mu);font:12px Inter,sans-serif}
+.fm-win canvas{flex:1;min-height:0;width:100%;height:0;background:#0b0d12;border:1px solid var(--ln);border-radius:8px;touch-action:none}.fm-win canvas:focus-visible{outline:2px solid var(--acc)}.fm-win aside{overflow:auto;background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:12px}.fm-win aside h2:not(:first-child){margin-top:16px}`;d.head.appendChild(st);
+  try{calcInstall(w)}catch(e){}slkGuard(w);d.body.classList.toggle('locked',SLK.on);FM.win=w;FM.cut='';FM.drag=null;
+  d.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(a)fmDo(a)});
+  d.addEventListener('change',e=>{const t=e.target,q=fmCur();if(t.dataset.on!==undefined){const S=[...d.querySelectorAll('[data-on]:checked')].map(i=>i.dataset.on);if(S.length)mapScreens(FM.id,S);FM.key='';return}
+    if(!q)return;if(t.id==='fm-s'){const to=mapOf(FM.id).find(([s])=>s.id===t.value);if(to){const o=q.l.fr[q.i];q.l.fr=q.l.fr.filter(x=>x!==o);to[1].fr=[...to[1].fr,o];FM.sel={s:to[0].id,i:to[1].fr.length-1};fmSave()}return}
+    const v=parseFloat(t.value),k=t.dataset.f;if(k&&isFinite(v)){fmSet(q,{[k]:v},k[0]==='i'?0:1);fmSave()}});
+  d.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;if(e.target.closest('input,select'))return;
+    if(c&&(k==='z'||k==='y')){e.preventDefault();k==='y'||e.shiftKey?redo():undo();return}if(SLK.on)return;
+    if(c&&k==='d'){e.preventDefault();fmDo('dup')}else if(k==='delete'||k==='backspace'){e.preventDefault();fmDo('del')}else if(k==='escape')FM.cut='';
+    else if(/^arrow/.test(k)&&fmCur()){e.preventDefault();const n=e.shiftKey?10:1,x=k==='arrowleft'?-n:k==='arrowright'?n:0,y=k==='arrowup'?-n:k==='arrowdown'?n:0,A=fmAll();fmShift(A,A.map(q=>q.l.fr[q.i]),FM.side,x,y);fmSave()}});
+  for(const side of [0,1]){const c=d.getElementById('fm-'+side);c.addEventListener('pointerdown',e=>fmDown(e,c,side));c.addEventListener('pointermove',e=>fmMove(e,c,side));for(const k of ['pointerup','pointercancel'])c.addEventListener(k,()=>{if(FM.drag){const on=FM.drag.on;FM.drag=FM.guide=null;if(on)fmSave();else if(fmMore().length){FM.sel={...FM.sel};FM.key=''}}})}
+  w.addEventListener('pagehide',()=>{if(FM.win===w)FM.win=null});w.requestAnimationFrame(fmTick);w.focus()}
+addEventListener('pagehide',()=>{if(FM.win&&!FM.win.closed)FM.win.close()});
+// the chosen rectangle: {s, l, i}
+function fmCur(){const c=FM.sel&&mapOf(FM.id).find(([s])=>s.id===FM.sel.s);return c&&c[1].fr&&c[1].fr[FM.sel.i]?{s:c[0],l:c[1],i:FM.sel.i}:null}
+// Ctrl-clicked ones too, the main one first. They belong to the FM.sel they were made with, so any other choice lets them go
+const fmMore=()=>FM.sel&&FM.more&&FM.more.of===FM.sel?FM.more.L:[];
+const fmPick=(main,L)=>{FM.sel=main||null;FM.more={of:FM.sel,L}};
+function fmAll(){const c=fmCur();return c?[c,...fmMore().map(o=>{const q=mapOf(FM.id).find(([s])=>s.id===o.s);return q&&q[1].fr&&q[1].fr[o.i]?{s:q[0],l:q[1],i:o.i}:null}).filter(Boolean)]:[]}
+// moves all of them together; was: their places before it. On the clip they stop together at its edges
+function fmShift(A,was,side,dx,dy){
+  if(!side){const m=A[0].l.map,lim=(d,a,n,W)=>Math.max(-Math.min(...was.map(q=>q[a])),Math.min(W-Math.max(...was.map(q=>q[a]+q[n])),d));dx=lim(dx,'ix','iw',m.w);dy=lim(dy,'iy','ih',m.h)}
+  A.forEach((q,i)=>fmSet(q,side?{x:was[i].x+dx,y:was[i].y+dy}:{ix:was[i].ix+dx,iy:was[i].iy+dy},side,was[i]))}
+// Several are resized by the corners of the box round them: one on the clip, one for each screen on the other side
+const fmRound=L=>{const x=Math.min(...L.map(r=>r.x)),y=Math.min(...L.map(r=>r.y));return {x,y,w:Math.max(...L.map(r=>r.x+r.w))-x,h:Math.max(...L.map(r=>r.y+r.h))-y}};
+function fmBoxes(R,side){const M=new Map();if(fmMore().length)for(const o of R.filter(fmIsOn)){const k=side?o.s.id:0;M.set(k,[...M.get(k)||[],o])}return [...M.values()].map(L=>({...L[0],r:fmRound(L.map(o=>o.r))}))}
+// does r cover its screen exactly? Then a new size on the clip only shows more or less of the picture, also when linked: the screen stays full, and no black shows between screens
+const fmFull=(s,r)=>Math.abs(r.x)+Math.abs(r.y)+Math.abs(r.w-resW(s))+Math.abs(r.h-resH(s))<1;
+// A all of them, was: as they were; kx, ky from the corner across. Linked ones change on the other side too, and keep their places among each other
+function fmScale(A,was,side,hx,hy,kx,ky){
+  const m=A[0].l.map,at=(c,q)=>c?{x:q.x,y:q.y,w:q.w,h:q.h}:{x:q.ix,y:q.iy,w:q.iw,h:q.ih},box=(c,i)=>fmRound(was.filter((q,j)=>(!c||A[j].s===A[i].s)&&(c===side||q.lk)).map(q=>at(c,q)));
+  if(side)was.forEach((q,i)=>{if(!q.lk)return;const b=box(0,i);if(q.r%2){kx=Math.min(kx,m.h/b.h);ky=Math.min(ky,m.w/b.w)}else{kx=Math.min(kx,m.w/b.w);ky=Math.min(ky,m.h/b.h)}});
+  const put=(c,i,fx,fy)=>{const r=at(c,was[i]),b=box(c,i),ax=(p,n,h,k,max)=>{const a=h<0?b[p]+b[n]:b[p];let v=a+(r[p]-a)*k;if(!c){const lo=a+(b[p]-a)*k,hi=lo+b[n]*k;v-=lo<0?lo:Math.max(0,hi-max)}const s=Math.round(v);return [s,Math.max(1,Math.round(v+r[n]*k)-s)]};
+    const [x,w]=ax('x','w',hx,fx,m.w),[y,h]=ax('y','h',hy,fy,m.h);return c?{x,y,w,h}:{ix:x,iy:y,iw:w,ih:h}};
+  const N=was.map((q,i)=>{const n={...q,...put(side,i,kx,ky)};if(!q.lk||!side&&fmFull(A[i].s,box(1,i)))return n;const odd=q.r%2;Object.assign(n,put(1-side,i,odd?ky:kx,odd?kx:ky));
+    const a=odd?'h':'w',b=odd?'w':'h';if(Math.abs(q[a]-q.iw)<.01&&Math.abs(q[b]-q.ih)<.01){if(side){n.iw=n[a];n.ih=n[b]}else{n[a]=n.iw;n[b]=n.ih}}return n}); // (1:1 stays 1:1)
+  A.forEach((o,i)=>{o.l.fr=o.l.fr.map((x,j)=>j===o.i?N[i]:x)});lyDirty();lySend()}
+function fmSave(){syncVideos();lyDirty();commit();FM.key=''}
+// every change makes a new list: a copied screen's layer may still share the old one
+// (was: the rectangle before the change, or before the drag; linked sizes keep its proportion)
+function fmSet(q,o,side,was=q.l.fr[q.i]){
+  const m=q.l.map,n={...q.l.fr[q.i],...o},odd=n.r%2,a=odd?'h':'w',b=odd?'w':'h';for(const k of ['iw','ih','w','h'])n[k]=Math.max(1,n[k]);
+  const kx=was[was.r%2?'h':'w']/was.iw,ky=was[was.r%2?'w':'h']/was.ih;
+  if(n.lk&&side===1){n.iw=n[a]/kx;n.ih=n[b]/ky}n.iw=Math.min(n.iw,m.w);n.ih=Math.min(n.ih,m.h);if(n.lk&&(side||!fmFull(q.s,was))){n[a]=Math.max(1,Math.round(n.iw*kx));n[b]=Math.max(1,Math.round(n.ih*ky))}
+  n.ix=Math.max(0,Math.min(m.w-n.iw,n.ix));n.iy=Math.max(0,Math.min(m.h-n.ih,n.iy));q.l.fr=q.l.fr.map((x,i)=>i===q.i?n:x);lyDirty();lySend()}
+// a point of the clip's rectangle (0…1) on the screen's rectangle, and back
+function fmTo(q,x,y){x-=.5;y-=.5;if(q.fh)x=-x;if(q.fv)y=-y;for(let i=0;i<q.r;i++)[x,y]=[-y,x];return [x+.5,y+.5]}
+function fmFrom(q,x,y){x-=.5;y-=.5;for(let i=0;i<q.r;i++)[x,y]=[y,-x];if(q.fh)x=-x;if(q.fv)y=-y;return [x+.5,y+.5]}
+function fmCut(c,side,axis,u){ // in two at u (0…1) of the side that was clicked; the other side is cut at the same place of the picture
+  const q=c.l.fr[c.i],f=side?fmFrom:fmTo,X=side?['x','y','w','h']:['ix','iy','iw','ih'],Y=side?['ix','iy','iw','ih']:['x','y','w','h'];
+  const part=(a,b)=>{const R=axis?[0,a,1,b]:[a,0,b,1],p=f(q,R[0],R[1]),r=f(q,R[2],R[3]),n={...q};[[X,R],[Y,[Math.min(p[0],r[0]),Math.min(p[1],r[1]),Math.max(p[0],r[0]),Math.max(p[1],r[1])]]].forEach(([K,Z])=>{n[K[0]]=q[K[0]]+Z[0]*q[K[2]];n[K[1]]=q[K[1]]+Z[1]*q[K[3]];n[K[2]]=(Z[2]-Z[0])*q[K[2]];n[K[3]]=(Z[3]-Z[1])*q[K[3]]});return n};
+  c.l.fr=c.l.fr.flatMap((x,i)=>i===c.i?[part(0,u),part(u,1)]:[x]);FM.sel={s:c.s.id,i:c.i};fmSave()}
+function fmDo(a){
+  if(slkNo())return;const L=mapOf(FM.id),c=fmCur(),q=c&&c.l.fr[c.i];if(!L.length||!L[0][1].map.w)return;
+  if(a==='snap'){FM.snap=!FM.snap;return}if(a==='cutx'||a==='cuty'){FM.cut=FM.cut===a?'':a;return}
+  if(a==='add'){const [s,l]=c?[c.s,c.l]:L[0],m=l.map,w=Math.round(Math.min(m.w,resW(s))/2)||1,h=Math.round(Math.min(m.h,resH(s))/2)||1;l.fr=[...l.fr||[],{ix:0,iy:0,iw:w,ih:h,x:0,y:0,w,h,r:0,fh:false,fv:false,lk:true}];FM.sel={s:s.id,i:l.fr.length-1};fmSave();return}
+  if(!c){toast('Choose a rectangle first.');return}
+  const A=fmAll();
+  if(a==='dup'){const N=A.map(({s,l,i})=>{const q=l.fr[i];l.fr=[...l.fr,{...q,x:q.x+20,y:q.y+20}];return {s:s.id,i:l.fr.length-1}});fmPick(N[0],N.slice(1))}
+  else if(a==='del'){const gone=new Set(A.map(o=>o.l.fr[o.i]));for(const l of new Set(A.map(o=>o.l)))l.fr=l.fr.filter(x=>!gone.has(x));FM.sel=null}
+  else if(['lk','one','r','fh','fv'].includes(a))for(const c of A){const p=c.l.fr[c.i];
+    if(a==='lk')fmSet(c,{lk:!q.lk},1);
+    else if(a==='one'){const n=p.r%2?{w:p.ih,h:p.iw}:{w:p.iw,h:p.ih};fmSet(c,n,0,{...p,...n})}
+    else if(a==='r')fmSet(c,p.lk?{r:(p.r+1)%4,w:p.h,h:p.w}:{r:(p.r+1)%4},1);
+    else{const k=p.r%2?(a==='fh'?'fv':'fh'):a;fmSet(c,{[k]:!p[k]},1)}} // (as it is seen on the screen)
+  else return;fmSave()}
+// the rectangles of one side, where they are drawn; the screens stand as in the composition, with the wide gaps between them made small
+function fmPlaces(){const B=aoFrontBoxes(),L=mapOf(FM.id).filter(([s])=>B.has(s.id)).map(([s,l])=>({s,l,b:{...B.get(s.id)}})),most=Math.max(...L.map(p=>Math.max(p.b.w,p.b.h)))*.12;
+  for(const [a,n] of [['x','w'],['y','h']]){let end=null,off=0;for(const p of [...L].sort((p,q)=>p.b[a]-q.b[a])){const v=p.b[a];off+=end===null?v:Math.max(0,v-end-most);end=Math.max(end??v,v+p.b[n]);p.b[a]=v-off}}
+  return L}
+const fmRects=(L,side)=>L.flatMap(p=>(p.l.fr||[]).map((q,i)=>({...p,i,r:side?{x:p.b.x+q.x,y:p.b.y+q.y,w:q.w,h:q.h}:{x:q.ix,y:q.iy,w:q.iw,h:q.ih}})));
+function fmSize(L,side){const m=L[0].l.map;return side?[Math.max(...L.map(p=>p.b.x+p.b.w)),Math.max(...L.map(p=>p.b.y+p.b.h))]:[m.w,m.h]}
+function fmView(c,L,side){const [W,H]=fmSize(L,side),k=Math.min((c.clientWidth-36)/W,(c.clientHeight-36)/H);return {k,x:(c.clientWidth-W*k)/2,y:(c.clientHeight-H*k)/2}}
+function fmAt(e,c,side){const L=fmPlaces();if(!L.length||!L[0].l.map.w)return null;const v=fmView(c,L,side),b=c.getBoundingClientRect();return {L,v,x:(e.clientX-b.left-v.x)/v.k,y:(e.clientY-b.top-v.y)/v.k,R:fmRects(L,side)}}
+const fmIn=(r,p)=>p.x>=r.x&&p.y>=r.y&&p.x<=r.x+r.w&&p.y<=r.y+r.h,fmIsSel=o=>!!FM.sel&&FM.sel.s===o.s.id&&FM.sel.i===o.i,fmIsOn=o=>fmIsSel(o)||fmMore().some(q=>q.s===o.s.id&&q.i===o.i);
+function fmDown(e,c,side){
+  if(e.button||SLK.on)return;const p=fmAt(e,c,side);if(!p)return;FM.side=side;c.focus();const near=8/p.v.k,cur=p.R.find(fmIsSel);let hx=0,hy=0;
+  if(FM.cut){const o=p.R.filter(o=>fmIn(o.r,p)).pop();if(o){const y=FM.cut==='cuty',r=o.r,at=Math.round(y?p.y-r.y:p.x-r.x),n=y?r.h:r.w;if(at>0&&at<n)fmCut(o,side,y?1:0,at/n)}FM.cut='';return}
+  if(e.ctrlKey||e.metaKey){ // one more, or one less
+    const o=p.R.filter(o=>fmIn(o.r,p)).pop();if(!o)return;const me={s:o.s.id,i:o.i},L=FM.sel?[FM.sel,...fmMore()]:[],was=fmIsOn(o),R=L.filter(q=>q.s!==me.s||q.i!==me.i);fmPick(was?R[0]:me,was?R.slice(1):R);FM.key='';return}
+  const many=fmMore().length>0;let grip=null;
+  for(const q of many?fmBoxes(p.R,side):cur?[cur]:[]){const r=q.r,E=(a,b,v)=>Math.abs(v-a)<=near?-1:Math.abs(v-b)<=near?1:0;hx=E(r.x,r.x+r.w,p.x);hy=E(r.y,r.y+r.h,p.y);if(hx&&hy){grip=q;break}hx=hy=0}
+  const o=hx?grip:cur&&fmIn(cur.r,p)?cur:p.R.filter(o=>fmIn(o.r,p)).sort((a,b)=>fmIsOn(a)-fmIsOn(b)).pop();FM.key='';
+  if(hx&&many);else if(!o||!fmIsOn(o))FM.sel=o?{s:o.s.id,i:o.i}:null;else if(!fmIsSel(o))fmPick({s:o.s.id,i:o.i},[FM.sel,...fmMore()].filter(q=>q.s!==o.s.id||q.i!==o.i));if(!o)return;
+  const A=fmAll();FM.drag={side,hx,hy,p,o,was:{...o.l.fr[o.i]},all:A.map(q=>({...q.l.fr[q.i]})),many:many&&!!hx,on:false};c.setPointerCapture(e.pointerId)}
+function fmMove(e,c,side){
+  const g=FM.drag;if(!g||g.side!==side)return;const p=fmAt(e,c,side);if(!p)return;const r={...g.o.r},dx=p.x-g.p.x,dy=p.y-g.p.y,near=8/p.v.k;if(!g.on&&Math.hypot(dx,dy)*p.v.k<3)return;g.on=true;
+  // what to snap to: edges and middles of the clip, or the screens, and of the other rectangles (mid: the middle of what is moved)
+  const E=side?p.L.map(q=>q.b):[{x:0,y:0,w:g.o.l.map.w,h:g.o.l.map.h}];for(const o of p.R)if(!fmIsOn(o))E.push(o.r);FM.guide={side};
+  const snap=(V,a,s,mid)=>{if(!FM.snap)return 0;let b=near,d=0;const at=(v,x)=>{if(Math.abs(x-v)<b){b=Math.abs(x-v);d=x-v;FM.guide[a]=x}};
+    for(const q of E){const c=q[a]+q[s]/2;for(const v of V){at(v,q[a]);at(v,q[a]+q[s]);at(v,c)}if(mid!=null)at(mid,c)}return d};
+  if(g.hx){const go=(a,s,h,d)=>{let v=(h<0?r[a]:r[a]+r[s])+d;v+=snap([v],a,s);if(!side)v=Math.max(0,Math.min(a==='x'?g.o.l.map.w:g.o.l.map.h,v));const far=h<0?r[a]+r[s]:r[a];v=Math.round(h<0?Math.min(v,far-1):Math.max(v,far+1));r[s]=Math.abs(far-v);if(h<0)r[a]=v};go('x','w',g.hx,dx);go('y','h',g.hy,dy);
+    if(e.shiftKey){FM.guide=null; // Shift: the same shape, from the corner across, and inside the clip
+      const o=g.o.r,m=g.o.l.map,a=r.w/o.w,b=r.h/o.h;let k=Math.abs(a-1)>Math.abs(b-1)?a:b;if(!side)k=Math.min(k,(g.hx<0?o.x+o.w:m.w-o.x)/o.w,(g.hy<0?o.y+o.h:m.h-o.y)/o.h);
+      r.w=Math.max(1,Math.round(o.w*k));r.h=Math.max(1,Math.round(o.h*k));r.x=g.hx<0?o.x+o.w-r.w:o.x;r.y=g.hy<0?o.y+o.h-r.h:o.y}}
+  else{r.x+=dx;r.y+=dy;r.x=Math.round(r.x+snap([r.x,r.x+r.w],'x','w',r.x+r.w/2));r.y=Math.round(r.y+snap([r.y,r.y+r.h],'y','h',r.y+r.h/2));const A=fmAll();if(A.length===g.all.length)fmShift(A,g.all,side,r.x-g.o.r.x,r.y-g.o.r.y);return}
+  if(g.many){const A=fmAll();if(A.length===g.all.length)fmScale(A,g.all,side,g.hx,g.hy,r.w/g.o.r.w,r.h/g.o.r.h);return}
+  const q=fmCur();if(q)fmSet(q,side?{x:r.x-g.o.b.x,y:r.y-g.o.b.y,w:r.w,h:r.h}:{ix:r.x,iy:r.y,iw:r.w,ih:r.h},side,g.was)}
+function fmTick(){const w=FM.win;if(!w||w.closed){FM.win=null;return}if(performance.now()-lastLoopT>120&&(dirty||(playing&&animated()))){drawContent();dirty=false}try{fmDraw(w.document,w.devicePixelRatio||1)}catch(e){if(!FM.err){FM.err=true;console.error('feed window',e)}}w.requestAnimationFrame(fmTick)}
+function fmDraw(d,dpr){
+  const L=fmPlaces(),ok=L.length&&L[0].l.map.w,c0=fmCur(),q0=c0&&c0.l.fr[c0.i];
+  for(const side of [0,1]){const c=d.getElementById('fm-'+side),W=Math.round(c.clientWidth*dpr),H=Math.round(c.clientHeight*dpr),g=c.getContext('2d');if(c.width!==W||c.height!==H){c.width=W;c.height=H}g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);if(!ok)continue;
+    c.style.cursor=FM.cut?'crosshair':'default';const v=fmView(c,L,side),K=v.k*dpr,px=1/v.k,kc=cx;g.setTransform(K,0,0,K,v.x*dpr,v.y*dpr);cx=g;
+    try{if(side)for(const p of L){g.save();g.beginPath();g.rect(p.b.x,p.b.y,p.b.w,p.b.h);g.fillStyle='#000';g.fill();g.clip();mapFeed(p.s,p.l,p.b);g.restore()}
+      else{const m=L[0].l.map,el=mapEl([L[0].s,L[0].l]);g.save();g.beginPath();g.rect(0,0,m.w,m.h);g.fillStyle='#000';g.fill();g.clip();if(el)FX.media(0,0,m.w,m.h,T,el,L[0].l.fit);g.restore()}}finally{cx=kc}
+    g.font=`600 ${12*px}px Inter,sans-serif`;g.textBaseline='bottom';g.lineWidth=px;g.strokeStyle='#4a5468';g.fillStyle='#97a1b8';
+    if(side)for(const p of L){g.strokeRect(p.b.x,p.b.y,p.b.w,p.b.h);g.fillText(p.s.name,p.b.x,p.b.y-3*px)}else g.strokeRect(0,0,L[0].l.map.w,L[0].l.map.h);
+    const G=FM.guide;if(G&&G.side===side){const [w,h]=fmSize(L,side);g.save();g.strokeStyle='#ffd166';g.setLineDash([5*px,4*px]);g.beginPath();if(G.x!=null){g.moveTo(G.x,-12*px);g.lineTo(G.x,h+12*px)}if(G.y!=null){g.moveTo(-12*px,G.y);g.lineTo(w+12*px,G.y)}g.stroke();g.restore()}
+    g.textBaseline='top';const R=fmRects(L,side);const many=fmMore().length>0,grips=r=>{g.fillStyle='#fff';for(const X of [r.x,r.x+r.w])for(const Y of [r.y,r.y+r.h])g.fillRect(X-4*px,Y-4*px,8*px,8*px)};for(const o of [...R.filter(o=>!fmIsOn(o)),...R.filter(fmIsOn)]){const r=o.r,s=fmIsOn(o),col=COLORS[state.screens.indexOf(o.s)%COLORS.length];
+      g.fillStyle=col;g.globalAlpha=s?.28:.14;g.fillRect(r.x,r.y,r.w,r.h);g.globalAlpha=1;g.lineWidth=(s?3:1.5)*px;g.strokeStyle=s?'#fff':col;g.strokeRect(r.x,r.y,r.w,r.h);
+      const t=o.s.name+((o.l.fr.length>1)?' '+(o.i+1):''),tw=g.measureText(t).width+10*px;if(tw<r.w&&20*px<r.h){g.fillStyle='rgba(8,10,16,.75)';g.fillRect(r.x,r.y,tw,20*px);g.fillStyle='#fff';g.fillText(t,r.x+5*px,r.y+4*px)}
+      if(s&&!many)grips(r)}
+    if(many)for(const {r} of fmBoxes(R,side)){g.save();g.strokeStyle='#fff';g.lineWidth=px;g.setLineDash([4*px,4*px]);g.strokeRect(r.x,r.y,r.w,r.h);g.restore();grips(r)}}
+  for(const b of d.querySelectorAll('#fm-t button')){const a=b.dataset.a,on=a==='snap'?FM.snap:a===FM.cut||a==='lk'&&!!q0&&q0.lk;b.classList.toggle('on',on);if(['snap','lk','cutx','cuty'].includes(a))b.setAttribute('aria-pressed',on)}
+  // the numbers, drawn again when they changed and nothing is being typed
+  const key=JSON.stringify([ok,FM.sel,fmMore(),q0,state.screens.map(s=>[s.id,s.name]),L.map(p=>p.s.id)]),A=d.activeElement;if(key===FM.key||A&&A.matches('#fm-p input:not([type=checkbox])')&&FM.key)return;FM.key=key;d.title='Feed mapping'+(L.length&&L[0].l.name?' · '+L[0].l.name:'');
+  const P=d.getElementById('fm-p'),N=(k,t)=>`<label>${t}<input type="number" step="1" data-f="${k}" value="${+(+q0[k]).toFixed(2)}"></label>`;
+  d.getElementById('fm-c').textContent=ok?`${L[0].l.map.w}×${L[0].l.map.h}`:'';
+  P.innerHTML=!ok?'<p class="hint">This mapping isn\'t in the scenario you are editing, or its clip isn\'t ready yet.</p>':(fmAll().length>1?`<h2>${fmAll().length} rectangles</h2><p class="hint" style="margin:0">Drag one to move them all, or a corner of the dashed box to change their size. The buttons at the top change all of them. Ctrl-click takes one out, a plain click chooses one alone.</p>`:q0?`<h2>On the clip</h2><div class="g2">${N('ix','X')}${N('iy','Y')}${N('iw','Width')}${N('ih','Height')}</div><h2>On the screen</h2><div class="g2">${N('x','X')}${N('y','Y')}${N('w','Width')}${N('h','Height')}</div><label style="margin-top:8px">Screen<select id="fm-s">${L.map(p=>`<option value="${esc(p.s.id)}"${p.s===c0.s?' selected':''}>${esc(p.s.name)}</option>`).join('')}</select></label>`:'<p class="hint" style="margin:0">Click a rectangle to move it, change its size or cut it. The left side picks a part of the clip, the right side places it. Hold Shift while you drag a corner to keep its shape, and Ctrl (Cmd on a Mac) to choose several.</p>')
+    +`<h2>Screens in this mapping</h2>${state.screens.map(s=>`<label class="chk" style="display:flex;gap:8px;min-height:30px;align-items:center"><input type="checkbox" data-on="${esc(s.id)}"${L.some(p=>p.s===s)?' checked':''}>${esc(s.name)}</label>`).join('')}`}
 
 /* ---------- Show control (StageWall Production) ----------
    OSC and HTTP commands (chromium/control.js) do what the buttons do; MIDI Program Change starts a
@@ -4060,11 +4408,11 @@ const ZIPI=/^ppt\/media\/.*\.(png|jpe?g|jfif|bmp|webp|gif)$/i,ZIPO=/^ppt\/embedd
 // (plain bytes: the browser keeps only so much in Blobs, and then breaks the next read off)
 async function zipPart(src,a,b){if(src instanceof Blob)return new Uint8Array(await src.slice(a,b).arrayBuffer());const r=await fetch(src,{headers:{Range:`bytes=${a}-${b-1}`},cache:'no-store'});if(r.status!==206){r.body&&r.body.cancel();throw new Error('the file couldn\'t be read ('+r.status+')')}return new Uint8Array(await r.arrayBuffer())}
 async function zipSize(src){if(src instanceof Blob)return src.size;const r=await fetch(src,{method:'HEAD',cache:'no-store'});if(!r.ok)throw new Error('the file couldn\'t be read ('+r.status+')');return +r.headers.get('Content-Length')}
-// `out`: what stays in the file besides large pictures and objects
-async function zipRead(src,out=ZIPV){
+// what is in a .zip of any size: [{name,how,crc,cs,size,h}], and where its list begins
+async function zipList(src){
   const read=(a,b)=>zipPart(src,a,b),size=await zipSize(src),t0=Math.max(0,size-65557),t=size>22?await read(t0,size):new Uint8Array(0),tv=new DataView(t.buffer);
   let e=t.length-22;while(e>=0&&tv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('this isn\'t a PowerPoint file, or it\'s damaged');
-  const m=new Map(),D=new TextDecoder(),L=[],big=(v,o)=>Number(v.getBigUint64(o,true)),M=0xffffffff;let n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true);
+  const D=new TextDecoder(),L=[],big=(v,o)=>Number(v.getBigUint64(o,true)),M=0xffffffff;let n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true);
   // (more than 4 GB: ZIP64 keeps the large numbers elsewhere)
   if(e>=20&&tv.getUint32(e-20,true)===0x07064b50){const o=big(tv,e-12),v=o+56<=size?new DataView((await read(o,o+56)).buffer):null;if(!v||v.getUint32(0,true)!==0x06064b50)throw new Error('this file is damaged');n=big(v,32);cl=big(v,40);c0=big(v,48)}
   if(c0+cl>size)throw new Error('this file is damaged');
@@ -4073,6 +4421,10 @@ async function zipRead(src,out=ZIPV){
     const q={name,how:v.getUint16(o+10,true),crc:v.getUint32(o+16,true),cs:v.getUint32(o+20,true),size:v.getUint32(o+24,true),h:v.getUint32(o+42,true)};
     for(let p=o+46+a,z=p+v.getUint16(o+30,true);p+4<=z;p+=4+v.getUint16(p+2,true))if(v.getUint16(p,true)===1){let w=p+4;for(const k of ['size','cs','h'])if(q[k]===M){q[k]=big(v,w);w+=8}}
     L.push(q);o+=46+a+v.getUint16(o+30,true)+v.getUint16(o+32,true)}
+  return {L,c0}}
+// `out`: what stays in the file besides large pictures and objects
+async function zipRead(src,out=ZIPV){
+  const read=(a,b)=>zipPart(src,a,b),{L,c0}=await zipList(src),m=new Map();
   // everything else is read in runs of up to 32 MB
   const S=[...L].sort((x,y)=>x.h-y.h);S.forEach((x,i)=>x.end=i+1<S.length?S[i+1].h:c0);let run=null;
   const at=(d,p)=>p+30+d.getUint16(p+26,true)+d.getUint16(p+28,true),flush=async()=>{if(!run)return;const R=run;run=null;const d=await read(R[0].h,R[R.length-1].end),dv=new DataView(d.buffer);for(const x of R){const p=at(dv,x.h-R[0].h);if(p+x.cs>d.length)throw new Error('this file is damaged');x.raw=d.subarray(p,p+x.cs)}};
@@ -4191,7 +4543,7 @@ const pxFont=(()=>{let g,seen=new Map();const w=(f,b)=>{g.font=`72px ${f?`"${f.r
 const PXF=[[/^(helvetica|sf |san francisco|avenir|proxima|graphik|gotham|montserrat|lato|roboto|open sans|inter|futura|gill sans|optima|verdana|tahoma|trebuchet|segoe|aptos|calibri|lucida grande|geneva|hiragino sans)/i,['Arial','Liberation Sans','Helvetica Neue','Helvetica']],[/^(times|georgia|baskerville|garamond|palatino|didot|bodoni|cambria|hoefler|charter|new york|superclarendon|iowan)/i,['Georgia','Times New Roman','Liberation Serif']],[/^(menlo|monaco|courier|sf mono|consolas|andale)/i,['Consolas','Courier New','Menlo','Liberation Mono']],[/condensed|^impact|^din|^bebas|^oswald/i,['Arial Narrow','Impact','Arial','Liberation Sans']],[/^(pingfang|heiti|stheiti|hiragino sans gb|songti)/i,['Microsoft YaHei','PingFang SC']],[/^(geeza|al nile|baghdad|damascus|al bayan)/i,['Segoe UI','Tahoma','Geeza Pro']]];
 function pxFonts(doc,miss,own){for(const t of ['latin','ea','cs','buFont','sym'])for(const e of [...doc.getElementsByTagNameNS(PX.A,t)]){const n=e.getAttribute('typeface');if(!n||own.has(n)||pxFont(n)||/^(symbol|wingdings|webdings)/i.test(n))continue;const m=PXF.find(x=>x[0].test(n)),to=m&&m[1].find(pxFont)||pxFont(n.split(' ').slice(0,-1).join(' '))&&n.split(' ').slice(0,-1).join(' ')||['Arial','Liberation Sans'].find(pxFont);if(t!=='buFont')miss.add(n);if(to){e.setAttribute('typeface',to);const r=e.parentNode;if(t==='latin'&&/medium|semi ?bold|demi/i.test(n)&&/rPr$/i.test(r.localName)&&r.getAttribute('b')!=='1'){r.setAttribute('b','1');if(m===PXF[0]&&+r.getAttribute('sz'))r.setAttribute('spc',String((+r.getAttribute('spc')||0)-Math.round(r.getAttribute('sz')*.018)))} /* (bold runs wider than the medium it stands for) */}}}
 // no language: the player would underline words that it doesn't know in red
-function pxProof(d){for(const n of ['r','fld','br'])for(const e of [...d.getElementsByTagNameNS(PX.A,n)])if(!xKid(e,'rPr'))e.insertBefore(d.createElementNS(PX.A,'a:rPr'),e.firstChild);for(const n of ['rPr','defRPr','endParaRPr'])for(const e of d.getElementsByTagNameNS(PX.A,n)){e.setAttribute('lang','zxx');e.setAttribute('noProof','1');e.removeAttribute('altLang');e.removeAttribute('err')}}
+function pxProof(d){for(const n of ['r','fld','br'])for(const e of [...d.getElementsByTagNameNS(PX.A,n)])if(!xKid(e,'rPr'))e.insertBefore(d.createElementNS(PX.A,'a:rPr'),e.firstChild);for(const n of ['rPr','defRPr','endParaRPr'])for(const e of d.getElementsByTagNameNS(PX.A,n)){if(e.parentNode.localName!=='fld')e.setAttribute('lang','zxx');/* (a date is written in the language of its text) */e.setAttribute('noProof','1');e.removeAttribute('altLang');e.removeAttribute('err')}}
 async function pptxSteps(src,say){
   const Z=src instanceof Map?src:await zipRead(src),D=new DOMParser(),S=new XMLSerializer(),text=async p=>{const f=Z.get(p);return f?new TextDecoder().decode(await zipGet(f)):null},xml=async p=>{const t=await text(p);if(t===null)return null;const d=D.parseFromString(t.replace(/^\uFEFF/,''),'application/xml');if(d.getElementsByTagName('parsererror').length)throw new Error('part of this file can\'t be read');return d},str=d=>{const t=S.serializeToString(d);return t.startsWith('<?xml')?t:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+t};
   const top=await xml('_rels/.rels'),main=relTo('',xAll(top,'Relationship').find(r=>/\/officeDocument$/.test(r.getAttribute('Type'))).getAttribute('Target')),pres=await xml(main),pr=await xml(relOf(main)),ct=await xml('[Content_Types].xml');
@@ -4892,16 +5244,14 @@ const dkMix=r=>{if(r.fx&&r.fx.shown)fxGo(r)}; // (goes on for as long as somethi
 function dkMedia(r){
   if(!r.media)return;const now=performance.now(),still=r.stillAt||now-(r.stepAt||now)>3000,fx=r.fx&&fxTime(r);
   for(const m of r.media){const rest=r.fx?r.fx.shown&&(r.step>m.step||fx>=m.at):still,on=!r.dead&&!r.warm&&r.step>=m.step&&r.slide>=m.slide&&r.slide<=m.upto&&(m.snd||r.slide===m.slide);
-    if(!on){if(m.el){m.el.pause();if(m.el._hap)hapRelease(m.el);if(m.au2)m.au2.pause();m.au2=null;if(m.snd||!m.way){m.el.src='';URL.revokeObjectURL(m.url)}else if(!m.el._hap)m.el.src='';m.url='';m.el=null;m.seen=false;dkMix(r)}continue}
-    if(!m.el){if((!m.snd||r.fx)&&!rest||m.wait)continue;const T={mp4:'video/mp4',m4v:'video/mp4',mov:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',aac:'audio/aac',ogg:'audio/ogg'}[(/\.(\w+)$/.exec(m.file.name)||[])[1]?.toLowerCase()];
-      if(!m.url&&!m.snd){m.wait=true;if(m.now)m.now();(m.way=m.way||dkWay(r,m).catch(e=>null)).then(w=>{m.wait=false;m.how=w;m.url=w?w.url:'none';if(!r.dead)dkMedia(r)});continue}if(m.url==='none')continue;
-      if(!m.url){if(m.file.out){m.wait=true;zipPlay(m.file.out,T||'application/octet-stream').then(u=>{m.url=u},()=>{r.note=(m.snd?'a sound':'a video')+' in it can\'t be read';m.url='data:,'}).then(()=>{m.wait=false;dkMedia(r)});continue}
-        m.url=URL.createObjectURL(new Blob([m.file.data],{type:T||''}))}
+    if(!on){if(m.el){m.el.pause();if(m.el._hap)hapRelease(m.el);if(m.au2)m.au2.pause();m.au2=null;if(!m.el._hap)m.el.src='';m.url='';m.el=null;m.seen=false;dkMix(r)}continue}
+    if(!m.el){if((!m.snd||r.fx)&&!rest||m.wait)continue;
+      if(!m.url){m.wait=true;if(m.now)m.now();(m.way=m.way||dkWay(r,m).catch(e=>null)).then(w=>{m.wait=false;m.how=w;m.url=w?w.url:'none';if(!r.dead)dkMedia(r)});continue}if(m.url==='none')continue;
       const e=m.el=document.createElement(m.snd?'audio':'video');if(/^http/.test(m.url))e.crossOrigin='anonymous';m.au={el:e};e.loop=m.loop;e.playsInline=true;const hap=!m.snd&&m.how&&m.how.hap;if(hap){e.muted=true;if(m.how.audio){const a=m.au2=new Audio(m.how.audio);a.crossOrigin='anonymous';a.loop=m.loop;m.au={el:a}}const L=m.how.live;if(L)new HapPlayer(e,m.url,'video.mov').open(L);else hapMaybe(e,m.url,'video.mov','video/quicktime');dkTrim(r,m,e);
         // its first picture shows at once; one that is still being made starts when it can run through
-        const w=()=>{if(m.el!==e)return;if(e._hap&&e._hap.shown>=(m.cut?e._hap.frameAt(m.cut[0]):0)){if(!m.seen){m.seen=true;dkMix(r)}if(!L||L.go()&&(!m.cut||e._hap.info.have>=e._hap.info.n)){e.play();if(m.au2)m.au2.play().catch(()=>{});dkMix(r);const f0=r.frames,h0=e._hap.total;setTimeout(()=>{if(m.el===e&&!r.dead)dkNote(`video on slide ${m.slide}: ${e._hap.total-h0} of its pictures in 3 s, drawn ${r.frames-f0} times${e._hap.err?' ('+e._hap.err+')':''}`)},3000);return}}setTimeout(w,40)};w();dkVol(m);continue}
+        const w=()=>{if(m.el!==e)return;if(e._hap&&e._hap.shown>=(m.cut?e._hap.frameAt(m.cut[0]):0)){if(!m.seen){m.seen=true;dkMix(r)}if(!L||L.go()&&(!m.cut||!(e._hap.info.have<e._hap.info.n))){e.play();if(m.au2)m.au2.play().catch(()=>{});dkMix(r);const f0=r.frames,h0=e._hap.total;setTimeout(()=>{if(m.el===e&&!r.dead)dkNote(`video on slide ${m.slide}: ${e._hap.total-h0} of its pictures in 3 s, drawn ${r.frames-f0} times${e._hap.err?' ('+e._hap.err+')':''}`)},3000);return}}setTimeout(w,40)};w();dkVol(m);continue}
       e.src=m.url;dkTrim(r,m,e);
-      e.onerror=()=>{if(m.el===e&&!m.snd&&!m.must&&m.file.out&&dkApi().video){m.must=true;m.way=dkWay(r,m,true).catch(()=>null);m.el=null;m.url='';m.seen=false;dkMedia(r);return}if(m.el===e){r.note=(m.snd?'a sound':'a video')+' in it can\'t be played here (use MP4 with H.264, MP3 or WAV)';m.seen=false}};
+      e.onerror=()=>{if(m.el===e){r.note=(m.snd?'a sound':'a video')+' in it can\'t be played here';m.seen=false}};
       if(!m.snd){const f=(t,i)=>{if(m.el!==e)return;if(!m.cut||i.mediaTime>=m.cut[0]-.1)m.seen=true;dkKeep(m,e,i.mediaTime);dkMix(r);e.requestVideoFrameCallback(f)};e.requestVideoFrameCallback(f)}
       dkVol(m);e.play().catch(()=>{e.muted=true;e.play().catch(()=>{})})}
     dkVol(m)}}
@@ -4914,16 +5264,14 @@ function dkTrim(r,m,e){const q=m.trim;if(!q)return;const seek=t=>{e.currentTime=
     const H=e._hap;if(H)H.cut=m.cut;else e.loop=false; // (a HAP video knows its end itself; any other goes back to its last picture, and until it is there the one that was kept shows: dkPic)
     const t=setInterval(()=>{if(m.el!==e){clearInterval(t);return}const c=H?m.au2||e:e;if(c.currentTime<z-.012&&!c.ended&&!(H&&e.ended))return;if(m.loop){if(!H){seek(a);play()}else if(m.au2){m.au2.currentTime=e.currentTime;m.au2.play().catch(()=>{})}else clearInterval(t)}else{clearInterval(t);if(!H){e.pause();m.past=true;dkMix(r);e.addEventListener('seeked',()=>{if(m.el===e){m.past=false;dkMix(r)}},{once:true});e.currentTime=Math.max(a,z-.02)}if(m.au2)m.au2.pause()}},15)};
   if(e.readyState>=1)go();else e.addEventListener('loadedmetadata',go,{once:true})}
-// how a video inside a presentation can be played: as it is, or (ProRes, Animation, with transparency…) as HAP, made once by this computer
-function dkHevcAlpha(b){const u=(i)=>b[i]<<8|b[i+1];for(let i=0;i+30<b.length;i++)if(b[i]===104&&b[i+1]===118&&b[i+2]===99&&b[i+3]===67){let p=i+4+22,n=b[p++];while(n-->0&&p+3<b.length){p++;let k=u(p);p+=2;while(k-->0&&p+4<b.length){const L=u(p);p+=2;if(((b[p]&1)<<5|b[p+1]>>3)>0)return true;p+=L}}return false}return false}
-async function dkWay(r,m,must){
-  const o=m.file.out,x=(/\.(\w+)$/.exec(m.file.name)||[])[1]?.toLowerCase()||'',T={mp4:'video/mp4',m4v:'video/mp4',mov:'video/mp4',webm:'video/webm'}[x];if(!o)return {url:URL.createObjectURL(new Blob([m.file.data],{type:T||''}))};let url='',hevc=false,need=must||!T,say=must?'can\'t be played as it is':'';
-  if(!need){url=await zipPlay(o,T);if(T==='video/mp4'){let i=null;try{i=await hapParse(hapReader(url))}catch(e){}say+=i&&i.codec||'?';if(i&&/^Hap/.test(i.codec))return {url,hap:true};if(i&&!/^(avc|hvc|hev|dvh|vp0|av01|mp4v)/.test(i.codec))need=true;else if(i&&/^(hvc|hev)/.test(i.codec)&&dkHevcAlpha(i.box)){need=hevc=true;say+=' see-through'}}}
-  if(!need||!dkApi().video)return {url};
-  const ask={id:r.key,at:r.from,h:o.h,cs:o.cs,crc:o.crc,how:o.how,w:Math.ceil(m.w*4096),hevc};m.now=()=>dkApi().video(Object.assign({now:true},ask)).catch(()=>{});
-  const a=await dkApi().video(Object.assign({now:!r.warm&&r.slide===m.slide},ask));m.now=null;m.made=0;dkNote(`video in the presentation, slide ${m.slide} (${x||'?'} ${say}): `+(a&&a.ok?a.live?`playing while it is made ready, ${a.live.w}×${a.live.h}, ${a.live.codec}`:'ready':a&&a.error));
-  if(a&&a.ok){if(/^blob:/.test(url))URL.revokeObjectURL(url);return {url:a.url,hap:true,audio:a.audio,live:a.live&&dkLiveHap(a.url,a.live,r)}}
-  r.note=`a video in it can't be played (${a&&a.error||'no converter'}): use MP4 with H.264, or ProRes 4444 when it is see-through`;return url?{url}:null}
+// how a video or sound inside a presentation is played: a HAP video from inside the file, anything else as HAP or WAV, made once by this computer
+async function dkWay(r,m){
+  const o=m.file.out,x=(/\.(\w+)$/.exec(m.file.name)||[])[1]?.toLowerCase()||'';let say='';
+  if(o&&!m.snd&&/^(mov|mp4|m4v)$/.test(x)){const url=await zipPlay(o,'video/quicktime');let i=null;try{i=await hapParse(hapReader(url))}catch(e){}if(i&&/^Hap/.test(i.codec))return {url,hap:true};say=' '+(i&&i.codec||'?');if(/^blob:/.test(url))URL.revokeObjectURL(url)}
+  const ask=Object.assign({id:r.key,at:r.from,ext:x,snd:!!m.snd,w:Math.ceil((m.w||1)*4096)},o?{h:o.h,cs:o.cs,crc:o.crc,how:o.how}:{data:m.file.data});m.now=()=>dkApi().video(Object.assign({now:true},ask)).catch(()=>{});
+  const a=await dkApi().video(Object.assign({now:!r.warm&&r.slide===m.slide},ask)),it=m.snd?'sound':'video';m.now=null;dkNote(`${it} in the presentation, slide ${m.slide} (${x||'?'}${say}): `+(a&&a.ok?a.live?`playing while it is made ready, ${a.live.w}×${a.live.h}, ${a.live.codec}`:'ready':a&&a.error));
+  if(a&&a.ok)return a.sound?{url:a.audio}:{url:a.url,hap:true,audio:a.audio,live:a.live&&dkLiveHap(a.url,a.live,r)};
+  r.note=`a ${it} in it can't be played (${a&&a.error||'no answer'}): use ${m.snd?'MP3 or WAV':'MP4 with H.264, or ProRes 4444 when it is see-through'}`;return null}
 // a video that is still being made: the list of its frames grows until it is whole. go(): it will be through before it runs out
 function dkLiveHap(url,a,r){
   const t0=performance.now(),I={codec:a.codec,w:a.w,h:a.h,n:a.n,pos:[],sizes:[],times:Float64Array.from({length:a.n+1},(_,i)=>i/a.fps),duration:a.n/a.fps,have:0,off:0};let h0=0;
@@ -4935,7 +5283,7 @@ function dkLiveHap(url,a,r){
     await new Promise(f=>setTimeout(f,200))}})();return I}
 // made ready ahead of time, one after the other
 // (and what draws them now, not when the first one starts: that can hold everything up for a moment)
-async function dkWays(r){if((r.media||[]).some(m=>!m.snd)&&hapGL()&&HAP.G.length<4&&!HAP.G.some(G=>!G.at))hapMake();for(const m of r.media||[])if(!m.snd&&!m.way&&!r.dead){m.way=dkWay(r,m).catch(e=>{console.error('deck video',e);return null});await m.way}}
+async function dkWays(r){if((r.media||[]).some(m=>!m.snd)&&hapGL()&&HAP.G.length<4&&!HAP.G.some(G=>!G.at))hapMake();for(const m of r.media||[])if(!m.way&&!r.dead){m.way=dkWay(r,m).catch(e=>{console.error('deck video',e);return null});await m.way}}
 function dkVol(m){let v=0;const f=()=>{v=state.amute?0:state.avol??1};if(LV)withLive(f);else f();setVol(m.au,NETP&&NET.audioOn===false||!NETP&&NET.there?0:v*m.vol)}
 /* send its picture to a computer that asked */
 const dkIce=pc=>new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const t=setTimeout(r,2500);pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);r()}}});
@@ -5045,7 +5393,7 @@ async function dkAdd(cid,sid,lid,file){
   toast(`${file.name} → ${S.name}`+(h?E==='play'?'':`. Live in ${dkApp(E)} on ${dkName(h)}`:'. '+dkSay(lk)))}
 if(dkApi()){
   dkApi().can().then(c=>{DK.can=c||DK.can;DK.ready=true;if(NETP)netStatusPost()});
-  dkApi().on(m=>{if(m.t==='video'){const r=dkGet(m.id);if(r)r.busy=m.p<1?`making a see-through or special video ready: ${Math.round(m.p*100)} %`:'';return}if(m.t==='at'){const r=dkGet(m.id);if(r&&r.fx&&m.step!==undefined){fxStep(r,m.step,m.how);dkMedia(r)}if(!r||!r.warm)dkAt(dkMe(),m.id,m.slide,m.slides,m.step)}else if(m.t==='gone'){if(m.why)console.error('deck',m.why);const r=dkGet(m.id);if(r&&r.ok&&performance.now()-r.t0<20000)DK.crash.set(m.id,performance.now());dkOff(m.id)}});
+  dkApi().on(m=>{if(m.t==='video'){const r=dkGet(m.id);if(r)r.busy=m.p<1?`making a video ready: ${Math.round(m.p*100)} %`:'';return}if(m.t==='at'){const r=dkGet(m.id);if(r&&r.fx&&m.step!==undefined){fxStep(r,m.step,m.how);dkMedia(r)}if(!r||!r.warm)dkAt(dkMe(),m.id,m.slide,m.slides,m.step)}else if(m.t==='gone'){if(m.why)console.error('deck',m.why);const r=dkGet(m.id);if(r&&r.ok&&performance.now()-r.t0<20000)DK.crash.set(m.id,performance.now());dkOff(m.id)}});
   setInterval(()=>{try{dkTick()}catch(e){console.error('deck',e)}},400);
   if(!NETP&&window.stagewall.net&&window.stagewall.net.onRtc)window.stagewall.net.onRtc(m=>{dkRtc(m.from,m.d)});
 }
@@ -5352,6 +5700,7 @@ function psLook(){
     const gone=mine.filter(([,v])=>!(s.displays||[]).some(d=>String(d.id)===String(v.display))),shut=mine.filter(([sid,v])=>!gone.some(g=>g[0]===sid)&&!(s.outputs||[]).some(o=>o.scr===sid&&o.open));
     if(a.miss&&a.miss.length){k='bad';W.push('Could not copy '+some(a.miss))}
     if(a.bad&&a.bad.length){k='bad';W.push('Could not open '+some(a.bad))}
+    if(s.nogl){k='bad';W.push('Its graphics card is off: restart StageWall Display')}
     if(gone.length){k='bad';W.push('No display connected for '+some(gone.map(([x])=>aoScr(x).name)))}
     if(shut.length){k='bad';W.push('Output is not open: '+some(shut.map(([x])=>aoScr(x).name)))}
     const all=s.ndi||[],nd=all.filter(x=>!x.in);if(nd.some(x=>x.err==='runtime')){k='bad';W.push('NDI Tools are not installed on it, for '+some(nd.filter(x=>x.err==='runtime').map(x=>x.n)))}else if(nd.some(x=>x.err==='helper')){k='bad';W.push('Its StageWall Display can\'t receive '+(nd.some(x=>x.err==='helper'&&!x.share)?'NDI':'Spout or Syphon')+': install the new version on it once by hand')}
@@ -5534,10 +5883,17 @@ function aoValidate(){
 }
 const aoCurScr=()=>aoScr(AO.scr)||state.ao.screens[0];
 const aoCurSlice=()=>AO.sel&&AO.sel.kind==='sl'?aoFindSlice(AO.sel.id)[0]:null;
-function aoSelect(kind,id){
-  AO.sel={kind,id};let sc=kind==='scr'?aoScr(id):aoFindSlice(id)[1];
+// several slices: AO.sel is the one the boxes on the right show, AO.more has the ids of the others
+const aoSels=()=>{const s=aoCurSlice();return s?[s,...[...AO.more||[]].map(id=>aoFindSlice(id)[0]).filter(x=>x&&x!==s)]:[]};
+// those that can be dragged together here; null: fewer than two
+const aoGrp=()=>{const L=aoSels().filter(s=>AO.tab==='in'?s.iw>0:aoCurScr().slices.includes(s));return L.length>1?L:null};
+// Ctrl / ⌘ + click: one more, or one less
+function aoPick(id){const L=aoSels().map(s=>s.id),main=AO.sel.id;if(!L.includes(id))return aoSelect('sl',id,L);
+  const R=L.filter(x=>x!==id);if(R.length)aoSelect('sl',R.includes(main)?main:R[0],R)}
+function aoSelect(kind,id,more){
+  AO.sel={kind,id};AO.more=new Set((more||[]).filter(x=>x!==id));let sc=kind==='scr'?aoScr(id):aoFindSlice(id)[1];
   if(sc&&AO.scr!==sc.id){AO.scr=sc.id;if(AO.tab!=='in')AO.view=null}
-  if(kind==='sl'){const sl=aoCurSlice();if(!sl||!sl.mask.on)AO.maskEdit=false}else AO.maskEdit=false;
+  if(kind==='sl'){const sl=aoCurSlice();if(!sl||!sl.mask.on||AO.more.size)AO.maskEdit=false}else AO.maskEdit=false;
   aoTree();aoTools();aoSide();
 }
 
@@ -5633,7 +5989,7 @@ function aoMovePast(){
 function aoTree(){
   const T=aoQ('ao-tree');if(!T||!state.ao)return;
   let h=`<div class="aot-h">Screens<button data-add="scr" title="Add an output screen">+ Screen</button></div>`,n=0;
-  const row=(kind,o,sub,col)=>{const on=AO.sel&&AO.sel.kind===kind&&AO.sel.id===o.id;
+  const S=aoSels(),row=(kind,o,sub,col)=>{const on=kind==='sl'?S.includes(o):AO.sel&&AO.sel.kind===kind&&AO.sel.id===o.id;
     return `<div class="aot-row ${kind}${on?' on':''}" data-k="${kind}" data-id="${esc(o.id)}"><input type="checkbox" data-en ${o.on?'checked':''} aria-label="Enabled">${col?`<i style="background:${col}"></i>`:''}<span class="nm" title="${esc(o.name)}">${esc(o.name)}${sub?`<small>${sub}</small>`:''}</span><span class="act">${kind==='sl'?'<button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button>':''}<button data-a="dup" title="Duplicate">⧉</button><button data-a="del" title="Delete">✕</button></span></div>`};
   state.ao.screens.forEach(sc=>{
     const dv=outDevName(sc.id);
@@ -5653,6 +6009,8 @@ function aoAddSlice(sc){
   const sl=newSlice('Slice '+n,{x:0,y:0,w:sc.w,h:sc.h});Object.assign(sl,{ix:0,iy:0,iw:state.comp.w,ih:state.comp.h});
   sc.slices.push(sl);aoChanged();aoSelect('sl',sl.id);
 }
+function aoDup(S){const ids=S.map(sl=>{const L=aoFindSlice(sl.id)[1].slices,c=JSON.parse(JSON.stringify(sl));c.id=aid('l');c.name=sl.name+' copy';delete c.auto;c.x+=40;c.y+=40;L.splice(L.indexOf(sl)+1,0,c);return c.id});aoChanged();aoSelect('sl',ids[0],ids)}
+function aoDel(S){const sc=aoFindSlice(S[0].id)[1];for(const sl of S){const L=aoFindSlice(sl.id)[1].slices;L.splice(L.indexOf(sl),1)}aoChanged();aoSelect('scr',sc.id)}
 function aoAction(kind,id,a){
   const scs=state.ao.screens;
   if(kind==='scr'){
@@ -5664,8 +6022,8 @@ function aoAction(kind,id,a){
     return;
   }
   const [sl,sc]=aoFindSlice(id);if(!sl)return;const L=sc.slices,i=L.indexOf(sl);
-  if(a==='dup'){const c=JSON.parse(JSON.stringify(sl));c.id=aid('l');c.name=sl.name+' copy';delete c.auto;c.x+=40;c.y+=40;L.splice(i+1,0,c);aoChanged();aoSelect('sl',c.id)}
-  else if(a==='del'){L.splice(i,1);aoChanged();aoSelect('scr',sc.id)}
+  if(a==='dup')aoDup([sl]);
+  else if(a==='del')aoDel([sl]);
   else if(a==='up'&&i>0){L.splice(i-1,0,L.splice(i,1)[0]);aoChanged();aoTree()}
   else if(a==='down'&&i<L.length-1){L.splice(i+1,0,L.splice(i,1)[0]);aoChanged();aoTree()}
 }
@@ -5696,8 +6054,9 @@ function aoTools(){
     h=scrSel+`<button id="aot-arr" title="Pack the pixel maps of the LED screens on this screen, left to right">Auto-arrange</button>`;
   }
   B.innerHTML=h+`<span class="sp"></span><button id="aot-fit" title="Fit the view (double-click the canvas)">Fit</button>`;
-  aoQ('ao-tip').textContent=(AO.tab==='in'?(AO.maskEdit?'Drag the mask points. Double-click an edge to add a point, right-click a point to remove it.':(AO.cdrag!=='sl'?'Drag an LED screen to place it in the composition; its slice follows, and the other screens move out of its way. It snaps to the other screens and the edges.':'Drag a slice to choose which part of the composition it shows; drag its handles to resize (hold Shift to keep its aspect ratio). Slices snap to the LED screens.'))
-    :AO.tab==='out'?(AO.mode==='pt'?'Drag the four corners to warp the slice. Corners snap to the screen\'s and other slices\' corners.':'Each slice shows what it captures in the Composition. Drag a slice to move it (it snaps to the corners, the edges and the middle), a corner to scale (hold Shift to keep its aspect ratio; Shift also scales when you drag the slice itself), the round handle to rotate (Shift snaps to 15°).')
+  const MORE=' Ctrl/⌘ + click selects several: drag one to move them all, or a corner of their frame to resize them all.';
+  aoQ('ao-tip').textContent=(AO.tab==='in'?(AO.maskEdit?'Drag the mask points. Double-click an edge to add a point, right-click a point to remove it.':(AO.cdrag!=='sl'?'Drag an LED screen to place it in the composition; its slice follows, and the other screens move out of its way. It snaps to the other screens and the edges.':'Drag a slice to choose which part of the composition it shows; drag its handles to resize (hold Shift to keep its aspect ratio). Slices snap to the LED screens.'+MORE))
+    :AO.tab==='out'?(AO.mode==='pt'?'Drag the four corners to warp the slice. Corners snap to the screen\'s and other slices\' corners.':'Each slice shows what it captures in the Composition. Drag a slice to move it (it snaps to the corners, the edges and the middle), a corner to scale (hold Shift to keep its aspect ratio; Shift also scales when you drag the slice itself), the round handle to rotate (Shift snaps to 15°).'+MORE)
     :'Drag the dashed boxes to set where each LED screen takes its pixels from this screen, as on the LED processor.')+'  Scroll to pan, ⌘/Ctrl + scroll or pinch to zoom, double-click to fit. Arrow keys nudge, Delete removes a slice.';
 }
 // composition size changes keep every slice on the same part of the picture
@@ -5728,8 +6087,8 @@ function aoSide(){
       <div class="aor"><button data-do="png">Save output PNG</button></div>`;
     aoDevFill(sc);
   }else{
-    const ledN=sl.auto&&byId(sl.auto)?esc(byId(sl.auto).name):'';
-    P.innerHTML=`<div class="kind">Slice${ledN?' · made for '+ledN:''}</div><input type="text" class="nmf" data-f="name" aria-label="Slice name">
+    const n=aoSels().length,ledN=sl.auto&&byId(sl.auto)?esc(byId(sl.auto).name):'';
+    P.innerHTML=`<div class="kind">${n>1?n+' slices · a change here goes to all of them':`Slice${ledN?' · made for '+ledN:''}`}</div>${n>1?'':'<input type="text" class="nmf" data-f="name" aria-label="Slice name">'}
       <label class="ck"><input type="checkbox" data-f="on">Enabled</label>
       <label>Screen<select id="aos-scr">${state.ao.screens.map(s=>`<option value="${esc(s.id)}"${s.id===sc.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
       ${AO.tab!=='in'?'':`
@@ -5750,7 +6109,7 @@ function aoSide(){
       <div class="g2">${N('soft.l','Left px',1,'min="0"')}${N('soft.r','Right px',1,'min="0"')}${N('soft.t','Top px',1,'min="0"')}${N('soft.b','Bottom px',1,'min="0"')}</div>
       <label class="rg">Curve<input type="range" min="0.2" max="4" step="0.05" data-f="soft.gam"><output data-o="soft.gam"></output></label>
       <h3>Mask</h3><div class="fl"><label class="ck"><input type="checkbox" data-f="mask.on">Enabled</label><label class="ck"><input type="checkbox" data-f="mask.inv">Invert</label></div>
-      <div class="aor"><button data-do="mrect">Rectangle</button><button data-do="mell">Ellipse</button><button data-do="medit" class="${AO.maskEdit?'on':''}">Edit points</button></div>
+      <div class="aor"><button data-do="mrect">Rectangle</button><button data-do="mell">Ellipse</button>${n>1?'':`<button data-do="medit" class="${AO.maskEdit?'on':''}">Edit points</button>`}</div>
       ${aoColorUI()}`;
   }
   aoSideSync();
@@ -5763,44 +6122,47 @@ function aoSideSync(){
   for(const el of P.querySelectorAll('[data-o]')){const v=getP(o,el.dataset.o);el.textContent=el.dataset.o==='soft.gam'?(+v).toFixed(2):Math.round(v)}
 }
 function aoField(el,final){
-  const o=aoTarget();if(!o)return;const f=el.dataset.f,sl=aoCurSlice();
-  if(el.type==='checkbox'){setP(o,f,el.checked);if(f==='mask.on'&&el.checked&&o.mask.pts.length<3)o.mask.pts=aoMaskRect(.1);
+  const o=aoTarget();if(!o)return;const f=el.dataset.f,sl=aoCurSlice(),all=sl?aoSels():[o];
+  if(el.type==='checkbox'){for(const o of all){setP(o,f,el.checked);if(f==='mask.on'&&el.checked&&o.mask.pts.length<3)o.mask.pts=aoMaskRect(.1)}
     if(f==='mask.on'&&!el.checked)AO.maskEdit=false;
     dirty=true;commit();if(f==='on'||f.startsWith('mask'))aoTree();if(f.startsWith('mask'))aoTools();return}
   if(el.type==='text'&&!el.dataset.calc){if(final){const v=el.value.trim();if(v){o.name=v;dirty=true;commit();aoTree();if(!sl)outTitles()}}return}
   let v=parseFloat(el.value);if(!isFinite(v))return;
   if(!sl&&(f==='w'||f==='h')){if(!final)return;v=Math.max(16,Math.min(16384,Math.round(v)));setP(o,f,v);AO.view=null;aoChanged(true);aoSide();aoTree();outTitles();return}
   if(f==='rot')v=norm180(v);else if(['iw','ih','w','h'].includes(f))v=Math.max(1,v);else if(f.startsWith('soft.')&&f!=='soft.gam')v=Math.max(0,v);
-  if(['ix','iy','iw','ih'].includes(f)){v=Math.round(v);if(sl)sl.follow=false}
-  setP(o,f,v);dirty=true;
+  if(['ix','iy','iw','ih'].includes(f)){v=Math.round(v);if(sl)for(const s of all)s.follow=false}
+  for(const s of all)setP(s,f,v);dirty=true;
   const out=el.closest('label')&&el.closest('label').querySelector('output');if(out)out.textContent=f==='soft.gam'?v.toFixed(2):Math.round(v);
   if(final)commit();
 }
 const aoMaskRect=m=>[[m,m],[1-m,m],[1-m,1-m],[m,1-m]];
 const aoMaskEll=()=>Array.from({length:32},(_,i)=>{const a=i/32*Math.PI*2;return [.5+.5*Math.cos(a),.5+.5*Math.sin(a)]});
 function aoDo(a){
-  const sl=aoCurSlice(),sc=sl?aoFindSlice(sl.id)[1]:aoCurScr();const C=state.comp;
-  if(a==='colreset'){(sl||sc).col=AOCOL()}
+  const sl=aoCurSlice(),sc=sl?aoFindSlice(sl.id)[1]:aoCurScr(),S=aoSels();
+  if(a==='colreset'){for(const o of sl?S:[sc])o.col=AOCOL()}
   else if(a==='ident'){AO.identUntil=performance.now()+3000;AO.identScr=sc.id;const d=OUT.devs[sc.id];if(d&&d.kind==='remote')netIdentify(d.player,sc.id);return}
   else if(a==='matchdev'){outMatchDevice(sc.id,true);return}
   else if(a==='png'){aoPng(sc);return}
   else if(a==='arrange'){aoArrange(sc);aoChanged(true);aoSide();return}
   else if(a==='mkslices'){let n=0;ledsOf(sc).forEach(s=>{if(aoAllSlices().some(([x])=>x.auto===s.id))return;const x=newSlice(s.name,pmR(s));x.auto=s.id;sc.slices.push(x);n++});
     if(n)aoAutoInput(false);toast(n?`Added ${n} slice${n>1?'s':''}`:'Every LED screen on this screen already has a slice');aoTree()}
-  else if(['inmatch','inall'].includes(a)&&sl)sl.follow=false;
+  else if(a==='compres')aoCompRes(S);
+  else if(a==='inauto')aoAutoInput(true,S.map(s=>s.id));
+  else if(a.startsWith('at-')){const R=aoBox(S.filter(s=>sc.slices.includes(s))),to=(k,lo,z,n)=>k==='m'?(n-z)/2-lo:/[tl]/.test(k)?-lo:n-z-lo,dx=to(a[4],R.x,R.w,sc.w),dy=to(a[3],R.y,R.h,sc.h);for(const s of S)if(sc.slices.includes(s)){s.x=Math.round(s.x+dx);s.y=Math.round(s.y+dy)}}
+  else if(a==='medit'){if(!sl.mask.on){sl.mask.on=true;if(sl.mask.pts.length<3)sl.mask.pts=aoMaskRect(.1)}AO.maskEdit=!AO.maskEdit;if(AO.maskEdit){AO.tab='in';AO.view=null;aoBar()}aoTools();aoSide();dirty=true;commit();return}
+  else for(const s of S)aoDoTo(a,s);
+  dirty=true;commit();aoSide();
+}
+function aoDoTo(a,sl){
+  const sc=aoFindSlice(sl.id)[1],C=state.comp;if(['inmatch','inall'].includes(a))sl.follow=false;
   if(a==='inmatch'){const mx=sl.ix+sl.iw/2,my=sl.iy+sl.ih/2;sl.iw=Math.round(sl.w);sl.ih=Math.round(sl.h);sl.ix=Math.round(mx-sl.iw/2);sl.iy=Math.round(my-sl.ih/2)}
   else if(a==='inall')Object.assign(sl,{ix:0,iy:0,iw:C.w,ih:C.h});
-  else if(a==='inauto')aoAutoInput(true,[sl.id]);
   else if(a==='r90'){const mx=sl.x+sl.w/2,my=sl.y+sl.h/2;[sl.w,sl.h]=[sl.h,sl.w];sl.x=Math.round(mx-sl.w/2);sl.y=Math.round(my-sl.h/2);sl.rot=norm180((sl.rot||0)+90)}
   else if(a==='fill')Object.assign(sl,{x:0,y:0,w:sc.w,h:sc.h,rot:0,pin:[0,0,0,0,0,0,0,0]});
   else if(a==='matchled'){const s=byId(sl.auto);if(s){const r=pmR(s);if(s.feed!==sc.id){aoMoveSlice(sl,aoScr(s.feed))}Object.assign(sl,{x:r.x,y:r.y,w:r.w,h:r.h,rot:0,fh:false,fv:false,pin:[0,0,0,0,0,0,0,0]})}}
-  else if(a.startsWith('at-')){const q=quad(sl),X=q.map(c=>c[0]),Y=q.map(c=>c[1]),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),to=(k,lo,hi,n)=>k==='m'?(n-lo-hi)/2:/[tl]/.test(k)?-lo:n-hi;sl.x=Math.round(sl.x+to(a[4],x0,x1,sc.w));sl.y=Math.round(sl.y+to(a[3],y0,y1,sc.h))}
-  else if(a==='compres')aoCompRes([sl]);
   else if(a==='rpin')sl.pin=[0,0,0,0,0,0,0,0];
   else if(a==='mrect'){sl.mask.on=true;sl.mask.pts=aoMaskRect(.1)}
   else if(a==='mell'){sl.mask.on=true;sl.mask.pts=aoMaskEll()}
-  else if(a==='medit'){if(!sl.mask.on){sl.mask.on=true;if(sl.mask.pts.length<3)sl.mask.pts=aoMaskRect(.1)}AO.maskEdit=!AO.maskEdit;if(AO.maskEdit){AO.tab='in';AO.view=null;aoBar()}aoTools();aoSide();dirty=true;commit();return}
-  dirty=true;commit();aoSide();
 }
 /* Projector blend: several outputs, in columns and rows that overlap, make one picture. In the overlap each output fades out in
    light: a projector shows light as its number to the power of 2.2, so the fade is the 2.2nd root, and two of them together give the full light. */
@@ -5867,6 +6229,7 @@ function aoEvents(){
     const row=t.closest('#ao-tree .aot-row');if(!row)return;
     if(t.matches('[data-en]')){const o=row.dataset.k==='scr'?aoScr(row.dataset.id):aoFindSlice(row.dataset.id)[0];if(o){o.on=t.checked;dirty=true;commit();aoSideSync()}return}
     const act=t.closest('[data-a]');if(act){aoAction(row.dataset.k,row.dataset.id,act.dataset.a);return}
+    if((e.ctrlKey||e.metaKey)&&row.dataset.k==='sl'){aoPick(row.dataset.id);return}
     aoSelect(row.dataset.k,row.dataset.id);
   });
   aoEl.addEventListener('dblclick',e=>{const nm=e.target.closest('#ao-tree .nm');if(nm)aoRename(nm.closest('.aot-row'))});
@@ -5886,7 +6249,7 @@ function aoEvents(){
     if(t.id==='aot-cw'||t.id==='aot-ch'){const v=Math.round(+t.value);if(!(v>=16&&v<=65536)){aoTools();return}state.compAuto=false;aoCompSize(t.id==='aot-cw'?v:state.comp.w,t.id==='aot-ch'?v:state.comp.h);AO.view=null;dirty=true;commit();aoTools();aoSide();return}
     if(t.id==='aos-dev'){const sc=aoCurScr(),v=t.value;OUT.devs[sc.id]=v==='off'?{kind:'off'}:v==='win'?{kind:'window'}:v.startsWith('r:')?(()=>{const [pl,...dd]=v.slice(2).split(':'),d={kind:'remote',player:pl,display:dd.join(':')},r=remDisp(d);if(r.p){d.pname=r.p.info.name;d.dname=r.ds?r.ds.label:''}return d})():{kind:'display',id:v.slice(2)};outSaveDevs();outApply(sc.id);aoSide();aoTree();return}
     if(t.id==='aos-res'){if(!t.value)return;const [w,h]=t.value.split('x').map(Number),sc=aoCurScr();sc.w=w;sc.h=h;AO.view=null;aoChanged(true);aoSide();aoTree();outTitles();return}
-    if(t.id==='aos-scr'){const sl=aoCurSlice();if(sl){aoMoveSlice(sl,aoScr(t.value));aoChanged();aoTree();aoTools();AO.view=null}return}
+    if(t.id==='aos-scr'){const S=aoSels();if(S.length){for(const sl of S)aoMoveSlice(sl,aoScr(t.value));aoChanged();aoTree();aoTools();AO.view=null}return}
     if(t.matches('#ao-side [data-f]'))aoField(t,true);
   });
   aoEl.addEventListener('input',e=>{if(e.target.matches('#ao-side [data-f]')&&e.target.type!=='checkbox')aoField(e.target,false);
@@ -5919,19 +6282,43 @@ const mids=(L,a)=>L.map(r=>a==='x'?r.x+r.w/2:r.y+r.h/2);
 function snap1G(v,T,th,ax){const r=snap1(v,T,th);if(r!==v)AO.guides[ax].push(r);return r}
 const edges=(rs,ax)=>rs.flatMap(r=>ax==='x'?[r.x,r.x+r.w]:[r.y,r.y+r.h]);
 // snap targets in the Composition: other slices and the LED screens' real-size areas
-const inRects=(ex)=>aoAllSlices().map(([s])=>s).filter(s=>s!==ex&&s.iw>0).map(s=>({x:s.ix,y:s.iy,w:s.iw,h:s.ih})).concat([...aoFrontBoxes().values()]);
+const inRects=(...ex)=>aoAllSlices().map(([s])=>s).filter(s=>!ex.includes(s)&&s.iw>0).map(s=>({x:s.ix,y:s.iy,w:s.iw,h:s.ih})).concat([...aoFrontBoxes().values()]);
+// what a slice covers in the open tab, and the frame around several
+function aoRect(s){if(AO.tab==='in')return {x:s.ix,y:s.iy,w:s.iw,h:s.ih};const q=quad(s),X=q.map(c=>c[0]),Y=q.map(c=>c[1]),x=Math.min(...X),y=Math.min(...Y);return {x,y,w:Math.max(...X)-x,h:Math.max(...Y)-y}}
+function aoBox(L){const R=L.map(aoRect),x=Math.min(...R.map(r=>r.x)),y=Math.min(...R.map(r=>r.y));return {x,y,w:Math.max(...R.map(r=>r.x+r.w))-x,h:Math.max(...R.map(r=>r.y+r.h))-y}}
+const boxHandles=B=>RH.map(([u,v])=>toS(B.x+(u+1)/2*B.w,B.y+(v+1)/2*B.h));
+// several slices are dragged: all move, or all get larger or smaller with the frame around them. Shift: in the same shape
+function aoGroupDrag(d,p,shift,th){
+  const inn=AO.tab==='in',C=inn?state.comp:aoCurScr(),B=d.box,G=d.g.map(g=>g.s),o=inn?inRects(...G):aoCurScr().slices.filter(t=>!G.includes(t)).map(t=>({x:t.x,y:t.y,w:t.w,h:t.h})),dx=p[0]-d.p0[0],dy=p[1]-d.p0[1];
+  const TX=[0,C.w/2,C.w,...edges(o,'x')],TY=[0,C.h/2,C.h,...edges(o,'y')];for(const {s,a} of d.g){Object.assign(s,a,{pin:a.pin.slice()});if(inn)s.follow=false}
+  let i=d.i;if(d.t==='gm'&&shift){const c=[0,2,4,6].map(j=>[j,Math.hypot(B.x+(RH[j][0]+1)/2*B.w-d.p0[0],B.y+(RH[j][1]+1)/2*B.h-d.p0[1])]).sort((a,b)=>a[1]-b[1]);i=c[0][0]}
+  if(i==null){const mx=Math.round(snapG(B.x+dx,B.w,TX,th,'x',[C.w/2,...mids(o,'x')])-B.x),my=Math.round(snapG(B.y+dy,B.h,TY,th,'y',[C.h/2,...mids(o,'y')])-B.y);
+    for(const {s} of d.g)if(inn){s.ix+=mx;s.iy+=my}else{s.x+=mx;s.y+=my}return}
+  const [u,v]=RH[i],ox=u<0?B.x+B.w:B.x,oy=v<0?B.y+B.h:B.y,X=(u<0?B.x:B.x+B.w)+dx,Y=(v<0?B.y:B.y+B.h)+dy,part=(q,z)=>Math.max(1/z,q/z);
+  let kx=u?part((X-ox)*u,B.w):1,ky=v?part((Y-oy)*v,B.h):1;
+  // (one that is turned by other than 90° can't be made wider alone)
+  if(shift||!inn&&G.some(s=>s.rot%90)){const k=snapK(Math.max(u?kx:0,v?ky:0),[ox,oy],[B.w,B.h],[u||1,v||1],u?TX:[],v?TY:[],th);kx=ky=k}
+  else{if(u)kx=part((snap1G(X,TX,th,'x')-ox)*u,B.w);if(v)ky=part((snap1G(Y,TY,th,'y')-oy)*v,B.h)}
+  const fx=x=>ox+(x-ox)*kx,fy=y=>oy+(y-oy)*ky,R=Math.round; // (edges are rounded, not sizes: slices that touch go on touching)
+  for(const {s,a} of d.g){
+    if(inn){s.ix=R(fx(a.ix));s.iy=R(fy(a.iy));s.iw=Math.max(1,R(fx(a.ix+a.iw))-s.ix);s.ih=Math.max(1,R(fy(a.iy+a.ih))-s.iy);continue}
+    for(let j=0;j<8;j+=2){s.pin[j]=a.pin[j]*kx;s.pin[j+1]=a.pin[j+1]*ky}
+    const t=a.rot%180!==0&&a.rot%90===0,w=t?a.h:a.w,h=t?a.w:a.h,cx=a.x+a.w/2,cy=a.y+a.h/2,l=R(fx(cx-w/2)),m=R(fy(cy-h/2)),W=Math.max(1,R(fx(cx+w/2))-l),H=Math.max(1,R(fy(cy+h/2))-m);
+    s.w=t?H:W;s.h=t?W:H;s.x=l+(W-s.w)/2;s.y=m+(H-s.h)/2}
+}
 function aoHit(e){
-  const p=toW(e),[sx,sy]=aoPt(e),near=([hx,hy])=>Math.hypot(hx-sx,hy-sy)<=9,sl=aoCurSlice(),sc=aoCurScr();
+  const p=toW(e),[sx,sy]=aoPt(e),near=([hx,hy])=>Math.hypot(hx-sx,hy-sy)<=9,more=e.ctrlKey||e.metaKey,G=more?null:aoGrp(),sl=more||G?null:aoCurSlice(),sc=aoCurScr();
   if(AO.tab==='in'&&AO.cdrag!=='sl'&&!AO.maskEdit){
     const fb=aoFrontBoxes(),t=[...state.screens].reverse().find(o=>{const b=o.vis&&fb.get(o.id);return b&&p[0]>=b.x&&p[0]<=b.x+b.w&&p[1]>=b.y&&p[1]<=b.y+b.h});
     return t?{t:'cl',led:t}:null;
   }
+  if(G){const B=aoBox(G),i=boxHandles(B).findIndex(near);if(i>=0)return {t:'gr',sl:G[0],i}}
   if(AO.tab==='in'){
     if(sl&&AO.maskEdit&&sl.mask.on){const i=maskPts(sl).map(q=>toS(q[0],q[1])).findIndex(near);if(i>=0)return {t:'mk',sl,i}}
     if(sl&&sl.iw>0){const i=inHandles(sl).findIndex(near);if(i>=0)return {t:'rs',sl,i}}
     const all=aoAllSlices().map(([s])=>s).reverse(),own=all.filter(s=>sc.slices.includes(s));
     const t=[...own,...all].find(s=>s.iw>0&&p[0]>=s.ix&&p[0]<=s.ix+s.iw&&p[1]>=s.iy&&p[1]<=s.iy+s.ih);
-    return t?{t:'mi',sl:t}:null;
+    return t?{t:G&&G.includes(t)?'gm':'mi',sl:t}:null;
   }
   if(AO.tab==='pm'){const t=ledsOf(sc).reverse().find(o=>{const r=pmR(o);return p[0]>=r.x&&p[0]<=r.x+r.w&&p[1]>=r.y&&p[1]<=r.y+r.h});return t?{t:'mp',led:t}:null}
   if(sl&&sc.slices.includes(sl)){
@@ -5939,17 +6326,21 @@ function aoHit(e){
     if(AO.mode==='pt'){const i=q.findIndex(near);if(i>=0)return {t:'pin',sl,i}}
     else{if(near(aoRotH(sl)))return {t:'rot',sl};const i=q.findIndex(near);if(i>=0)return {t:'sc',sl,i}}
   }
-  const t=[...sc.slices].reverse().find(o=>inPoly(p,quad(o)));return t?{t:'mo',sl:t}:null;
+  const t=[...sc.slices].reverse().find(o=>inPoly(p,quad(o)));return t?{t:G&&G.includes(t)?'gm':'mo',sl:t}:null;
 }
-const CURS={cl:'move',rs:'crosshair',mi:'move',mp:'move',mo:'move',rot:'grab',sc:'crosshair',pin:'crosshair',mk:'crosshair'};
+const CURS={gm:'move',gr:'crosshair',cl:'move',rs:'crosshair',mi:'move',mp:'move',mo:'move',rot:'grab',sc:'crosshair',pin:'crosshair',mk:'crosshair'};
 try{AO.cdrag=localStorage.getItem('ledviz-cdrag')||'led'}catch(e){AO.cdrag='led'}
 function aoCanvasEvents(){
   aoCv.addEventListener('pointerdown',e=>{
     if(!AO.view||!state.ao)return;aoCv.focus();
     let d=e.button===0?aoHit(e):null;
-    if(!d)d={t:'pan',x:e.clientX,y:e.clientY,ox:AO.view.ox,oy:AO.view.oy};
+    if(d&&(e.ctrlKey||e.metaKey)){const own=d.sl||aoAllSlices().map(([l])=>l).find(l=>l.auto===d.led.id);if(!own)return;
+      if(d.t==='cl')AO.cdrag='sl'; // (the drag that follows is for the slices)
+      aoPick(own.id);return}
+    if(d&&(d.t==='gm'||d.t==='gr')){const G=aoGrp();d.p0=toW(e);d.box=aoBox(G);d.g=G.map(s=>({s,a:{ix:s.ix,iy:s.iy,iw:s.iw,ih:s.ih,x:s.x,y:s.y,w:s.w,h:s.h,rot:s.rot||0,pin:s.pin.slice()}}))}
+    else if(!d)d={t:'pan',x:e.clientX,y:e.clientY,ox:AO.view.ox,oy:AO.view.oy};
     else{d.p0=toW(e);
-      if(d.sl){if(!(AO.sel&&AO.sel.id===d.sl.id))aoSelect('sl',d.sl.id);const s=d.sl;d.a0={ix:s.ix,iy:s.iy,iw:s.iw,ih:s.ih,x:s.x,y:s.y,w:s.w,h:s.h,pts:s.mask.pts.map(p=>p.slice())};d.o=baseCorners(s)[((d.i||0)+2)%4];if(d.t==='mo')d.c=baseCorners(s);if(d.t==='mi')d.c=[[s.ix,s.iy],[s.ix+s.iw,s.iy],[s.ix+s.iw,s.iy+s.ih],[s.ix,s.iy+s.ih]]}
+      if(d.sl){if(!(AO.sel&&AO.sel.id===d.sl.id)||AO.more?.size)aoSelect('sl',d.sl.id);const s=d.sl;d.a0={ix:s.ix,iy:s.iy,iw:s.iw,ih:s.ih,x:s.x,y:s.y,w:s.w,h:s.h,pts:s.mask.pts.map(p=>p.slice())};d.o=baseCorners(s)[((d.i||0)+2)%4];if(d.t==='mo')d.c=baseCorners(s);if(d.t==='mi')d.c=[[s.ix,s.iy],[s.ix+s.iw,s.iy],[s.ix+s.iw,s.iy+s.ih],[s.ix,s.iy+s.ih]]}
       if(d.led&&d.t==='cl'){const b=aoFrontBoxes().get(d.led.id);d.a0={x:b.x,y:b.y,w:b.w,h:b.h};if(state.sel!==d.led.id)select(d.led.id);
         const own=aoAllSlices().find(([l])=>l.auto===d.led.id);if(own&&!(AO.sel&&AO.sel.id===own[0].id))aoSelect('sl',own[0].id)}
       else if(d.led){d.a0={fx:d.led.fx,fy:d.led.fy};if(state.sel!==d.led.id)select(d.led.id)}}
@@ -5960,6 +6351,7 @@ function aoCanvasEvents(){
     if(!d){const h=aoHit(e);aoCv.style.cursor=h?CURS[h.t]:'default';return}
     if(d.t==='pan'){AO.view.ox=d.ox+e.clientX-d.x;AO.view.oy=d.oy+e.clientY-d.y;AO.fitted=false;return}
     d.moved=true;AO.guides={x:[],y:[]};let p=toW(e),t0=d.t,i0=d.i,o0=d.o;const th=8/AO.view.k,dx=p[0]-d.p0[0],dy=p[1]-d.p0[1],s=d.sl,a=d.a0,C=state.comp,sc=aoCurScr();
+    if(d.g){aoGroupDrag(d,p,e.shiftKey,th);dirty=true;aoSideSync();return}
     // Shift while the slice itself is dragged: as if the corner nearest to the hand was pulled
     if(d.c){if(t0==='mo'){s.w=a.w;s.h=a.h}else if(t0==='mi'){s.iw=a.iw;s.ih=a.ih}if(e.shiftKey){const i=d.c.reduce((m,c,j)=>Math.hypot(c[0]-d.p0[0],c[1]-d.p0[1])<Math.hypot(d.c[m][0]-d.p0[0],d.c[m][1]-d.p0[1])?j:m,0);t0=t0==='mo'?'sc':'rs';i0=t0==='rs'?i*2:i;o0=d.c[(i+2)%4];p=[d.c[i][0]+dx,d.c[i][1]+dy]}}
     if(d.t==='cl'){const fb=aoFrontBoxes(),o=[...fb.entries()].filter(([id])=>id!==d.led.id).map(([,r])=>r);
@@ -5992,7 +6384,7 @@ function aoCanvasEvents(){
       const sn=q!==p;s.pin[2*d.i]=sn?q[0]-b[0]:Math.round(q[0]-b[0]);s.pin[2*d.i+1]=sn?q[1]-b[1]:Math.round(q[1]-b[1])}
     dirty=true;aoSideSync();
   });
-  const up=()=>{const d=AO.drag;AO.drag=null;AO.guides={x:[],y:[]};aoCv.style.cursor='default';if(d&&d.moved&&d.t!=='pan'){commit();if(d.t==='pin')aoSide();if(d.t==='cl'){aoTools();aoSideSync()}}};
+  const up=()=>{const d=AO.drag;if(d&&d.t==='gm'&&!d.moved)aoSelect('sl',d.sl.id); /* (a click, not a drag: this one alone) */AO.drag=null;AO.guides={x:[],y:[]};aoCv.style.cursor='default';if(d&&d.moved&&d.t!=='pan'){commit();if(d.t==='pin')aoSide();if(d.t==='cl'){aoTools();aoSideSync()}}};
   aoCv.addEventListener('pointerup',up);aoCv.addEventListener('pointercancel',up);
   aoCv.addEventListener('wheel',e=>{e.preventDefault();if(!AO.view)return;const v=AO.view;AO.fitted=false;
     if(e.ctrlKey||e.metaKey){const [mx,my]=aoPt(e),nk=Math.min(64,Math.max(.005,v.k*Math.exp(-e.deltaY*.01)));v.ox=mx-(mx-v.ox)*nk/v.k;v.oy=my-(my-v.oy)*nk/v.k;v.k=nk}
@@ -6010,15 +6402,15 @@ function aoCanvasEvents(){
     if(h&&h.t==='mk'&&h.sl.mask.pts.length>3){h.sl.mask.pts.splice(h.i,1);dirty=true;commit()}});
   aoCv.addEventListener('keydown',e=>{
     const sl=aoCurSlice();
-    if((e.key==='Delete'||e.key==='Backspace')&&sl){e.preventDefault();e.stopPropagation();aoAction('sl',sl.id,'del');return}
-    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&sl){e.preventDefault();e.stopPropagation();aoAction('sl',sl.id,'dup');return}
+    if((e.key==='Delete'||e.key==='Backspace')&&sl){e.preventDefault();e.stopPropagation();aoDel(aoSels());return}
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&sl){e.preventDefault();e.stopPropagation();aoDup(aoSels());return}
     const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!k)return;
     e.preventDefault();e.stopPropagation();const m=e.shiftKey?10:1,dx=k[0]*m,dy=k[1]*m;
     if(AO.tab==='in'&&AO.cdrag!=='sl'&&!AO.maskEdit){const L=cur(),b=L&&aoFrontBoxes().get(L.id);if(!b)return;
       L.cpos={x:Math.max(0,b.x+dx),y:Math.max(0,b.y+dy)};aoCL=null;dirty=true;clearTimeout(AO.kt);AO.kt=setTimeout(()=>{commit();aoTools();aoSideSync()},400);return}
-    if(AO.tab==='in'&&sl)sl.follow=false;
+    const G=aoGrp()||(sl?[sl]:[]);if(AO.tab==='in')for(const s of G)s.follow=false;
     if(AO.tab==='pm'){const s=cur();if(!s||s.feed!==aoCurScr().id)return;s.fx+=dx;s.fy+=dy;syncScreens();syncInputs();for(const el of aoQ('ao-side').querySelectorAll('[data-led]'))el.value=s[el.dataset.led]}
-    else{if(!sl)return;if(AO.tab==='in'){sl.ix+=dx;sl.iy+=dy}else{sl.x+=dx;sl.y+=dy}}
+    else{if(!sl)return;for(const s of G)if(AO.tab==='in'){s.ix+=dx;s.iy+=dy}else{s.x+=dx;s.y+=dy}}
     dirty=true;aoSideSync();clearTimeout(AO.kt);AO.kt=setTimeout(commit,400);
   });
 }
@@ -6037,13 +6429,11 @@ function aoPaint(){
   {const Wd0=aoWorld(),key=AO.tab+':'+Wd0.w+'x'+Wd0.h;if(AO.worldKey!==key){if(AO.worldKey&&AO.fitted)AO.view=null;AO.worldKey=key}
    if(AO.tab==='in'){const d=aoEl.ownerDocument,a=d.activeElement;for(const [id,v] of [['aot-cw',state.comp.w],['aot-ch',state.comp.h]]){const el=aoQ(id);if(el&&el!==a&&+el.value!==v)el.value=v}}}
   if(!AO.view)aoFit();
-  const g=aoG,v=AO.view,sc=aoCurScr(),Wd=aoWorld(),selSl=aoCurSlice(),idx=new Map(aoAllSlices().map(([s],i)=>[s.id,i]));
+  const g=aoG,v=AO.view,sc=aoCurScr(),Wd=aoWorld(),S=aoSels(),grp=aoGrp(),idx=new Map(aoAllSlices().map(([s],i)=>[s.id,i]));
   g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#0b0d12';g.fillRect(0,0,r.width,r.height);
   const [x0,y0]=toS(0,0),ww=Wd.w*v.k,hh=Wd.h*v.k;g.fillStyle='#000';g.fillRect(x0,y0,ww,hh);g.imageSmoothingEnabled=true;
   if(AO.tab==='in')g.drawImage(cmp,x0,y0,ww,hh);
-  else{g.save();g.beginPath();g.rect(x0,y0,ww,hh);g.clip();
-    sc.slices.forEach(s=>{const t=aoTmp.get(s.id);if(!t||!(s.iw>0))return;g.globalAlpha=(s.on?1:.35)*Math.max(0,Math.min(1,aoColor(s,sc).op/100))*(sc.on?1:.5);
-      aoWarp(t.canvas,quad(s).map(c=>toS(c[0],c[1])),s.pin.some(x=>x),g,1.4);g.globalAlpha=1});g.restore()}
+  else{const o=aoOff.get(sc.id);if(o&&ocv.width>1)g.drawImage(ocv,0,o.y*OS,sc.w*OS,sc.h*OS,x0,y0,ww,hh)} // the output as it is
   g.strokeStyle='#3a4254';g.lineWidth=1;g.strokeRect(x0-.5,y0-.5,ww+1,hh+1);
   g.font='500 11px Inter,sans-serif';g.fillStyle='#8a93a6';g.textBaseline='bottom';
   g.fillText(AO.tab==='in'?`Composition ${Wd.w}×${Wd.h}`:`${sc.name} ${sc.w}×${sc.h}${sc.on?'':' · disabled'}`,x0,y0-6);
@@ -6059,22 +6449,24 @@ function aoPaint(){
       let lx=sx,ly=sy+h-15;if(h<36){if(w>=nameW+tw+8){lx=sx+w-tw;ly=sy+Math.max(0,(Math.min(h,17)-15)/2)}else ly=sy+h+2}
       g.fillStyle='rgba(11,13,18,.8)';g.fillRect(lx,ly,tw,15);g.fillStyle=col;g.textBaseline='middle';g.fillText(t,lx+4,ly+8)});
   }
+  const frame=()=>{if(!grp)return;const B=aoBox(grp),[fx,fy]=toS(B.x,B.y);g.setLineDash([5,4]);g.strokeStyle='#fff';g.lineWidth=1.25;g.strokeRect(fx,fy,B.w*v.k,B.h*v.k);g.setLineDash([]);boxHandles(B).forEach(([hx,hy])=>aoSq(g,hx,hy,'#4f7bff'))};
   if(AO.tab==='in'){
-    aoAllSlices().forEach(([s,ssc])=>{if(!(s.iw>0))return;const col=COLORS[idx.get(s.id)%COLORS.length],on=selSl===s,[sx,sy]=toS(s.ix,s.iy);
+    aoAllSlices().forEach(([s,ssc])=>{if(!(s.iw>0))return;const col=COLORS[idx.get(s.id)%COLORS.length],on=S.includes(s),[sx,sy]=toS(s.ix,s.iy);
       g.globalAlpha=(ssc===sc?1:.35)*(s.on&&ssc.on?1:.5);g.strokeStyle=col;g.lineWidth=on?2.5:1.5;g.strokeRect(sx,sy,s.iw*v.k,s.ih*v.k);
       aoTag(g,ssc===sc?s.name:`${s.name} (${ssc.name})`,sx,sy,col,on);g.globalAlpha=1;
       if(s.mask.on&&s.mask.pts.length>=3){const P=maskPts(s).map(q=>toS(q[0],q[1]));g.setLineDash([6,4]);g.strokeStyle=on?'#fff':col;g.lineWidth=1.5;g.beginPath();P.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.stroke();g.setLineDash([]);
         if(on&&AO.maskEdit)P.forEach(q=>aoDot(g,q[0],q[1],col))}
-      if(on&&!AO.maskEdit&&AO.cdrag==='sl')inHandles(s).forEach(([hx,hy])=>aoSq(g,hx,hy,col))});
-    return;
+      if(on&&!grp&&!AO.maskEdit&&AO.cdrag==='sl')inHandles(s).forEach(([hx,hy])=>aoSq(g,hx,hy,col))});
+    if(AO.cdrag==='sl')frame();return;
   }
   const pm=false;
-  if(!pm)sc.slices.forEach(s=>{const col=COLORS[idx.get(s.id)%COLORS.length],on=selSl===s,q=quad(s).map(c=>toS(c[0],c[1]));
+  if(!pm)sc.slices.forEach(s=>{const col=COLORS[idx.get(s.id)%COLORS.length],on=S.includes(s),q=quad(s).map(c=>toS(c[0],c[1]));
     g.globalAlpha=s.on?1:.4;g.strokeStyle=col;g.lineWidth=on?2.5:1.5;g.beginPath();q.forEach((c,j)=>j?g.lineTo(c[0],c[1]):g.moveTo(c[0],c[1]));g.closePath();g.stroke();
     aoTag(g,s.name,q[0][0],q[0][1],col,on);
-    if(on){if(AO.mode==='pt')q.forEach(c=>aoDot(g,c[0],c[1],col));
+    if(on&&!grp){if(AO.mode==='pt')q.forEach(c=>aoDot(g,c[0],c[1],col));
       else{q.forEach(c=>aoSq(g,c[0],c[1],col));const h=aoRotH(s);g.strokeStyle=col;g.lineWidth=1.5;g.beginPath();g.moveTo((q[0][0]+q[1][0])/2,(q[0][1]+q[1][1])/2);g.lineTo(h[0],h[1]);g.stroke();aoDot(g,h[0],h[1],col)}}
     g.globalAlpha=1});
+  frame();
   if(AO.drag&&(AO.guides.x.length||AO.guides.y.length)){g.save();g.setLineDash([6,4]);g.strokeStyle='#3fc1ff';g.lineWidth=1.25;g.beginPath();
     AO.guides.x.forEach(X=>{const [gx]=toS(X,0);g.moveTo(gx,y0-12);g.lineTo(gx,y0+hh+12)});AO.guides.y.forEach(Y=>{const [,gy]=toS(0,Y);g.moveTo(x0-12,gy);g.lineTo(x0+ww+12,gy)});g.stroke();g.restore()}
   if(performance.now()<AO.identUntil&&AO.identScr===sc.id){g.fillStyle='rgba(79,123,255,.25)';g.fillRect(x0,y0,ww,hh)}
@@ -6270,6 +6662,7 @@ function netScnFiles(id){const S=new Set(),add=f=>f&&S.add(f);add(showMedia.get(
 async function netPubLoop(){
   const run=new Map(),bad=new Set(),R=NET.pubRead=new Map(),T0=Date.now();let sent=-1,left0=null,at=0,done=0,n=0,last='';
   for(;;){
+    while(PRJ_IN)await new Promise(r=>setTimeout(r,200)); // (the displays get media from the project folder, not through the memory)
     const want=NET.pubWant,{files}=mcSend(collectMedia()),P=files.map(f=>({f,p:netPathOf(f)})).filter(x=>x.p),ids=await NET.api.ids(P.map(x=>x.p));
     const need=P.filter((x,i)=>!ids[i]&&!bad.has(x.p)),left=new Set(need.map(x=>x.f)),live=netLiveId(),order=[live,state.active,...state.scenarios.map(c=>c.id)],of=new Map([...new Set(order)].map(id=>[id,netScnFiles(id)]));
     const rank=x=>{let i=0;for(const S of of.values()){if(S.has(x.f))return i;i++}return i};need.sort((a,b)=>rank(a)-rank(b));
@@ -6295,6 +6688,7 @@ async function netPubSend(files,left){
     list.push(p?{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,path:p}:{i,name:f.name,type:f.type||guessType(f.name||''),size:f.size,buf:await f.arrayBuffer()})}
   const manifest={app:'StageWall Production',name:(typeof PRJ!=='undefined'&&PRJ&&PRJ.name)||lastName||'',state:netShowState(),man:Object.assign({},man,{files:files.map((f,i)=>({i,name:f.name||'file',type:f.type||guessType(f.name||''),size:f.size,k:(f.name||'')+'|'+f.size+'|'+(f.lastModified||0)}))})};
   NET.rev=await NET.api.show({manifest,files:list});NET.sentF=new Set(files.filter(f=>!left.has(f)));netClockNow();
+  if(JSON.stringify(netShowState())!==JSON.stringify(manifest.state))netStateNow(); // (edited while it was handed over)
 }
 // every edit: send the state; if the media changed, publish the show again
 // at once, for something that is being dragged (the media stay the same)
@@ -6610,7 +7004,7 @@ function netRender(force){
     return L.length?L.map(p=>{const s=p.status||{},ds=Array.isArray(s.displays)?s.displays:[],outs=Object.entries(OUT.devs).filter(([,v])=>v&&v.kind==='remote'&&v.player===p.id),f=NET.found.find(x=>x.id===p.id);
     const sync=s.err==null?'':(Math.abs(s.err)<1?'in sync (±'+Math.round(Math.abs(s.err)*1000)+' ms)':'out of sync by '+Math.abs(s.err).toFixed(1)+' s');
     const dl=p.online&&s.dl&&s.dl.files?s.dl:null;
-    const line=dl?`Downloading media ${dl.done} of ${dl.files} · ${netPct(dl)}%${dl.speed?' · '+netSpeed(dl.speed):''}`:!p.online?(f?(f.dir&&f.dir!==(NET.info&&NET.info.id)?'In use by '+(f.dirName||'another Director'):NET.pw&&NET.pw[p.id]?'Needs its show network password':'Connecting…'):'Not on the network'):s.loading?s.loading:s.rev&&s.rev===NET.rev?[s.wait?'Keeps its picture until the media of '+((state.scenarios.find(c=>c.id===s.wait)||{}).name||'the scenario')+' is there':'Show loaded',sync,s.fps?s.fps+' fps':'',s.drop?s.drop+' dropped frames a minute':''].filter(Boolean).join(' · '):'Loading the show…';
+    const line=dl?`Downloading media ${dl.done} of ${dl.files} · ${netPct(dl)}%${dl.speed?' · '+netSpeed(dl.speed):''}`:!p.online?(f?(f.dir&&f.dir!==(NET.info&&NET.info.id)?'In use by '+(f.dirName||'another Director'):NET.pw&&NET.pw[p.id]?'Needs its show network password':'Connecting…'):'Not on the network'):s.loading?s.loading:s.rev&&s.rev===NET.rev?[s.wait?'Keeps its picture until the media of '+((state.scenarios.find(c=>c.id===s.wait)||{}).name||'the scenario')+' is there':'Show loaded',s.nogl?'its graphics card is off: restart StageWall Display':'',sync,s.fps?s.fps+' fps':'',s.drop?s.drop+' dropped frames a minute':''].filter(Boolean).join(' · '):'Loading the show…';
     const hp=NET.health&&NET.health[p.id];
     return `<div class="pc${hp&&hp.msg?' bad':''}">${hp&&hp.msg?`<div class="note warn">⚠ ${esc(hp.msg)}</div>`:''}<div class="t"><span class="ndot ${p.online?(s.loading?'warn':'on'):''}"></span><b>${netNum(p.id)?'Display '+netNum(p.id)+' · ':''}${esc(p.info&&p.info.name||'Display computer')}</b>
       ${foBtn(p)}${!p.online&&NET.pw&&NET.pw[p.id]?`<button data-id="${esc(p.id)}" data-a="add">Password…</button>`:''}${p.online?`<button data-id="${esc(p.id)}" data-a="ident" title="Show this computer's name on its displays">Identify</button>`:''}<button data-id="${esc(p.id)}" data-a="remove" title="Let this computer go; its outputs are switched off">Remove</button></div>
@@ -6795,8 +7189,8 @@ async function netTimeSync(){
 }
 async function netMsg(m){
   if(m.t==='hello'){NET.clock=null;NET.free=false;NET.dirName=m.name||NET.dirName;NET.dirId=m.id||'';NET.api.state({id:NET.dirId,name:NET.dirName});try{localStorage.setItem('ledviz-netdir',NET.dirId)}catch(e){}netScreen();return}
-  if(m.t==='show'){if(m.mh&&m.mh===NET.loadedMh&&NET.loadedRev&&!NET.loading){NET.loadedRev=m.rev;netStatusPost();return}if(m.rev!==NET.loadedRev)netLoadShow(m.rev);return}
-  if(m.t==='state'){if(!NET.loadedRev||NET.loading){NET.pendingState=m.state;return}netApplyState(m.state);return}
+  if(m.t==='show'){if(m.mh&&m.mh===NET.loadedMh&&NET.loadedRev&&!NET.loading){NET.showRev=0;NET.loadedRev=m.rev;netStatusPost();return}if(m.rev!==NET.loadedRev)netLoadShow(m.rev);return}
+  if(m.t==='state'){if(!NET.loadedRev||NET.loading||NET.showRev){NET.pendingState=m.state;return}netApplyState(m.state);return}
   if(m.t==='assign'){NET.assign=m.map||{};{const k=JSON.stringify(m.spare||[]);if(k!==JSON.stringify(NET.spare||[])){NET.spare=m.spare||[];if(NET.loadedRev&&!NET.loading){clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),300)}}}if(NET.loadedRev&&!NET.loading)netApplyAssign();return}
   if(m.t==='go'){if(m.on){netGoAt(m);return}netGoAt(null);NET.goWait=netWait(m)?m.id:null;if(NET.goWait){netStatusPost();if(NET.fetching)netEnsureMedia(true);return}if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){holdNext=!!m.hold;goScn(m.id)}return}
   if(m.t==='go-off'){netGoAt(null);return}
@@ -7110,9 +7504,10 @@ function netApplyClock(){const m=NET.clock;if(!m||!netClockFresh()||!NET.loadedR
 // load a show: first the show itself (state), then only the media this computer's outputs need,
 // from its disk cache or downloaded (by content hash, 3 at a time, within the Director's bandwidth limit)
 async function netLoadShow(rev){
-  if(!NET.loadedRev)NET.loading='Loading the show…';netScreen();netStatusPost();
+  if(!NET.loadedRev)NET.loading='Loading the show…';NET.showRev=rev;netScreen();netStatusPost(); // (edits that arrive until it is here are newer: they wait, and go on top. Not NET.fetching: that is the media)
   try{
-    const man=await (await fetch(NET.base+'/manifest',{cache:'no-store'})).json();if(man.rev<rev)throw new Error('old show');
+    const man=await (await fetch(NET.base+'/manifest',{cache:'no-store'})).json();if(NET.showRev!==rev)return; // (a newer one was asked for meanwhile: this one must not go on top of it)
+    if(man.rev<rev)throw new Error('old show');
     // media the new show still uses keeps playing as it is (same file = same element, same frame): a show
     // that only gained a scenario or changed a setting doesn't restart or blank any video; the rest is let go
     const keep=new Set(((man.man&&man.man.files)||[]).map(f=>f.h).filter(Boolean));
@@ -7122,10 +7517,10 @@ async function netLoadShow(rev){
     showMedia.clear();screenMedia.clear();audioMap.clear();media=null;
     [...models].forEach(m=>{modelGroup.remove(m.pivot);m.pivot.traverse(o=>o.geometry?.dispose())});models.length=0;
     NET.els=new Map([...oldEls].filter(([h])=>keep.has(h)));NET.aus=new Map([...oldAus].filter(([h])=>keep.has(h.split(/[~^]/)[0])));NET.have=new Set([...oldHave].filter(h=>keep.has(h)));
-    NET.man=man;NET.loadedMh=man.mh||'';NET.showName=man.name||'';NET.stateJ='';const st=NET.pendingState||man.state;NET.pendingState=null;
-    NET.loadedRev=man.rev;NET.loading='';netAttachHave();netApplyState(st);netAttachHave();netApplyClock();
+    NET.man=man;NET.loadedMh=man.mh||'';NET.showName=man.name||'';NET.stateJ='';const st=man.rev===rev&&NET.pendingState||man.state;NET.pendingState=null;NET.showRev=0;
+    NET.loadedRev=man.rev;NET.loading='';netAttachHave();netApplyState(st);netAttachHave();netAuRest();netApplyClock();
     await netEnsureMedia(true);
-  }catch(e){NET.loading='';NET.err='The show could not be loaded: '+(e.message||e);setTimeout(()=>{if(!NET.loadedRev||NET.loadedRev<rev)netLoadShow(rev)},3000)}
+  }catch(e){if(NET.showRev&&NET.showRev!==rev)return;NET.loading='';NET.showRev=0;if(NET.loadedRev&&NET.pendingState){const s=NET.pendingState;NET.pendingState=null;netApplyState(s)}NET.err='The show could not be loaded: '+(e.message||e);setTimeout(()=>{if(!NET.showRev&&(!NET.loadedRev||NET.loadedRev<rev))netLoadShow(rev)},3000)}
   netScreen();netStatusPost();
 }
 // which media files this computer needs: those of the LED screens that a slice of one of its
@@ -7184,6 +7579,8 @@ function netVideoSound(M,byI){
   const now=new Set(NET.vsnd.values());for(const au of was.values())if(!now.has(au))au.el.pause()}
 function netVideoSnd(M,byI){
   for(const [k,i] of Object.entries(M.vaudio||{})){const f=byI.get(i),m=screenMedia.get(k),au=f&&f.h&&NET.aus.get(netAuKey(f,k));if(!au)continue;if(m&&m.el){m.au=au;au.video=m.el}else NET.vsnd.set(k,au)}}
+// a sound that no track has any more falls silent, also when its file stays because the show uses it elsewhere
+function netAuRest(){const on=new Set([...audioMap.values(),...(NET.vsnd||new Map()).values(),...[...screenMedia.values()].map(m=>m.au)]);for(const x of NET.aus.values())for(const au of x._pool||[x])if(!on.has(au))au.el.pause()}
 // put the media this computer already has (and plays) straight into the new show, in the same moment
 function netAttachHave(){
   const M=NET.man&&NET.man.man;if(!M)return;const byI=new Map((M.files||[]).map(f=>[f.i,f]));
@@ -7241,7 +7638,7 @@ function netRead(r){r.arrayBuffer().catch(()=>{})}
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
-  const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,hw:I.hw||null,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,as:NET.as||[],vol:NET.vol??1,sndout:sndState(),adelay:AUD.ms,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
+  const body={rc:!!(window.stagewall.net.screen),nogl:gpuGone(),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,hw:I.hw||null,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,as:NET.as||[],vol:NET.vol??1,sndout:sndState(),adelay:AUD.ms,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),wait:NET.goWait||null,ph:flMine(),fetch:!!NET.fetching,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(4000)}))}catch(e){}
@@ -7346,7 +7743,7 @@ var SLK={on:false,at:0};
 // what may be clicked, moved or changed while locked
 const SLK_OK='#b-lock,#b-report,#msgs *,.help *,#b-play,[data-go],#scn [data-c],#sl-bar *,#snd,#cam,#panes *,#tl-tog,#master-badge,#b-net,#b-ao,#b-save,#netp-x,#au-m,#au-v,#ao-x,[data-tab],#list [data-id],#mlist [data-id],#pw-x,#pw-back,#vp *,#mcbar *,#txbar *,#save-bad *,#bk-ask *,#crash-note *,'
   +['ident','remote','audio','vol','foback'].map(a=>`#netp [data-a="${a}"]`).join(',');
-const SLK_EDIT='button,input,select,textarea,a,label,.lane,.tlh,#tl-bar,.trk,.file,#ao-stage canvas,#ao-tree *,#ao-side *';
+const SLK_EDIT='button,input,select,textarea,a,label,.lane,.tlh,#tl-bar,.trk,.file,#ao-stage canvas,.fm-win canvas,#ao-tree *,#ao-side *';
 function slkSay(){const n=Date.now();if(n-SLK.at<1200)return;SLK.at=n;toast('The show is locked. Press Locked at the top to unlock it.');
   const b=$('b-lock');b.classList.remove('hit');void b.offsetWidth;b.classList.add('hit')}
 // true (with a message) when an edit must not happen
@@ -7510,7 +7907,7 @@ function chNote(v){const [c,a]=(v||'').split('@'),top=Math.max(0,...audPair(c)||
 function audOpen(){
   const d=toolDlg('aud-dlg',640);
   const draw=()=>{const R=[],au=curAudio();if(au)R.push(['main','♪ '+au.name,'Scenario audio',state.ach,state.avol,state.amute]);for(const x of state.xa||[])R.push(['x'+x.id,'♪ '+(x.name||'Track'),'Extra track',x.ch,x.vol??1,x.mute]);
-    for(const s of state.screens){if(s.src==='media'&&baseEntry(s)?.au)R.push(['s'+s.id,baseEntry(s).au.name,'Video sound on '+s.name,s.ach,s.avol??1,s.vmute]);(s.layers||[]).forEach((l,i)=>{const e=l.src==='media'&&layerEntry(s,l);if(e&&e.au)R.push(['s'+s.id+'#'+l.id,e.au.name,'Video sound on '+s.name+', '+lyName(l,i),l.ach,l.avol??1,l.vmute])})}
+    for(const s of state.screens){if(s.src==='media'&&baseEntry(s)?.au)R.push(['s'+s.id,baseEntry(s).au.name,'Video sound on '+s.name,s.ach,s.avol??1,s.vmute]);(s.layers||[]).forEach((l,i)=>{const e=l.src==='media'&&layerEntry(s,l);if(e&&e.au&&auFirst(l))R.push(['s'+s.id+'#'+l.id,e.au.name,l.map?'Sound of '+lyName(l,i):'Video sound on '+s.name+', '+lyName(l,i),l.ach,l.avol??1,l.vmute])})}
     const C=[['This computer',AUD.n],...(netOn()?netPlayersOnline():[]).map(p=>[p.info&&p.info.name||'Display computer',((p.status||{}).sndout||{}).ch||2])];
     d.innerHTML=`<h3 style="margin:0 0 4px">Audio channels</h3><p style="margin:0 0 10px;opacity:.75">Which computer each track of ${esc(act()?.name||'this scenario')} plays on, and on which channels of its sound output. Choose the sound output itself in File ▸ Preferences ▸ Audio.</p>
     <div style="max-height:46vh;overflow:auto">${R.map(r=>`<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--ln,#2a3140)"><span style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r[1])}</b><small style="opacity:.7">${esc(r[2])}</small></span>${r[4]!=null?`<input type="range" min="0" max="1" step="0.05" value="${r[4]}" data-av="${esc(r[0])}" aria-label="Volume of ${esc(r[1])}" style="width:90px">`:''}<select data-ac="${esc(r[0])}" aria-label="Channels of ${esc(r[1])}" style="width:215px">${chOpts(r[3])}</select></div>`).join('')||'<p>No sound in this scenario yet.</p>'}</div>
@@ -7817,7 +8214,7 @@ function renderTracks(){
     else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)clips+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${col}${k?'b0':''}"><span>${k?'↻ loop':esc(c.label)}</span></div>`}
     else clips=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'55':''}"><span>${esc(c.label)}</span></div>`;
     const vaRow=(e,muted,tag)=>e?.au?`<div class="tll trk val ${inspAudio==='s'+tag?'on':''}" data-sid="${esc(s.id)}" title="${esc(e.au.name)}. Double-click for its properties"><span>♪ Audio</span><button class="va-m" data-vam="${tag}" aria-pressed="${muted}" title="${muted?'Unmute':'Mute'} this video's audio">${muted?'Unmute':'Mute'}</button><button class="va-m" data-vax="${tag}" title="Remove this video's audio" aria-label="Remove this video's audio">✕</button></div><div class="lane va-lane" style="${muted?'opacity:.35':''}"><canvas class="va-cv" data-vak="${tag}"></canvas><div class="clip" style="left:0;width:${w(Math.min(L,isFinite(e.au.el.duration)?e.au.el.duration:L))};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>${esc(e.au.name)}</span></div>${(()=>{const d=e.au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>↻ loop</span></div>`;return h})()}</div>`:'';
-    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" data-lid="${esc(l.id)}" title="${esc(s.name)} · ${esc(lyName(l,j))}. Double-click for its properties"><span>↳ ${esc(lyName(l,j))}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${lyLane(l,lc,col,L,w)}</div>`+vaRow(le,!!l.vmute,esc(s.id)+'#'+esc(l.id))}).reverse().join('');
+    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" data-lid="${esc(l.id)}" title="${esc(s.name)} · ${esc(lyName(l,j))}. Double-click for its properties"><span>↳ ${esc(lyName(l,j))}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${lyLane(l,lc,col,L,w)}</div>`+(auFirst(l)?vaRow(le,auMates(l).every(q=>q.vmute),esc(s.id)+'#'+esc(l.id)):'')}).reverse().join('');
     const be=s.src==='media'?baseEntry(s):null;
     return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}. Double-click for its properties"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`+vaRow(be,!!s.vmute,esc(s.id));
   }).join('');
@@ -7828,7 +8225,7 @@ function renderTracks(){
   if(au)drawWave(au);
   drawVaWaves();
   $('au-add')&&($('au-add').onclick=()=>$('au-file').click());
-  $('au-x')&&($('au-x').onclick=()=>{const a=curAudio();if(a){audioMap.delete(state.active);if(![...audioMap.values()].includes(a))letGo(a.el);commit()}tickL=0;renderTracks();drawTl()});
+  $('au-x')&&($('au-x').onclick=()=>{const a=curAudio();if(a){audioMap.delete(state.active);state.avol=1;state.amute=false;for(const k of ['ach','apan'])delete state[k]; /* (the next one must not take over where this one played) */if(![...audioMap.values()].includes(a))letGo(a.el);commit()}tickL=0;renderTracks();drawTl()});
   $('au-m')&&($('au-m').onclick=()=>{state.amute=!state.amute;syncVideos();renderTracks();commit()});
   $('au-v')&&($('au-v').oninput=e=>{state.avol=+e.target.value;state.amute=false;setVol(curAudio(),state.avol)});
   $('au-v')&&($('au-v').onchange=()=>commit());
@@ -7898,12 +8295,12 @@ $('au-file').addEventListener('change',e=>{
   }).catch(err=>toast(err.dolby?f0.name+': Dolby / DTS audio can\'t be read in a browser. Export it again as AAC, MP3 or WAV.':'Couldn\'t read the audio in '+f0.name+' — '+err.message));
 });
 // a video's sound is removed: noted in the show, so that opening it doesn't read the sound from the video again
-function vaDel(tag){const {s,l,e}=vaFromTag(tag),o=l||s;if(!o||!e?.au)return;const au=e.au,n={...e};delete n.au;
-  for(const [k,m] of screenMedia)if(m===e&&k===state.active+':'+tag)screenMedia.set(k,n);
-  o.vcut=true;for(const k of ['vmute','avol','apan','ach'])delete o[k];commit();if(!mediaEls(MEDIA).has(au.el))letGo(au.el);syncVideos();tickL=0;renderTracks();netState()}
+function vaDel(tag){const {s,l,e}=vaFromTag(tag),o=l||s;if(!o||!e?.au)return;const au=e.au,T=l&&l.map?mapOf(l.map.id).map(([q,x])=>[x,q.id+'#'+x.id]):[[o,tag]];
+  for(const [q,t] of T){const k=state.active+':'+t,m=screenMedia.get(k);if(m){const n={...m};delete n.au;screenMedia.set(k,n)}q.vcut=true;for(const k of ['vmute','avol','apan','ach'])delete q[k]}
+  commit();if(!mediaEls(MEDIA).has(au.el))letGo(au.el);syncVideos();tickL=0;renderTracks();netState()}
 $('tl-tracks').addEventListener('click',e=>{
   const vx=e.target.closest('[data-vax]');if(vx){vaDel(vx.dataset.vax);return}
-  const vm=e.target.closest('[data-vam]');if(vm){const {s,l}=vaFromTag(vm.dataset.vam);const o=l||s;if(o){o.vmute=!o.vmute;syncVideos();commit();renderTracks()}return}
+  const vm=e.target.closest('[data-vam]');if(vm){const {s,l}=vaFromTag(vm.dataset.vam);const o=l||s;if(o){o.vmute=!auMates(o).every(q=>q.vmute);auSame(o);syncVideos();commit();renderTracks()}return}
   const ab=e.target.closest('[data-addl]');if(ab){const sc=byId(ab.dataset.addl);if(sc){select(sc.id);addLayer(sc)}return}
   if(e.target.closest('button,input'))return;
   const k=auRow(e.target);if(k&&k[0]!=='s'){if(k!==inspAudio&&auOf(k))auShow(k);return} // (redrawn, the second click of two would find its row gone)
@@ -7913,7 +8310,7 @@ function auRow(t){const l=t.closest('.lane'),r=l?l.previousElementSibling:t.clos
 function auOf(k){
   if(k==='main'){const au=curAudio();return au&&{au,o:state,v:'avol',m:'amute',p:'apan',c:'ach',kind:'Scenario audio'}}
   if(k[0]==='x'){const o=(state.xa||[]).find(x=>x.id===k.slice(1)),au=o&&audioMap.get(xaKey(o));return au&&{au,o,v:'vol',m:'mute',p:'pan',c:'ch',kind:'Extra track'}}
-  const {s,l,e}=vaFromTag(k.slice(1));return e&&e.au?{au:e.au,o:l||s,v:'avol',m:'vmute',p:'apan',c:'ach',kind:'Video sound on '+s.name+(l?', '+lyName(l,s.layers.indexOf(l)):'')}:null}
+  const {s,l,e}=vaFromTag(k.slice(1));return e&&e.au?{au:e.au,o:l||s,v:'avol',m:'vmute',p:'apan',c:'ach',kind:l&&l.map?'Sound of '+lyName(l,s.layers.indexOf(l)):'Video sound on '+s.name+(l?', '+lyName(l,s.layers.indexOf(l)):'')}:null}
 function auShow(k){inspAudio=k;renderProps();renderTracks()}
 /* ---------- Properties in a pop-up window ----------
    Double-click a screen's, a layer's or a sound's name on the timeline (or the wave of a sound). The window holds the Inspector's own controls (#props moves into
@@ -8004,7 +8401,7 @@ function lyRect(s,l,b){if(!l.box&&!l.kf)return b;const o=lyPose(s,l,T),kx=b.w/re
 /* drawing: all layers of a screen in A0, its place in the picture that is being drawn */
 const lyMatte=(s,l)=>s.layers.some(m=>m!==l&&!m.hide&&m.mask==='layer'&&m.mlay===l.id); // it only gives another layer its shape
 function lyDrawAll(s,A0,comp){for(const l of s.layers){if(l.hide||!lyIn(l,T)||lyMatte(s,l))continue;cx.save();cx.beginPath();cx.rect(A0.x,A0.y,A0.w,A0.h);cx.clip();try{lyPaint(s,l,A0,comp)}finally{cx.restore()}}}
-function lyFill(s,l,b,A0,comp){const {x,y,w,h}=b;
+function lyFill(s,l,b,A0,comp){const {x,y,w,h}=b;if(l.map&&l.src==='media'&&!l.pages&&(l.map.type==='feed'||l.map.type==='parallel')){(l.map.type==='feed'?mapFeed:mapParallel)(s,l,b);return}
   if(l.src==='deck'){const v=typeof dkVideo==='function'&&dkVideo(s,l);if(v)FX.media(x,y,w,h,T,v,l.fit||'contain')}
   else if(l.src==='media'){if(typeof slDraw==='function')slDraw(x,y,w,h,s,l);else FX.media(x,y,w,h,T,screenMedia.get(lkey(s,l))?.el,l.fit||'contain')}
   else if(l.src==='live')FX.media(x,y,w,h,T,liveEl(l.dev),l.fit||'contain');
@@ -8194,7 +8591,7 @@ function renderAudioProps(R){
   if(v)$('ap-v').oninput=e=>vol(+e.target.value);
   if(v)$('ap-n').onchange=e=>{const n=parseFloat(e.target.value);if(!isFinite(n)){e.target.value=Math.round((o[v]??1)*100);return}vol(Math.max(0,Math.min(100,n))/100);commit();renderTracks()}; // (with Enter or on leaving: "80" is never 8 on the way)
   if(v)$('ap-v').onchange=()=>{commit();renderTracks()};
-  $('ap-m').onchange=e=>{mute(e.target.checked);syncVideos();lyDirty();commit();renderTracks()};
+  $('ap-m').onchange=e=>{mute(e.target.checked);if(m==='vmute')auSame(o);syncVideos();lyDirty();commit();renderTracks()};
   const pan=()=>{const e=$('ap-p');let n=+e.value;if(e.matches(':active')&&Math.abs(n)<8)e.value=n=0; // (dragged, it catches in the middle; the arrow keys go through)
     if(n)o[p]=n/100;else if(main)o[p]=0;else delete o[p];auSame(o);$('ap-pt').textContent=said(n);e.parentNode.style=bar(n);e.parentNode.classList.toggle('mid',!n);lyDirty()};
   $('ap-p').oninput=pan;$('ap-p').onchange=()=>commit();$('ap-p').ondblclick=()=>{$('ap-p').value=0;pan();commit()};
@@ -8220,40 +8617,37 @@ async function toWav(file,say){
 }
 function crcTab(){if(!CRCT){CRCT=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;CRCT[i]=c>>>0}}return CRCT}
 async function crcBlob(b,onP){const t=crcTab();let c=0xFFFFFFFF,done=0;const rd=b.stream().getReader();for(;;){const {done:d,value:v}=await rd.read();if(d)break;for(let i=0;i<v.length;i++)c=t[(c^v[i])&255]^(c>>>8);done+=v.length;onP&&onP(done)}return (c^0xFFFFFFFF)>>>0}
-// stored (uncompressed) zip of several files; Blobs are referenced, not copied
+// stored (uncompressed) zip of several files; Blobs are referenced, not copied. Any size: what doesn't fit in the 32-bit
+// fields of a .zip goes into its ZIP64 fields, as prj-export in project.js does
 async function zipMany(entries,onP){
   const parts=[],cds=[],d=new Date(),dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(),tm=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1);
   const total=entries.reduce((a,e)=>a+e.blob.size,0);let off=0,base=0;
-  if(total>4e9)throw new Error('too big');
+  const M=0xffffffff,big=(...v)=>{const b=new Uint8Array(v.length?4+8*v.length:0),d=new DataView(b.buffer);if(v.length){d.setUint16(0,1,true);d.setUint16(2,8*v.length,true)}v.forEach((n,i)=>d.setBigUint64(4+8*i,BigInt(n),true));return b};
   for(const e of entries){
     const nm=new TextEncoder().encode(e.name),sz=e.blob.size,crc=await crcBlob(e.blob,n=>onP&&onP((base+n)/Math.max(1,total)));base+=sz;
+    const L=sz>=M,far=off>=M,s4=L?M:sz,ver=L||far?45:20,lx=big(...(L?[sz,sz]:[])),cx=big(...(L?[sz,sz]:[]),...(far?[off]:[]));
     const lh=new Uint8Array(30+nm.length),l=new DataView(lh.buffer);
-    l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x0800,true);l.setUint16(10,tm,true);l.setUint16(12,dt,true);
-    l.setUint32(14,crc,true);l.setUint32(18,sz,true);l.setUint32(22,sz,true);l.setUint16(26,nm.length,true);lh.set(nm,30);
+    l.setUint32(0,0x04034b50,true);l.setUint16(4,ver,true);l.setUint16(6,0x0800,true);l.setUint16(10,tm,true);l.setUint16(12,dt,true);
+    l.setUint32(14,crc,true);l.setUint32(18,s4,true);l.setUint32(22,s4,true);l.setUint16(26,nm.length,true);l.setUint16(28,lx.length,true);lh.set(nm,30);
     const ch=new Uint8Array(46+nm.length),c=new DataView(ch.buffer);
-    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);
-    c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);ch.set(nm,46);
-    parts.push(lh,e.blob);cds.push(ch);off+=lh.length+sz;
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,ver,true);c.setUint16(6,ver,true);c.setUint16(8,0x0800,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);
+    c.setUint32(16,crc,true);c.setUint32(20,s4,true);c.setUint32(24,s4,true);c.setUint16(28,nm.length,true);c.setUint16(30,cx.length,true);c.setUint32(42,far?M:off,true);ch.set(nm,46);
+    parts.push(lh,lx,e.blob);cds.push(ch,cx);off+=lh.length+lx.length+sz;
   }
   const cdSize=cds.reduce((a,c)=>a+c.length,0),eo=new Uint8Array(22),ed=new DataView(eo.buffer);
-  ed.setUint32(0,0x06054b50,true);ed.setUint16(8,entries.length,true);ed.setUint16(10,entries.length,true);ed.setUint32(12,cdSize,true);ed.setUint32(16,off,true);
-  return new Blob([...parts,...cds,eo],{type:'application/zip'});
+  const n=entries.length,L=off>=M||n>=0xffff,e6=new Uint8Array(L?76:0),n2=L?0xffff:n;
+  if(L){const d=new DataView(e6.buffer),q=(o,v)=>d.setBigUint64(o,BigInt(v),true); // the ZIP64 end record, and where it is
+    d.setUint32(0,0x06064b50,true);q(4,44);d.setUint16(12,45,true);d.setUint16(14,45,true);q(24,n);q(32,n);q(40,cdSize);q(48,off);d.setUint32(56,0x07064b50,true);q(64,off+cdSize);d.setUint32(72,1,true)}
+  ed.setUint32(0,0x06054b50,true);ed.setUint16(8,n2,true);ed.setUint16(10,n2,true);ed.setUint32(12,cdSize,true);ed.setUint32(16,L?M:off,true);
+  return new Blob([...parts,...cds,e6,eo],{type:'application/zip'});
 }
 async function readZip(file){
-  const N=file.size,tl=new Uint8Array(await file.slice(Math.max(0,N-65557)).arrayBuffer()),tv=new DataView(tl.buffer);
-  let p=-1;for(let i=tl.length-22;i>=0;i--)if(tv.getUint32(i,true)===0x06054b50){p=i;break}
-  if(p<0)throw new Error('not a zip');
-  const n=tv.getUint16(p+10,true),cs=tv.getUint32(p+12,true),co=tv.getUint32(p+16,true);
-  const cd=new DataView(await file.slice(co,co+cs).arrayBuffer()),out=new Map(),dec=new TextDecoder();let q=0;
-  for(let i=0;i<n;i++){
-    if(cd.getUint32(q,true)!==0x02014b50)break;
-    const m=cd.getUint16(q+10,true),csz=cd.getUint32(q+20,true),nl=cd.getUint16(q+28,true),xl=cd.getUint16(q+30,true),cl=cd.getUint16(q+32,true),lo=cd.getUint32(q+42,true);
-    const name=dec.decode(new Uint8Array(cd.buffer,q+46,nl));q+=46+nl+xl+cl;
-    const lhv=new DataView(await file.slice(lo,lo+30).arrayBuffer()),st=lo+30+lhv.getUint16(26,true)+lhv.getUint16(28,true);
-    let b=file.slice(st,st+csz);
-    if(m===8){if(!window.DecompressionStream)throw new Error('deflate');b=await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}
-    else if(m!==0)continue;
-    out.set(name,b);
+  const out=new Map();
+  for(const x of (await zipList(file)).L){
+    const st=x.h+30+await zipSkip({src:file,h:x.h});let b=file.slice(st,st+x.cs);
+    if(x.how===8){if(!window.DecompressionStream)throw new Error('deflate');b=await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}
+    else if(x.how!==0)continue;
+    out.set(x.name,b);
   }
   return out;
 }
@@ -8289,6 +8683,19 @@ async function dlWav(au){
 }
 $('tl-tog').onclick=()=>{const g=$('tlg'),c=g.classList.toggle('closed');$('tl-tog').textContent=c?'Tracks ▸':'Tracks ▾';$('tl-tog').setAttribute('aria-expanded',String(!c));drawTl()};
 new ResizeObserver(()=>{const a=curAudio();if(a)drawWave(a);drawVaWaves()}).observe($('tlg'));
+/* the height of the bottom panel: drag its top edge, or the arrow keys on it; remembered on this computer */
+{
+  const d=$('tl-size'),g=$('tlg');let want=0,from=null;try{want=+localStorage.getItem('ledviz-tlh')||0}catch(e){}
+  // the 3D view keeps at least 160 pixels
+  const put=()=>{if(!g.offsetHeight)return;if(!want){g.style.height=g.style.maxHeight='';return}const rest=document.querySelector('footer').offsetHeight-g.offsetHeight+document.querySelector('header').offsetHeight;g.style.maxHeight='none';g.style.height=Math.max(64,Math.min(want,innerHeight-rest-160))+'px'};
+  const set=h=>{if(g.classList.contains('closed'))$('tl-tog').click();want=h;put();if(want)want=g.offsetHeight;drawTl()},keep=()=>{try{localStorage.setItem('ledviz-tlh',want)}catch(e){}};
+  d.addEventListener('pointerdown',e=>{if(e.button)return;from=[e.clientY,g.offsetHeight];d.classList.add('on');d.setPointerCapture(e.pointerId)});
+  d.addEventListener('pointermove',e=>{if(from&&(d.moved||Math.abs(e.clientY-from[0])>2)){d.moved=true;set(from[1]+from[0]-e.clientY)}});
+  for(const k of ['pointerup','pointercancel'])d.addEventListener(k,()=>{if(from&&d.moved)keep();from=null;d.moved=false;d.classList.remove('on')});
+  d.addEventListener('dblclick',()=>{set(0);keep()});
+  d.addEventListener('keydown',e=>{const n=e.key==='ArrowUp'?20:e.key==='ArrowDown'?-20:0;if(!n)return;e.preventDefault();e.stopPropagation();set(g.offsetHeight+n);keep()});
+  addEventListener('resize',put);new ResizeObserver(put).observe(document.querySelector('footer')); // (also when it is shown again)
+}
 /* show / hide the three panels; remembered in this browser */
 {
   const P={l:'no-l',r:'no-r',b:'no-b'};let hid={};

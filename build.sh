@@ -6,7 +6,7 @@
 #   build/StageWall-Production-<ver>.pkg    installer: step-by-step, installs StageWall Production and
 #                                           StageWall Display into /Applications
 #
-# It downloads Electron (about 100 MB, once). Apple's Command Line Tools (xcode-select --install) add the refresh-rate and NDI helpers.
+# It downloads Electron (about 100 MB, once). It needs Apple's Command Line Tools (xcode-select --install).
 #
 # ROLE=display ./build.sh builds StageWall Display instead: the display-computer app, into build-display/, with its own name and
 # bundle ID so it can sit next to Production.
@@ -82,6 +82,7 @@ build_app(){
   local RES="$APP/Contents/Resources" PL="$APP/Contents/Info.plist"
   cp "$OUT/electron/LICENSE" "$RES/electron-LICENSE.txt"; cp "$OUT/electron/LICENSES.chromium.html" "$RES/"; rm -rf "$OUT/electron" # (Help ▸ Licences)
   rm -f "$RES/default_app.asar"
+  ./own-library.sh "mac-$ARCH" "$APP" "$RES/LICENSES.chromium.html" "$ELECTRON_VERSION"
   mkdir -p "$RES/app"
   cp chromium/*.js chromium/conv.wasm chromium/LICENSE-tables.txt downloads/THIRD-PARTY.md chromium/tray.png chromium/tray@2x.png chromium/trayTemplate.png chromium/trayTemplate@2x.png "$RES/app/"
   if [ "$ROLE" = display ]; then cp chromium/package.display.json "$RES/app/package.json"; else cp chromium/package.json "$RES/app/package.json"; fi

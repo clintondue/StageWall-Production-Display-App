@@ -55,10 +55,12 @@ while(($l=[Console]::In.ReadLine()) -ne $null){$p=$l.Split(' ')
     } else if (plat === 'darwin') {
       const jxa = `ObjC.import('Cocoa');ObjC.import('CoreGraphics');
 function post(e){$.CGEventPost(0,e);}
-var btn=[0,1,2],down=[1,3,25],up=[2,4,26],drag=[6,7,27],held=-1;
+var btn=[0,1,2],down=[1,3,25],up=[2,4,26],drag=[6,7,27],held=-1,last={n:0};
+// macOS doesn't count clicks by itself: a double-click says it is the second one
+function clicks(b,p){var t=Date.now(),L=last;return last={b:b,t:t,x:p.x,y:p.y,n:L.b===b&&t-L.t<$.NSEvent.doubleClickInterval*1000&&Math.abs(p.x-L.x)<5&&Math.abs(p.y-L.y)<5?L.n+1:1};}
 function handle(l){var p=l.split(' ');
  if(p[0]==='M'){var t=held<0?5:drag[held];post($.CGEventCreateMouseEvent($(),t,{x:+p[1],y:+p[2]},held<0?0:btn[held]));}
- else if(p[0]==='D'||p[0]==='U'){var b=+p[1],loc=$.CGEventGetLocation($.CGEventCreate($()));held=p[0]==='D'?b:-1;post($.CGEventCreateMouseEvent($(),p[0]==='D'?down[b]:up[b],loc,btn[b]));}
+ else if(p[0]==='D'||p[0]==='U'){var b=+p[1],loc=$.CGEventGetLocation($.CGEventCreate($()));held=p[0]==='D'?b:-1;if(held===b)clicks(b,loc);var e=$.CGEventCreateMouseEvent($(),held===b?down[b]:up[b],loc,btn[b]);$.CGEventSetIntegerValueField(e,1,last.n);post(e);}
  else if(p[0]==='W'){try{post($.CGEventCreateScrollWheelEvent2($(),0,1,+p[1],0,0));}catch(e){}}
  else if(p[0]==='K'){post($.CGEventCreateKeyboardEvent($(),+p[1],p[2]==='1'));}}
 function run(){var fh=$.NSFileHandle.fileHandleWithStandardInput,buf='';

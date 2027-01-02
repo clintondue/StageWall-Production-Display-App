@@ -46,11 +46,19 @@ jobs:
         run: node tests/app/stage.test.js
       - name: Weight and power from a panel's own figures
         run: node tests/app/panels.test.js
+      - name: One clip mapped over several screens
+        run: node tests/app/mapping.test.js
+      - name: A scenario duplicated
+        run: node tests/app/scenarios.test.js
       - name: The network cable is pulled
         run: node tests/app/cable.test.js
       - name: Hours of sound don't cost memory
         run: node tests/app/wave.test.js
       - name: A PowerPoint file with gigabytes of video
         run: node tests/app/deck.test.js
+      - name: The converter reads every format without FFmpeg
+        run: node tests/app/own.test.js
+      - name: StageWall's own WAV reader
+        run: node tests/app/swwave.test.js
       - name: With StageWall Display 1.4.1
         run: node tests/app/old.test.js

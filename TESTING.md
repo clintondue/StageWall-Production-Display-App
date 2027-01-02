@@ -19,7 +19,7 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [✅] Windows: Setup.exe installs (More info ▸ Run anyway); shortcuts are created.
 - [✅] Production's installer (Setup.exe, .pkg) installs both apps; Display's installs only Display.
 - [✅] StageWall Display: **Start at Login** (File menu) starts it after a restart.
-- [ ] Help ▸ About shows version 1.5.1 and the same build code on every computer.
+- [ ] Help ▸ About shows version 1.5.2 and the same build code on every computer.
 - [ ] With an older version installed, Help ▸ Check for Updates finds the new one, downloads it and opens the installer.
 - [ ] Help ▸ Check for Updates answers (up to date, or a newer release).
 - [ ] About (Help menu, and the app menu on a Mac) shows "NDI® is a registered trademark of Vizrt NDI AB", in both apps.
@@ -54,6 +54,9 @@ Note for each item: ✅ works, ❌ fails (with what you saw), or — not tested.
 - [ ] Add a scenario while playing: no black frame on the outputs.
 - [ ] A video larger than 4096 px: Production warns about it.
 - [ ] A HAP file at the wall's full size plays smoothly on a display computer (Media Library shows *Video (HAP …)*); a HAP Alpha file shows what's behind it.
+- [ ] Mac and Windows: the app starts, WAV sound plays, and Help ▸ Licences ▸ Chromium doesn't name ffmpeg any more.
+- [ ] A presentation with an MP4, an MP3 and an M4A in it: each plays on its slide, on Production and on a display computer.
+- [ ] A PC without a video chip (or a virtual one): an MP4 from a phone is converted, and looks right.
 - [ ] Mac and Windows: add an MP4, a ProRes, an MP3 and a JPEG. Each is converted (progress at the bottom), then shows as HAP, WAV or PNG in Media Library, and reaches the display computer.
 - [ ] A video with sound: its ♪ Audio row appears, lips match on Production and on a display computer, and Mute works on both. A display that shows one screen plays the sound of the videos on the other screens too; ✕ removes a sound and Undo brings it back.
 - [ ] Mac and Windows: double-click a screen in the 3D view and load a video; drag another from Finder or Explorer onto a screen.

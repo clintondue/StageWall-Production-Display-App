@@ -71,7 +71,7 @@ async function round(minimized) {
   { const T0 = L && L.T; await wait(2000); L = await live(); ok('Art-Net stopped: the display keeps playing' + tag, L && L.playing && L.T > T0 + 1, L); }
   u.close(); await page(PROD, 'CTL.set.mtc=false;CTL.set.tcsrc="mtc";await window.stagewall.control.artnet(false);return 1');
   await osc('/stagewall/play', '1'); await wait(1000);
-  await restore(); L = await live(); const st = await status(); ok('restored: Production and the display agree' + tag, L && Math.abs(L.T - st.time) < 0.5 && L.playing === st.playing, { display: L, production: st.time });
+  await restore(); let st; ok('restored: Production and the display agree' + tag, await until(async () => { L = await live(); st = await status(); return L && Math.abs(L.T - st.time) < 0.5 && L.playing === st.playing; }), { display: L, production: st && st.time });
 }
 
 // crash logs: the window's page crashes, then the whole app; Production comes back and offers the report, which holds it all

@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.5.1 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.5.2 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz**, for designing and showing a s
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.5.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.5.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.5.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.5.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Installers:** [StageWall-Downloads ▸ latest release](https://github.com/clintondue/StageWall-Downloads/releases/latest).
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. They are kept for one day. You need to be signed in to GitHub to download artifacts.
@@ -133,12 +133,19 @@ Documents/StageWall/Gala Night/
 
 ### Screens and media
 
+- **The bottom panel's height:** drag its top edge up to see more tracks, or down for a larger 3D view. Double-click the edge for the usual height. It is remembered on this computer.
 - **Load media in Ash View, the 3D view of your stage:** double-click a screen and choose **Load media…** (or **Add media as a layer…**), or drag a file from your computer onto the screen. The view shows which screen it will load on; dropped beside the screens, it goes to the selected one.
 - Load media per screen: select a screen and use **Load media for this screen** in the inspector, or drop an image or video onto the 3D view. Drop an OBJ file to import a 3D model. A screen left on **Default** shows the show's default content.
 - **Screens are shared by all scenarios.** Adding, duplicating, deleting or renaming a screen, changing its size (panels, panel size, pixel pitch, curve), moving or turning it, or switching it on or off applies to every scenario. While the timeline plays, a screen can't be switched on or off: pause first. **LED pixel look** and **People for scale** are the same in every scenario too. Each scenario keeps its own content and media for each screen.
 - **Several screens at once:** Ctrl-click (Cmd on a Mac) screens in the list or the 3D view, Shift-click in the list for all in between, or press **Select several** above the list and click them. **Ctrl/Cmd+A** selects all, **Esc** goes back to one. Drag the handles to move or turn them together. The inspector moves them by a distance, lines them up with the main one, spaces them evenly or with a fixed gap, and gives them all the same panels, panel size or pitch. **Delete** removes them all. **Undo** takes each step back.
 - **Curved screens:** a screen's **Curve** can be a **Single curve** (one angle across the whole screen) or **Multiple points**. With multiple points, the screen is split into sections, each with its own number of panels and its own angle. Positive angles wrap toward the audience, negative away.
 - **Layers and crawl text:** each screen can stack layers on top of its content (Inspector ▸ Layers ▸ **+ Add layer**). A layer can be media, a test pattern, colour bars, a hue sweep, rings, a text crawl or black, each with its own fit. A layer can be shown or hidden and moved up or down. Layers appear as their own timeline rows and reach the 3D view, the outputs and the display computers.
+- **Mapping, one clip on several screens:** double-click beside the screens in the 3D view (zoom out if they fill it). Choose a type and a video or picture, type a name if you like, and tick the screens it goes on (the ones you had selected are ticked). The name shows in the Mapping menu and on the timeline.
+  - **Direct:** every screen shows the whole clip.
+  - **Feed:** a window opens with the clip on the left and the screens on the right. Each screen starts with one rectangle, side by side on the clip. Drag a rectangle on the left to choose its part of the clip, and on the right to place it; a screen can have several. Hold **Shift** while you drag a corner to keep the rectangle's shape. **Ctrl-click** (Cmd on a Mac) chooses several, to move, resize (by the corners of the box round them), nudge, duplicate, flip, turn or delete them together. **Cut │** and **Cut ─** divide a rectangle where you click it, **Link sizes** (on to begin with) makes a new size on one side change the other in the same proportion (a screen that is full stays full when you resize its part of the clip, so no black shows between screens), **1:1 pixels** shows the clip pixel for pixel, and there are buttons to flip, turn by 90°, duplicate and delete. Arrow keys nudge, with Shift by 10 pixels. With **Snap** on, rectangles snap to the edges and the middle of the clip, the screen and each other, and a dashed line shows where.
+  - **Parallel:** the clip is sent straight onto the stage from a frame in front of it, and keeps its size however far it goes. Each screen shows the part that lands on it, also when it is angled, curved or further back, and the gaps between screens stay gaps in the picture. The frame first covers all its screens. Move and turn it with the same handles as a screen, or type its width, height, position and aim in the inspector. With **Lock aspect ratio** on, width and height change together; off, the picture can be stretched, and **Clip's own shape** undoes that. **Fit to screens** covers the screens again, **From the front** and **From above** (for floors) turn it. When a screen moves, its part of the picture follows.
+  - A mapping is a layer on each of its screens, with its own place on the timeline, fades and opacity. The clip's sound is one WAV with one **♪ Audio** row, under the first of its screens: its volume, **Mute** and **✕** are for the whole mapping. Each scenario has its own mappings. The menu lists them, to change the screens, the clip or the rectangles, or to remove them. A new clip can have another size: in a Feed every screen keeps its part of the picture, and in Parallel the frame takes the new clip's shape, unless you gave it its own.
+  - Every display computer needs StageWall Display 1.5.2 or newer: an older one shows the whole clip on each screen of a Feed or Parallel mapping. StageWall Previz does that too for now.
 - **Layer names:** type a name in the box at the top of a layer. The timeline shows it. An empty box goes back to Layer 2, Layer 3 and so on.
 - **Layer size and position:** every layer has its own **X**, **Y**, **Width** and **Height** in the screen's pixels, measured from the screen's top left corner. **Fill screen** covers the whole screen again, **Centre** puts the layer in the middle. What hangs over the edge of the screen is cut off. **Delete layer** removes the layer; Undo brings it back with its media.
 - **Layer opacity and blend:** every layer has an **Opacity** slider (double-click it for 100%) and a **Blend** menu: Normal, Add, Screen, Multiply, Overlay, Lighten, Darken, Soft light and Difference. The outputs follow while you drag.
@@ -166,9 +173,9 @@ StageWall Production plays three kinds of media, and converts everything else to
 | HAP and HAP Alpha (.mov), WAV and PNG | Used as they are |
 
 - **Transparency is kept** from ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation, CineForm, PNG in MOV, JPEG 2000, FFV1, Ut Video, MagicYUV, DXV 3, Flash VP6, WebM (VP8 and VP9) and uncompressed RGBA.
-- **You can keep working.** Conversion runs in the background, with its progress and the time left at the bottom of the window and a **Cancel** button. With several files, the button beside it opens the list: put one **First**, or take one out with ✕. One long video is converted at a time; pictures, sound and short clips (under 40 MB) go alongside it. Production previews the original meanwhile, if it can play it, and swaps in the converted file at the same moment of the show. With no show playing on this computer it uses the whole processor, below other programs. What it can't read is listed in `not-read.txt` in the app's data folder.
+- **You can keep working.** Conversion runs in the background, with its progress and the time left at the bottom of the window and a **Cancel** button. With several files, the button beside it opens the list: put one **First**, or take one out with ✕. One long video is converted at a time; sound goes first, and pictures and short clips (under 40 MB) go alongside it. A new picture shows at once; a video or sound plays once it is converted, at the right moment of the show. With no show playing on this computer it uses the whole processor, below other programs. What it can't read is listed in `not-read.txt` in the app's data folder.
 - **Display computers only get the converted file**, so a new video appears on the outputs once it's ready. Convert before the show, not during it.
-- **Projects from before** are converted when you open them. Display computers keep playing the old files until the new ones are ready.
+- **Projects from before** are converted when you open them. Display computers play each file once it is converted, so open such a project well before the show.
 - **Size and frame rate** stay the same. Nothing is scaled. The largest video is 16384 px on a side.
 - **Originals** are kept in the project's **original** folder, because browsers can't play HAP: **Export for StageWall Previz** sends the original videos. If you don't use Previz, you can delete that folder to save space.
 - **If a file can't be converted**, Production says why. **File ▸ Media Library** shows it as *not converted*, with a **Convert** button to try again.
@@ -194,19 +201,21 @@ Good to know:
 - **HDR video** (HDR10 and HLG, also from an iPhone) becomes SDR while it is converted: normal white turns into a bright grey, and highlights bend up to white instead of being cut off. Dolby Vision without HDR10 or HLG in it isn't supported.
 - HEIC photos aren't supported: save them as JPEG or PNG.
 
-**What StageWall can read.** It converts everything with its own code, the video chip and the decoders of the computer. No other program is needed.
+**What StageWall can read.** It converts everything with its own code, the video chip and the decoders of the computer. No other program is needed, and FFmpeg isn't part of it.
 
 | | Formats |
 |---|---|
 | Today's video | H.264, H.265 (HEVC, also interlaced), AV1, VP8, VP9 |
 | Editing and playback | ProRes, DNxHD and DNxHR, CineForm, Notch LC, HAP, DXV 3 (Normal and High Quality, with and without transparency), QuickTime Animation, DV, FFV1, HuffYUV, Ut Video, MagicYUV, JPEG 2000, Motion JPEG, uncompressed |
 | Broadcast and discs | MPEG-1, MPEG-2, VC-1 |
-| Older video | DivX, Xvid and MPEG-4, DivX 3, WMV 7 to 9, Sorenson Video 1 and 3, Flash (also VP6), H.263, Theora, Cinepak |
-| Sound | AAC, MP3, MP2, Opus, Vorbis, FLAC, Apple Lossless, Dolby Digital (AC-3 and E-AC-3), DTS, TrueHD, Windows Media, Speex, WavPack, True Audio, WAV, AIFF |
+| Older video | DivX, Xvid and MPEG-4, WMV 9, Flash (also VP6), H.263, Theora, Cinepak |
+| Sound | AAC, MP3, MP2, Opus, Vorbis, FLAC, Apple Lossless, Dolby Digital (AC-3 and E-AC-3), DTS, TrueHD, Windows Media, WavPack, True Audio, WAV, AIFF |
 
-- **H.265 works on every computer:** where the video chip can't read it, StageWall decodes it itself.
+- **H.264 and H.265 work on every computer:** where the video chip can't read them, StageWall decodes them itself.
+- **HE-AAC v2** (radio at very low rates) is read in mono.
 - **Windows Media Audio Professional, Lossless and Voice** are only read on Windows.
-- **RealVideo can't be read.** Neither can Sorenson Video 3 files with a watermark. Export those as H.264, ProRes or HAP.
+- **RealVideo, Sorenson Video 1 and 3 (old QuickTime) and Speex sound can't be read.** Convert those to H.264, ProRes, HAP or WAV first.
+- **DivX 3 and Windows Media Video 7 and 8** are only read on Windows, by Windows' own decoder.
 - **Of Dolby Atmos and DTS-HD sound**, StageWall takes the ordinary surround sound that is in the same file.
 - **The graphics card helps** to write the HAP pictures. For each longer video StageWall first measures whether that is quicker on this computer. While a show plays, the card is left to the show. The log in the crash report tells how long each step took.
 
@@ -259,7 +268,7 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 - **The animations and transitions in the file play as they are written there**: what moves, from where, how long, and whether it waits for a click or starts by itself. That goes for .pptx, .ppsx and .key files. Text that comes letter by letter, word by word or line by line plays that way too. Each thing on a slide is drawn once and then moved by the graphics card.
 - **→ goes to the next click**, as in PowerPoint. Slides with a time go on by themselves.
 - **It shows at once on Go.** Every computer opens the presentations of the coming scenarios ahead of time and keeps them waiting at slide 1. How many depends on its memory: about 2 with 8 GB, 5 with 16 GB, 8 with 32 GB. The layer says **Ready** in the inspector.
-- **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. MP4 (H.264), MP3 and WAV play as they are. ProRes, Animation and HAP videos play too, also **see-through ones** (ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation): each computer makes them ready once, when the file is opened, which takes a while for long videos. A video that was trimmed in PowerPoint or Keynote plays only the part that was kept, and stays on the last picture of it. Animated pictures (GIF, PNG, WebP, AVIF) move on the slide.
+- **Videos and sounds** in the slides are played by StageWall, from the display computers, with their volume control. A video starts when its slide has come in, or at its click. Everything StageWall can read plays, also **see-through videos** (ProRes 4444 and 4444 XQ, HEVC with alpha, HAP Alpha, Notch LC, QuickTime Animation). Each computer makes them ready once, when the file is opened (HAP videos play as they are). That takes a while for long videos, so open the presentation before the show. They take up as much room as other converted videos, and are removed when no presentation used them for a month. A video that was trimmed in PowerPoint or Keynote plays only the part that was kept, and stays on the last picture of it. Animated pictures (GIF, PNG, WebP, AVIF) move on the slide.
 - **Not everything looks exactly the same as in PowerPoint.** 3D and special transitions (such as Curtains, Vortex or Origami) are StageWall's own drawing of them, close but not the same picture by picture, and links don't work. A font saved inside the file is used if it isn't packed; otherwise install it on each computer. Something that PowerPoint shows when a button on the slide is clicked (a trigger) comes with the next clicks, after those of the slide. Old .ppt files and OpenDocument .odp files are read by StageWall itself, with their animations and slide changes. A picture on a slide that can't be read is left out, and the layer says which slide. Install the presentation's fonts on every display computer. Go through each file once before the show.
 - **When it must be exactly PowerPoint:** set **Play with** on the layer to **PowerPoint**. The real program then plays the file on every display computer that has it, and sends its live picture to those that don't. Its sound comes straight from that computer, not through StageWall's volume; if main and backup both run it, open only one at the mixer. PowerPoint must be activated, and on a Mac StageWall needs **Screen Recording** and **Automation** in System Settings ▸ Privacy & Security.
 
@@ -278,6 +287,7 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 
 ### Scenarios
 
+- **Duplicate a scenario:** right-click its name and choose **Duplicate**. The copy has the same content, media, layers, mappings and sounds, comes right after it and opens for editing, so you can type its name. The numbers of the scenarios after it go up by one. A timecode isn't copied.
 - **Change the order:** drag a scenario by its name to another place in the list, or press Alt + ↑ / ↓ on it. What plays goes on. The scenario's number, for keys 1–9 and show control (`/go/2`), follows its place.
 - **Go** (or a scenario's number key, 1–9) plays a scenario from its start on everything: the outputs, the display computers and Production's own view. The playing scenario shows as a solid blue row with ▶.
 - **Clicking another scenario's name** opens it for editing while the show keeps running. Production's view and timeline show the scenario you clicked, while the outputs and display computers keep playing the one you pressed Go on. Your edits reach the outputs when you press Go on that scenario.
@@ -331,6 +341,7 @@ Click **Wall Patch** in the top bar to open it in its own window. Like every win
   - **Output Transformation** tab: where each slice goes on its output. You can move, scale, rotate or flip it, or use *Edit points* for a corner-pin warp. Slices snap to the screen's corners, edges and middle, and to each other. The five buttons **↖ ↗ ● ↙ ↘** put a slice in a corner or in the middle. Hold **Shift** and drag a slice, or one of its corners, to make it larger or smaller at the same aspect ratio; it still snaps. **Match Composition size** gives a slice the width and height it has in the Composition tab; **Match Composition**, above the picture, does it for every slice on that output.
   - **Projector blend…** makes one picture of several projectors that overlap: choose the outputs, how many stand next to each other, and the overlap in pixels. Each output gets a slice with the right part of the picture and soft edges that add up to full light in the overlap. Adjust a side under **Soft edge**, and line up the corners with *Edit points*. Switch blending off in the projectors. Black areas look a little brighter in the overlap, because projectors can't show full black.
   - **Mask** (rectangle, ellipse or your own points), **soft edge** on each side, and **colour** controls for each slice.
+- **Several slices:** hold **Ctrl** (**⌘** on a Mac) and click slices, on the picture or in the list. Drag one of them to move them all, or a corner or side of the frame around them to resize them all; hold **Shift** to keep the shape. A change on the right, the arrow keys, Delete and Cmd/Ctrl+D go to all of them. Click one alone to end it.
 - **Keys** (click the canvas first): arrows nudge by 1 px, Shift+arrows by 10 px. Cmd/Ctrl+D duplicates, Delete removes, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and redo.
 - **Presets:** save the whole output setup by name and load it later.
 - **Stage Report (PDF)**, at the bottom of the left panel and in **File ▸ Export Stage Report…**, is one document for a client or a rigging crew: a picture of the stage, every screen's size, panels, pixels, position, weight and power, drawings to scale from the front and from above, and the pixel map of every output. Weight and power come from **Weight & Power** (below), or are **estimates** for typical panels (30 kg and 650 W maximum per m²), and the report says which. Rigging, frames and cables are never included: have a qualified person check everything before rigging. In StageWall Previz it opens in a new tab with the browser's print window (choose **Save as PDF**), without pixel maps.
@@ -373,13 +384,13 @@ For the show itself, use StageWall Production.
 
 ### Saving
 
-Press **Save** to keep a show: with media it becomes one **.zip** with everything inside (up to 4 GB), without media a small **.json**. The browser remembers the stage by itself, but not its media, so save before you close the page.
+Press **Save** to keep a show: with media it becomes one **.zip** with everything inside, of any size, without media a small **.json**. The browser remembers the stage by itself, but not its media, so save before you close the page.
 
 ### Moving shows between Previz and Production
 
 - **From Production to StageWall Previz:** **File ▸ Export for StageWall Previz…** (Cmd/Ctrl+Shift+E) saves one **.zip** with the show and all its media. Open it in Previz with **Open** and everything is there, media included. A project's own .json also opens in Previz, but without its media: a .json never contains media files.
 - **From StageWall Previz to Production:** save in Previz (a show with media saves as a .zip) and **Open** it in Production. Production makes a project folder for it and copies the media in.
-- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Wall Patch, but it keeps the mapping in the file. Previz shows layers as Production does, with their opacity, blending, size, position, rotation, crop, mask, times, fades and keyframes. Extra audio tracks and audio channels are kept in the file, but Previz doesn't play them.
+- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Wall Patch, but it keeps the Wall Patch in the file. Previz shows layers as Production does, with their opacity, blending, size, position, rotation, crop, mask, times, fades and keyframes. Extra audio tracks and audio channels are kept in the file, but Previz doesn't play them.
 
 ---
 
@@ -612,7 +623,7 @@ Click **More info** ▸ **Run anyway**.
 - **Help ▸ Check for Updates** looks for a newer release, downloads the installer for your computer and checks it. You then choose **Install Now**, **When I Close StageWall** or **Not Now**. Your project is saved first, and a copy of it is kept.
 - Production also looks by itself, a minute after it starts and every 6 hours. **Later** means that it doesn't ask about that version again. To switch it off, untick **Help ▸ Check for Updates Automatically**.
 - **Never during a show:** while something plays on an output, or the show is locked, StageWall doesn't look for, offer or install updates, for display computers either.
-- **Help ▸ Go Back to a Previous Version** lists earlier releases and installs the one you choose. Your projects stay. A show saved by the newer version opens in the earlier one, without what that version doesn't have; the show as the earlier version left it is in **File ▸ Restore a Previous Version**. Without internet, it lists the installers that are still in your Downloads folder. On a Mac, versions before 1.4.1 open as a disk image: drag StageWall Production onto Applications and choose **Replace**.
+- **Help ▸ Go Back to a Previous Version** lists the earlier releases that are still on the downloads page and installs the one you choose. Your projects stay. A show saved by the newer version opens in the earlier one, without what that version doesn't have; the show as the earlier version left it is in **File ▸ Restore a Previous Version**. Without internet, it lists the installers that are still in your Downloads folder. On a Mac, versions before 1.4.1 open as a disk image: drag StageWall Production onto Applications and choose **Replace**.
 - Then bring the display computers to the same build with **Update StageWall Display** in Screen Deck.
 
 ### Sending a crash report
@@ -634,7 +645,7 @@ To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.4.1`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`), the manual (made from this README by `downloads/manual.py`) and the converter's source there.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.4.1`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Keep at least the version before it there too: **Go Back to a Previous Version** offers only what is on that page. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`) and the manual (made from this README by `downloads/manual.py`) there.
 
 ### On a Mac
 
@@ -644,7 +655,7 @@ The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when
 | `Make Display Installer.command` | StageWall Display for Mac (in `build-display/`) |
 | `Make Windows App.command` | StageWall Production and StageWall Display for Windows (Setup.exe and a portable .zip of each, in `build-windows/`) |
 
-The first time, right-click the file ▸ **Open**. The Windows build needs NSIS and Node.js and cabextract (`brew install makensis node cabextract`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display.
+The first time, right-click the file ▸ **Open**. The Windows build needs NSIS, Node.js, cabextract and mingw-w64 (`brew install makensis node cabextract mingw-w64`); the Mac build needs Apple's Command Line Tools (`xcode-select --install`). From Terminal, `./build.sh` and `./build-windows.sh` do the same, with `ROLE=display` for StageWall Display.
 
 ### Updating the page from the web version
 
@@ -684,8 +695,9 @@ chromium/                      App shell (Electron), the same for Mac and Window
   oldsounds.js                 WavPack, True Audio, and the packets of .ogg and .ogv
   readers.js                   Reads MP4, MOV, MKV, WebM, AVI, WMV, WAV, AIFF … for it
   mpeg.js                      … and MPG, VOB, TS, MTS, M2TS and MXF
-  alac.js, mp2.js, ac3.js, …    Apple Lossless, MPEG Layer II, Dolby Digital (AC-3), DTS (dts.js), TrueHD (mlp.js), Speex, Windows Media Audio (wma.js)
-  conv.wasm                    H.265, Theora, H.263, VP6, Sorenson 1 and 3, DivX 3, WMV 7 and 8, DXV 3 High Quality, FFV1 and others of editing programs and old computers, ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
+  alac.js, mp2.js, ac3.js, …    AAC (aac.js), Apple Lossless, MPEG Layer II, Dolby Digital (AC-3), DTS (dts.js), TrueHD (mlp.js), Windows Media Audio (wma.js)
+  conv.wasm                    H.264, H.265, Theora, H.263, VP6, DXV 3 High Quality, FFV1 and others of editing programs and old computers, ProRes, DNxHD, CineForm, Notch LC, DV, DivX/Xvid, WMV 9 and VC-1 (also interlaced), MPEG-1 and 2, HAP Q, Animation, and the HAP encoder (made from converter/own by build.sh)
+  native/swwave.c              StageWall's own WAV reader. It is packed as libffmpeg.dylib / ffmpeg.dll: Electron looks for a file of that name, and doesn't start without it
   native/swmedia.c             Windows' own decoder for Windows Media Audio Professional, Lossless and Voice (only on Windows)
   deck.js                      runs a presentation live: in StageWall's player, or in PowerPoint or Keynote
   ndi.js, native/swndi.c       NDI sources, received with the NDI software installed on the computer
@@ -696,6 +708,7 @@ LEDVisualizer/                 Also the app's icon, its version for the Mac (Inf
 installer/                     Mac .dmg/.pkg art, StageWall Display pages, Windows (NSIS) script and icon
 build.sh                       Builds the Mac apps, .dmg and .pkg
 build-windows.sh               Builds the Windows Setup.exe and portable .zip
+own-library.sh                 Takes FFmpeg out of Electron, and stops the build if anything of it is left
 Make *.command                 Double-click builders for a Mac
 .github/workflows/             The cloud build
 ```
