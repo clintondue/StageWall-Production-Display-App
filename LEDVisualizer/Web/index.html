@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-SGVOeTQQJbpyJFQ2aMIYkjXnH03XmaW5ljetmoIoI1s='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-ZDqCS5Eosb8Aea2ECS3glV8KShebSB3tBccnQCSqrhg='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -423,7 +423,7 @@ const byId=id=>state.screens.find(s=>s.id===id);
 const vp=$('vp');
 // Some Macs hand out a WebGL context that is already lost, especially right at startup.
 // Try WebGL 2, then WebGL 1, then without antialiasing; if a context was lost, reload and try again.
-// Where there is no WebGL at all (Safari in Lockdown Mode), Ash View draws without it.
+// Where there is no WebGL at all (Safari in Lockdown Mode), Ash View draws without it; the apps ask again first, as a graphics card can be away for a moment.
 function makeRenderer(){
   const tries=[['webgl2',true],['webgl',true],['webgl',false],['experimental-webgl',false]],why=[];
   for(const [kind,aa] of tries){
@@ -436,7 +436,7 @@ function makeRenderer(){
     }catch(e){why.push(kind+': '+(e&&e.message||e))}
   }
   const n=+((location.hash.match(/glretry=(\d)/)||[])[1]||0);
-  if(n<3&&why.some(w=>!/not available$/.test(w))){location.hash='glretry='+(n+1);setTimeout(()=>location.reload(),700*(n+1));
+  if(n<3&&(window.stagewall||why.some(w=>!/not available$/.test(w)))){location.hash='glretry='+(n+1);setTimeout(()=>location.reload(),700*(n+1));
     window.__ledvizSay&&__ledvizSay('Starting the 3D engine, try '+(n+2)+' of 4…');throw new Error('retrying WebGL')}
   console.warn('no WebGL, Ash View draws without it: '+why.join('; '));return new ASH.PlainRenderer({canvas:document.createElement('canvas')});
 }
@@ -454,7 +454,10 @@ setTimeout(()=>{if(NETP||!PLAIN&&!/SwiftShader|Basic Render|llvmpipe|softpipe|So
   b.innerHTML=(PLAIN?'<b>Simpler 3D view.</b> 3D graphics (WebGL) are off on this computer, so Ash View draws the stage without them. On a Mac this is often Lockdown Mode (System Settings → Privacy &amp; Security).':'<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.')+'<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
   b.querySelector('button').onclick=()=>b.remove();$('msgs').prepend(b)},1500);
 if(/glretry=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
-renderer.domElement.addEventListener('webglcontextlost',e=>e.preventDefault());
+// after a few graphics crashes Chromium turns the card off until the program starts again: then the operator has to know
+let GPU_LOST=0;const gpuGone=()=>PLAIN||!!GPU_LOST&&performance.now()-GPU_LOST>6000;
+renderer.domElement.addEventListener('webglcontextrestored',()=>{GPU_LOST=0});
+renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();GPU_LOST=performance.now();setTimeout(()=>{if(!NETP&&gpuGone())toast('The graphics card stopped. HAP videos may look less sharp. Save the show, then start StageWall again.')},6500)});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 vp.appendChild(renderer.domElement);
 $('loading').remove();
@@ -2959,7 +2962,7 @@ onmessage=async e=>{const m=e.data;
   try{const buf=await hold(m);F.delete(m.p+'|'+m.i);const u=new Uint8Array(buf),s=sec(u,0),out=[];
     if(s.type===0x0D){let o=s.hdr;const end=s.hdr+s.size;while(o<end){const t=sec(u,o);out.push(tex(u,o,m.W,m.H,m.R));o+=t.hdr+t.size}}else out.push(tex(u,0,m.W,m.H,m.R));
     postMessage({id:m.id,tex:out},out.flatMap(t=>t.parts.map(q=>q.data.buffer)))}catch(x){postMessage({id:m.id,err:String(x&&x.message||x)})}};`;
-var HAP={gl:null,cv:null,prog:{},ext:{},workers:[],wq:new Map(),wid:0,rr:0,players:new Set(),failed:false};
+var HAP={gl:null,cv:null,prog:{},ext:{},workers:[],wq:new Map(),wid:0,rr:0,players:new Set(),failed:false,off:0,had:false};
 function hapWorker(){
   if(!HAP.workers.length){const url=URL.createObjectURL(new Blob([HAPW],{type:'text/javascript'}));
     const n=Math.max(2,Math.min(8,(navigator.hardwareConcurrency||4)-2));
@@ -2973,7 +2976,8 @@ function hapDecode(m){return new Promise(res=>{const W=hapWorker(),id=++HAP.wid;
 // video loaded, and copying out of it cost every small video as much as that one, even while it wasn't playing.)
 // Four at most, as a page can't have many: then the one not used for longest changes its size
 HAP.G=[];
-function hapGL(){if(HAP.failed)return null;if(!HAP.G.length)hapMake();return HAP.G[0]?HAP.G[0].gl:null}
+// (no card right now, such as after it crashed: ask again every 3 seconds)
+function hapGL(){if(HAP.failed||performance.now()<HAP.off)return null;if(!HAP.G.length)hapMake();return HAP.G[0]?HAP.G[0].gl:null}
 function hapFor(w,h){
   if(!hapGL())return null;const now=performance.now(),L=HAP.G,fit=G=>{G.at=now;return G},size=G=>{G.cv.width=w;G.cv.height=h;return fit(G)};
   const same=L.find(G=>G.cv.width===w&&G.cv.height===h);if(same)return fit(same);
@@ -2986,7 +2990,7 @@ function hapMake(){
   const first=!HAP.G.length,G={prog:{},ext:{},fl:[],at:0};
   const cv=document.createElement('canvas');cv.width=16;cv.height=16;
   const opt={alpha:true,premultipliedAlpha:true,antialias:false,depth:false,preserveDrawingBuffer:false},gl=cv.getContext('webgl2',opt)||cv.getContext('webgl',opt);
-  if(!gl){if(first)HAP.failed=true;return null}
+  if(!gl||gl.isContextLost()){if(first)HAP.off=performance.now()+3000;return null}
   G.ext.s3tc=gl.getExtension('WEBGL_compressed_texture_s3tc');G.ext.rgtc=gl.getExtension('EXT_texture_compression_rgtc');G.ext.bptc=gl.getExtension('EXT_texture_compression_bptc');
   if(!G.ext.s3tc){if(first)HAP.failed=true;return null}
   const vs=`attribute vec2 p;varying vec2 uv;uniform vec2 sc;void main(){uv=vec2((p.x*.5+.5)*sc.x,(.5-p.y*.5)*sc.y);gl_Position=vec4(p,0.,1.);}`;
@@ -3015,7 +3019,7 @@ const hapKind=t=>t.fmt===0xF?'ycocg':t.fmt===0xB?'rgb':t.fmt===0x1?'alpha':'rgba
 function hapUp(G,t,unit,fmt,q){const gl=G.gl,f=HAPFMT[fmt];if(!f)throw new Error('HAP texture format '+fmt+' isn\'t supported');const ex=G.ext[f[0]];if(!ex)throw new Error('This computer\'s graphics can\'t show this kind of HAP');
   gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.compressedTexImage2D(gl.TEXTURE_2D,0,ex[f[1]],q.w,q.h,0,q.data)}
 // without WebGL: the same pictures, unpacked here. Too slow for the full size? Then half or a quarter of it
-const hapCan=f=>hapGL()?!!HAPFMT[f]:[0xB,0xE,0xF,0x1].includes(f);
+const hapOwn=f=>[0xB,0xE,0xF,0x1].includes(f),hapCan=f=>hapGL()||HAP.had?!!HAPFMT[f]:hapOwn(f);
 function hapPlain(P,texs){
   const t0=performance.now(),main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main),st=P.step||1,W=Math.ceil(P.w/st),H=Math.ceil(P.h/st),c=HAP.pcv||(HAP.pcv=document.createElement('canvas')),g=c.getContext('2d');
   if(c.width!==W||c.height!==H){c.width=W;c.height=H}const im=g.createImageData(W,H),D=im.data,col=new Uint8Array(16),A=new Uint8Array(8),off=st>>1;
@@ -3036,7 +3040,7 @@ function hapPlain(P,texs){
 }
 // draw one decoded frame into the player's own canvas
 function hapShow(P,texs){
-  if(!hapGL()){hapPlain(P,texs);return}
+  if(!hapGL()){if(texs.every(t=>hapOwn(t.fmt)))hapPlain(P,texs);return} // (HAP R waits for the card, with its last picture)
   const G=hapFor(P.w,P.h),gl=G&&G.gl;if(!gl)throw new Error('This computer\'s graphics can\'t show HAP textures');
   gl.clearColor(0,0,0,0);gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,G.cv.width,G.cv.height);gl.clear(gl.COLOR_BUFFER_BIT);
   const main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main),k=hapKind(main),p=G.prog[k];gl.useProgram(p);
@@ -5582,6 +5586,7 @@ function psLook(){
     const gone=mine.filter(([,v])=>!(s.displays||[]).some(d=>String(d.id)===String(v.display))),shut=mine.filter(([sid,v])=>!gone.some(g=>g[0]===sid)&&!(s.outputs||[]).some(o=>o.scr===sid&&o.open));
     if(a.miss&&a.miss.length){k='bad';W.push('Could not copy '+some(a.miss))}
     if(a.bad&&a.bad.length){k='bad';W.push('Could not open '+some(a.bad))}
+    if(s.nogl){k='bad';W.push('Its graphics card is off: restart StageWall Display')}
     if(gone.length){k='bad';W.push('No display connected for '+some(gone.map(([x])=>aoScr(x).name)))}
     if(shut.length){k='bad';W.push('Output is not open: '+some(shut.map(([x])=>aoScr(x).name)))}
     const nd=s.ndi||[];if(nd.some(x=>x.err==='runtime')){k='bad';W.push('NDI Tools are not installed on it, for '+some(nd.filter(x=>x.err==='runtime').map(x=>x.n)))}else if(nd.some(x=>x.err==='helper')){k='bad';W.push('Its StageWall Display can\'t receive '+(nd.some(x=>x.err==='helper'&&!x.share)?'NDI':'Spout or Syphon')+': install the new version on it once by hand')}
@@ -6815,7 +6820,7 @@ function netRender(force){
     return L.length?L.map(p=>{const s=p.status||{},ds=Array.isArray(s.displays)?s.displays:[],outs=Object.entries(OUT.devs).filter(([,v])=>v&&v.kind==='remote'&&v.player===p.id),f=NET.found.find(x=>x.id===p.id);
     const sync=s.err==null?'':(Math.abs(s.err)<1?'in sync (±'+Math.round(Math.abs(s.err)*1000)+' ms)':'out of sync by '+Math.abs(s.err).toFixed(1)+' s');
     const dl=p.online&&s.dl&&s.dl.files?s.dl:null;
-    const line=dl?`Downloading media ${dl.done} of ${dl.files} · ${netPct(dl)}%${dl.speed?' · '+netSpeed(dl.speed):''}`:!p.online?(f?(f.dir&&f.dir!==(NET.info&&NET.info.id)?'In use by '+(f.dirName||'another Director'):NET.pw&&NET.pw[p.id]?'Needs its show network password':'Connecting…'):'Not on the network'):s.loading?s.loading:s.rev&&s.rev===NET.rev?[s.wait?'Keeps its picture until the media of '+((state.scenarios.find(c=>c.id===s.wait)||{}).name||'the scenario')+' is there':'Show loaded',sync,s.fps?s.fps+' fps':'',s.drop?s.drop+' dropped frames a minute':''].filter(Boolean).join(' · '):'Loading the show…';
+    const line=dl?`Downloading media ${dl.done} of ${dl.files} · ${netPct(dl)}%${dl.speed?' · '+netSpeed(dl.speed):''}`:!p.online?(f?(f.dir&&f.dir!==(NET.info&&NET.info.id)?'In use by '+(f.dirName||'another Director'):NET.pw&&NET.pw[p.id]?'Needs its show network password':'Connecting…'):'Not on the network'):s.loading?s.loading:s.rev&&s.rev===NET.rev?[s.wait?'Keeps its picture until the media of '+((state.scenarios.find(c=>c.id===s.wait)||{}).name||'the scenario')+' is there':'Show loaded',s.nogl?'its graphics card is off: restart StageWall Display':'',sync,s.fps?s.fps+' fps':'',s.drop?s.drop+' dropped frames a minute':''].filter(Boolean).join(' · '):'Loading the show…';
     const hp=NET.health&&NET.health[p.id];
     return `<div class="pc${hp&&hp.msg?' bad':''}">${hp&&hp.msg?`<div class="note warn">⚠ ${esc(hp.msg)}</div>`:''}<div class="t"><span class="ndot ${p.online?(s.loading?'warn':'on'):''}"></span><b>${netNum(p.id)?'Display '+netNum(p.id)+' · ':''}${esc(p.info&&p.info.name||'Display computer')}</b>
       ${foBtn(p)}${!p.online&&NET.pw&&NET.pw[p.id]?`<button data-id="${esc(p.id)}" data-a="add">Password…</button>`:''}${p.online?`<button data-id="${esc(p.id)}" data-a="ident" title="Show this computer's name on its displays">Identify</button>`:''}<button data-id="${esc(p.id)}" data-a="remove" title="Let this computer go; its outputs are switched off">Remove</button></div>
@@ -7446,7 +7451,7 @@ function netRead(r){r.arrayBuffer().catch(()=>{})}
 async function netStatusPost(){
   if(!NETP||!NET.base||NET.conn!=='on')return;
   const I=NET.info||{};if(!OUT.displays.length)await outLoadDisplays();
-  const body={rc:!!(window.stagewall.net.screen),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,hw:I.hw||null,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,as:NET.as||[],vol:NET.vol??1,sndout:sndState(),adelay:AUD.ms,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
+  const body={rc:!!(window.stagewall.net.screen),nogl:gpuGone(),drop:netDropRate(),build:(window.stagewall&&window.stagewall.build)||null,id:I.id,name:I.name,os:I.os,hw:I.hw||null,deck:DK.can,num:NET.num||0,here:!!NET.here,snd:NET.here&&state?netSounds():null,tvol:NET.tvol??1,audio:NET.audioOn!==false,as:NET.as||[],vol:NET.vol??1,sndout:sndState(),adelay:AUD.ms,master:{lvl:MASTER.lvl.to,bo:MASTER.bo.to},rev:NET.loadedRev,loading:NET.loading,dl:NET.fetching&&NET.dl?NET.dl:null,err:NET.serr,fps:NET.fps,
     hzRes:NET.hzRes||null,cache:NET.cache||null,gpu:NET.gpu||null,cleanRes:NET.cleanRes||null,prep:NET.prep||null,ndi:ndiState(),wait:NET.goWait||null,fetch:!!NET.fetching,live:NET.loadedRev&&state?netLiveNow():null,assign:NET.assign||{},displays:OUT.displays.map(d=>({id:String(d.id),label:d.label,width:d.width,height:d.height,hz:d.hz||null,hzEst:!!d.hzEst,rates:d.rates||null,bpc:d.bpc||null,scale:d.scale||1,lw:d.bounds?d.bounds.width:null,lh:d.bounds?d.bounds.height:null,primary:!!d.primary})),
     outputs:Object.entries(OUT.devs).map(([sid,d])=>({scr:sid,display:String(d.id),open:OUT.wins.has(sid)}))};
   try{netRead(await fetch(NET.base+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(4000)}))}catch(e){}
