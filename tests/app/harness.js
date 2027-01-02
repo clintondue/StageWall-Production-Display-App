@@ -6,7 +6,9 @@ if (!ELECTRON || !fs.existsSync(ELECTRON)) { console.log('Set ELECTRON to the El
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'stagewall-app-')), XD = ':' + (70 + Math.floor(Math.random() * 20)), procs = [];
 const quit = () => { for (const p of procs.reverse()) try { p.kill('SIGKILL'); } catch (e) {} try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {} };
 process.on('exit', quit); process.on('SIGINT', () => process.exit(1));
-const env = Object.assign({}, process.env, { DISPLAY: XD, STAGEWALL_NO_UPDATE: '1', STAGEWALL_NO_UPDATE_CHECK: '1', STAGEWALL_TEST_APART: '1' });
+// the apps carry StageWall's own WAV reader where Electron has FFmpeg, so the tests run with it too: it is loaded first, and Electron then leaves its own alone
+const WAVE = path.join(TMP, 'libffmpeg.so'); execFileSync(process.env.CC || 'cc', ['-O2', '-fvisibility=hidden', '-shared', '-fPIC', '-Wl,-soname,libffmpeg.so', '-o', WAVE, path.join(ROOT, 'chromium', 'native', 'swwave.c')], { stdio: ['ignore', 'ignore', 'inherit'] });
+const env = Object.assign({}, process.env, { DISPLAY: XD, ...(process.env.STAGEWALL_JUDGE ? {} : { LD_PRELOAD: WAVE }), STAGEWALL_NO_UPDATE: '1', STAGEWALL_NO_UPDATE_CHECK: '1', STAGEWALL_TEST_APART: '1' });
 async function screen() { for (const [c, a] of [['Xvfb', [XD, '-screen', '0', '1600x1000x24', '-nolisten', 'tcp']], ['openbox', []]]) { procs.push(spawn(c, a, { env, stdio: 'ignore' })); await wait(1200); } }
 // the app as the installers pack it, from a folder of the repository (this version, or an older one checked out elsewhere)
 // (real: the page exactly as it is installed; else the tests get a way in, and its security policy, which would stop that, is left out)
@@ -43,4 +45,4 @@ const ready = (port) => until(() => page(port, 'return PRJREADY'), 40000);
 const shot = (name) => { if (process.env.SHOTS) try { fs.mkdirSync(process.env.SHOTS, { recursive: true }); execFileSync('import', ['-window', 'root', path.join(process.env.SHOTS, name + '.png')], { env }); } catch (e) {} };
 // a killed app lets go of its debugging port a moment later: wait for that before it starts again
 const free = (port) => until(() => new Promise((r) => { const s = require('net').createServer().on('error', () => r(false)).listen(port, '127.0.0.1', () => s.close(() => r(true))); }), 20000);
-module.exports = { free, TMP, env, screen, assemble, launch, page, inside, until, ready, shot, quit, wait };
+module.exports = { ELECTRON, free, TMP, env, screen, assemble, launch, page, inside, until, ready, shot, quit, wait };

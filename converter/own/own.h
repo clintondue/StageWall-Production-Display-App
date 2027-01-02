@@ -59,6 +59,10 @@ int hevc_open(int w, int h, const uint8_t *head, size_t n, void *(*room)(size_t)
 int hevc(const uint8_t *s, size_t n, int id);
 int hevc_more(int all);
 uint8_t *hevc_made(int *id, int *bad, int *tall);
+int h264_open(int w, int h, const uint8_t *head, size_t n, void *(*room)(size_t));
+int h264(const uint8_t *s, size_t n, int id);
+int h264_more(int all);
+uint8_t *h264_made(int *id, int *bad, int *tall);
 int old_open(int kind, const uint8_t *s, size_t n, int w, int h, int d, void *(*keep)(size_t), Pic *shape);
 int old(const uint8_t *s, size_t n, Pic *p);
 int dv_head(const uint8_t *s, size_t n, Pic *p);
