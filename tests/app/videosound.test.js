@@ -95,9 +95,9 @@ const clip = fs.readFileSync(path.join(__dirname, 'media', 'clip-hap.mov')).toSt
   await x('undo();undo()'); ok('Undo brings the first back as it was', await inside(PROD, "return state.ach==='@prod'&&curAudio().name==='here.wav'"));
   // a video that converts for a long time: the sound doesn't wait for it
   const mp2 = fs.readFileSync(path.join(__dirname, 'media', 'formats', 'short.mp2')).toString('base64'), mp4 = fs.readFileSync(path.join(__dirname, 'media', 'formats', 'halves.mp4')).toString('base64');
-  await x(`const F=(b,n,t)=>new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n,{type:t}),run=mcConvert;window.vids=0;mcConvert=async(f,st,id)=>{if(st.kind==='video'){await new Promise(r=>window.go=r);vids++}return run(f,st,id)};
+  await x(`const F=(b,n,t)=>new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n,{type:t}),run=mcConvert;window.vids=0;window.gos=[];mcConvert=async(f,st,id)=>{if(st.kind==='video'){await new Promise(r=>gos.push(r));vids++}return run(f,st,id)};
     loadScreenMedia(state.screens[0],F('${mp4}','long1.mp4','video/mp4'));loadScreenMedia(state.screens[1],F('${mp4}','long2.mp4','video/mp4'));await new Promise(r=>setTimeout(r,1500));state.ach='';loadAudio(F('${mp2}','quick.mp2','audio/mpeg'))`);
-  ok('a sound is converted next to a video, and plays', await has('quick.wav') && await inside(PROD, "return vids===0&&MC.run.f.name==='long1.mp4'&&!MC.side&&MC.q.length===1"), await raw());
-  await x('go();await new Promise(r=>{const t=setInterval(()=>{if(MC.run&&MC.run.f.name==="long2.mp4"){clearInterval(t);r()}},100)});go()'); ok('then both videos, one by one', await until(() => inside(PROD, 'return vids===2&&!MC.run&&!MC.q.length&&MC.done===0'), 40000));
+  ok('a sound is converted next to two videos, and plays', await has('quick.wav') && await inside(PROD, "return vids===0&&MC.run.f.name==='long1.mp4'&&MC.side.f.name==='long2.mp4'&&!MC.third&&!MC.q.length"), await inside(PROD, "return [vids,MC.run&&MC.run.f.name,MC.side&&MC.side.f.name,MC.third&&MC.third.f.name,MC.q.map(f=>f.name),ME.on]"));
+  await x('gos.forEach(g=>g())'); ok('then both videos', await until(() => inside(PROD, 'return vids===2&&!MC.run&&!MC.q.length&&MC.done===0'), 40000));
   H.quit(); done('videosound');
 })().catch((e) => { console.log('  FAIL ' + e.stack); process.exit(1); });

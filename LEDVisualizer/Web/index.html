@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-fhn6QrjwX78toKsgg9udX8g/YfXNZcCDJmH4VoCgUYU='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-os3gGYIc99siqtdpYtYFYOpShJ3dY7F9BYOEkJBxfrs='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3298,16 +3298,16 @@ function mcScan(){
   if(!mcOn())return;const files=collectMedia().files,use=new Set(files);
   for(const f of files)if(!mcOf(f))mcCheck(f);
   const n=MC.q.length;MC.q=MC.q.filter(f=>use.has(f)||(MC.st.delete(f),false));if(MC.q.length!==n){MC.total-=n-MC.q.length;mcBar()}
-  for(const J of [MC.run,MC.side])if(J&&!J.stop&&!use.has(J.f)){J.stop=true;window.stagewall.convert.cancel(J.id)}
+  for(const J of [MC.run,MC.side,MC.third])if(J&&!J.stop&&!use.has(J.f)){J.stop=true;window.stagewall.convert.cancel(J.id)}
 }
 setInterval(()=>{try{mcScan()}catch(e){}},700);
 const mcFmt=k=>k==='audio'?'WAV':k==='picture'?'PNG':'HAP';
-// pictures, sounds and short clips don't wait for a long video: they go by a second lane beside it. A sound goes first: it takes seconds, and the displays wait for it
+// pictures, sounds and short clips don't wait for a long video: they go by a second lane beside it. A sound goes first, and has a lane of its own (MC.third) when both are busy: it takes seconds, and the displays wait for it
 const mcSmall=f=>(mcOf(f)||{}).kind!=='video'||!ME.on&&f.size<4e7;
 async function mcNext(){
-  if(!MC.q.length||MC.run&&(MC.side||!MC.q.some(mcSmall)))return;const lane=MC.run?'side':'run';
+  const a=MC.q.findIndex(f=>mcOf(f).kind==='audio'),small=MC.q.findIndex(mcSmall),lane=!MC.run?'run':!MC.side&&small>=0?'side':!MC.third&&a>=0?'third':'';if(!MC.q.length||!lane)return;
   if(netHolding()){clearTimeout(MC.later);MC.later=setTimeout(mcNext,1000);return} // lining up with display computers that are already playing comes first
-  const a=MC.q.findIndex(f=>mcOf(f).kind==='audio'),[f]=MC.q.splice(a>=0?a:lane==='side'?MC.q.findIndex(mcSmall):0,1),st=mcOf(f),id='c'+Date.now().toString(36)+(++MC.n),J=MC[lane]={f,id,t0:Date.now()};st.s='conv';mcBar();if(lane==='run')mcNext();
+  const [f]=MC.q.splice(a>=0?a:lane==='side'?small:0,1),st=mcOf(f),id='c'+Date.now().toString(36)+(++MC.n),J=MC[lane]={f,id,t0:Date.now()};st.s='conv';mcBar();if(lane!=='third')mcNext();
   let r=null;
   try{r=await mcConvert(f,st,id);if(r&&r.ok&&!J.stop)await mcSwap(f,mcFile(r,f,st))}catch(e){r={error:String(e&&e.message||e)}}
   if(r&&r.ok&&!J.stop){st.s='ok';MC.done++;if(st.kind==='video'){MC.took[0]+=Date.now()-J.t0;MC.took[1]+=f.size||0}}
@@ -3316,7 +3316,7 @@ async function mcNext(){
     if(st.kind==='audio'&&mcKind(f)==='video'){for(const [k,a] of audioMap)if(a.file===f){a.el.pause();audioMap.delete(k)}renderTracks();syncVideos()}
     toast(J.user?`${f.name} wasn't converted. File ▸ Media Library can convert it later.`:`${f.name} couldn't be converted to ${mcFmt(st.kind)}: ${st.err}.`)}
   else{MC.total--;MC.st.delete(f)} // (if Undo brings it back, it is converted then)
-  if(MC.side===J)MC.side=null;else{MC.run=MC.side;MC.side=null}mcBar();if(PRJ)prjAutosave();if(MC.q.length)mcNext();else if(MC.done>0&&!MC.run){toast(MC.done===1?`${f.name} is ready`:MC.done+' files converted and ready');MC.done=MC.total=0}
+  for(const k of ['run','side','third'])if(MC[k]===J)MC[k]=null;if(!MC.run){const k=MC.side?'side':'third';MC.run=MC[k];MC[k]=null}mcBar();if(PRJ)prjAutosave();if(MC.q.length)mcNext();else if(MC.done>0&&!MC.run){toast(MC.done===1?`${f.name} is ready`:MC.done+' files converted and ready');MC.done=MC.total=0}
 }
 // the first part of a file says if a picture in it moves (project files are read over their address)
 async function mcMoves(f){try{return !!picAnim(f.__url?await zipPart(f.__url,0,Math.min(f.size,1<<20)):new Uint8Array(await f.slice(0,1<<20).arrayBuffer()))}catch(e){return false}}
@@ -3422,7 +3422,7 @@ const mcStop=J=>{if(J){J.stop=J.user=true;window.stagewall.convert.cancel(J.id)}
 const mcTime=s=>s<90?Math.ceil(s)+' s':Math.ceil(s/60)+' min';
 // the files that wait, in their order: one can be put first or taken out
 function mcList(b){
-  const L=MC.show=[MC.run,MC.side].filter(Boolean).map(J=>J.f).concat(MC.q),t=b.querySelector('[data-l]'),d=b.querySelector('[data-list]');if(L.length<2)MC.open=false;
+  const L=MC.show=[MC.run,MC.side,MC.third].filter(Boolean).map(J=>J.f).concat(MC.q),t=b.querySelector('[data-l]'),d=b.querySelector('[data-list]');if(L.length<2)MC.open=false;
   t.hidden=L.length<2;t.textContent=L.length+' files '+(MC.open?'▾':'▴');t.title='Show the files that are converted and that wait';t.setAttribute('aria-expanded',!!MC.open);d.hidden=!MC.open;if(!MC.open)return;
   const key=L.map(f=>f.name+mcOf(f)?.s).join('|');if(d._k===key)return;d._k=key;
   d.innerHTML=L.map((f,i)=>{const w=MC.q.indexOf(f);return `<div style="display:flex;gap:8px;align-items:center;padding:5px 12px"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span><small style="opacity:.7">${w<0?'converting':w?'waiting':'next'}</small>${w>0?`<button data-i="${i}" data-up title="Convert this file next">First</button>`:''}<button data-i="${i}" aria-label="Don't convert ${esc(f.name)}" title="Don't convert it now. File ▸ Media Library can convert it later">✕</button></div>`}).join('')}
@@ -3433,7 +3433,7 @@ function mcBar(p){
     b.innerHTML='<div style="min-width:0;flex:1"><div data-t style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div style="height:5px;margin-top:6px;border-radius:3px;background:#2a3245;overflow:hidden"><i style="display:block;height:100%;width:0;background:#21c7a8"></i></div></div><button data-c>Cancel</button>';
     b.insertAdjacentHTML('beforeend','<button data-l aria-expanded="false" style="order:-1"></button><div data-list hidden style="position:absolute;left:0;right:0;bottom:calc(100% + 8px);max-height:40vh;overflow:auto;padding:6px 0;border-radius:10px;background:#171c27;border:1px solid #2f3850;box-shadow:0 8px 28px rgba(0,0,0,.45)"></div>');
     b.querySelector('[data-c]').onclick=()=>mcStop(MC.run);b.querySelector('[data-l]').onclick=()=>{MC.open=!MC.open;mcList(b)};
-    b.querySelector('[data-list]').onclick=e=>{const t=e.target.closest('[data-i]');if(!t)return;const f=MC.show[+t.dataset.i],J=[MC.run,MC.side].find(x=>x&&x.f===f),i=MC.q.indexOf(f);
+    b.querySelector('[data-list]').onclick=e=>{const t=e.target.closest('[data-i]');if(!t)return;const f=MC.show[+t.dataset.i],J=[MC.run,MC.side,MC.third].find(x=>x&&x.f===f),i=MC.q.indexOf(f);
       if(J)mcStop(J);else if(i<0)return;else{MC.q.splice(i,1);if(t.dataset.up!=null)MC.q.unshift(f);else{Object.assign(mcOf(f),{s:'bad',err:'cancelled'});MC.total--}}mcBar()};
     document.body.appendChild(b)}
   mcList(b);if(!J)return;const st=mcOf(J.f)||{};if(p!=null)st.p=p;const el=(Date.now()-J.t0)/1000,left=st.p>.03&&el>4?el/st.p-el:0,vid=st.kind==='video',big=MC.q.filter(f=>mcOf(f)?.kind==='video').reduce((n,f)=>n+(f.size||0),0),by=MC.took[1]+(vid?(J.f.size||0)*(st.p||0):0),all=left&&big&&by>1e6?(MC.took[0]/1000+(vid?el:0))/by*big:0;
