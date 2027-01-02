@@ -62,5 +62,7 @@ jobs:
         run: node tests/app/swwave.test.js
       - name: WAV files of every kind, and a sound added at the start
         run: node tests/app/wavkinds.test.js
+      - name: No black line between slices of a HAP video
+        run: node tests/app/seam.test.js
       - name: With StageWall Display 1.4.1
         run: node tests/app/old.test.js

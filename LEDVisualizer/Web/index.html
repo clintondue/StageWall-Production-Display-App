@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-1TVxi8xw5vltkI5i0GgeI9GKT5bjUNBT5avuPVT7Jd0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-qwksgkCVzIJD8XvyzBnQJV9xR5IYK9WWiY1N316w/8Q='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -866,12 +866,12 @@ function aoUnoverlap(R,keepIn){
     if(!moved)break}
 }
 function aoCompLayout(){
-  const boxes=new Map(),up=[],flat=[];let k=0;
+  const boxes=new Map(),up=[],flat=[];let kx=0,ky=0; // (pixels per metre, each way by itself: a panel of 500 × 1000 mm at 2.6 mm has 192 × 385, which isn't the same in both)
   state.screens.forEach(s=>{const m=meshes.get(s.id);if(!m)return;wb.setFromObject(m);if(wb.isEmpty())return;
-    if(aoIsFlat(s))flat.push(s);else{up.push([s,wb.clone()]);k=Math.max(k,resW(s)/Math.max(.01,mW(s)),resH(s)/Math.max(.01,mH(s)))}});
+    if(aoIsFlat(s))flat.push(s);else{up.push([s,wb.clone()]);kx=Math.max(kx,resW(s)/Math.max(.01,mW(s)));ky=Math.max(ky,resH(s)/Math.max(.01,mH(s)))}});
   let x0=1e9,y1=-1e9;up.forEach(([,b])=>{x0=Math.min(x0,b.min.x);y1=Math.max(y1,b.max.y)});
   up.forEach(([s,b])=>{const w=resW(s),h=resH(s),cxm=(b.min.x+b.max.x)/2,cym=(b.min.y+b.max.y)/2;
-    boxes.set(s.id,{x:(cxm-x0)*k-w/2,y:(y1-cym)*k-h/2,w,h})});
+    boxes.set(s.id,{x:(cxm-x0)*kx-w/2,y:(y1-cym)*ky-h/2,w,h})});
   // a screen at real pixel size can be bigger than it looks from the front (curved, turned, or a
   // different pitch), so push overlapping screens apart, each pair along the side that needs the least move
   aoUnoverlap([...boxes.values()]);
@@ -1085,7 +1085,9 @@ function dxDraw(id,o,W,H){
       const L=P.tex.find(t=>t.fmt!==0x1)||P.tex[0],v=dxHit(r,at);if(!v)continue;const nx0=(v.x-at.x)/at.w*P.w,nx1=(v.x+v.w-at.x)/at.w*P.w,ny0=(v.y-at.y)/at.h*P.h,ny1=(v.y+v.h-at.y)/at.h*P.h;
       let I=L.parts.map((q,i)=>[q,i]).filter(([q])=>q.x<nx1&&q.x+q.w>nx0&&q.y<ny1&&q.y+q.h>ny0);const one=I.find(([q])=>q.x<=nx0&&q.y<=ny0&&Math.min(P.w,q.x+q.w)>=nx1-1e-3&&Math.min(P.h,q.y+q.h)>=ny1-1e-3);if(one)I=[one];
       for(const [q,i] of I){const e=dxTex(X,P,q,i);if(!e)return false;const w=Math.min(q.w,P.w-q.x),h=Math.min(q.h,P.h-q.y),X0=at.x+q.x/P.w*at.w,X1=at.x+(q.x+w)/P.w*at.w,Y0=at.y+q.y/P.h*at.h,Y1=at.y+(q.y+h)/P.h*at.h;
-        gl.uniform1i(U.k,e.k);gl.uniform4f(U.d,ax(X0)/W,ay(Y0)/H,ax(X1)/W,ay(Y1)/H);gl.uniform4f(U.u,0,0,w/q.w,h/q.h);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}}
+        gl.uniform1i(U.k,e.k);// (a hair larger than it is: an edge in the middle of a pixel would leave that pixel to nobody, and black)
+        const a=ax(X0),b=ax(X1),c=ay(Y0),d=ay(Y1),hx=.02*Math.sign(b-a),hy=.02*Math.sign(d-c),u=hx/(b-a)*w/q.w,v=hy/(d-c)*h/q.h;
+        gl.uniform4f(U.d,(a-hx)/W,(c-hy)/H,(b+hx)/W,(d+hy)/H);gl.uniform4f(U.u,-u,-v,w/q.w+u,h/q.h+v);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}}
   for(const [k,e] of X.T)if(X.n-e.at>120){gl.deleteTexture(e.t);if(e.a)gl.deleteTexture(e.a);X.T.delete(k)}
   if(X.fl.length<8){const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(f)X.fl.push({f,t:performance.now()})}gl.flush();return true}
 /* ---------- only what changed ---------- */
