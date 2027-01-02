@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-cB9fujTrmCDrbR5blQAt9OuLa+n8OBCleZwaLgC29fk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-KYfGW1NODtt8P7oRtfpyAyEWdg3J/qc6TGHXwGbC61s='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -1915,9 +1915,13 @@ function videoAudios(scn,pre){
   // one clip on several screens can share its sound: silent only when all are muted, and the first that isn't says how loud and where it plays
   return out.map(x=>{const g=out.filter(y=>y.au===x.au),f=g.find(y=>!y.muted)||g[0];return {...x,muted:f.muted,vol:f.muted?0:f.vol??1,ch:f.ch,pan:f.pan}});
 }
+// one mapping has one sound: one row, on the first of its screens, for all of them
+const auMates=o=>o.map?mapOf(o.map.id).map(([,l])=>l):[o];
+const auFirst=l=>!l.map||mapOf(l.map.id).find(([s,q])=>layerEntry(s,q)?.au)?.[1]===l;
 // volume, pan and channels of a video's sound, changed on one screen: the same on every screen that shares it
 function auSame(o){const L=state.screens.flatMap(s=>[[s,baseEntry(s)],...(s.layers||[]).map(l=>[l,layerEntry(s,l)])]),au=L.find(x=>x[0]===o)?.[1]?.au;
-  if(au)for(const [q,e] of L)if(q!==o&&e?.au===au)for(const k of ['ach','apan','avol'])if(k in o)q[k]=o[k];else delete q[k]}
+  if(au)for(const [q,e] of L)if(q!==o&&e?.au===au)for(const k of ['ach','apan','avol'])if(k in o)q[k]=o[k];else delete q[k];
+  for(const q of auMates(o))if(o.vmute)q.vmute=true;else delete q.vmute}
 function loadScreenMedia(s,file){
   if(!file||!s)return;if(slIs(file)){slLoad(s,null,file);return} // slides go on a layer of their own
   const key=mk2(s.id);mediaDrop(k=>k===key);
@@ -7673,7 +7677,7 @@ function chNote(v){const [c,a]=(v||'').split('@'),top=Math.max(0,...audPair(c)||
 function audOpen(){
   const d=toolDlg('aud-dlg',640);
   const draw=()=>{const R=[],au=curAudio();if(au)R.push(['main','♪ '+au.name,'Scenario audio',state.ach,state.avol,state.amute]);for(const x of state.xa||[])R.push(['x'+x.id,'♪ '+(x.name||'Track'),'Extra track',x.ch,x.vol??1,x.mute]);
-    for(const s of state.screens){if(s.src==='media'&&baseEntry(s)?.au)R.push(['s'+s.id,baseEntry(s).au.name,'Video sound on '+s.name,s.ach,s.avol??1,s.vmute]);(s.layers||[]).forEach((l,i)=>{const e=l.src==='media'&&layerEntry(s,l);if(e&&e.au)R.push(['s'+s.id+'#'+l.id,e.au.name,'Video sound on '+s.name+', '+lyName(l,i),l.ach,l.avol??1,l.vmute])})}
+    for(const s of state.screens){if(s.src==='media'&&baseEntry(s)?.au)R.push(['s'+s.id,baseEntry(s).au.name,'Video sound on '+s.name,s.ach,s.avol??1,s.vmute]);(s.layers||[]).forEach((l,i)=>{const e=l.src==='media'&&layerEntry(s,l);if(e&&e.au&&auFirst(l))R.push(['s'+s.id+'#'+l.id,e.au.name,l.map?'Sound of '+lyName(l,i):'Video sound on '+s.name+', '+lyName(l,i),l.ach,l.avol??1,l.vmute])})}
     const C=[['This computer',AUD.n],...(netOn()?netPlayersOnline():[]).map(p=>[p.info&&p.info.name||'Display computer',((p.status||{}).sndout||{}).ch||2])];
     d.innerHTML=`<h3 style="margin:0 0 4px">Audio channels</h3><p style="margin:0 0 10px;opacity:.75">Which computer each track of ${esc(act()?.name||'this scenario')} plays on, and on which channels of its sound output. Choose the sound output itself in File ▸ Preferences ▸ Audio.</p>
     <div style="max-height:46vh;overflow:auto">${R.map(r=>`<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--ln,#2a3140)"><span style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r[1])}</b><small style="opacity:.7">${esc(r[2])}</small></span>${r[4]!=null?`<input type="range" min="0" max="1" step="0.05" value="${r[4]}" data-av="${esc(r[0])}" aria-label="Volume of ${esc(r[1])}" style="width:90px">`:''}<select data-ac="${esc(r[0])}" aria-label="Channels of ${esc(r[1])}" style="width:215px">${chOpts(r[3])}</select></div>`).join('')||'<p>No sound in this scenario yet.</p>'}</div>
@@ -7979,7 +7983,7 @@ function renderTracks(){
     else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)clips+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${col}${k?'b0':''}"><span>${k?'↻ loop':esc(c.label)}</span></div>`}
     else clips=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'55':''}"><span>${esc(c.label)}</span></div>`;
     const vaRow=(e,muted,tag)=>e?.au?`<div class="tll trk val ${inspAudio==='s'+tag?'on':''}" data-sid="${esc(s.id)}" title="${esc(e.au.name)}. Double-click for its properties"><span>♪ Audio</span><button class="va-m" data-vam="${tag}" aria-pressed="${muted}" title="${muted?'Unmute':'Mute'} this video's audio">${muted?'Unmute':'Mute'}</button><button class="va-m" data-vax="${tag}" title="Remove this video's audio" aria-label="Remove this video's audio">✕</button></div><div class="lane va-lane" style="${muted?'opacity:.35':''}"><canvas class="va-cv" data-vak="${tag}"></canvas><div class="clip" style="left:0;width:${w(Math.min(L,isFinite(e.au.el.duration)?e.au.el.duration:L))};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>${esc(e.au.name)}</span></div>${(()=>{const d=e.au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none"><span>↻ loop</span></div>`;return h})()}</div>`:'';
-    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" data-lid="${esc(l.id)}" title="${esc(s.name)} · ${esc(lyName(l,j))}. Double-click for its properties"><span>↳ ${esc(lyName(l,j))}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${lyLane(l,lc,col,L,w)}</div>`+vaRow(le,!!l.vmute,esc(s.id)+'#'+esc(l.id))}).reverse().join('');
+    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" data-lid="${esc(l.id)}" title="${esc(s.name)} · ${esc(lyName(l,j))}. Double-click for its properties"><span>↳ ${esc(lyName(l,j))}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${lyLane(l,lc,col,L,w)}</div>`+(auFirst(l)?vaRow(le,auMates(l).every(q=>q.vmute),esc(s.id)+'#'+esc(l.id)):'')}).reverse().join('');
     const be=s.src==='media'?baseEntry(s):null;
     return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}. Double-click for its properties"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`+vaRow(be,!!s.vmute,esc(s.id));
   }).join('');
@@ -8060,12 +8064,12 @@ $('au-file').addEventListener('change',e=>{
   }).catch(err=>toast(err.dolby?f0.name+': Dolby / DTS audio can\'t be read in a browser. Export it again as AAC, MP3 or WAV.':'Couldn\'t read the audio in '+f0.name+' — '+err.message));
 });
 // a video's sound is removed: noted in the show, so that opening it doesn't read the sound from the video again
-function vaDel(tag){const {s,l,e}=vaFromTag(tag),o=l||s;if(!o||!e?.au)return;const au=e.au,n={...e};delete n.au;
-  for(const [k,m] of screenMedia)if(m===e&&k===state.active+':'+tag)screenMedia.set(k,n);
-  o.vcut=true;for(const k of ['vmute','avol','apan','ach'])delete o[k];commit();if(!mediaEls(MEDIA).has(au.el))letGo(au.el);syncVideos();tickL=0;renderTracks();netState()}
+function vaDel(tag){const {s,l,e}=vaFromTag(tag),o=l||s;if(!o||!e?.au)return;const au=e.au,T=l&&l.map?mapOf(l.map.id).map(([q,x])=>[x,q.id+'#'+x.id]):[[o,tag]];
+  for(const [q,t] of T){const k=state.active+':'+t,m=screenMedia.get(k);if(m){const n={...m};delete n.au;screenMedia.set(k,n)}q.vcut=true;for(const k of ['vmute','avol','apan','ach'])delete q[k]}
+  commit();if(!mediaEls(MEDIA).has(au.el))letGo(au.el);syncVideos();tickL=0;renderTracks();netState()}
 $('tl-tracks').addEventListener('click',e=>{
   const vx=e.target.closest('[data-vax]');if(vx){vaDel(vx.dataset.vax);return}
-  const vm=e.target.closest('[data-vam]');if(vm){const {s,l}=vaFromTag(vm.dataset.vam);const o=l||s;if(o){o.vmute=!o.vmute;syncVideos();commit();renderTracks()}return}
+  const vm=e.target.closest('[data-vam]');if(vm){const {s,l}=vaFromTag(vm.dataset.vam);const o=l||s;if(o){o.vmute=!auMates(o).every(q=>q.vmute);auSame(o);syncVideos();commit();renderTracks()}return}
   const ab=e.target.closest('[data-addl]');if(ab){const sc=byId(ab.dataset.addl);if(sc){select(sc.id);addLayer(sc)}return}
   if(e.target.closest('button,input'))return;
   const k=auRow(e.target);if(k&&k[0]!=='s'){if(k!==inspAudio&&auOf(k))auShow(k);return} // (redrawn, the second click of two would find its row gone)
@@ -8075,7 +8079,7 @@ function auRow(t){const l=t.closest('.lane'),r=l?l.previousElementSibling:t.clos
 function auOf(k){
   if(k==='main'){const au=curAudio();return au&&{au,o:state,v:'avol',m:'amute',p:'apan',c:'ach',kind:'Scenario audio'}}
   if(k[0]==='x'){const o=(state.xa||[]).find(x=>x.id===k.slice(1)),au=o&&audioMap.get(xaKey(o));return au&&{au,o,v:'vol',m:'mute',p:'pan',c:'ch',kind:'Extra track'}}
-  const {s,l,e}=vaFromTag(k.slice(1));return e&&e.au?{au:e.au,o:l||s,v:'avol',m:'vmute',p:'apan',c:'ach',kind:'Video sound on '+s.name+(l?', '+lyName(l,s.layers.indexOf(l)):'')}:null}
+  const {s,l,e}=vaFromTag(k.slice(1));return e&&e.au?{au:e.au,o:l||s,v:'avol',m:'vmute',p:'apan',c:'ach',kind:l&&l.map?'Sound of '+lyName(l,s.layers.indexOf(l)):'Video sound on '+s.name+(l?', '+lyName(l,s.layers.indexOf(l)):'')}:null}
 function auShow(k){inspAudio=k;renderProps();renderTracks()}
 /* ---------- Properties in a pop-up window ----------
    Double-click a screen's, a layer's or a sound's name on the timeline (or the wave of a sound). The window holds the Inspector's own controls (#props moves into
@@ -8355,7 +8359,7 @@ function renderAudioProps(R){
   if(v)$('ap-v').oninput=e=>vol(+e.target.value);
   if(v)$('ap-n').onchange=e=>{const n=parseFloat(e.target.value);if(!isFinite(n)){e.target.value=Math.round((o[v]??1)*100);return}vol(Math.max(0,Math.min(100,n))/100);commit();renderTracks()}; // (with Enter or on leaving: "80" is never 8 on the way)
   if(v)$('ap-v').onchange=()=>{commit();renderTracks()};
-  $('ap-m').onchange=e=>{mute(e.target.checked);syncVideos();lyDirty();commit();renderTracks()};
+  $('ap-m').onchange=e=>{mute(e.target.checked);if(m==='vmute')auSame(o);syncVideos();lyDirty();commit();renderTracks()};
   const pan=()=>{const e=$('ap-p');let n=+e.value;if(e.matches(':active')&&Math.abs(n)<8)e.value=n=0; // (dragged, it catches in the middle; the arrow keys go through)
     if(n)o[p]=n/100;else if(main)o[p]=0;else delete o[p];auSame(o);$('ap-pt').textContent=said(n);e.parentNode.style=bar(n);e.parentNode.classList.toggle('mid',!n);lyDirty()};
   $('ap-p').oninput=pan;$('ap-p').onchange=()=>commit();$('ap-p').ondblclick=()=>{$('ap-p').value=0;pan();commit()};

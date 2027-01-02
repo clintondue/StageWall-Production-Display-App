@@ -357,7 +357,7 @@ module.exports = function setupNet({ app, ipcMain, getWin, BrowserWindow, locked
       if (manifest.man && Array.isArray(manifest.man.files)) manifest.man.files = manifest.man.files.map((x) => { const f = files[x.i] || {}; return Object.assign({}, x, { h: f.h, type: f.type || x.type, size: f.size || x.size}); });
       // the media fingerprint: a display that already has exactly this media keeps playing instead of
       // reloading (e.g. after Production restarts and publishes the same show again)
-      if (manifest.man) { const m = manifest.man; manifest.mh = crypto.createHash('sha256').update(JSON.stringify([(m.files || []).map((f) => [f.h || null, f.type || '', f.optimized || false]), m.show || {}, m.screens || {}, m.audio || {}])).digest('hex').slice(0, 32); }
+      if (manifest.man) { const m = manifest.man; manifest.mh = crypto.createHash('sha256').update(JSON.stringify([(m.files || []).map((f) => [f.h || null, f.type || '', f.optimized || false]), m.show || {}, m.screens || {}, m.audio || {}, m.vaudio || {}])).digest('hex').slice(0, 32); }
       show = { rev, files, manifest };
       all({ t: 'show', rev, mh: manifest.mh || '' });
       // the show's own state goes after it: an edit from before must not go on top of it, here or on a display that connects later

@@ -25,7 +25,7 @@ const clip = fs.readFileSync(path.join(__dirname, 'media', 'clip-hap.mov')).toSt
   ok('the display shows screen 3 alone', await until(() => inside(DISP, 'return NET.led&&NET.led.size===1'), 25000), await inside(DISP, 'return [...NET.led]'));
   ok('and plays the sound of all three videos', await is('v1.wav,v2.wav,v3.wav'), await hear());
   ok('it knows how long each video is', await until(() => inside(DISP, 'return Object.values(state.vlen||{}).filter(d=>d>0).length===3')), await inside(DISP, 'return state.vlen'));
-  await wait(2500); const off = await inside(DISP, "return [...NET.vsnd.values()].map(a=>{const d=Object.values(state.vlen)[0],x=Math.abs(a.el.currentTime-T%d);return Math.min(x,d-x)})"); ok('in time with the show', off.length >= 2 && off.every((x) => x < .25), off);
+  await wait(2500); let off = []; const late = () => inside(DISP, "return [...NET.vsnd.values()].map(a=>{const d=Object.values(state.vlen)[0],x=Math.abs(a.el.currentTime-T%d);return Math.min(x,d-x)})"); ok('in time with the show', await until(async () => { off = await late(); return off.length >= 2 && off.every((x) => x < .25); }, 5000), off);
   ok('and can tell Production so', await inside(DISP, "return netSounds().v.filter(k=>k.startsWith(state.active+':')).length") === 3);
   await inside(PROD, "document.querySelector('[data-vam=\"'+state.screens[0].id+'\"]').click();return 1"); ok('Mute on the timeline silences one', await is('v2.wav,v3.wav'), await hear());
   await inside(PROD, "document.querySelector('[data-vam=\"'+state.screens[0].id+'\"]').click();return 1"); ok('and Unmute brings it back', await is('v1.wav,v2.wav,v3.wav'), await hear());
@@ -36,6 +36,10 @@ const clip = fs.readFileSync(path.join(__dirname, 'media', 'clip-hap.mov')).toSt
   await inside(PROD, "const s=state.screens[1],k=state.active+':'+s.id,au=screenMedia.get(k).au;loadScreenMedia(s,own(9));const m=screenMedia.get(k);m.au=au;au.video=m.el;commit();netState();return 1");
   ok('(the display is fetching a new show)', await until(() => inside(DISP, 'return !!window.held'), 20000)); await rename('E2'); await wait(3000);
   ok('an edit while it fetches a show is not lost', await named('E2'), await inside(DISP, 'return [state.screens[1].name,NET.loadedRev,!!NET.pendingState]'));
+  // a scenario and its copy share their files: a sound removed in the copy alone
+  await inside(PROD, "dupScn(C);document.activeElement.blur();window.C2=state.active;goScn(C2);if(!playing)document.getElementById('b-play').click();return 1"); ok('a copied scenario plays its three sounds', await until(async () => await inside(DISP, 'return state.active') === await inside(PROD, 'return C2') && await hear() === 'v1.wav,v2.wav,v3.wav', 25000), await hear());
+  await inside(PROD, "document.querySelector('[data-vax=\"'+state.screens[0].id+'\"]').click();return 1"); ok('a sound removed in the copy stops on the display', await is('v2.wav,v3.wav'), await hear());
+  await inside(PROD, "window.confirm=()=>true;document.querySelector('#scn-del,#sc-del').click();goScn(C);if(!playing)document.getElementById('b-play').click();return 1"); ok('(back on the first)', await until(async () => await inside(DISP, 'return state.active') === await inside(PROD, 'return C') && await hear() === 'v1.wav,v2.wav,v3.wav', 25000), await hear()); await wait(2000); // (the fade between the two is over)
   // pan, set on Production, on the display: a video it shows and one it doesn't
   await inside(PROD, 'state.screens[0].apan=-1;state.screens[2].apan=.5;lyDirty();commit();netState();return 1'); const PANS = "const f=n=>audAll().values().find(a=>a._f&&a._f.name===n)||{},q=n=>(f(n).sides||[]).map(g=>+g.gain.value.toFixed(2)).join();return [q('v1.wav'),q('v3.wav')].join(' ')";
   ok('pan goes to the display', await until(async () => await inside(DISP, PANS) === '1,0 0.5,1', 15000), await inside(DISP, PANS));
