@@ -273,6 +273,7 @@ Change slides with **← →**, **Page Up / Page Down** (most presenter clickers
 
 ### Scenarios
 
+- **Duplicate a scenario:** right-click its name and choose **Duplicate**. The copy has the same content, media, layers, mappings and sounds, comes right after it and opens for editing, so you can type its name. The numbers of the scenarios after it go up by one. A timecode isn't copied.
 - **Change the order:** drag a scenario by its name to another place in the list, or press Alt + ↑ / ↓ on it. What plays goes on. The scenario's number, for keys 1–9 and show control (`/go/2`), follows its place.
 - **Go** (or a scenario's number key, 1–9) plays a scenario from its start on everything: the outputs, the display computers and Production's own view. The playing scenario shows as a solid blue row with ▶.
 - **Clicking another scenario's name** opens it for editing while the show keeps running. Production's view and timeline show the scenario you clicked, while the outputs and display computers keep playing the one you pressed Go on. Your edits reach the outputs when you press Go on that scenario.

@@ -48,6 +48,8 @@ jobs:
         run: node tests/app/panels.test.js
       - name: One clip mapped over several screens
         run: node tests/app/mapping.test.js
+      - name: A scenario duplicated
+        run: node tests/app/scenarios.test.js
       - name: The network cable is pulled
         run: node tests/app/cable.test.js
       - name: Hours of sound don't cost memory
