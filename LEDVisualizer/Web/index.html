@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-vCND3Wzx8SwK9b2JWGYlqnlMVuteNL9DleObDqeZkWI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-Ws0F64V5MtutUD1sPx8eWuqnYDkQ5FV8OZXjJPvz+rA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3019,24 +3019,30 @@ function tex(u,o,W,H,R){const s=sec(u,o),comp=s.type>>4,fmt=s.type&15,b=u.subarr
   if(!data)throw new Error('unknown HAP compressor '+comp);return {fmt,parts:cut(data,fmt,W,H,R)}}
 // frames read ahead, still packed: player|frame -> their bytes, or the promise of them
 const F=new Map();
+// on StageWall Display straight from the disk (frames.js); when that doesn't answer, from the local web server
+let port=null,rq=0,miss=0,disk=0;const RQ=new Map();
+const ask=(m,h)=>new Promise(res=>{const id=++rq,t=setTimeout(()=>{RQ.delete(id);if(++miss>2)port=null;res(null)},3000);RQ.set(id,b=>{clearTimeout(t);RQ.delete(id);miss=0;res(b&&b.buffer)});port.postMessage({id,h,a:m.a,n:m.b-m.a})});
 async function rd(m){const n=m.b-m.a;if(m.src.blob)return m.src.blob.slice(m.a,m.b).arrayBuffer();
+  const h=port&&/^http:[/][/]127[.]0[.]0[.]1:47812[/]cache[/]([0-9a-f]{64})([?]type=[^&]*)?$/.exec(m.src.url);if(h){const b=await ask(m,h[1]);if(b){disk++;return b}}
   const r=await fetch(m.src.url,{headers:{Range:'bytes='+m.a+'-'+(m.b-1)},cache:'no-store'});if(r.status!==206&&r.status!==200){r.arrayBuffer().catch(()=>{});throw new Error('the file couldn\\'t be read ('+r.status+')')}
   const buf=await r.arrayBuffer();return r.status===200&&buf.byteLength>n?buf.slice(m.a,m.b):buf}
 function hold(m){const k=m.p+'|'+m.i;let f=F.get(k);if(!f){f=rd(m);F.set(k,f);f.catch(()=>{if(F.get(k)===f)F.delete(k)})}return f}
 onmessage=async e=>{const m=e.data;
+  if(m.op==='port'){port=e.ports[0];miss=0;port.onmessage=({data:d})=>{const f=RQ.get(d.id);if(f)f(d.b)};return}
   if(m.op==='drop'){for(const i of m.L)F.delete(m.p+'|'+i);return}
   if(m.op==='end'){for(const k of F.keys())if(k.startsWith(m.p+'|'))F.delete(k);return}
   if(m.op==='pre'){try{await hold(m);postMessage({pre:1,p:m.p,i:m.i})}catch(x){postMessage({pre:0,p:m.p,i:m.i})}return}
   try{const buf=await hold(m);F.delete(m.p+'|'+m.i);const u=new Uint8Array(buf),s=sec(u,0),out=[];
     if(s.type===0x0D){let o=s.hdr;const end=s.hdr+s.size;while(o<end){const t=sec(u,o);out.push(tex(u,o,m.W,m.H,m.R));o+=t.hdr+t.size}}else out.push(tex(u,0,m.W,m.H,m.R));
-    postMessage({id:m.id,tex:out},out.flatMap(t=>t.parts.map(q=>q.data.buffer)))}catch(x){postMessage({id:m.id,err:String(x&&x.message||x)})}};`;
+    postMessage({id:m.id,tex:out,disk},out.flatMap(t=>t.parts.map(q=>q.data.buffer)))}catch(x){postMessage({id:m.id,err:String(x&&x.message||x)})}};`;
 var HAP={gl:null,cv:null,prog:{},ext:{},workers:[],wq:new Map(),wid:0,rr:0,players:new Set(),failed:false};
 function hapWorker(){
   if(!HAP.workers.length){const url=URL.createObjectURL(new Blob([HAPW],{type:'text/javascript'}));
     const n=Math.max(2,Math.min(8,(navigator.hardwareConcurrency||4)-2));
-    for(let i=0;i<n;i++){const w=new Worker(url);w.onmessage=e=>{const m=e.data;if(m.pre!=null){for(const P of HAP.players)if(P.gid===m.p)P.preDone(m.i,m.pre);return}const cb=HAP.wq.get(m.id);if(cb){HAP.wq.delete(m.id);cb(m)}};HAP.workers.push(w)}}
+    for(let i=0;i<n;i++){const w=new Worker(url);w.onmessage=e=>{const m=e.data;if(m.pre!=null){for(const P of HAP.players)if(P.gid===m.p)P.preDone(m.i,m.pre);return}const cb=HAP.wq.get(m.id);if(cb){HAP.wq.delete(m.id);if(m.disk)HAP.disk=true;cb(m)}};HAP.workers.push(w)}if(NETP)window.stagewall?.frames?.(n)}
   return HAP.workers;
 }
+addEventListener('message',e=>{if(e.source===window&&e.data==='stagewall-frames'&&e.ports.length)HAP.workers.forEach((w,i)=>{if(e.ports[i])w.postMessage({op:'port'},[e.ports[i]])})});
 // a frame always goes to the same worker, which may have read it ahead already
 function hapDecode(m){return new Promise(res=>{const W=hapWorker(),id=++HAP.wid;HAP.wq.set(id,res);W[m.i%W.length].postMessage(Object.assign({op:'dec',id},m))})}
 // one WebGL context for every HAP video: each new frame is drawn there and copied into the video's own canvas

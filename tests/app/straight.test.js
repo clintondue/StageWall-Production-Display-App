@@ -7,6 +7,15 @@ const { ok, done } = require('../lib'), H = require('./harness'), { inside, unti
   await I("document.querySelectorAll('dialog[open]').forEach(d=>d.close());demoOpen();return 1"); ok('the demo show is on the display', await until(() => I("return PRJ&&PRJ.name==='StageWall Demo'&&netPlayersOnline().length===1&&!!NET.rev&&netPlayersOnline()[0].status.rev===NET.rev"), 90000));
   await I("const p=netPlayersOnline()[0];OUT.devs[state.ao.screens[0].id]={kind:'remote',player:p.id,display:String(p.status.displays[0].id)};outSaveDevs();return 1"); ok('the output is open', await until(() => I('return netPlayersOnline()[0].status.outputs.some(o=>o.open)'), 20000));
   await I("if(playing)document.getElementById('b-play').click();return 1"); await until(() => D('return [...HAP.players].some(P=>P.tex)'), 20000); await wait(1500);
+  ok('its frames come straight from the disk', await until(() => D('return HAP.disk===true'), 8000));
+  // the process that reads them is killed while it plays: the local web server takes over, and a new one comes
+  await I("if(!playing)document.getElementById('b-play').click();return 1"); await until(() => D('return playing')); const kids = () => require('child_process').execSync("pgrep -f 'utility-sub-type=[n]ode.mojom.NodeService' || true").toString().trim().split('\n').filter(Boolean); const k0 = kids(); ok('a process of its own reads them', k0.length === 1, k0);
+  const n0 = await D('return hapN()').catch(() => D('window.hapN=()=>[...HAP.players].filter(P=>P.playing).reduce((n,P)=>n+P.total,0);return hapN()')); if (k0[0]) process.kill(+k0[0], 'SIGKILL'); await wait(6000); const n1 = await D('return hapN()'); ok('killed: the video goes on', n1 > n0 + 20, [n0, n1]); ok('and a new one reads', kids().length === 1 && kids()[0] !== k0[0], kids());
+  // every scenario of the demo with a crossfade, as in a show: the output stays straight all the way
+  await D("window.seen=[];window.spy=setInterval(()=>seen.push([!!prev,DX.on]),30);return 1"); const N = await I("state.fade=1;commit();return state.scenarios.map(c=>c.id)"); await wait(2500);
+  for (const c of N.slice(1).concat(N[0])) { await I(`goScn(${JSON.stringify(c)});return 1`); await wait(4000); }
+  const f = await D("clearInterval(spy);const F=seen.filter(x=>x[0]);return [F.length,F.filter(x=>x[1]).length,DX.fails,DX.why||'']"); ok('scenarios change with a crossfade, drawn straight', f[0] > 20 && f[1] > f[0] * .6 && f[2] === 0, f);
+  await I("if(playing)document.getElementById('b-play').click();return 1"); await until(() => D('return !playing')); await wait(1500);
   // from here on the display is changed by itself; the picture of an output, both ways
   await D(`window.hap=[...HAP.players].filter(P=>P.tex).sort((a,b)=>b.w*b.h-a.w*a.h)[0];window.sid=[...OUT.wins.keys()][0];
     const c=document.createElement('canvas');c.width=300;c.height=200;const g=c.getContext('2d');g.fillStyle='#e33';g.fillRect(0,0,150,200);g.fillStyle='rgba(40,200,90,.5)';g.fillRect(150,0,100,200);window.png=new Image();png.src=c.toDataURL();await png.decode();

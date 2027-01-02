@@ -31,6 +31,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/stage.test.js` | Selecting, moving, aligning, spacing, sizing and deleting several screens at once, and the stage report as a PDF |
 | `app/panels.test.js` | Weight & Power: figures typed once, filled in by themselves, kept in the show, corrected, exported and read back, and what the report says about them |
 | `app/mapping.test.js` | Mapping: the menu beside the screens, Direct and Feed, cutting, turning, flipping and dragging rectangles, what lands on angled and curved screens with Parallel, and that a display computer draws it straight and the same |
+| `app/straight.test.js` | What an output draws straight on the graphics card (layers, pictures, fades, shapes, slices with masks, soft edges, colours, rotation, corner pins, the crossfade) is the same picture as the usual way; one output goes the usual way while another stays straight; video frames straight from the disk, also when the process that reads them is killed |
 | `app/scenarios.test.js` | A scenario duplicated from its right-click menu: content, media, players of its own, what plays goes on, saved and opened again |
 | `app/cable.test.js` | A pulled network cable: the display plays on by itself, both sides notice, and they find each other again |
 | `app/wave.test.js` | The waveform of a long sound is drawn without loading the whole file: hours of sound cost next to no memory |

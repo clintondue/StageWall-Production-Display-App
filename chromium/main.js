@@ -70,6 +70,7 @@ const PRJ = LOCKED ? null : require('./project.js')({ app, ipcMain });
 const cacheFile = (h) => { if (!/^[0-9a-f]{64}$/.test(String(h))) return null; const f = path.join(app.getPath('userData'), 'media-cache', h); if (fs.existsSync(f)) return f;
   try { const r = JSON.parse(fs.readFileSync(f + '.ref', 'utf8')), st = fs.statSync(r.file); return st.size === r.size && Math.abs(st.mtimeMs - r.mtime) < 2 ? r.file : null; } catch (e) { return null; } };
 try { require('./deck.js')({ app, ipcMain, getWin: () => win, fileOf: LOCKED ? cacheFile : null }); } catch (e) { console.error('deck', e); }
+if (LOCKED) { try { require('./frames.js')({ ipcMain, getWin: () => win, fileOf: cacheFile }); } catch (e) { console.error('frames', e); } }
 if (!LOCKED) { try { require('./convert.js')({ app, ipcMain, prj: PRJ }); } catch (e) { console.error('convert', e); } }
 // laptops with two graphics chips (ASUS ROG and other gaming laptops, older MacBook Pros): ask for the
 // fast one, not the built-in chip; and use the graphics card even where Chromium is unsure of its driver

@@ -1,5 +1,6 @@
 // Gives the page the computer's displays (Wall Patch "Device" menu) and the Director / display-computer link.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
+ipcRenderer.on('frames', (e) => window.postMessage('stagewall-frames', '*', e.ports));
 contextBridge.exposeInMainWorld('stagewall', {
   // show control: commands from OSC / HTTP, and what is playing for /status
   control: { on: (cb) => { ipcRenderer.on('control', (_e, m) => cb(m)); }, status: (s) => ipcRenderer.send('control-status', s), info: () => ipcRenderer.invoke('control-info'), artnet: (on) => ipcRenderer.invoke('control-artnet', !!on), remote: (on) => ipcRenderer.send('control-remote', !!on) },
@@ -11,6 +12,8 @@ contextBridge.exposeInMainWorld('stagewall', {
   onDisplaysChanged: (cb) => { ipcRenderer.on('displays-changed', () => cb()); },
   // the file on disk behind a loaded media file, so the Director can serve it without copying
   gpu: { get: () => ipcRenderer.invoke('gpu-get'), on: (cb) => ipcRenderer.on('gpu', (_e, v) => cb(v)) },
+  // StageWall Display: ports that give the video workers their frames straight from the disk (frames.js); they come as a message to the page
+  frames: (n) => ipcRenderer.send('frames-open', n),
   onWinState: (cb) => ipcRenderer.on('win-state', (_e, st) => cb(st)),
   filePath: (f) => { if (f && f.__path) return String(f.__path); try { return webUtils.getPathForFile(f) || ''; } catch (e) { return ''; } },
   hz: {

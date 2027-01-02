@@ -48,6 +48,8 @@ jobs:
         run: node tests/app/panels.test.js
       - name: One clip mapped over several screens
         run: node tests/app/mapping.test.js
+      - name: Drawn on the graphics card, the same picture as before
+        run: node tests/app/straight.test.js
       - name: A scenario duplicated
         run: node tests/app/scenarios.test.js
       - name: The network cable is pulled
