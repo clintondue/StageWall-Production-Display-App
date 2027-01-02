@@ -104,6 +104,17 @@ const { execFileSync } = require('child_process'), { ok, done } = require('../li
   await I("document.querySelector('[data-pa=top]').click();return 1"); eq('from above', await I('const m=mapSel().map;return [m.prx,m.py>3]'), [-90, true]);
   await I("mapDlg({id:PM});document.querySelector('#mapd [data-a=del]').click();return 1"); eq('removed: no frame, no handles', await I('return [mapG.visible,tc.object===mapG,state.screens.some(s=>(s.layers||[]).length)]'), [false, false, false]);
   // on a display computer: a video cut over four screens is drawn straight to the output, and looks as it does the usual way
+  // a clip that gets its size late (it is converted first), while another scenario is open
+  await I(`window.slowly=f=>{const el=new Image();el._file=f;const L=mapOf(LATE);for(const [s,l] of L)screenMedia.get(lkey(s,l)).el=el;window.ready=()=>{el.src=URL.createObjectURL(f)};return 1};window.away=async()=>{const s=state.active;if(state.scenarios.length<2)document.getElementById('sc-add').click();else goScn(state.scenarios.find(c=>c.id!==s).id);await new Promise(r=>setTimeout(r,700));ready();await new Promise(r=>setTimeout(r,700));if(LV)lvJoin();goScn(s)};return 1`);
+  for (const type of ['feed', 'parallel']) {
+    await I(`for(const s of state.screens)s.layers=[];commit();const f=await pic(512,128);window.LATE=mapMake('${type}',f,ids(0,1));slowly(f);await away();return 1`);
+    ok(`${type}: its clip got ready while another scenario was open, and it is there`, await until(() => I("const L=mapOf(LATE);return L.length===2&&L.every(([,l])=>l.map.w===512&&(l.map.pw>0||l.fr&&l.fr.length===1))"), 5000), await I('return mapOf(LATE).map(([,l])=>[l.map,l.fr])'));
+    await I("const f=await pic(256,128);mapClip(LATE,f);slowly(f);await away();return 1"); ok('  another clip of another size, the same way', await until(() => I("const L=mapOf(LATE);return L.length===2&&L.every(([,l])=>l.map.w===256&&!l.map.nw&&(!l.fr||l.fr[0].iw===128))"), 5000), await I('return mapOf(LATE).map(([,l])=>[l.map,l.fr])'));
+    await I('if(FM.win)FM.win.close();for(const [s,l] of mapOf(LATE))lyDelete(s,l);mapDone();return 1'); }
+  // a packed show: a clip on three screens has its sound read once, and the three share it
+  eq('a packed show: one clip on three screens, one sound', await I(`const id=mapMake('direct',await pic(512,128),ids(0,1,2)),a=act();await new Promise(r=>setTimeout(r,300));a.snap=snap();const {files,man}=collectMedia();man.files=files.map((f,i)=>({path:'media/'+i,name:f.name,type:f.type}));const z=await zipMany([{name:'show.json',blob:new Blob([JSON.stringify({...state,packed:man})])},...files.map((f,i)=>({name:'media/'+i,blob:f}))],()=>{});
+    const was=audioFromVideo;const n=new Map();audioFromVideo=async(f,e)=>{n.set(f,(n.get(f)||0)+1);await new Promise(r=>setTimeout(r,200));e.au=makeAudio(new File(['x'],'s.wav',{type:'audio/wav'}),true)};try{await openShow(new File([z],'s.zip'));await new Promise(r=>setTimeout(r,900))}finally{audioFromVideo=was}
+    const A=mapOf(id).map(([s,l])=>layerEntry(s,l).au);return [Math.max(...n.values()),A.length,new Set(A).size,!!A[0]]`), [1, 3, 1, true]);
   // one mapping has one sound: one file and one row, whatever its type
   await I("for(const s of state.screens)s.layers=[];commit();window.rowsN=()=>document.querySelectorAll('#tl-tracks [data-vax]').length;window.lays=()=>mapOf(MSND).map(([,l])=>l);window.auds=()=>mapOf(MSND).filter(([s,l])=>layerEntry(s,l).au).length;return 1");
   for (const type of ['direct', 'feed', 'parallel']) {

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-KYfGW1NODtt8P7oRtfpyAyEWdg3J/qc6TGHXwGbC61s='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NHiO6o3ApvO1IsKXPpabPVXtwyVpnZ7zPHq86A7YZG0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -2214,6 +2214,10 @@ function clearAllMedia(){
   [...models].forEach(m=>{modelGroup.remove(m.pivot);m.pivot.traverse(o=>o.geometry?.dispose())});models.length=0;
 }
 const guessType=n=>{const x=(n.split('.').pop()||'').toLowerCase();return ({mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg'})[x]||''};
+// one clip on several screens: its sound is read once, and they share it (a screen that was deleted meanwhile leaves it to the next)
+async function sndOnce(file,L){
+  for(const en of L){const o=L.find(x=>x.au);if(o)en.au=o.au;else{await audioFromVideo(file,en);if(!en.au&&[...screenMedia.values()].includes(en))return}}
+  syncVideos();renderTracks()}
 async function openShow(f){
   let st,ents=null;
   if(/\.zip$/i.test(f.name)||f.type.includes('zip')){ents=await readZip(f);const j=ents.get('show.json');if(!j)throw 0;st=JSON.parse(await j.text())}
@@ -2226,8 +2230,9 @@ async function openShow(f){
     const fo=(man.files||[]).map(x=>{const b=ents.get(x.path);return b?new File([b],x.name,{type:x.type||guessType(x.name)}):null});
     const vis=new Map(),aus=new Map();
     const el=i=>{if(!fo[i])return null;if(!vis.has(i))vis.set(i,mediaEl(fo[i]));return vis.get(i)};
-    for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
-    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;if(vaCut(st,k))continue;const same=[...screenMedia.values()].find(x=>x!==en&&x.el===e&&x.au);if(same)en.au=same.au;else audioFromVideo(fo[i],en)}}
+    const snd=new Map();for(const [c,i] of Object.entries(man.show||{})){const e=el(i);if(e){showMedia.set(c,e);n++}}
+    for(const [k,i] of Object.entries(man.screens||{})){const e=el(i);if(e){const en={el:e,name:fo[i].name};screenMedia.set(k,en);n++;if(!vaCut(st,k))snd.set(i,[...snd.get(i)||[],en])}}
+    for(const [i,L] of snd)sndOnce(fo[i],L);
     for(const [c,i] of Object.entries(man.audio||{})){if(!fo[i])continue;if(!aus.has(i))aus.set(i,makeAudio(fo[i]));audioMap.set(c,aus.get(i));n++}
     for(const md of man.models||[]){const fl=fo[md.i];if(!fl)continue;try{const m=addModel(md.name+'.obj',await fl.text());m.file=fl;Object.assign(m,{unit:md.unit,scale:md.scale,x:md.x,y:md.y,z:md.z,rx:md.rx,ry:md.ry,rz:md.rz,vis:md.vis});applyModel(m);n++}catch(e){}}
   }
@@ -3403,10 +3408,13 @@ function mapReady(id){
   const L=mapOf(id);if(!L.length)return false;const el=mapEl(L[0]),w=el&&(el.videoWidth||el.naturalWidth),h=el&&(el.videoHeight||el.naturalHeight),m=L[0][1].map;
   if(!w||!h){if(!m.w)return false}else if(!m.w)for(const [,l] of L)l.map={...l.map,w,h};
   else if(m.w!==w||m.h!==h){const x=w/m.w,y=h/m.h;for(const [,l] of L){l.map={...l.map,w,h};if(l.fr)l.fr=l.fr.map(q=>({...q,ix:q.ix*x,iy:q.iy*y,iw:q.iw*x,ih:q.ih*y}))}lyDirty();mapShow();mapFill();FM.key='';commit(true)}
+  if(m.nw&&w&&h){for(const [,l] of L){l.map={...l.map};delete l.map.nw}commit(true)}
   if(m.type==='parallel'){if(!m.pw){mapPut(id,{prx:L.every(([s])=>aoIsFlat(s))?(L[0][0].rx>0?90:-90):0,pry:0,prz:0,pw:1});mapAim(id);commit(true)}return true}
   const N=L.filter(([,l])=>!l.fr);if(N.length){mapLay(N,L[0][1].map);lyDirty();commit(true)}return true}
-function mapWait(id,quiet){
-  const t0=Date.now();let said=quiet;const t=setInterval(()=>{if(!mapOf(id).length){clearInterval(t);return}const el=mapEl(mapOf(id)[0]);if((!quiet||el&&(el.videoWidth||el.naturalWidth))&&mapReady(id)){clearInterval(t);if(!quiet)mapEdit(id);return}
+// whatever still waits for its clip's size gets it, also after another scenario or a restart came between (nw: another clip, its size isn't known yet)
+setInterval(()=>{if(NETP||!state)return;for(const {map:m} of mapList())if(m.type!=='direct'&&(m.nw||!m.w||(m.type==='feed'?mapOf(m.id).some(([,l])=>!l.fr):!m.pw))){const el=mapEl(mapOf(m.id)[0]);if(el&&(el.videoWidth||el.naturalWidth))mapReady(m.id)}},250);
+function mapWait(id){ // and its editor opens then
+  const t0=Date.now();let said=false;const t=setInterval(()=>{if(!mapOf(id).length){clearInterval(t);return}if(mapReady(id)){clearInterval(t);mapEdit(id);return}
     if(!said&&Date.now()-t0>3000){said=true;toast('The mapping opens when the clip is ready.')}},200)}
 const mapEdit=id=>{if(mapOf(id)[0]?.[1].map.type==='feed')fmOpen(id);else select(id)};
 function mapAdd(s,l,e){s.layers=Array.isArray(s.layers)?s.layers:[];let n=1;while(s.layers.some(x=>x.id==='L'+n))n++;l.id='L'+n;s.layers.push(l);screenMedia.set(lkey(s,l),e);return l}
@@ -3424,8 +3432,8 @@ function mapScreens(id,ids){
   for(const [s,l] of L)if(!ids.includes(s.id))lyDelete(s,l);
   if(l0.map.type!=='direct')mapReady(id);mapDone();mapShow()}
 function mapClip(id,file){
-  const e={el:mediaEl(file),name:file.name},L=mapOf(id);for(const [s,l] of L){const was=screenMedia.get(lkey(s,l))?.name||'';dropLayerMedia(s,l);if(!l.name||l.name===mapName(l.map.type,was))l.name=mapName(l.map.type,file.name);screenMedia.set(lkey(s,l),e)}
-  mapDone();audioFromVideo(file,e);if(L[0]&&L[0][1].map.type!=='direct')mapWait(id,true)}
+  const e={el:mediaEl(file),name:file.name},L=mapOf(id);for(const [s,l] of L){const was=screenMedia.get(lkey(s,l))?.name||'';dropLayerMedia(s,l);if(!l.name||l.name===mapName(l.map.type,was))l.name=mapName(l.map.type,file.name);if(l.map.type!=='direct')l.map={...l.map,nw:true};screenMedia.set(lkey(s,l),e)}
+  mapDone();audioFromVideo(file,e)}
 function mapPick(done){pickMedia(f=>{const k=mcKind(f);if(slIs(f)||k!=='video'&&k!=='image'){toast(`${f.name} can't be mapped: choose a video or a picture.`);return}done(f)})}
 // what was selected before the first click of a double-click beside the screens took it away
 const MAPSEL={at:0,ids:[]};
