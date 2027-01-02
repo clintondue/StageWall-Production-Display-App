@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NHiO6o3ApvO1IsKXPpabPVXtwyVpnZ7zPHq86A7YZG0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-P0FkM9ETNBhx2ttT1/qq5RgUKwJ9krjVcWq3HXnFmf0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -2196,7 +2196,7 @@ async function saveShow(name){
     show.packed=man;
     try{toast('Packing '+files.length+' media file'+(files.length>1?'s':'')+'…');
       data=await zipMany([{name:'show.json',blob:new Blob([JSON.stringify(show,null,1)],{type:'application/json'})},...files.map((f,i)=>({name:man.files[i].path,blob:f}))],p=>{$('hud').textContent='Packing media… '+Math.round(p*100)+'%'});
-    }catch(e){toast(e.message==='too big'?'The media is over 4 GB, too large to pack into one file.':'The media couldn\'t be packed.');return}
+    }catch(e){toast('The media couldn\'t be packed.');return}
     name=name.replace(/\.json$/i,'')+'.zip';
   }
   const d=dlc||nativeDl()||await window.claude?.use?.('downloads').catch(()=>null);
@@ -2255,6 +2255,7 @@ $('io-reset').onclick=()=>{load(sample());commit();io.close()};
    The show is saved there as <Name>.json, with its media copied into those folders, and saved again
    by itself a moment after every change. Opening a show from elsewhere makes its own project folder
    and gathers its media there. At start, Production reopens the last project. */
+var PRJ_IN=false; // a show from elsewhere is being opened: its media aren't in a project folder yet
 var PRJ=null,PRJAPI=null,PRJBUSY=Promise.resolve(),PRJ_MISS=[];
 const prjSub=f=>{if(f.__sub)return f.__sub;if(dkIs(f))return dkKind(f.name);if(mcOriginal(f))return 'original';const t=f.type||guessType(f.name||'');return /^audio\//.test(t)?'audio':/\.obj$/i.test(f.name||'')?'obj':'video'};
 const prjSafe=n=>(n||'file').replace(/[\\/:*?"<>|#]+/g,'_').replace(/^\.+/,'_');
@@ -2278,6 +2279,12 @@ function prjShow(){
   const show=Object.assign({app:'StageWall Production',saved:new Date().toISOString()},state,showStamp(),{project:Object.assign({},man,{files:files.map((f,i)=>(Object.assign({path:rels[i],name:f.name,type:f.type||guessType(f.name||'')},f.__orig?{orig:f.__orig}:null))).concat(gone.map(m=>m.x))})});
   return {files,rels,show,gone};
 }
+// media for the project folder. What has no place on disk (from a .zip) goes over in pieces: it can be larger than the memory
+async function prjGive(f,rel){
+  let src=window.stagewall.filePath(f);
+  if(!src){const C=window.stagewall.convert,N=32<<20,id=f.__in=f.__in||'p'+Date.now().toString(36)+(++MC.n); // (the same again when a save is tried again)
+    for(let o=0;o<Math.max(1,f.size);o+=N){src=await C.put(id,await f.slice(o,o+N).arrayBuffer(),o===0);if(f.size>N)$('hud').textContent=`Copying ${f.name}… ${Math.round(Math.min(1,(o+N)/f.size)*100)}%`}}
+  return {rel,src,size:f.size}}
 // save the project: the show file, plus copies of media that isn't in the project folder yet
 function prjSave(loud){
   if(!PRJ||!PRJAPI)return Promise.resolve(false);
@@ -2286,14 +2293,12 @@ function prjSave(loud){
     const {files,rels,show,gone}=prjShow(),media=[];let nw=0;
     for(let i=0;i<files.length;i++){const f=files[i];
       if(f.__rel&&f.__prj===PRJ.dir){media.push({rel:f.__rel,keep:true});continue}
-      const src=window.stagewall.filePath?window.stagewall.filePath(f):'';nw++;
-      media.push(src?{rel:rels[i],src,size:f.size}:{rel:rels[i],buf:await f.arrayBuffer(),size:f.size})}
-    if(nw&&loud!==false)toast(`Copying ${nw} media file${nw>1?'s':''} into the project folder…`);
+      if(!nw++&&loud!==false)toast('Copying media into the project folder…');media.push(await prjGive(f,rels[i]))}
     for(const m of gone)media.push({rel:m.path,keep:true});
     // the originals of converted videos, kept in original/
     const own=files.filter(f=>f.__origFile&&!f.__orig),of=own.map(f=>f.__origFile);
     for(let i=0;i<of.length;i++){const f=of[i];if(f.__rel&&f.__prj===PRJ.dir){own[i].__orig=f.__rel;media.push({rel:f.__rel,keep:true});continue}
-      const src=f.__path||window.stagewall.filePath(f),rel='original/'+prjSafe(f.name);media.push(src?{rel,src,size:f.size}:{rel,buf:await f.arrayBuffer(),size:f.size})}
+      media.push(await prjGive(f,'original/'+prjSafe(f.name)))}
     // presentations added before there was a project: the file itself comes along with its pages
     for(const f of files)if(f.__deck){media.push(f.__deck);delete f.__deck}
     const r=await PRJAPI.save({file:PRJ.file,json:JSON.stringify(show),media});
@@ -2359,12 +2364,12 @@ async function prjOpenFile(f){
     if(p&&/\.json$/i.test(f.name)){let st=null;try{st=JSON.parse(await f.text())}catch(e){}
       if(!st){const r=await PRJAPI.read(p);if(r&&r.good){await prjRescue(p,r);return}}
       if(st&&st.project&&Array.isArray(st.screens)){if(!await prjLeave())return;const r=await PRJAPI.read(p);if(r&&!r.error){const o=await prjOpenRead(r);toast('Opened '+r.name+(o.miss?` · ${o.miss} media file${o.miss>1?'s are':' is'} missing from the project folder`:''));return}}}
-    if(!await prjLeave())return;let n;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
+    if(!await prjLeave())return;let n;PRJ_IN=true;try{n=await openShow(f)}catch(e){PRJ=keep;prjTitle();throw e}
     const r=await PRJAPI.importAs(cleanName(f.name));if(!r||r.error)throw 0;
     PRJ={dir:r.dir,file:r.file,name:r.name};prjTitle();lastName=r.name;
     await prjSave(false);
     toast('Opened '+f.name+(n?' · media copied':'')+' · project folder Documents/StageWall/'+r.name);
-  }catch(e){toast(f.name+' is not a show file')}
+  }catch(e){toast(f.name+' is not a show file')}finally{PRJ_IN=false}
 }
 // New: ask for the project name
 function prjNewDialog(){
@@ -4261,11 +4266,11 @@ const ZIPI=/^ppt\/media\/.*\.(png|jpe?g|jfif|bmp|webp|gif)$/i,ZIPO=/^ppt\/embedd
 // (plain bytes: the browser keeps only so much in Blobs, and then breaks the next read off)
 async function zipPart(src,a,b){if(src instanceof Blob)return new Uint8Array(await src.slice(a,b).arrayBuffer());const r=await fetch(src,{headers:{Range:`bytes=${a}-${b-1}`},cache:'no-store'});if(r.status!==206){r.body&&r.body.cancel();throw new Error('the file couldn\'t be read ('+r.status+')')}return new Uint8Array(await r.arrayBuffer())}
 async function zipSize(src){if(src instanceof Blob)return src.size;const r=await fetch(src,{method:'HEAD',cache:'no-store'});if(!r.ok)throw new Error('the file couldn\'t be read ('+r.status+')');return +r.headers.get('Content-Length')}
-// `out`: what stays in the file besides large pictures and objects
-async function zipRead(src,out=ZIPV){
+// what is in a .zip of any size: [{name,how,crc,cs,size,h}], and where its list begins
+async function zipList(src){
   const read=(a,b)=>zipPart(src,a,b),size=await zipSize(src),t0=Math.max(0,size-65557),t=size>22?await read(t0,size):new Uint8Array(0),tv=new DataView(t.buffer);
   let e=t.length-22;while(e>=0&&tv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('this isn\'t a PowerPoint file, or it\'s damaged');
-  const m=new Map(),D=new TextDecoder(),L=[],big=(v,o)=>Number(v.getBigUint64(o,true)),M=0xffffffff;let n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true);
+  const D=new TextDecoder(),L=[],big=(v,o)=>Number(v.getBigUint64(o,true)),M=0xffffffff;let n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true);
   // (more than 4 GB: ZIP64 keeps the large numbers elsewhere)
   if(e>=20&&tv.getUint32(e-20,true)===0x07064b50){const o=big(tv,e-12),v=o+56<=size?new DataView((await read(o,o+56)).buffer):null;if(!v||v.getUint32(0,true)!==0x06064b50)throw new Error('this file is damaged');n=big(v,32);cl=big(v,40);c0=big(v,48)}
   if(c0+cl>size)throw new Error('this file is damaged');
@@ -4274,6 +4279,10 @@ async function zipRead(src,out=ZIPV){
     const q={name,how:v.getUint16(o+10,true),crc:v.getUint32(o+16,true),cs:v.getUint32(o+20,true),size:v.getUint32(o+24,true),h:v.getUint32(o+42,true)};
     for(let p=o+46+a,z=p+v.getUint16(o+30,true);p+4<=z;p+=4+v.getUint16(p+2,true))if(v.getUint16(p,true)===1){let w=p+4;for(const k of ['size','cs','h'])if(q[k]===M){q[k]=big(v,w);w+=8}}
     L.push(q);o+=46+a+v.getUint16(o+30,true)+v.getUint16(o+32,true)}
+  return {L,c0}}
+// `out`: what stays in the file besides large pictures and objects
+async function zipRead(src,out=ZIPV){
+  const read=(a,b)=>zipPart(src,a,b),{L,c0}=await zipList(src),m=new Map();
   // everything else is read in runs of up to 32 MB
   const S=[...L].sort((x,y)=>x.h-y.h);S.forEach((x,i)=>x.end=i+1<S.length?S[i+1].h:c0);let run=null;
   const at=(d,p)=>p+30+d.getUint16(p+26,true)+d.getUint16(p+28,true),flush=async()=>{if(!run)return;const R=run;run=null;const d=await read(R[0].h,R[R.length-1].end),dv=new DataView(d.buffer);for(const x of R){const p=at(dv,x.h-R[0].h);if(p+x.cs>d.length)throw new Error('this file is damaged');x.raw=d.subarray(p,p+x.cs)}};
@@ -6444,6 +6453,7 @@ function netScnFiles(id){const S=new Set(),add=f=>f&&S.add(f);add(showMedia.get(
 async function netPubLoop(){
   const run=new Map(),bad=new Set(),R=NET.pubRead=new Map(),T0=Date.now();let sent=-1,left0=null,at=0,done=0,n=0,last='';
   for(;;){
+    while(PRJ_IN)await new Promise(r=>setTimeout(r,200)); // (the displays get media from the project folder, not through the memory)
     const want=NET.pubWant,{files}=mcSend(collectMedia()),P=files.map(f=>({f,p:netPathOf(f)})).filter(x=>x.p),ids=await NET.api.ids(P.map(x=>x.p));
     const need=P.filter((x,i)=>!ids[i]&&!bad.has(x.p)),left=new Set(need.map(x=>x.f)),live=netLiveId(),order=[live,state.active,...state.scenarios.map(c=>c.id)],of=new Map([...new Set(order)].map(id=>[id,netScnFiles(id)]));
     const rank=x=>{let i=0;for(const S of of.values()){if(S.has(x.f))return i;i++}return i};need.sort((a,b)=>rank(a)-rank(b));
@@ -8393,40 +8403,37 @@ async function toWav(file,say){
 }
 function crcTab(){if(!CRCT){CRCT=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;CRCT[i]=c>>>0}}return CRCT}
 async function crcBlob(b,onP){const t=crcTab();let c=0xFFFFFFFF,done=0;const rd=b.stream().getReader();for(;;){const {done:d,value:v}=await rd.read();if(d)break;for(let i=0;i<v.length;i++)c=t[(c^v[i])&255]^(c>>>8);done+=v.length;onP&&onP(done)}return (c^0xFFFFFFFF)>>>0}
-// stored (uncompressed) zip of several files; Blobs are referenced, not copied
+// stored (uncompressed) zip of several files; Blobs are referenced, not copied. Any size: what doesn't fit in the 32-bit
+// fields of a .zip goes into its ZIP64 fields, as prj-export in project.js does
 async function zipMany(entries,onP){
   const parts=[],cds=[],d=new Date(),dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(),tm=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1);
   const total=entries.reduce((a,e)=>a+e.blob.size,0);let off=0,base=0;
-  if(total>4e9)throw new Error('too big');
+  const M=0xffffffff,big=(...v)=>{const b=new Uint8Array(v.length?4+8*v.length:0),d=new DataView(b.buffer);if(v.length){d.setUint16(0,1,true);d.setUint16(2,8*v.length,true)}v.forEach((n,i)=>d.setBigUint64(4+8*i,BigInt(n),true));return b};
   for(const e of entries){
     const nm=new TextEncoder().encode(e.name),sz=e.blob.size,crc=await crcBlob(e.blob,n=>onP&&onP((base+n)/Math.max(1,total)));base+=sz;
+    const L=sz>=M,far=off>=M,s4=L?M:sz,ver=L||far?45:20,lx=big(...(L?[sz,sz]:[])),cx=big(...(L?[sz,sz]:[]),...(far?[off]:[]));
     const lh=new Uint8Array(30+nm.length),l=new DataView(lh.buffer);
-    l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x0800,true);l.setUint16(10,tm,true);l.setUint16(12,dt,true);
-    l.setUint32(14,crc,true);l.setUint32(18,sz,true);l.setUint32(22,sz,true);l.setUint16(26,nm.length,true);lh.set(nm,30);
+    l.setUint32(0,0x04034b50,true);l.setUint16(4,ver,true);l.setUint16(6,0x0800,true);l.setUint16(10,tm,true);l.setUint16(12,dt,true);
+    l.setUint32(14,crc,true);l.setUint32(18,s4,true);l.setUint32(22,s4,true);l.setUint16(26,nm.length,true);l.setUint16(28,lx.length,true);lh.set(nm,30);
     const ch=new Uint8Array(46+nm.length),c=new DataView(ch.buffer);
-    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);
-    c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);ch.set(nm,46);
-    parts.push(lh,e.blob);cds.push(ch);off+=lh.length+sz;
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,ver,true);c.setUint16(6,ver,true);c.setUint16(8,0x0800,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);
+    c.setUint32(16,crc,true);c.setUint32(20,s4,true);c.setUint32(24,s4,true);c.setUint16(28,nm.length,true);c.setUint16(30,cx.length,true);c.setUint32(42,far?M:off,true);ch.set(nm,46);
+    parts.push(lh,lx,e.blob);cds.push(ch,cx);off+=lh.length+lx.length+sz;
   }
   const cdSize=cds.reduce((a,c)=>a+c.length,0),eo=new Uint8Array(22),ed=new DataView(eo.buffer);
-  ed.setUint32(0,0x06054b50,true);ed.setUint16(8,entries.length,true);ed.setUint16(10,entries.length,true);ed.setUint32(12,cdSize,true);ed.setUint32(16,off,true);
-  return new Blob([...parts,...cds,eo],{type:'application/zip'});
+  const n=entries.length,L=off>=M||n>=0xffff,e6=new Uint8Array(L?76:0),n2=L?0xffff:n;
+  if(L){const d=new DataView(e6.buffer),q=(o,v)=>d.setBigUint64(o,BigInt(v),true); // the ZIP64 end record, and where it is
+    d.setUint32(0,0x06064b50,true);q(4,44);d.setUint16(12,45,true);d.setUint16(14,45,true);q(24,n);q(32,n);q(40,cdSize);q(48,off);d.setUint32(56,0x07064b50,true);q(64,off+cdSize);d.setUint32(72,1,true)}
+  ed.setUint32(0,0x06054b50,true);ed.setUint16(8,n2,true);ed.setUint16(10,n2,true);ed.setUint32(12,cdSize,true);ed.setUint32(16,L?M:off,true);
+  return new Blob([...parts,...cds,e6,eo],{type:'application/zip'});
 }
 async function readZip(file){
-  const N=file.size,tl=new Uint8Array(await file.slice(Math.max(0,N-65557)).arrayBuffer()),tv=new DataView(tl.buffer);
-  let p=-1;for(let i=tl.length-22;i>=0;i--)if(tv.getUint32(i,true)===0x06054b50){p=i;break}
-  if(p<0)throw new Error('not a zip');
-  const n=tv.getUint16(p+10,true),cs=tv.getUint32(p+12,true),co=tv.getUint32(p+16,true);
-  const cd=new DataView(await file.slice(co,co+cs).arrayBuffer()),out=new Map(),dec=new TextDecoder();let q=0;
-  for(let i=0;i<n;i++){
-    if(cd.getUint32(q,true)!==0x02014b50)break;
-    const m=cd.getUint16(q+10,true),csz=cd.getUint32(q+20,true),nl=cd.getUint16(q+28,true),xl=cd.getUint16(q+30,true),cl=cd.getUint16(q+32,true),lo=cd.getUint32(q+42,true);
-    const name=dec.decode(new Uint8Array(cd.buffer,q+46,nl));q+=46+nl+xl+cl;
-    const lhv=new DataView(await file.slice(lo,lo+30).arrayBuffer()),st=lo+30+lhv.getUint16(26,true)+lhv.getUint16(28,true);
-    let b=file.slice(st,st+csz);
-    if(m===8){if(!window.DecompressionStream)throw new Error('deflate');b=await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}
-    else if(m!==0)continue;
-    out.set(name,b);
+  const out=new Map();
+  for(const x of (await zipList(file)).L){
+    const st=x.h+30+await zipSkip({src:file,h:x.h});let b=file.slice(st,st+x.cs);
+    if(x.how===8){if(!window.DecompressionStream)throw new Error('deflate');b=await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}
+    else if(x.how!==0)continue;
+    out.set(x.name,b);
   }
   return out;
 }
