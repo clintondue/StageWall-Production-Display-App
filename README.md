@@ -1,6 +1,6 @@
 # StageWall Production
 
-**Version 1.5.1 · for Mac (Apple silicon and Intel) and Windows**
+**Version 1.5.2 · for Mac (Apple silicon and Intel) and Windows**
 
 StageWall Production is a **Virtual Stage** and playback system for LED screens. You build your LED stage in 3D, put content on its screens, map the outputs, and play the show live on display computers across the network.
 
@@ -21,8 +21,8 @@ There is also a web version, **StageWall Previz**, for designing and showing a s
 
 | | Mac (macOS) | Windows |
 |---|---|---|
-| **StageWall Production** | `StageWall-Production-1.5.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
-| **StageWall Display** | `StageWall-Display-1.5.1-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
+| **StageWall Production** | `StageWall-Production-1.5.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Production Setup.exe` |
+| **StageWall Display** | `StageWall-Display-1.5.2-AppleSilicon.pkg` (M1 and later) or `-Intel.pkg`, or the `.dmg` | `StageWall Display Setup.exe` |
 
 - **Installers:** [StageWall-Downloads ▸ latest release](https://github.com/clintondue/StageWall-Downloads/releases/latest).
 - **Newest build:** **Actions** ▸ the latest successful *Build installers* run ▸ **Artifacts** ▸ **StageWall-Windows**, **StageWall-Mac-Intel** or **StageWall-Mac-AppleSilicon**. They are kept for one day. You need to be signed in to GitHub to download artifacts.
@@ -144,8 +144,8 @@ Documents/StageWall/Gala Night/
   - **Direct:** every screen shows the whole clip.
   - **Feed:** a window opens with the clip on the left and the screens on the right. Each screen starts with one rectangle, side by side on the clip. Drag a rectangle on the left to choose its part of the clip, and on the right to place it; a screen can have several. Hold **Shift** while you drag a corner to keep the rectangle's shape. **Ctrl-click** (Cmd on a Mac) chooses several, to move, resize (by the corners of the box round them), nudge, duplicate, flip, turn or delete them together. **Cut │** and **Cut ─** divide a rectangle where you click it, **Link sizes** (on to begin with) makes a new size on one side change the other in the same proportion, **1:1 pixels** shows the clip pixel for pixel, and there are buttons to flip, turn by 90°, duplicate and delete. Arrow keys nudge, with Shift by 10 pixels. With **Snap** on, rectangles snap to the edges and the middle of the clip, the screen and each other, and a dashed line shows where.
   - **Parallel:** the clip is sent straight onto the stage from a frame in front of it, and keeps its size however far it goes. Each screen shows the part that lands on it, also when it is angled, curved or further back, and the gaps between screens stay gaps in the picture. The frame first covers all its screens. Move and turn it with the same handles as a screen, or type its width, height, position and aim in the inspector. With **Lock aspect ratio** on, width and height change together; off, the picture can be stretched, and **Clip's own shape** undoes that. **Fit to screens** covers the screens again, **From the front** and **From above** (for floors) turn it. When a screen moves, its part of the picture follows.
-  - A mapping is a layer on each of its screens, with its own place on the timeline, fades and opacity. Each scenario has its own mappings. The menu lists them, to change the screens, the clip or the rectangles, or to remove them.
-  - Every display computer needs this version of StageWall Display or newer: an older one shows the whole clip on each screen of a Feed or Parallel mapping. StageWall Previz does that too for now.
+  - A mapping is a layer on each of its screens, with its own place on the timeline, fades and opacity. Each scenario has its own mappings. The menu lists them, to change the screens, the clip or the rectangles, or to remove them. A new clip can have another size: in a Feed every screen keeps its part of the picture, and in Parallel the frame takes the new clip's shape, unless you gave it its own.
+  - Every display computer needs StageWall Display 1.5.2 or newer: an older one shows the whole clip on each screen of a Feed or Parallel mapping. StageWall Previz does that too for now.
 - **Layer names:** type a name in the box at the top of a layer. The timeline shows it. An empty box goes back to Layer 2, Layer 3 and so on.
 - **Layer size and position:** every layer has its own **X**, **Y**, **Width** and **Height** in the screen's pixels, measured from the screen's top left corner. **Fill screen** covers the whole screen again, **Centre** puts the layer in the middle. What hangs over the edge of the screen is cut off. **Delete layer** removes the layer; Undo brings it back with its media.
 - **Layer opacity and blend:** every layer has an **Opacity** slider (double-click it for 100%) and a **Blend** menu: Normal, Add, Screen, Multiply, Overlay, Lighten, Darken, Soft light and Difference. The outputs follow while you drag.
@@ -374,7 +374,7 @@ Press **Save** to keep a show: with media it becomes one **.zip** with everythin
 
 - **From Production to StageWall Previz:** **File ▸ Export for StageWall Previz…** (Cmd/Ctrl+Shift+E) saves one **.zip** with the show and all its media. Open it in Previz with **Open** and everything is there, media included. A project's own .json also opens in Previz, but without its media: a .json never contains media files.
 - **From StageWall Previz to Production:** save in Previz (a show with media saves as a .zip) and **Open** it in Production. Production makes a project folder for it and copies the media in.
-- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Wall Patch, but it keeps the mapping in the file. Previz shows layers as Production does, with their opacity, blending, size, position, rotation, crop, mask, times, fades and keyframes. Extra audio tracks and audio channels are kept in the file, but Previz doesn't play them.
+- Screens, scenarios, media, models, timeline and audio come through both ways. The web version has no Wall Patch, but it keeps the Wall Patch in the file. Previz shows layers as Production does, with their opacity, blending, size, position, rotation, crop, mask, times, fades and keyframes. Extra audio tracks and audio channels are kept in the file, but Previz doesn't play them.
 
 ---
 
@@ -594,7 +594,7 @@ Click **More info** ▸ **Run anyway**.
 - **Help ▸ Check for Updates** looks for a newer release, downloads the installer for your computer and checks it. You then choose **Install Now**, **When I Close StageWall** or **Not Now**. Your project is saved first, and a copy of it is kept.
 - Production also looks by itself, a minute after it starts and every 6 hours. **Later** means that it doesn't ask about that version again. To switch it off, untick **Help ▸ Check for Updates Automatically**.
 - **Never during a show:** while something plays on an output, or the show is locked, StageWall doesn't look for, offer or install updates, for display computers either.
-- **Help ▸ Go Back to a Previous Version** lists earlier releases and installs the one you choose. Your projects stay. A show saved by the newer version opens in the earlier one, without what that version doesn't have; the show as the earlier version left it is in **File ▸ Restore a Previous Version**. Without internet, it lists the installers that are still in your Downloads folder. On a Mac, versions before 1.4.1 open as a disk image: drag StageWall Production onto Applications and choose **Replace**.
+- **Help ▸ Go Back to a Previous Version** lists the earlier releases that are still on the downloads page and installs the one you choose. Your projects stay. A show saved by the newer version opens in the earlier one, without what that version doesn't have; the show as the earlier version left it is in **File ▸ Restore a Previous Version**. Without internet, it lists the installers that are still in your Downloads folder. On a Mac, versions before 1.4.1 open as a disk image: drag StageWall Production onto Applications and choose **Replace**.
 - Then bring the display computers to the same build with **Update StageWall Display** in Screen Deck.
 
 ### Sending a crash report
@@ -616,7 +616,7 @@ To sign the installers with your own certificates, see [SIGNING.md](SIGNING.md).
 
 ### In the cloud (GitHub Actions)
 
-The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.4.1`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Keep at least the version before it there too: **Go Back to a Previous Version** offers only what is on that page. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`), the manual (made from this README by `downloads/manual.py`) and the converter's source there.
+The workflow `.github/workflows/build-macos.yml` runs on GitHub's computers when you push a new version to `main`, or when you start it by hand (**Actions ▸ Build installers ▸ Run workflow**). It builds every installer: StageWall Production and StageWall Display for Mac (Apple silicon and Intel, .pkg and .dmg each) and for Windows (Setup.exe). Download them from **Actions ▸ latest run ▸ Artifacts**: StageWall-Windows, StageWall-Mac-Intel and StageWall-Mac-AppleSilicon. When the version number in `chromium/package.json` is new, the same run also publishes a Release named after it (such as `v1.4.1`) with all the installers in the public repository [StageWall-Downloads](https://github.com/clintondue/StageWall-Downloads), which is what **Check for Updates** looks at. Keep at least the version before it there too: **Go Back to a Previous Version** offers only what is on that page. Pushes with the same version number don't change the release. Publishing needs the repository secret `DOWNLOADS_TOKEN`: a fine-grained token for StageWall-Downloads with **Contents: Read and write**. The run also puts the downloads page (`downloads/README.md`) and the manual (made from this README by `downloads/manual.py`) there.
 
 ### On a Mac
 
