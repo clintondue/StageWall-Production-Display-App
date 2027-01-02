@@ -26,7 +26,7 @@ enum { // where Electron looks: in the file…
   T_ABOUT = 16, T_BASE = 32, T_START = 40, T_DUR = 48, T_FRAMES = 56, // …in its one track
   A_TYPE = 0, A_CODEC = 4, A_FORMAT = 44, A_RATE = 48, A_BITS = 56, A_PROFILE = 64, A_ORDER = 128, A_CHANNELS = 132, A_MASK = 136, A_HZ = 152, A_ALIGN = 156, // …in what the track says about itself
   C_TYPE = 12, C_CODEC = 24, C_RATE = 56, C_PROFILE = 688, C_HZ = 344, C_FORMAT = 348, C_ORDER = 352, C_CHANNELS = 356, C_MASK = 360, // …in the decoder's
-  P_OWN = 0, P_PTS = 8, P_DTS = 16, P_DATA = 24, P_SIZE = 32, P_TRACK = 36, P_FLAGS = 40, P_DUR = 64, P_POS = 72, P_ALL = 104 // …and in a piece of sound
+  P_OWN = 0, P_PTS = 8, P_DTS = 16, P_DATA = 24, P_SIZE = 32, P_TRACK = 36, P_FLAGS = 40, P_DUR = 64, P_POS = 72, P_WHOLE = 104 // …and in a piece of sound
 };
 typedef struct { char electron[1024], track[512], about[512]; void *track1[1]; int64_t data, frames, now; int each, piece; } File; // what Electron sees comes first
 typedef struct { const char *name, *more; char rest[112]; } Kind;
@@ -110,8 +110,8 @@ OUT int av_seek_frame(void *pf, int track, int64_t to, int how) {
 }
 
 /* ---------- pieces of sound ---------- */
-OUT void *av_packet_alloc(void) { void *p = zeros(P_ALL); if (p) AT(int64_t, p, P_PTS) = AT(int64_t, p, P_DTS) = NONE, AT(int64_t, p, P_POS) = -1; return p; }
-OUT void av_packet_unref(void *p) { av_free(AT(void *, p, P_OWN)); memset(p, 0, P_ALL); AT(int64_t, p, P_PTS) = AT(int64_t, p, P_DTS) = NONE; AT(int64_t, p, P_POS) = -1; }
+OUT void *av_packet_alloc(void) { void *p = zeros(P_WHOLE); if (p) AT(int64_t, p, P_PTS) = AT(int64_t, p, P_DTS) = NONE, AT(int64_t, p, P_POS) = -1; return p; }
+OUT void av_packet_unref(void *p) { av_free(AT(void *, p, P_OWN)); memset(p, 0, P_WHOLE); AT(int64_t, p, P_PTS) = AT(int64_t, p, P_DTS) = NONE; AT(int64_t, p, P_POS) = -1; }
 OUT void av_packet_free(void **p) { if (!*p) return; av_packet_unref(*p); av_free(*p); *p = NULL; }
 OUT int av_new_packet(void *p, int n) { void *b = n < 0 || n > INT32_MAX - ROOM ? NULL : zeros((size_t)n + ROOM); if (!b) return -12; AT(void *, p, P_OWN) = AT(void *, p, P_DATA) = b; AT(int, p, P_SIZE) = n; return 0; }
 OUT int av_packet_copy_props(void *to, const void *from) { for (int o = P_PTS; o <= P_DTS; o += 8) AT(int64_t, to, o) = AT(int64_t, from, o); AT(int, to, P_TRACK) = AT(int, from, P_TRACK); AT(int, to, P_FLAGS) = AT(int, from, P_FLAGS); AT(int64_t, to, P_DUR) = AT(int64_t, from, P_DUR); AT(int64_t, to, P_POS) = AT(int64_t, from, P_POS); return 0; }
