@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-efi528TXr4sCXTwHUMIhAnZPgVxs+7nDhWGIc3YuK7Q='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-pNKqqPRrwsN6gZTtG3/AOKtHkgkpTJ7mPvVj1IAgQtA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -180,12 +180,13 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}label.c
 </main>
 
 <style>
-footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--ln);background:var(--pn);flex-wrap:wrap}
+#tl-size{position:absolute;left:0;right:0;top:-5px;height:10px;z-index:5;cursor:ns-resize;touch-action:none}#tl-size::after{content:'';position:absolute;left:0;right:0;top:4px;height:2px}#tl-size:hover::after,#tl-size:focus-visible::after,#tl-size.on::after{background:var(--acc)}#tl-size:focus-visible{outline:none}
+footer{position:relative;display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--ln);background:var(--pn);flex-wrap:wrap}
 #b-play{width:44px;padding:0;font-size:16px}
 #tl{flex-basis:100%}
 #tl-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-#tlg{position:relative;display:grid;grid-template-columns:178px minmax(0,1fr);gap:3px 8px;max-height:190px;overflow:hidden auto;padding-right:2px}
-#tlg.closed #tl-tracks{display:none}
+#tlg{position:relative;display:grid;grid-template-columns:178px minmax(0,1fr);gap:3px 8px;align-content:start;max-height:190px;overflow:hidden auto;padding-right:2px}
+#tlg.closed #tl-tracks{display:none}#tlg.closed{height:auto!important}
 #tl-tracks{display:contents}
 .tll{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);overflow:hidden;white-space:nowrap;min-height:26px}
 .tll i{width:8px;height:8px;border-radius:2px;flex:none}
@@ -240,6 +241,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
 #stats{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--mu)}
 #stats b{display:block;color:var(--ink);font:600 15px/1.1 'Space Grotesk',sans-serif}
 @media(max-width:900px){
+  #tl-size{display:none}
   #left,#right{width:auto}
   #vpw,#left,#right{grid-column:1;grid-row:auto}
   body{overflow:auto;height:auto}
@@ -255,6 +257,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
 }
 </style>
 <footer>
+  <div id="tl-size" role="separator" aria-orientation="horizontal" aria-label="Height of the bottom panel" tabindex="0" title="Drag to change the height of this panel. Double-click for the usual height"></div>
   <div id="tl" aria-label="Scenario timeline">
     <div id="tl-top"><span id="tl-name"></span><span id="tl-info"></span><span class="sp"></span>
       <button id="tl-si" title="Set the in point to the playhead (I)">Set in</button><button id="tl-so" title="Set the out point to the playhead (O)">Set out</button><button id="tl-cl">Clear</button><button id="tl-au" title="Send each track to its own outputs of an audio interface, and add more audio tracks">Audio channels</button><button id="tl-tog" aria-expanded="true">Tracks ▾</button></div>
@@ -3428,15 +3431,16 @@ function mapDlg({type,file,ids,id}){
   d.showModal();d.querySelector('#mapd-n').select()}
 
 /* ---------- Parallel: one clip sent straight onto the stage ----------
-   l.map also has the frame the clip is sent from: px,py,pz its middle and prx,pry,prz its rotation (as a screen's), pw its width in metres; its
-   height follows the clip. It sends along its own -z, and the picture keeps its size however far it goes. Each screen, or each strip of a
+   l.map also has the frame the clip is sent from: px,py,pz its middle and prx,pry,prz its rotation (as a screen's), pw its width in metres, ph its
+   height (without it the height follows the clip); free: width and height change on their own. It sends along its own -z, and the picture keeps its size however far it goes. Each screen, or each strip of a
    curved one, is flat, so what lands on it is the clip moved by one affine matrix. */
 const mapT=new ASH.Object3D();mapT.rotation.order='YXZ';
+const mapH=m=>m.ph>0?m.ph:m.pw*m.h/m.w;
 function mapFrom(m){mapT.position.set(+m.px||0,+m.py||0,+m.pz||0);mapT.rotation.set(rad(+m.prx||0),rad(+m.pry||0),rad(+m.prz||0));mapT.updateMatrixWorld(true);return mapT.matrixWorld.clone()}
 // [{m, clip}]: m takes the clip's canvas to the place in b where it lands, clip is the strip it lands on
 function mapStrips(s,l,b){
   const m=l.map,mesh=meshes.get(s.id);if(!mesh||!(m.w>0&&m.h>0&&m.pw>0))return [];mesh.updateMatrixWorld(true);
-  const M=mapFrom(m).invert().multiply(mesh.matrixWorld),p=mesh.geometry.attributes.position,n=p.count/2-1,ph=m.pw*m.h/m.w,v=new ASH.Vector3(),R=[];
+  const M=mapFrom(m).invert().multiply(mesh.matrixWorld),p=mesh.geometry.attributes.position,n=p.count/2-1,ph=mapH(m),v=new ASH.Vector3(),R=[];
   const at=i=>{v.fromBufferAttribute(p,i).applyMatrix4(M);return [(v.x/m.pw+.5)*m.w,(.5-v.y/ph)*m.h]};
   for(let i=0;i<n;i++){const x=b.x+b.w*i/n,w=b.w/n,A=aff([at(i),at(i+1),at(i+n+1)],[[x,b.y],[x+w,b.y],[x,b.y+b.h]]);if(A&&A.every(isFinite))R.push({m:A,clip:{x,y:b.y,w,h:b.h}})}
   return R}
@@ -3450,29 +3454,35 @@ function mapAim(id){
   const I=mapFrom({...m,px:0,py:0,pz:0}),back=I.clone().invert(),B=new ASH.Box3(),v=new ASH.Vector3();
   for(const [s] of L){const q=meshes.get(s.id),p=q.geometry.attributes.position;q.updateMatrixWorld(true);for(let i=0;i<p.count;i++)B.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(q.matrixWorld).applyMatrix4(back))}
   const c=v.set((B.min.x+B.max.x)/2,(B.min.y+B.max.y)/2,B.max.z+1.5).applyMatrix4(I),n=x=>+x.toFixed(3);
-  mapPut(id,{px:n(c.x),py:n(c.y),pz:n(c.z),pw:n(Math.max(.1,B.max.x-B.min.x,(B.max.y-B.min.y)*m.w/m.h))})}
+  const w=Math.max(.1,B.max.x-B.min.x),h=Math.max(.1,B.max.y-B.min.y),r=m.pw/mapH(m),W=m.free?w:Math.max(w,h*r);
+  mapPut(id,{px:n(c.x),py:n(c.y),pz:n(c.z),pw:n(W),...m.free||m.ph?{ph:n(m.free?h:W/r)}:{}})}
+// a new width or height; locked, the other one follows in the same proportion
+function mapSize(id,k,v){const m=mapSel().map,r=m.pw/mapH(m),n=x=>+Math.max(.01,x).toFixed(3),w=k==='pw'?v:m.free?m.pw:v*r,h=k==='ph'?v:m.free?mapH(m):v/r;mapPut(id,{pw:n(w),...m.free||m.ph?{ph:n(h)}:{}})}
 function mapPut(id,o){for(const [,l] of mapOf(id))l.map={...l.map,...o};lyDirty();mapShow();lySend()}
 // the frame of the chosen Parallel mapping in the 3D view: its edges, the way it sends, and lines from its corners
 const mapSel=()=>{const L=state?mapOf(state.sel):[];return L.length&&L[0][1].map.type==='parallel'&&L[0][1].map.pw?L[0][1]:null};
 const mapG=new ASH.Group();mapG.rotation.order='YXZ';mapG.visible=false;scene.add(mapG);
 {const g=new ASH.BoxGeometry(1,1,1),teal=new ASH.FlatMaterial(0x21c7a8),ray=new ASH.FlatMaterial(0x21c7a8,.45),way=new ASH.FlatMaterial(0xffd166);for(const m of [teal,teal,teal,teal,ray,ray,ray,ray,way,way])mapG.add(new ASH.Mesh(g,m))}
 function mapShow(){
-  const l=mapSel();mapG.visible=!!l;if(!l)return null;const m=l.map,W=m.pw,H=m.pw*m.h/m.w,t=Math.max(.03,W*.005);mapG.userData.map=m.id;
+  const l=mapSel();mapG.visible=!!l;if(!l)return null;const m=l.map,W=m.pw,H=mapH(m),t=Math.max(.03,W*.005);mapG.userData.map=m.id;
   mapG.position.set(m.px,m.py,m.pz);mapG.rotation.set(rad(m.prx),rad(m.pry),rad(m.prz));mapG.updateMatrixWorld(true);
   const I=mapG.matrixWorld.clone().invert(),v=new ASH.Vector3();let far=1;for(const [s] of mapOf(m.id)){const q=meshes.get(s.id);if(!q)continue;q.updateMatrixWorld(true);const p=q.geometry.attributes.position;for(let i=0;i<p.count;i++)far=Math.max(far,-v.fromBufferAttribute(p,i).applyMatrix4(q.matrixWorld).applyMatrix4(I).z)}
   const put=(i,x,y,z,a,b,c)=>{const q=mapG.children[i];q.position.set(x,y,z);q.scale.set(a,b,c)};
   put(0,0,H/2,0,W+t,t,t);put(1,0,-H/2,0,W+t,t,t);put(2,-W/2,0,0,t,H,t);put(3,W/2,0,0,t,H,t);
   [[-1,1],[1,1],[1,-1],[-1,-1]].forEach(([x,y],i)=>put(4+i,x*W/2,y*H/2,-far/2,t/3,t/3,far));const k=Math.min(1.2,far*.6);put(8,0,0,-k/2,t*1.2,t*1.2,k);put(9,0,0,-k,t*4,t*4,t*4);return mapG}
 function mapDragged(o){const d=x=>+x.toFixed(3),g=x=>+deg(x).toFixed(1);mapPut(o.userData.map,{px:d(o.position.x),py:d(o.position.y),pz:d(o.position.z),prx:g(o.rotation.x),pry:g(o.rotation.y),prz:g(o.rotation.z)});mapFill()}
-function mapFill(){const l=mapSel();if(!l)return;const m=l.map;for(const e of $('props').querySelectorAll('[data-pp]'))if(e!==document.activeElement)e.value=m[e.dataset.pp];const h=$('pp-h');if(h)h.textContent=(m.pw*m.h/m.w).toFixed(2)+' m'}
+function mapFill(){const l=mapSel();if(!l)return;const m=l.map;for(const e of $('props').querySelectorAll('[data-pp]'))if(e!==document.activeElement)e.value=e.dataset.pp==='ph'?+mapH(m).toFixed(3):m[e.dataset.pp];
+  $('pp-lock').checked=!m.free;$('pp-orig').hidden=!m.ph||Math.abs(m.pw/m.ph/(m.w/m.h)-1)<.002}
 function mapProps(l,R){
   const N=(k,t,st=.1,ex='')=>`<label>${t}<input data-pp="${k}" type="number" step="${st}" ${ex}></label>`,id=l.map.id;
   R.innerHTML=`<p style="margin:0 0 4px;font-weight:600;overflow-wrap:anywhere">${esc(l.name||'Parallel')}</p><p class="hint" style="margin:0 0 8px">${esc(mapOf(id).map(([s])=>s.name).join(', '))}</p>
-  <h3>Frame, metres</h3><div class="g2">${N('pw','Width',.1,'min=0.1')}<label>Height<output id="pp-h" style="min-height:34px;display:flex;align-items:center"></output></label></div>
+  <h3>Frame, metres</h3><div class="g2">${N('pw','Width',.1,'min=0.1')}${N('ph','Height',.1,'min=0.1')}</div>
+  <label class="chk" style="display:flex;gap:8px;align-items:center;min-height:32px;margin-top:6px"><input type="checkbox" id="pp-lock">Lock aspect ratio</label><button id="pp-orig" hidden style="width:100%;margin-top:4px" title="Give the frame the clip's own proportions again">Clip's own shape</button>
   <h3>Position, metres</h3><div class="g3">${N('px','X')}${N('py','Y')}${N('pz','Z')}</div><h3>Aim, degrees</h3><div class="g3">${N('prx','Tilt',1)}${N('pry','Yaw',1)}${N('prz','Roll',1)}</div>
   <div class="row"><button data-pa="fit" title="Cover all its screens, turned as it is">Fit to screens</button><button data-pa="front" title="Send it straight to the back, and cover all its screens">From the front</button><button data-pa="top" title="Send it straight down, for floors">From above</button></div>
   <div class="row"><button data-pa="dlg">Name, screens and clip…</button></div>`;mapFill();
-  for(const e of R.querySelectorAll('[data-pp]'))e.addEventListener('input',()=>{const v=parseFloat(e.value),k=e.dataset.pp;if(isFinite(v)&&(k!=='pw'||v>=.1)){mapPut(id,{[k]:v});mapFill()}});
+  for(const e of R.querySelectorAll('[data-pp]'))e.addEventListener('input',()=>{const v=parseFloat(e.value),k=e.dataset.pp;if(!isFinite(v))return;if(k==='pw'||k==='ph'){if(v>=.1)mapSize(id,k,v)}else mapPut(id,{[k]:v});mapFill()});
+  $('pp-lock').onchange=e=>{mapPut(id,{free:e.target.checked?undefined:true});mapFill()};$('pp-orig').onclick=()=>{mapPut(id,{ph:undefined});mapFill();commit()};
   for(const b of R.querySelectorAll('[data-pa]'))b.onclick=()=>{const a=b.dataset.pa;if(a==='dlg'){mapDlg({id});return}if(a!=='fit')mapPut(id,{prx:a==='top'?-90:0,pry:0,prz:0});mapAim(id);mapFill();commit()}}
 
 /* ---------- The Feed window: the clip on the left, the screens on the right ---------- */
@@ -6934,7 +6944,7 @@ async function netTimeSync(){
 async function netMsg(m){
   if(m.t==='hello'){NET.clock=null;NET.free=false;NET.dirName=m.name||NET.dirName;NET.dirId=m.id||'';NET.api.state({id:NET.dirId,name:NET.dirName});try{localStorage.setItem('ledviz-netdir',NET.dirId)}catch(e){}netScreen();return}
   if(m.t==='show'){if(m.mh&&m.mh===NET.loadedMh&&NET.loadedRev&&!NET.loading){NET.loadedRev=m.rev;netStatusPost();return}if(m.rev!==NET.loadedRev)netLoadShow(m.rev);return}
-  if(m.t==='state'){if(!NET.loadedRev||NET.loading){NET.pendingState=m.state;return}netApplyState(m.state);return}
+  if(m.t==='state'){if(!NET.loadedRev||NET.loading||NET.fetching){NET.pendingState=m.state;return}netApplyState(m.state);return}
   if(m.t==='assign'){NET.assign=m.map||{};{const k=JSON.stringify(m.spare||[]);if(k!==JSON.stringify(NET.spare||[])){NET.spare=m.spare||[];if(NET.loadedRev&&!NET.loading){clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),300)}}}if(NET.loadedRev&&!NET.loading)netApplyAssign();return}
   if(m.t==='go'){if(m.on){netGoAt(m);return}netGoAt(null);NET.goWait=netWait(m)?m.id:null;if(NET.goWait){netStatusPost();if(NET.fetching)netEnsureMedia(true);return}if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){holdNext=!!m.hold;goScn(m.id)}return}
   if(m.t==='go-off'){netGoAt(null);return}
@@ -7247,7 +7257,7 @@ function netApplyClock(){const m=NET.clock;if(!m||!netClockFresh()||!NET.loadedR
 // load a show: first the show itself (state), then only the media this computer's outputs need,
 // from its disk cache or downloaded (by content hash, 3 at a time, within the Director's bandwidth limit)
 async function netLoadShow(rev){
-  if(!NET.loadedRev)NET.loading='Loading the show…';netScreen();netStatusPost();
+  if(!NET.loadedRev)NET.loading='Loading the show…';NET.fetching=rev;netScreen();netStatusPost(); // (edits that arrive until it is here are newer: they wait, and go on top)
   try{
     const man=await (await fetch(NET.base+'/manifest',{cache:'no-store'})).json();if(man.rev<rev)throw new Error('old show');
     // media the new show still uses keeps playing as it is (same file = same element, same frame): a show
@@ -7259,10 +7269,10 @@ async function netLoadShow(rev){
     showMedia.clear();screenMedia.clear();audioMap.clear();media=null;
     [...models].forEach(m=>{modelGroup.remove(m.pivot);m.pivot.traverse(o=>o.geometry?.dispose())});models.length=0;
     NET.els=new Map([...oldEls].filter(([h])=>keep.has(h)));NET.aus=new Map([...oldAus].filter(([h])=>keep.has(h.split(/[~^]/)[0])));NET.have=new Set([...oldHave].filter(h=>keep.has(h)));
-    NET.man=man;NET.loadedMh=man.mh||'';NET.showName=man.name||'';NET.stateJ='';const st=NET.pendingState||man.state;NET.pendingState=null;
+    NET.man=man;NET.loadedMh=man.mh||'';NET.showName=man.name||'';NET.stateJ='';const last=NET.fetching===rev,st=last&&man.rev===rev&&NET.pendingState||man.state;if(last){NET.pendingState=null;NET.fetching=0}
     NET.loadedRev=man.rev;NET.loading='';netAttachHave();netApplyState(st);netAttachHave();netApplyClock();
     await netEnsureMedia(true);
-  }catch(e){NET.loading='';NET.err='The show could not be loaded: '+(e.message||e);setTimeout(()=>{if(!NET.loadedRev||NET.loadedRev<rev)netLoadShow(rev)},3000)}
+  }catch(e){NET.loading='';if(NET.fetching===rev){NET.fetching=0;if(NET.loadedRev&&NET.pendingState){const s=NET.pendingState;NET.pendingState=null;netApplyState(s)}}NET.err='The show could not be loaded: '+(e.message||e);setTimeout(()=>{if(!NET.loadedRev||NET.loadedRev<rev)netLoadShow(rev)},3000)}
   netScreen();netStatusPost();
 }
 // which media files this computer needs: those of the LED screens that a slice of one of its
@@ -8424,6 +8434,19 @@ async function dlWav(au){
 }
 $('tl-tog').onclick=()=>{const g=$('tlg'),c=g.classList.toggle('closed');$('tl-tog').textContent=c?'Tracks ▸':'Tracks ▾';$('tl-tog').setAttribute('aria-expanded',String(!c));drawTl()};
 new ResizeObserver(()=>{const a=curAudio();if(a)drawWave(a);drawVaWaves()}).observe($('tlg'));
+/* the height of the bottom panel: drag its top edge, or the arrow keys on it; remembered on this computer */
+{
+  const d=$('tl-size'),g=$('tlg');let want=0,from=null;try{want=+localStorage.getItem('ledviz-tlh')||0}catch(e){}
+  // the 3D view keeps at least 160 pixels
+  const put=()=>{if(!g.offsetHeight)return;if(!want){g.style.height=g.style.maxHeight='';return}const rest=document.querySelector('footer').offsetHeight-g.offsetHeight+document.querySelector('header').offsetHeight;g.style.maxHeight='none';g.style.height=Math.max(64,Math.min(want,innerHeight-rest-160))+'px'};
+  const set=h=>{if(g.classList.contains('closed'))$('tl-tog').click();want=h;put();if(want)want=g.offsetHeight;drawTl()},keep=()=>{try{localStorage.setItem('ledviz-tlh',want)}catch(e){}};
+  d.addEventListener('pointerdown',e=>{if(e.button)return;from=[e.clientY,g.offsetHeight];d.classList.add('on');d.setPointerCapture(e.pointerId)});
+  d.addEventListener('pointermove',e=>{if(from&&(d.moved||Math.abs(e.clientY-from[0])>2)){d.moved=true;set(from[1]+from[0]-e.clientY)}});
+  for(const k of ['pointerup','pointercancel'])d.addEventListener(k,()=>{if(from&&d.moved)keep();from=null;d.moved=false;d.classList.remove('on')});
+  d.addEventListener('dblclick',()=>{set(0);keep()});
+  d.addEventListener('keydown',e=>{const n=e.key==='ArrowUp'?20:e.key==='ArrowDown'?-20:0;if(!n)return;e.preventDefault();e.stopPropagation();set(g.offsetHeight+n);keep()});
+  addEventListener('resize',put);new ResizeObserver(put).observe(document.querySelector('footer')); // (also when it is shown again)
+}
 /* show / hide the three panels; remembered in this browser */
 {
   const P={l:'no-l',r:'no-r',b:'no-b'};let hid={};
