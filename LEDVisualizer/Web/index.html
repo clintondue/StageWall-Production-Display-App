@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-HryR8edaDiE7dg1CSvQ/BNG6CAh/poDMyjtLofcmO74='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-cB9fujTrmCDrbR5blQAt9OuLa+n8OBCleZwaLgC29fk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -6958,8 +6958,8 @@ async function netTimeSync(){
 }
 async function netMsg(m){
   if(m.t==='hello'){NET.clock=null;NET.free=false;NET.dirName=m.name||NET.dirName;NET.dirId=m.id||'';NET.api.state({id:NET.dirId,name:NET.dirName});try{localStorage.setItem('ledviz-netdir',NET.dirId)}catch(e){}netScreen();return}
-  if(m.t==='show'){if(m.mh&&m.mh===NET.loadedMh&&NET.loadedRev&&!NET.loading){NET.loadedRev=m.rev;netStatusPost();return}if(m.rev!==NET.loadedRev)netLoadShow(m.rev);return}
-  if(m.t==='state'){if(!NET.loadedRev||NET.loading||NET.fetching){NET.pendingState=m.state;return}netApplyState(m.state);return}
+  if(m.t==='show'){if(m.mh&&m.mh===NET.loadedMh&&NET.loadedRev&&!NET.loading){NET.showRev=0;NET.loadedRev=m.rev;netStatusPost();return}if(m.rev!==NET.loadedRev)netLoadShow(m.rev);return}
+  if(m.t==='state'){if(!NET.loadedRev||NET.loading||NET.showRev){NET.pendingState=m.state;return}netApplyState(m.state);return}
   if(m.t==='assign'){NET.assign=m.map||{};{const k=JSON.stringify(m.spare||[]);if(k!==JSON.stringify(NET.spare||[])){NET.spare=m.spare||[];if(NET.loadedRev&&!NET.loading){clearTimeout(NET.needT);NET.needT=setTimeout(()=>netEnsureMedia(),300)}}}if(NET.loadedRev&&!NET.loading)netApplyAssign();return}
   if(m.t==='go'){if(m.on){netGoAt(m);return}netGoAt(null);NET.goWait=netWait(m)?m.id:null;if(NET.goWait){netStatusPost();if(NET.fetching)netEnsureMedia(true);return}if(NET.loadedRev&&state.scenarios.some(c=>c.id===m.id)){holdNext=!!m.hold;goScn(m.id)}return}
   if(m.t==='go-off'){netGoAt(null);return}
@@ -7272,9 +7272,10 @@ function netApplyClock(){const m=NET.clock;if(!m||!netClockFresh()||!NET.loadedR
 // load a show: first the show itself (state), then only the media this computer's outputs need,
 // from its disk cache or downloaded (by content hash, 3 at a time, within the Director's bandwidth limit)
 async function netLoadShow(rev){
-  if(!NET.loadedRev)NET.loading='Loading the show…';NET.fetching=rev;netScreen();netStatusPost(); // (edits that arrive until it is here are newer: they wait, and go on top)
+  if(!NET.loadedRev)NET.loading='Loading the show…';NET.showRev=rev;netScreen();netStatusPost(); // (edits that arrive until it is here are newer: they wait, and go on top. Not NET.fetching: that is the media)
   try{
-    const man=await (await fetch(NET.base+'/manifest',{cache:'no-store'})).json();if(man.rev<rev)throw new Error('old show');
+    const man=await (await fetch(NET.base+'/manifest',{cache:'no-store'})).json();if(NET.showRev!==rev)return; // (a newer one was asked for meanwhile: this one must not go on top of it)
+    if(man.rev<rev)throw new Error('old show');
     // media the new show still uses keeps playing as it is (same file = same element, same frame): a show
     // that only gained a scenario or changed a setting doesn't restart or blank any video; the rest is let go
     const keep=new Set(((man.man&&man.man.files)||[]).map(f=>f.h).filter(Boolean));
@@ -7284,10 +7285,10 @@ async function netLoadShow(rev){
     showMedia.clear();screenMedia.clear();audioMap.clear();media=null;
     [...models].forEach(m=>{modelGroup.remove(m.pivot);m.pivot.traverse(o=>o.geometry?.dispose())});models.length=0;
     NET.els=new Map([...oldEls].filter(([h])=>keep.has(h)));NET.aus=new Map([...oldAus].filter(([h])=>keep.has(h.split(/[~^]/)[0])));NET.have=new Set([...oldHave].filter(h=>keep.has(h)));
-    NET.man=man;NET.loadedMh=man.mh||'';NET.showName=man.name||'';NET.stateJ='';const last=NET.fetching===rev,st=last&&man.rev===rev&&NET.pendingState||man.state;if(last){NET.pendingState=null;NET.fetching=0}
+    NET.man=man;NET.loadedMh=man.mh||'';NET.showName=man.name||'';NET.stateJ='';const st=man.rev===rev&&NET.pendingState||man.state;NET.pendingState=null;NET.showRev=0;
     NET.loadedRev=man.rev;NET.loading='';netAttachHave();netApplyState(st);netAttachHave();netApplyClock();
     await netEnsureMedia(true);
-  }catch(e){NET.loading='';if(NET.fetching===rev){NET.fetching=0;if(NET.loadedRev&&NET.pendingState){const s=NET.pendingState;NET.pendingState=null;netApplyState(s)}}NET.err='The show could not be loaded: '+(e.message||e);setTimeout(()=>{if(!NET.loadedRev||NET.loadedRev<rev)netLoadShow(rev)},3000)}
+  }catch(e){if(NET.showRev&&NET.showRev!==rev)return;NET.loading='';NET.showRev=0;if(NET.loadedRev&&NET.pendingState){const s=NET.pendingState;NET.pendingState=null;netApplyState(s)}NET.err='The show could not be loaded: '+(e.message||e);setTimeout(()=>{if(!NET.showRev&&(!NET.loadedRev||NET.loadedRev<rev))netLoadShow(rev)},3000)}
   netScreen();netStatusPost();
 }
 // which media files this computer needs: those of the LED screens that a slice of one of its

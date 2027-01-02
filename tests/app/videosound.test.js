@@ -17,7 +17,7 @@ const clip = fs.readFileSync(path.join(__dirname, 'media', 'clip-hap.mov')).toSt
     o.slices.splice(1);o.slices[0].on=false; // (nothing on the display yet, so that it doesn't fetch the other videos)
     state.screens.forEach((s,i)=>{loadScreenMedia(s,own(i));const m=screenMedia.get(state.active+':'+s.id);m.au=makeAudio(tone('v'+(i+1)+'.wav',300+i*200,4),true);m.au.video=m.el});commit();
     await new Promise(r=>setTimeout(r,1500)); // (the composition finds its size)
-    const b=[...aoCompLayout().boxes].find(([k])=>String(k)===String(state.screens[2].id))[1];o.slices.splice(1);Object.assign(o.slices[0],{ix:b.x,iy:b.y,iw:b.w,ih:b.h,on:true});
+    const b=[...aoCompLayout().boxes].find(([k])=>String(k)===String(state.screens[2].id))[1];o.slices.splice(1);Object.assign(o.slices[0],{ix:b.x,iy:b.y,iw:b.w,ih:b.h,follow:false,on:true});
     window.C=state.active;commit();netState();netPublishShow();goScn(C);if(!playing)document.getElementById('b-play').click();return 1`);
   // on the display: the sounds that are heard, by name, and how far each is from the show's time
   const HEAR = `const v=[...audioMap].filter(([k])=>k.split('~')[0]===state.active).map(([,a])=>a).concat([...screenMedia].filter(([k,m])=>m.au&&k.startsWith(state.active+':')).map(([,m])=>m.au),[...(NET.vsnd||[])].filter(([k])=>k.startsWith(state.active+':')).map(([,a])=>a));return [...new Set(v.filter(a=>!a.el.paused&&a.vol>0).map(a=>a._f.name))].sort().join()`;
@@ -29,6 +29,13 @@ const clip = fs.readFileSync(path.join(__dirname, 'media', 'clip-hap.mov')).toSt
   ok('and can tell Production so', await inside(DISP, "return netSounds().v.filter(k=>k.startsWith(state.active+':')).length") === 3);
   await inside(PROD, "document.querySelector('[data-vam=\"'+state.screens[0].id+'\"]').click();return 1"); ok('Mute on the timeline silences one', await is('v2.wav,v3.wav'), await hear());
   await inside(PROD, "document.querySelector('[data-vam=\"'+state.screens[0].id+'\"]').click();return 1"); ok('and Unmute brings it back', await is('v1.wav,v2.wav,v3.wav'), await hear());
+  // an edit while the display is busy
+  const rename = (n) => inside(PROD, `state.screens[1].name='${n}';commit();netState();return 1`), named = (n) => until(async () => await inside(DISP, 'return state.screens[1].name') === n, 10000);
+  await inside(DISP, 'NET.fetching=true;return 1'); await rename('E1'); ok('an edit while the display downloads media shows at once', await named('E1')); await inside(DISP, 'NET.fetching=false;return 1');
+  await inside(DISP, "const f=window.fetch;window.fetch=async(u,...a)=>{const r=await f(u,...a);if(!/manifest/.test(u))return r;const t=await r.text();window.fetch=f;window.held=true;NET.fetching=false;await new Promise(r=>setTimeout(r,2500));return new Response(t)};return 1"); // (a slow network, and a download that ends meanwhile)
+  await inside(PROD, "const s=state.screens[1],k=state.active+':'+s.id,au=screenMedia.get(k).au;loadScreenMedia(s,own(9));const m=screenMedia.get(k);m.au=au;au.video=m.el;commit();netState();return 1");
+  ok('(the display is fetching a new show)', await until(() => inside(DISP, 'return !!window.held'), 20000)); await rename('E2'); await wait(3000);
+  ok('an edit while it fetches a show is not lost', await named('E2'), await inside(DISP, 'return [state.screens[1].name,NET.loadedRev,!!NET.pendingState]'));
   // pan, set on Production, on the display: a video it shows and one it doesn't
   await inside(PROD, 'state.screens[0].apan=-1;state.screens[2].apan=.5;lyDirty();commit();netState();return 1'); const PANS = "const f=n=>audAll().values().find(a=>a._f&&a._f.name===n)||{},q=n=>(f(n).sides||[]).map(g=>+g.gain.value.toFixed(2)).join();return [q('v1.wav'),q('v3.wav')].join(' ')";
   ok('pan goes to the display', await until(async () => await inside(DISP, PANS) === '1,0 0.5,1', 15000), await inside(DISP, PANS));
