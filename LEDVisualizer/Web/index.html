@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-RQN27/DYZSDSey0lC3YHtG8iG6D9bWmjVr7bxk0M/Lk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NoRny11K2e4pVywrUW0HV9MIX0+vMUnLFstkeXwL44g='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -5769,10 +5769,17 @@ function aoValidate(){
 }
 const aoCurScr=()=>aoScr(AO.scr)||state.ao.screens[0];
 const aoCurSlice=()=>AO.sel&&AO.sel.kind==='sl'?aoFindSlice(AO.sel.id)[0]:null;
-function aoSelect(kind,id){
-  AO.sel={kind,id};let sc=kind==='scr'?aoScr(id):aoFindSlice(id)[1];
+// several slices: AO.sel is the one the boxes on the right show, AO.more has the ids of the others
+const aoSels=()=>{const s=aoCurSlice();return s?[s,...[...AO.more||[]].map(id=>aoFindSlice(id)[0]).filter(x=>x&&x!==s)]:[]};
+// those that can be dragged together here; null: fewer than two
+const aoGrp=()=>{const L=aoSels().filter(s=>AO.tab==='in'?s.iw>0:aoCurScr().slices.includes(s));return L.length>1?L:null};
+// Ctrl / ⌘ + click: one more, or one less
+function aoPick(id){const L=aoSels().map(s=>s.id),main=AO.sel.id;if(!L.includes(id))return aoSelect('sl',id,L);
+  const R=L.filter(x=>x!==id);if(R.length)aoSelect('sl',R.includes(main)?main:R[0],R)}
+function aoSelect(kind,id,more){
+  AO.sel={kind,id};AO.more=new Set((more||[]).filter(x=>x!==id));let sc=kind==='scr'?aoScr(id):aoFindSlice(id)[1];
   if(sc&&AO.scr!==sc.id){AO.scr=sc.id;if(AO.tab!=='in')AO.view=null}
-  if(kind==='sl'){const sl=aoCurSlice();if(!sl||!sl.mask.on)AO.maskEdit=false}else AO.maskEdit=false;
+  if(kind==='sl'){const sl=aoCurSlice();if(!sl||!sl.mask.on||AO.more.size)AO.maskEdit=false}else AO.maskEdit=false;
   aoTree();aoTools();aoSide();
 }
 
@@ -5868,7 +5875,7 @@ function aoMovePast(){
 function aoTree(){
   const T=aoQ('ao-tree');if(!T||!state.ao)return;
   let h=`<div class="aot-h">Screens<button data-add="scr" title="Add an output screen">+ Screen</button></div>`,n=0;
-  const row=(kind,o,sub,col)=>{const on=AO.sel&&AO.sel.kind===kind&&AO.sel.id===o.id;
+  const S=aoSels(),row=(kind,o,sub,col)=>{const on=kind==='sl'?S.includes(o):AO.sel&&AO.sel.kind===kind&&AO.sel.id===o.id;
     return `<div class="aot-row ${kind}${on?' on':''}" data-k="${kind}" data-id="${esc(o.id)}"><input type="checkbox" data-en ${o.on?'checked':''} aria-label="Enabled">${col?`<i style="background:${col}"></i>`:''}<span class="nm" title="${esc(o.name)}">${esc(o.name)}${sub?`<small>${sub}</small>`:''}</span><span class="act">${kind==='sl'?'<button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button>':''}<button data-a="dup" title="Duplicate">⧉</button><button data-a="del" title="Delete">✕</button></span></div>`};
   state.ao.screens.forEach(sc=>{
     const dv=outDevName(sc.id);
@@ -5888,6 +5895,8 @@ function aoAddSlice(sc){
   const sl=newSlice('Slice '+n,{x:0,y:0,w:sc.w,h:sc.h});Object.assign(sl,{ix:0,iy:0,iw:state.comp.w,ih:state.comp.h});
   sc.slices.push(sl);aoChanged();aoSelect('sl',sl.id);
 }
+function aoDup(S){const ids=S.map(sl=>{const L=aoFindSlice(sl.id)[1].slices,c=JSON.parse(JSON.stringify(sl));c.id=aid('l');c.name=sl.name+' copy';delete c.auto;c.x+=40;c.y+=40;L.splice(L.indexOf(sl)+1,0,c);return c.id});aoChanged();aoSelect('sl',ids[0],ids)}
+function aoDel(S){const sc=aoFindSlice(S[0].id)[1];for(const sl of S){const L=aoFindSlice(sl.id)[1].slices;L.splice(L.indexOf(sl),1)}aoChanged();aoSelect('scr',sc.id)}
 function aoAction(kind,id,a){
   const scs=state.ao.screens;
   if(kind==='scr'){
@@ -5899,8 +5908,8 @@ function aoAction(kind,id,a){
     return;
   }
   const [sl,sc]=aoFindSlice(id);if(!sl)return;const L=sc.slices,i=L.indexOf(sl);
-  if(a==='dup'){const c=JSON.parse(JSON.stringify(sl));c.id=aid('l');c.name=sl.name+' copy';delete c.auto;c.x+=40;c.y+=40;L.splice(i+1,0,c);aoChanged();aoSelect('sl',c.id)}
-  else if(a==='del'){L.splice(i,1);aoChanged();aoSelect('scr',sc.id)}
+  if(a==='dup')aoDup([sl]);
+  else if(a==='del')aoDel([sl]);
   else if(a==='up'&&i>0){L.splice(i-1,0,L.splice(i,1)[0]);aoChanged();aoTree()}
   else if(a==='down'&&i<L.length-1){L.splice(i+1,0,L.splice(i,1)[0]);aoChanged();aoTree()}
 }
@@ -5931,8 +5940,9 @@ function aoTools(){
     h=scrSel+`<button id="aot-arr" title="Pack the pixel maps of the LED screens on this screen, left to right">Auto-arrange</button>`;
   }
   B.innerHTML=h+`<span class="sp"></span><button id="aot-fit" title="Fit the view (double-click the canvas)">Fit</button>`;
-  aoQ('ao-tip').textContent=(AO.tab==='in'?(AO.maskEdit?'Drag the mask points. Double-click an edge to add a point, right-click a point to remove it.':(AO.cdrag!=='sl'?'Drag an LED screen to place it in the composition; its slice follows, and the other screens move out of its way. It snaps to the other screens and the edges.':'Drag a slice to choose which part of the composition it shows; drag its handles to resize (hold Shift to keep its aspect ratio). Slices snap to the LED screens.'))
-    :AO.tab==='out'?(AO.mode==='pt'?'Drag the four corners to warp the slice. Corners snap to the screen\'s and other slices\' corners.':'Each slice shows what it captures in the Composition. Drag a slice to move it (it snaps to the corners, the edges and the middle), a corner to scale (hold Shift to keep its aspect ratio; Shift also scales when you drag the slice itself), the round handle to rotate (Shift snaps to 15°).')
+  const MORE=' Ctrl/⌘ + click selects several: drag one to move them all, or a corner of their frame to resize them all.';
+  aoQ('ao-tip').textContent=(AO.tab==='in'?(AO.maskEdit?'Drag the mask points. Double-click an edge to add a point, right-click a point to remove it.':(AO.cdrag!=='sl'?'Drag an LED screen to place it in the composition; its slice follows, and the other screens move out of its way. It snaps to the other screens and the edges.':'Drag a slice to choose which part of the composition it shows; drag its handles to resize (hold Shift to keep its aspect ratio). Slices snap to the LED screens.'+MORE))
+    :AO.tab==='out'?(AO.mode==='pt'?'Drag the four corners to warp the slice. Corners snap to the screen\'s and other slices\' corners.':'Each slice shows what it captures in the Composition. Drag a slice to move it (it snaps to the corners, the edges and the middle), a corner to scale (hold Shift to keep its aspect ratio; Shift also scales when you drag the slice itself), the round handle to rotate (Shift snaps to 15°).'+MORE)
     :'Drag the dashed boxes to set where each LED screen takes its pixels from this screen, as on the LED processor.')+'  Scroll to pan, ⌘/Ctrl + scroll or pinch to zoom, double-click to fit. Arrow keys nudge, Delete removes a slice.';
 }
 // composition size changes keep every slice on the same part of the picture
@@ -5963,8 +5973,8 @@ function aoSide(){
       <div class="aor"><button data-do="png">Save output PNG</button></div>`;
     aoDevFill(sc);
   }else{
-    const ledN=sl.auto&&byId(sl.auto)?esc(byId(sl.auto).name):'';
-    P.innerHTML=`<div class="kind">Slice${ledN?' · made for '+ledN:''}</div><input type="text" class="nmf" data-f="name" aria-label="Slice name">
+    const n=aoSels().length,ledN=sl.auto&&byId(sl.auto)?esc(byId(sl.auto).name):'';
+    P.innerHTML=`<div class="kind">${n>1?n+' slices · a change here goes to all of them':`Slice${ledN?' · made for '+ledN:''}`}</div>${n>1?'':'<input type="text" class="nmf" data-f="name" aria-label="Slice name">'}
       <label class="ck"><input type="checkbox" data-f="on">Enabled</label>
       <label>Screen<select id="aos-scr">${state.ao.screens.map(s=>`<option value="${esc(s.id)}"${s.id===sc.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
       ${AO.tab!=='in'?'':`
@@ -5985,7 +5995,7 @@ function aoSide(){
       <div class="g2">${N('soft.l','Left px',1,'min="0"')}${N('soft.r','Right px',1,'min="0"')}${N('soft.t','Top px',1,'min="0"')}${N('soft.b','Bottom px',1,'min="0"')}</div>
       <label class="rg">Curve<input type="range" min="0.2" max="4" step="0.05" data-f="soft.gam"><output data-o="soft.gam"></output></label>
       <h3>Mask</h3><div class="fl"><label class="ck"><input type="checkbox" data-f="mask.on">Enabled</label><label class="ck"><input type="checkbox" data-f="mask.inv">Invert</label></div>
-      <div class="aor"><button data-do="mrect">Rectangle</button><button data-do="mell">Ellipse</button><button data-do="medit" class="${AO.maskEdit?'on':''}">Edit points</button></div>
+      <div class="aor"><button data-do="mrect">Rectangle</button><button data-do="mell">Ellipse</button>${n>1?'':`<button data-do="medit" class="${AO.maskEdit?'on':''}">Edit points</button>`}</div>
       ${aoColorUI()}`;
   }
   aoSideSync();
@@ -5998,44 +6008,47 @@ function aoSideSync(){
   for(const el of P.querySelectorAll('[data-o]')){const v=getP(o,el.dataset.o);el.textContent=el.dataset.o==='soft.gam'?(+v).toFixed(2):Math.round(v)}
 }
 function aoField(el,final){
-  const o=aoTarget();if(!o)return;const f=el.dataset.f,sl=aoCurSlice();
-  if(el.type==='checkbox'){setP(o,f,el.checked);if(f==='mask.on'&&el.checked&&o.mask.pts.length<3)o.mask.pts=aoMaskRect(.1);
+  const o=aoTarget();if(!o)return;const f=el.dataset.f,sl=aoCurSlice(),all=sl?aoSels():[o];
+  if(el.type==='checkbox'){for(const o of all){setP(o,f,el.checked);if(f==='mask.on'&&el.checked&&o.mask.pts.length<3)o.mask.pts=aoMaskRect(.1)}
     if(f==='mask.on'&&!el.checked)AO.maskEdit=false;
     dirty=true;commit();if(f==='on'||f.startsWith('mask'))aoTree();if(f.startsWith('mask'))aoTools();return}
   if(el.type==='text'&&!el.dataset.calc){if(final){const v=el.value.trim();if(v){o.name=v;dirty=true;commit();aoTree();if(!sl)outTitles()}}return}
   let v=parseFloat(el.value);if(!isFinite(v))return;
   if(!sl&&(f==='w'||f==='h')){if(!final)return;v=Math.max(16,Math.min(16384,Math.round(v)));setP(o,f,v);AO.view=null;aoChanged(true);aoSide();aoTree();outTitles();return}
   if(f==='rot')v=norm180(v);else if(['iw','ih','w','h'].includes(f))v=Math.max(1,v);else if(f.startsWith('soft.')&&f!=='soft.gam')v=Math.max(0,v);
-  if(['ix','iy','iw','ih'].includes(f)){v=Math.round(v);if(sl)sl.follow=false}
-  setP(o,f,v);dirty=true;
+  if(['ix','iy','iw','ih'].includes(f)){v=Math.round(v);if(sl)for(const s of all)s.follow=false}
+  for(const s of all)setP(s,f,v);dirty=true;
   const out=el.closest('label')&&el.closest('label').querySelector('output');if(out)out.textContent=f==='soft.gam'?v.toFixed(2):Math.round(v);
   if(final)commit();
 }
 const aoMaskRect=m=>[[m,m],[1-m,m],[1-m,1-m],[m,1-m]];
 const aoMaskEll=()=>Array.from({length:32},(_,i)=>{const a=i/32*Math.PI*2;return [.5+.5*Math.cos(a),.5+.5*Math.sin(a)]});
 function aoDo(a){
-  const sl=aoCurSlice(),sc=sl?aoFindSlice(sl.id)[1]:aoCurScr();const C=state.comp;
-  if(a==='colreset'){(sl||sc).col=AOCOL()}
+  const sl=aoCurSlice(),sc=sl?aoFindSlice(sl.id)[1]:aoCurScr(),S=aoSels();
+  if(a==='colreset'){for(const o of sl?S:[sc])o.col=AOCOL()}
   else if(a==='ident'){AO.identUntil=performance.now()+3000;AO.identScr=sc.id;const d=OUT.devs[sc.id];if(d&&d.kind==='remote')netIdentify(d.player,sc.id);return}
   else if(a==='matchdev'){outMatchDevice(sc.id,true);return}
   else if(a==='png'){aoPng(sc);return}
   else if(a==='arrange'){aoArrange(sc);aoChanged(true);aoSide();return}
   else if(a==='mkslices'){let n=0;ledsOf(sc).forEach(s=>{if(aoAllSlices().some(([x])=>x.auto===s.id))return;const x=newSlice(s.name,pmR(s));x.auto=s.id;sc.slices.push(x);n++});
     if(n)aoAutoInput(false);toast(n?`Added ${n} slice${n>1?'s':''}`:'Every LED screen on this screen already has a slice');aoTree()}
-  else if(['inmatch','inall'].includes(a)&&sl)sl.follow=false;
+  else if(a==='compres')aoCompRes(S);
+  else if(a==='inauto')aoAutoInput(true,S.map(s=>s.id));
+  else if(a.startsWith('at-')){const R=aoBox(S.filter(s=>sc.slices.includes(s))),to=(k,lo,z,n)=>k==='m'?(n-z)/2-lo:/[tl]/.test(k)?-lo:n-z-lo,dx=to(a[4],R.x,R.w,sc.w),dy=to(a[3],R.y,R.h,sc.h);for(const s of S)if(sc.slices.includes(s)){s.x=Math.round(s.x+dx);s.y=Math.round(s.y+dy)}}
+  else if(a==='medit'){if(!sl.mask.on){sl.mask.on=true;if(sl.mask.pts.length<3)sl.mask.pts=aoMaskRect(.1)}AO.maskEdit=!AO.maskEdit;if(AO.maskEdit){AO.tab='in';AO.view=null;aoBar()}aoTools();aoSide();dirty=true;commit();return}
+  else for(const s of S)aoDoTo(a,s);
+  dirty=true;commit();aoSide();
+}
+function aoDoTo(a,sl){
+  const sc=aoFindSlice(sl.id)[1],C=state.comp;if(['inmatch','inall'].includes(a))sl.follow=false;
   if(a==='inmatch'){const mx=sl.ix+sl.iw/2,my=sl.iy+sl.ih/2;sl.iw=Math.round(sl.w);sl.ih=Math.round(sl.h);sl.ix=Math.round(mx-sl.iw/2);sl.iy=Math.round(my-sl.ih/2)}
   else if(a==='inall')Object.assign(sl,{ix:0,iy:0,iw:C.w,ih:C.h});
-  else if(a==='inauto')aoAutoInput(true,[sl.id]);
   else if(a==='r90'){const mx=sl.x+sl.w/2,my=sl.y+sl.h/2;[sl.w,sl.h]=[sl.h,sl.w];sl.x=Math.round(mx-sl.w/2);sl.y=Math.round(my-sl.h/2);sl.rot=norm180((sl.rot||0)+90)}
   else if(a==='fill')Object.assign(sl,{x:0,y:0,w:sc.w,h:sc.h,rot:0,pin:[0,0,0,0,0,0,0,0]});
   else if(a==='matchled'){const s=byId(sl.auto);if(s){const r=pmR(s);if(s.feed!==sc.id){aoMoveSlice(sl,aoScr(s.feed))}Object.assign(sl,{x:r.x,y:r.y,w:r.w,h:r.h,rot:0,fh:false,fv:false,pin:[0,0,0,0,0,0,0,0]})}}
-  else if(a.startsWith('at-')){const q=quad(sl),X=q.map(c=>c[0]),Y=q.map(c=>c[1]),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),to=(k,lo,hi,n)=>k==='m'?(n-lo-hi)/2:/[tl]/.test(k)?-lo:n-hi;sl.x=Math.round(sl.x+to(a[4],x0,x1,sc.w));sl.y=Math.round(sl.y+to(a[3],y0,y1,sc.h))}
-  else if(a==='compres')aoCompRes([sl]);
   else if(a==='rpin')sl.pin=[0,0,0,0,0,0,0,0];
   else if(a==='mrect'){sl.mask.on=true;sl.mask.pts=aoMaskRect(.1)}
   else if(a==='mell'){sl.mask.on=true;sl.mask.pts=aoMaskEll()}
-  else if(a==='medit'){if(!sl.mask.on){sl.mask.on=true;if(sl.mask.pts.length<3)sl.mask.pts=aoMaskRect(.1)}AO.maskEdit=!AO.maskEdit;if(AO.maskEdit){AO.tab='in';AO.view=null;aoBar()}aoTools();aoSide();dirty=true;commit();return}
-  dirty=true;commit();aoSide();
 }
 // the size a slice has in the Composition tab, also on its output: every pixel stays one pixel
 function aoCompRes(L){let n=0;for(const l of L){const w=Math.round(l.iw),h=Math.round(l.ih);if(!(w>0&&h>0)||l.w===w&&l.h===h)continue;l.w=w;l.h=h;n++}
@@ -6076,6 +6089,7 @@ function aoEvents(){
     const row=t.closest('#ao-tree .aot-row');if(!row)return;
     if(t.matches('[data-en]')){const o=row.dataset.k==='scr'?aoScr(row.dataset.id):aoFindSlice(row.dataset.id)[0];if(o){o.on=t.checked;dirty=true;commit();aoSideSync()}return}
     const act=t.closest('[data-a]');if(act){aoAction(row.dataset.k,row.dataset.id,act.dataset.a);return}
+    if((e.ctrlKey||e.metaKey)&&row.dataset.k==='sl'){aoPick(row.dataset.id);return}
     aoSelect(row.dataset.k,row.dataset.id);
   });
   aoEl.addEventListener('dblclick',e=>{const nm=e.target.closest('#ao-tree .nm');if(nm)aoRename(nm.closest('.aot-row'))});
@@ -6095,7 +6109,7 @@ function aoEvents(){
     if(t.id==='aot-cw'||t.id==='aot-ch'){const v=Math.round(+t.value);if(!(v>=16&&v<=65536)){aoTools();return}state.compAuto=false;aoCompSize(t.id==='aot-cw'?v:state.comp.w,t.id==='aot-ch'?v:state.comp.h);AO.view=null;dirty=true;commit();aoTools();aoSide();return}
     if(t.id==='aos-dev'){const sc=aoCurScr(),v=t.value;OUT.devs[sc.id]=v==='off'?{kind:'off'}:v==='win'?{kind:'window'}:v.startsWith('r:')?(()=>{const [pl,...dd]=v.slice(2).split(':'),d={kind:'remote',player:pl,display:dd.join(':')},r=remDisp(d);if(r.p){d.pname=r.p.info.name;d.dname=r.ds?r.ds.label:''}return d})():{kind:'display',id:v.slice(2)};outSaveDevs();outApply(sc.id);aoSide();aoTree();return}
     if(t.id==='aos-res'){if(!t.value)return;const [w,h]=t.value.split('x').map(Number),sc=aoCurScr();sc.w=w;sc.h=h;AO.view=null;aoChanged(true);aoSide();aoTree();outTitles();return}
-    if(t.id==='aos-scr'){const sl=aoCurSlice();if(sl){aoMoveSlice(sl,aoScr(t.value));aoChanged();aoTree();aoTools();AO.view=null}return}
+    if(t.id==='aos-scr'){const S=aoSels();if(S.length){for(const sl of S)aoMoveSlice(sl,aoScr(t.value));aoChanged();aoTree();aoTools();AO.view=null}return}
     if(t.matches('#ao-side [data-f]'))aoField(t,true);
   });
   aoEl.addEventListener('input',e=>{if(e.target.matches('#ao-side [data-f]')&&e.target.type!=='checkbox')aoField(e.target,false);
@@ -6128,19 +6142,43 @@ const mids=(L,a)=>L.map(r=>a==='x'?r.x+r.w/2:r.y+r.h/2);
 function snap1G(v,T,th,ax){const r=snap1(v,T,th);if(r!==v)AO.guides[ax].push(r);return r}
 const edges=(rs,ax)=>rs.flatMap(r=>ax==='x'?[r.x,r.x+r.w]:[r.y,r.y+r.h]);
 // snap targets in the Composition: other slices and the LED screens' real-size areas
-const inRects=(ex)=>aoAllSlices().map(([s])=>s).filter(s=>s!==ex&&s.iw>0).map(s=>({x:s.ix,y:s.iy,w:s.iw,h:s.ih})).concat([...aoFrontBoxes().values()]);
+const inRects=(...ex)=>aoAllSlices().map(([s])=>s).filter(s=>!ex.includes(s)&&s.iw>0).map(s=>({x:s.ix,y:s.iy,w:s.iw,h:s.ih})).concat([...aoFrontBoxes().values()]);
+// what a slice covers in the open tab, and the frame around several
+function aoRect(s){if(AO.tab==='in')return {x:s.ix,y:s.iy,w:s.iw,h:s.ih};const q=quad(s),X=q.map(c=>c[0]),Y=q.map(c=>c[1]),x=Math.min(...X),y=Math.min(...Y);return {x,y,w:Math.max(...X)-x,h:Math.max(...Y)-y}}
+function aoBox(L){const R=L.map(aoRect),x=Math.min(...R.map(r=>r.x)),y=Math.min(...R.map(r=>r.y));return {x,y,w:Math.max(...R.map(r=>r.x+r.w))-x,h:Math.max(...R.map(r=>r.y+r.h))-y}}
+const boxHandles=B=>RH.map(([u,v])=>toS(B.x+(u+1)/2*B.w,B.y+(v+1)/2*B.h));
+// several slices are dragged: all move, or all get larger or smaller with the frame around them. Shift: in the same shape
+function aoGroupDrag(d,p,shift,th){
+  const inn=AO.tab==='in',C=inn?state.comp:aoCurScr(),B=d.box,G=d.g.map(g=>g.s),o=inn?inRects(...G):aoCurScr().slices.filter(t=>!G.includes(t)).map(t=>({x:t.x,y:t.y,w:t.w,h:t.h})),dx=p[0]-d.p0[0],dy=p[1]-d.p0[1];
+  const TX=[0,C.w/2,C.w,...edges(o,'x')],TY=[0,C.h/2,C.h,...edges(o,'y')];for(const {s,a} of d.g){Object.assign(s,a,{pin:a.pin.slice()});if(inn)s.follow=false}
+  let i=d.i;if(d.t==='gm'&&shift){const c=[0,2,4,6].map(j=>[j,Math.hypot(B.x+(RH[j][0]+1)/2*B.w-d.p0[0],B.y+(RH[j][1]+1)/2*B.h-d.p0[1])]).sort((a,b)=>a[1]-b[1]);i=c[0][0]}
+  if(i==null){const mx=Math.round(snapG(B.x+dx,B.w,TX,th,'x',[C.w/2,...mids(o,'x')])-B.x),my=Math.round(snapG(B.y+dy,B.h,TY,th,'y',[C.h/2,...mids(o,'y')])-B.y);
+    for(const {s} of d.g)if(inn){s.ix+=mx;s.iy+=my}else{s.x+=mx;s.y+=my}return}
+  const [u,v]=RH[i],ox=u<0?B.x+B.w:B.x,oy=v<0?B.y+B.h:B.y,X=(u<0?B.x:B.x+B.w)+dx,Y=(v<0?B.y:B.y+B.h)+dy,part=(q,z)=>Math.max(1/z,q/z);
+  let kx=u?part((X-ox)*u,B.w):1,ky=v?part((Y-oy)*v,B.h):1;
+  // (one that is turned by other than 90° can't be made wider alone)
+  if(shift||!inn&&G.some(s=>s.rot%90)){const k=snapK(Math.max(u?kx:0,v?ky:0),[ox,oy],[B.w,B.h],[u||1,v||1],u?TX:[],v?TY:[],th);kx=ky=k}
+  else{if(u)kx=part((snap1G(X,TX,th,'x')-ox)*u,B.w);if(v)ky=part((snap1G(Y,TY,th,'y')-oy)*v,B.h)}
+  const fx=x=>ox+(x-ox)*kx,fy=y=>oy+(y-oy)*ky,R=Math.round; // (edges are rounded, not sizes: slices that touch go on touching)
+  for(const {s,a} of d.g){
+    if(inn){s.ix=R(fx(a.ix));s.iy=R(fy(a.iy));s.iw=Math.max(1,R(fx(a.ix+a.iw))-s.ix);s.ih=Math.max(1,R(fy(a.iy+a.ih))-s.iy);continue}
+    for(let j=0;j<8;j+=2){s.pin[j]=a.pin[j]*kx;s.pin[j+1]=a.pin[j+1]*ky}
+    const t=a.rot%180!==0&&a.rot%90===0,w=t?a.h:a.w,h=t?a.w:a.h,cx=a.x+a.w/2,cy=a.y+a.h/2,l=R(fx(cx-w/2)),m=R(fy(cy-h/2)),W=Math.max(1,R(fx(cx+w/2))-l),H=Math.max(1,R(fy(cy+h/2))-m);
+    s.w=t?H:W;s.h=t?W:H;s.x=l+(W-s.w)/2;s.y=m+(H-s.h)/2}
+}
 function aoHit(e){
-  const p=toW(e),[sx,sy]=aoPt(e),near=([hx,hy])=>Math.hypot(hx-sx,hy-sy)<=9,sl=aoCurSlice(),sc=aoCurScr();
+  const p=toW(e),[sx,sy]=aoPt(e),near=([hx,hy])=>Math.hypot(hx-sx,hy-sy)<=9,more=e.ctrlKey||e.metaKey,G=more?null:aoGrp(),sl=more||G?null:aoCurSlice(),sc=aoCurScr();
   if(AO.tab==='in'&&AO.cdrag!=='sl'&&!AO.maskEdit){
     const fb=aoFrontBoxes(),t=[...state.screens].reverse().find(o=>{const b=o.vis&&fb.get(o.id);return b&&p[0]>=b.x&&p[0]<=b.x+b.w&&p[1]>=b.y&&p[1]<=b.y+b.h});
     return t?{t:'cl',led:t}:null;
   }
+  if(G){const B=aoBox(G),i=boxHandles(B).findIndex(near);if(i>=0)return {t:'gr',sl:G[0],i}}
   if(AO.tab==='in'){
     if(sl&&AO.maskEdit&&sl.mask.on){const i=maskPts(sl).map(q=>toS(q[0],q[1])).findIndex(near);if(i>=0)return {t:'mk',sl,i}}
     if(sl&&sl.iw>0){const i=inHandles(sl).findIndex(near);if(i>=0)return {t:'rs',sl,i}}
     const all=aoAllSlices().map(([s])=>s).reverse(),own=all.filter(s=>sc.slices.includes(s));
     const t=[...own,...all].find(s=>s.iw>0&&p[0]>=s.ix&&p[0]<=s.ix+s.iw&&p[1]>=s.iy&&p[1]<=s.iy+s.ih);
-    return t?{t:'mi',sl:t}:null;
+    return t?{t:G&&G.includes(t)?'gm':'mi',sl:t}:null;
   }
   if(AO.tab==='pm'){const t=ledsOf(sc).reverse().find(o=>{const r=pmR(o);return p[0]>=r.x&&p[0]<=r.x+r.w&&p[1]>=r.y&&p[1]<=r.y+r.h});return t?{t:'mp',led:t}:null}
   if(sl&&sc.slices.includes(sl)){
@@ -6148,17 +6186,21 @@ function aoHit(e){
     if(AO.mode==='pt'){const i=q.findIndex(near);if(i>=0)return {t:'pin',sl,i}}
     else{if(near(aoRotH(sl)))return {t:'rot',sl};const i=q.findIndex(near);if(i>=0)return {t:'sc',sl,i}}
   }
-  const t=[...sc.slices].reverse().find(o=>inPoly(p,quad(o)));return t?{t:'mo',sl:t}:null;
+  const t=[...sc.slices].reverse().find(o=>inPoly(p,quad(o)));return t?{t:G&&G.includes(t)?'gm':'mo',sl:t}:null;
 }
-const CURS={cl:'move',rs:'crosshair',mi:'move',mp:'move',mo:'move',rot:'grab',sc:'crosshair',pin:'crosshair',mk:'crosshair'};
+const CURS={gm:'move',gr:'crosshair',cl:'move',rs:'crosshair',mi:'move',mp:'move',mo:'move',rot:'grab',sc:'crosshair',pin:'crosshair',mk:'crosshair'};
 try{AO.cdrag=localStorage.getItem('ledviz-cdrag')||'led'}catch(e){AO.cdrag='led'}
 function aoCanvasEvents(){
   aoCv.addEventListener('pointerdown',e=>{
     if(!AO.view||!state.ao)return;aoCv.focus();
     let d=e.button===0?aoHit(e):null;
-    if(!d)d={t:'pan',x:e.clientX,y:e.clientY,ox:AO.view.ox,oy:AO.view.oy};
+    if(d&&(e.ctrlKey||e.metaKey)){const own=d.sl||aoAllSlices().map(([l])=>l).find(l=>l.auto===d.led.id);if(!own)return;
+      if(d.t==='cl')AO.cdrag='sl'; // (the drag that follows is for the slices)
+      aoPick(own.id);return}
+    if(d&&(d.t==='gm'||d.t==='gr')){const G=aoGrp();d.p0=toW(e);d.box=aoBox(G);d.g=G.map(s=>({s,a:{ix:s.ix,iy:s.iy,iw:s.iw,ih:s.ih,x:s.x,y:s.y,w:s.w,h:s.h,rot:s.rot||0,pin:s.pin.slice()}}))}
+    else if(!d)d={t:'pan',x:e.clientX,y:e.clientY,ox:AO.view.ox,oy:AO.view.oy};
     else{d.p0=toW(e);
-      if(d.sl){if(!(AO.sel&&AO.sel.id===d.sl.id))aoSelect('sl',d.sl.id);const s=d.sl;d.a0={ix:s.ix,iy:s.iy,iw:s.iw,ih:s.ih,x:s.x,y:s.y,w:s.w,h:s.h,pts:s.mask.pts.map(p=>p.slice())};d.o=baseCorners(s)[((d.i||0)+2)%4];if(d.t==='mo')d.c=baseCorners(s);if(d.t==='mi')d.c=[[s.ix,s.iy],[s.ix+s.iw,s.iy],[s.ix+s.iw,s.iy+s.ih],[s.ix,s.iy+s.ih]]}
+      if(d.sl){if(!(AO.sel&&AO.sel.id===d.sl.id)||AO.more?.size)aoSelect('sl',d.sl.id);const s=d.sl;d.a0={ix:s.ix,iy:s.iy,iw:s.iw,ih:s.ih,x:s.x,y:s.y,w:s.w,h:s.h,pts:s.mask.pts.map(p=>p.slice())};d.o=baseCorners(s)[((d.i||0)+2)%4];if(d.t==='mo')d.c=baseCorners(s);if(d.t==='mi')d.c=[[s.ix,s.iy],[s.ix+s.iw,s.iy],[s.ix+s.iw,s.iy+s.ih],[s.ix,s.iy+s.ih]]}
       if(d.led&&d.t==='cl'){const b=aoFrontBoxes().get(d.led.id);d.a0={x:b.x,y:b.y,w:b.w,h:b.h};if(state.sel!==d.led.id)select(d.led.id);
         const own=aoAllSlices().find(([l])=>l.auto===d.led.id);if(own&&!(AO.sel&&AO.sel.id===own[0].id))aoSelect('sl',own[0].id)}
       else if(d.led){d.a0={fx:d.led.fx,fy:d.led.fy};if(state.sel!==d.led.id)select(d.led.id)}}
@@ -6169,6 +6211,7 @@ function aoCanvasEvents(){
     if(!d){const h=aoHit(e);aoCv.style.cursor=h?CURS[h.t]:'default';return}
     if(d.t==='pan'){AO.view.ox=d.ox+e.clientX-d.x;AO.view.oy=d.oy+e.clientY-d.y;AO.fitted=false;return}
     d.moved=true;AO.guides={x:[],y:[]};let p=toW(e),t0=d.t,i0=d.i,o0=d.o;const th=8/AO.view.k,dx=p[0]-d.p0[0],dy=p[1]-d.p0[1],s=d.sl,a=d.a0,C=state.comp,sc=aoCurScr();
+    if(d.g){aoGroupDrag(d,p,e.shiftKey,th);dirty=true;aoSideSync();return}
     // Shift while the slice itself is dragged: as if the corner nearest to the hand was pulled
     if(d.c){if(t0==='mo'){s.w=a.w;s.h=a.h}else if(t0==='mi'){s.iw=a.iw;s.ih=a.ih}if(e.shiftKey){const i=d.c.reduce((m,c,j)=>Math.hypot(c[0]-d.p0[0],c[1]-d.p0[1])<Math.hypot(d.c[m][0]-d.p0[0],d.c[m][1]-d.p0[1])?j:m,0);t0=t0==='mo'?'sc':'rs';i0=t0==='rs'?i*2:i;o0=d.c[(i+2)%4];p=[d.c[i][0]+dx,d.c[i][1]+dy]}}
     if(d.t==='cl'){const fb=aoFrontBoxes(),o=[...fb.entries()].filter(([id])=>id!==d.led.id).map(([,r])=>r);
@@ -6201,7 +6244,7 @@ function aoCanvasEvents(){
       const sn=q!==p;s.pin[2*d.i]=sn?q[0]-b[0]:Math.round(q[0]-b[0]);s.pin[2*d.i+1]=sn?q[1]-b[1]:Math.round(q[1]-b[1])}
     dirty=true;aoSideSync();
   });
-  const up=()=>{const d=AO.drag;AO.drag=null;AO.guides={x:[],y:[]};aoCv.style.cursor='default';if(d&&d.moved&&d.t!=='pan'){commit();if(d.t==='pin')aoSide();if(d.t==='cl'){aoTools();aoSideSync()}}};
+  const up=()=>{const d=AO.drag;if(d&&d.t==='gm'&&!d.moved)aoSelect('sl',d.sl.id); /* (a click, not a drag: this one alone) */AO.drag=null;AO.guides={x:[],y:[]};aoCv.style.cursor='default';if(d&&d.moved&&d.t!=='pan'){commit();if(d.t==='pin')aoSide();if(d.t==='cl'){aoTools();aoSideSync()}}};
   aoCv.addEventListener('pointerup',up);aoCv.addEventListener('pointercancel',up);
   aoCv.addEventListener('wheel',e=>{e.preventDefault();if(!AO.view)return;const v=AO.view;AO.fitted=false;
     if(e.ctrlKey||e.metaKey){const [mx,my]=aoPt(e),nk=Math.min(64,Math.max(.005,v.k*Math.exp(-e.deltaY*.01)));v.ox=mx-(mx-v.ox)*nk/v.k;v.oy=my-(my-v.oy)*nk/v.k;v.k=nk}
@@ -6219,15 +6262,15 @@ function aoCanvasEvents(){
     if(h&&h.t==='mk'&&h.sl.mask.pts.length>3){h.sl.mask.pts.splice(h.i,1);dirty=true;commit()}});
   aoCv.addEventListener('keydown',e=>{
     const sl=aoCurSlice();
-    if((e.key==='Delete'||e.key==='Backspace')&&sl){e.preventDefault();e.stopPropagation();aoAction('sl',sl.id,'del');return}
-    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&sl){e.preventDefault();e.stopPropagation();aoAction('sl',sl.id,'dup');return}
+    if((e.key==='Delete'||e.key==='Backspace')&&sl){e.preventDefault();e.stopPropagation();aoDel(aoSels());return}
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&sl){e.preventDefault();e.stopPropagation();aoDup(aoSels());return}
     const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!k)return;
     e.preventDefault();e.stopPropagation();const m=e.shiftKey?10:1,dx=k[0]*m,dy=k[1]*m;
     if(AO.tab==='in'&&AO.cdrag!=='sl'&&!AO.maskEdit){const L=cur(),b=L&&aoFrontBoxes().get(L.id);if(!b)return;
       L.cpos={x:Math.max(0,b.x+dx),y:Math.max(0,b.y+dy)};aoCL=null;dirty=true;clearTimeout(AO.kt);AO.kt=setTimeout(()=>{commit();aoTools();aoSideSync()},400);return}
-    if(AO.tab==='in'&&sl)sl.follow=false;
+    const G=aoGrp()||(sl?[sl]:[]);if(AO.tab==='in')for(const s of G)s.follow=false;
     if(AO.tab==='pm'){const s=cur();if(!s||s.feed!==aoCurScr().id)return;s.fx+=dx;s.fy+=dy;syncScreens();syncInputs();for(const el of aoQ('ao-side').querySelectorAll('[data-led]'))el.value=s[el.dataset.led]}
-    else{if(!sl)return;if(AO.tab==='in'){sl.ix+=dx;sl.iy+=dy}else{sl.x+=dx;sl.y+=dy}}
+    else{if(!sl)return;for(const s of G)if(AO.tab==='in'){s.ix+=dx;s.iy+=dy}else{s.x+=dx;s.y+=dy}}
     dirty=true;aoSideSync();clearTimeout(AO.kt);AO.kt=setTimeout(commit,400);
   });
 }
@@ -6246,7 +6289,7 @@ function aoPaint(){
   {const Wd0=aoWorld(),key=AO.tab+':'+Wd0.w+'x'+Wd0.h;if(AO.worldKey!==key){if(AO.worldKey&&AO.fitted)AO.view=null;AO.worldKey=key}
    if(AO.tab==='in'){const d=aoEl.ownerDocument,a=d.activeElement;for(const [id,v] of [['aot-cw',state.comp.w],['aot-ch',state.comp.h]]){const el=aoQ(id);if(el&&el!==a&&+el.value!==v)el.value=v}}}
   if(!AO.view)aoFit();
-  const g=aoG,v=AO.view,sc=aoCurScr(),Wd=aoWorld(),selSl=aoCurSlice(),idx=new Map(aoAllSlices().map(([s],i)=>[s.id,i]));
+  const g=aoG,v=AO.view,sc=aoCurScr(),Wd=aoWorld(),S=aoSels(),grp=aoGrp(),idx=new Map(aoAllSlices().map(([s],i)=>[s.id,i]));
   g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#0b0d12';g.fillRect(0,0,r.width,r.height);
   const [x0,y0]=toS(0,0),ww=Wd.w*v.k,hh=Wd.h*v.k;g.fillStyle='#000';g.fillRect(x0,y0,ww,hh);g.imageSmoothingEnabled=true;
   if(AO.tab==='in')g.drawImage(cmp,x0,y0,ww,hh);
@@ -6268,22 +6311,24 @@ function aoPaint(){
       let lx=sx,ly=sy+h-15;if(h<36){if(w>=nameW+tw+8){lx=sx+w-tw;ly=sy+Math.max(0,(Math.min(h,17)-15)/2)}else ly=sy+h+2}
       g.fillStyle='rgba(11,13,18,.8)';g.fillRect(lx,ly,tw,15);g.fillStyle=col;g.textBaseline='middle';g.fillText(t,lx+4,ly+8)});
   }
+  const frame=()=>{if(!grp)return;const B=aoBox(grp),[fx,fy]=toS(B.x,B.y);g.setLineDash([5,4]);g.strokeStyle='#fff';g.lineWidth=1.25;g.strokeRect(fx,fy,B.w*v.k,B.h*v.k);g.setLineDash([]);boxHandles(B).forEach(([hx,hy])=>aoSq(g,hx,hy,'#4f7bff'))};
   if(AO.tab==='in'){
-    aoAllSlices().forEach(([s,ssc])=>{if(!(s.iw>0))return;const col=COLORS[idx.get(s.id)%COLORS.length],on=selSl===s,[sx,sy]=toS(s.ix,s.iy);
+    aoAllSlices().forEach(([s,ssc])=>{if(!(s.iw>0))return;const col=COLORS[idx.get(s.id)%COLORS.length],on=S.includes(s),[sx,sy]=toS(s.ix,s.iy);
       g.globalAlpha=(ssc===sc?1:.35)*(s.on&&ssc.on?1:.5);g.strokeStyle=col;g.lineWidth=on?2.5:1.5;g.strokeRect(sx,sy,s.iw*v.k,s.ih*v.k);
       aoTag(g,ssc===sc?s.name:`${s.name} (${ssc.name})`,sx,sy,col,on);g.globalAlpha=1;
       if(s.mask.on&&s.mask.pts.length>=3){const P=maskPts(s).map(q=>toS(q[0],q[1]));g.setLineDash([6,4]);g.strokeStyle=on?'#fff':col;g.lineWidth=1.5;g.beginPath();P.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.stroke();g.setLineDash([]);
         if(on&&AO.maskEdit)P.forEach(q=>aoDot(g,q[0],q[1],col))}
-      if(on&&!AO.maskEdit&&AO.cdrag==='sl')inHandles(s).forEach(([hx,hy])=>aoSq(g,hx,hy,col))});
-    return;
+      if(on&&!grp&&!AO.maskEdit&&AO.cdrag==='sl')inHandles(s).forEach(([hx,hy])=>aoSq(g,hx,hy,col))});
+    if(AO.cdrag==='sl')frame();return;
   }
   const pm=false;
-  if(!pm)sc.slices.forEach(s=>{const col=COLORS[idx.get(s.id)%COLORS.length],on=selSl===s,q=quad(s).map(c=>toS(c[0],c[1]));
+  if(!pm)sc.slices.forEach(s=>{const col=COLORS[idx.get(s.id)%COLORS.length],on=S.includes(s),q=quad(s).map(c=>toS(c[0],c[1]));
     g.globalAlpha=s.on?1:.4;g.strokeStyle=col;g.lineWidth=on?2.5:1.5;g.beginPath();q.forEach((c,j)=>j?g.lineTo(c[0],c[1]):g.moveTo(c[0],c[1]));g.closePath();g.stroke();
     aoTag(g,s.name,q[0][0],q[0][1],col,on);
-    if(on){if(AO.mode==='pt')q.forEach(c=>aoDot(g,c[0],c[1],col));
+    if(on&&!grp){if(AO.mode==='pt')q.forEach(c=>aoDot(g,c[0],c[1],col));
       else{q.forEach(c=>aoSq(g,c[0],c[1],col));const h=aoRotH(s);g.strokeStyle=col;g.lineWidth=1.5;g.beginPath();g.moveTo((q[0][0]+q[1][0])/2,(q[0][1]+q[1][1])/2);g.lineTo(h[0],h[1]);g.stroke();aoDot(g,h[0],h[1],col)}}
     g.globalAlpha=1});
+  frame();
   if(AO.drag&&(AO.guides.x.length||AO.guides.y.length)){g.save();g.setLineDash([6,4]);g.strokeStyle='#3fc1ff';g.lineWidth=1.25;g.beginPath();
     AO.guides.x.forEach(X=>{const [gx]=toS(X,0);g.moveTo(gx,y0-12);g.lineTo(gx,y0+hh+12)});AO.guides.y.forEach(Y=>{const [,gy]=toS(0,Y);g.moveTo(x0-12,gy);g.lineTo(x0+ww+12,gy)});g.stroke();g.restore()}
   if(performance.now()<AO.identUntil&&AO.identScr===sc.id){g.fillStyle='rgba(79,123,255,.25)';g.fillRect(x0,y0,ww,hh)}
