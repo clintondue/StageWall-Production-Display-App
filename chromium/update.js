@@ -115,7 +115,7 @@ module.exports = ({ app, name, version, build, getWin }) => {
       if (!up && !(loud && other)) { if (loud) await ask({ message: `${name} is up to date`, detail: `Version ${verText(version)} · build ${build.build}`, buttons: ['OK'] }); return 'none'; }
       if (!loud) { try { if (fs.readFileSync(LATER, 'utf8') === r.tag) return 'later'; } catch (e) {} if (await showOn()) return 'show'; } // it was put off: only the menu asks again
       const B = r.file ? ['Download…', 'Open the Release Page', 'Later'] : ['Open the Release Page', 'Later'];
-      const c = B[await ask({ message: `${name} ${verText(r.tag)} is available`, detail: `You have ${verText(version)}, build ${build.build}.${r.file ? ` The new installer is ${sizeText(r.file.size)} and goes into your Downloads folder. You choose when it is installed, and Help ▸ Go Back to a Previous Version undoes it.` : ' Download the installer for your computer from the release page.'}`, buttons: B, defaultId: 0, cancelId: B.length - 1 })];
+      const c = B[await ask({ message: `${name} ${verText(r.tag)} is available`, detail: `You have ${verText(version)}, build ${build.build}.${r.file ? ` The new installer is ${sizeText(r.file.size)} and goes into your Downloads folder. You choose when it is installed${L.some((x) => newer(r.tag, x.tag) && x.old) ? ', and Help ▸ Go Back to a Previous Version undoes it' : ''}.` : ' Download the installer for your computer from the release page.'}`, buttons: B, defaultId: 0, cancelId: B.length - 1 })];
       if (c === 'Later') { try { fs.writeFileSync(LATER, r.tag); } catch (e) {} return 'later'; }
       if (c === 'Download…') await install(r, r.file, false); else shell.openExternal(r.url);
       return 'asked';

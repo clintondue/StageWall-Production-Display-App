@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-K+A+XSugjcwqw4C1F4cmky9ivDJu0pg88UrTkQ+xujo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-HryR8edaDiE7dg1CSvQ/BNG6CAh/poDMyjtLofcmO74='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3393,14 +3393,16 @@ function mapLay(L,m){
     const W=resW(s),H=resH(s),k=Math.min(1,m.w/W,m.h/H),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
     if(x+w>m.w){if(y+row+h<=m.h&&row){x=0;y+=row;row=0}else x=m.w-w}
     l.fr=[{ix:x,iy:y,iw:w,ih:h,x:0,y:0,w:W,h:H,r:0,fh:false,fv:false,lk:true}];x+=w;row=Math.max(row,h)}}
-// a Feed gets its canvas and first rectangles when the clip's size is known (a clip that is converted first takes longer)
+// a Feed gets its canvas and first rectangles when the clip's size is known (a clip that is converted first takes longer).
+// Another clip of another size: the canvas becomes that size, and the rectangles on it keep their proportions
 function mapReady(id){
   const L=mapOf(id);if(!L.length)return false;const el=mapEl(L[0]),w=el&&(el.videoWidth||el.naturalWidth),h=el&&(el.videoHeight||el.naturalHeight),m=L[0][1].map;
-  if(!m.w){if(!w||!h)return false;for(const [,l] of L)l.map={...l.map,w,h}}
+  if(!w||!h){if(!m.w)return false}else if(!m.w)for(const [,l] of L)l.map={...l.map,w,h};
+  else if(m.w!==w||m.h!==h){const x=w/m.w,y=h/m.h;for(const [,l] of L){l.map={...l.map,w,h};if(l.fr)l.fr=l.fr.map(q=>({...q,ix:q.ix*x,iy:q.iy*y,iw:q.iw*x,ih:q.ih*y}))}lyDirty();mapShow();mapFill();FM.key='';commit(true)}
   if(m.type==='parallel'){if(!m.pw){mapPut(id,{prx:L.every(([s])=>aoIsFlat(s))?(L[0][0].rx>0?90:-90):0,pry:0,prz:0,pw:1});mapAim(id);commit(true)}return true}
   const N=L.filter(([,l])=>!l.fr);if(N.length){mapLay(N,L[0][1].map);lyDirty();commit(true)}return true}
-function mapWait(id){
-  const t0=Date.now();let said=false;const t=setInterval(()=>{if(!mapOf(id).length){clearInterval(t);return}if(mapReady(id)){clearInterval(t);mapEdit(id);return}
+function mapWait(id,quiet){
+  const t0=Date.now();let said=quiet;const t=setInterval(()=>{if(!mapOf(id).length){clearInterval(t);return}const el=mapEl(mapOf(id)[0]);if((!quiet||el&&(el.videoWidth||el.naturalWidth))&&mapReady(id)){clearInterval(t);if(!quiet)mapEdit(id);return}
     if(!said&&Date.now()-t0>3000){said=true;toast('The mapping opens when the clip is ready.')}},200)}
 const mapEdit=id=>{if(mapOf(id)[0]?.[1].map.type==='feed')fmOpen(id);else select(id)};
 function mapAdd(s,l,e){s.layers=Array.isArray(s.layers)?s.layers:[];let n=1;while(s.layers.some(x=>x.id==='L'+n))n++;l.id='L'+n;s.layers.push(l);screenMedia.set(lkey(s,l),e);return l}
@@ -3419,7 +3421,7 @@ function mapScreens(id,ids){
   if(l0.map.type!=='direct')mapReady(id);mapDone();mapShow()}
 function mapClip(id,file){
   const e={el:mediaEl(file),name:file.name},L=mapOf(id);for(const [s,l] of L){const was=screenMedia.get(lkey(s,l))?.name||'';dropLayerMedia(s,l);if(!l.name||l.name===mapName(l.map.type,was))l.name=mapName(l.map.type,file.name);screenMedia.set(lkey(s,l),e)}
-  mapDone();audioFromVideo(file,e)}
+  mapDone();audioFromVideo(file,e);if(L[0]&&L[0][1].map.type!=='direct')mapWait(id,true)}
 function mapPick(done){pickMedia(f=>{const k=mcKind(f);if(slIs(f)||k!=='video'&&k!=='image'){toast(`${f.name} can't be mapped: choose a video or a picture.`);return}done(f)})}
 // what was selected before the first click of a double-click beside the screens took it away
 const MAPSEL={at:0,ids:[]};

@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), http = require('http'), crypto
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex'), exe = (v) => Buffer.from('installer ' + v + ' '.repeat(50000));
 (async () => {
   await H.screen(); let bad = false; const D = 'https://github.com/clintondue/StageWall-Downloads/releases/download/';
-  const list = ['1.6.0', '1.4.1', '1.4.0'].map((v) => ({ tag_name: 'v' + v, html_url: 'https://github.com/r/' + v, published_at: '2026-12-25T00:00:00Z', body: '', assets: [{ name: 'StageWall.Production.Setup.exe', size: exe(v).length, digest: 'sha256:' + sha(exe(v)), browser_download_url: D + 'v' + v + '/StageWall.Production.Setup.exe' }] }));
+  let list = ['1.6.0', '1.4.1', '1.4.0'].map((v) => ({ tag_name: 'v' + v, html_url: 'https://github.com/r/' + v, published_at: '2026-12-25T00:00:00Z', body: '', assets: [{ name: 'StageWall.Production.Setup.exe', size: exe(v).length, digest: 'sha256:' + sha(exe(v)), browser_download_url: D + 'v' + v + '/StageWall.Production.Setup.exe' }] }));
   const hits = []; const srv = http.createServer((q, r) => { hits.push(q.url); if (q.url === '/list') return r.end(JSON.stringify(list)); const v = /v(\d+\.\d+\.\d+)/.exec(q.url)[1], b = Buffer.from(exe(v)); if (bad) b[5] ^= 1; r.end(b); }); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const port = srv.address().port;
   const dir = path.join(H.TMP, 'upd'), out = path.join(H.TMP, 'out.jsonl'), dl = path.join(H.TMP, 'dl'); fs.mkdirSync(dir); fs.mkdirSync(dl);
   fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"t","main":"m.js"}');
@@ -26,9 +26,9 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex'), exe = (v
       await step('install now',['Download…','Install Now'],()=>U.check(true));await new Promise(r=>setTimeout(r,1800));
       await step('back to 1.4.0',['StageWall 1.4.0','Install Now'],()=>U.back());await new Promise(r=>setTimeout(r,1800));
       U.setAuto(false);say({auto:U.auto()});
-      await step('when I close',['Download…','When I Close StageWall'],()=>U.check(true));say({said:await P('window.said')});app.quit=quit;quit()});
+      await step('when I close',['Download…','When I Close StageWall'],async()=>{await rqBad(2);return U.check(true)});say({said:await P('window.said')});app.quit=quit;quit()});
     async function rqBad(v){await new Promise(r=>rq({url:'http://127.0.0.1:${port}/bad'+v}).on('response',x=>{x.on('data',()=>{});x.on('end',r)}).end())}`);
-  srv.removeAllListeners('request'); srv.on('request', (q, r) => { hits.push(q.url); if (/^\/bad/.test(q.url)) { bad = q.url === '/bad1'; return r.end('ok'); } if (q.url === '/list') return r.end(JSON.stringify(list)); const v = /v(\d+\.\d+\.\d+)/.exec(q.url)[1], b = Buffer.from(exe(v)); if (bad) b[5] ^= 1; r.end(b); });
+  srv.removeAllListeners('request'); srv.on('request', (q, r) => { hits.push(q.url); if (q.url === '/bad2') { list = list.slice().sort((a, b) => (a.tag_name < b.tag_name ? 1 : -1)).slice(0, 1); return r.end('ok'); } if (/^\/bad/.test(q.url)) { bad = q.url === '/bad1'; return r.end('ok'); } if (q.url === '/list') return r.end(JSON.stringify(list)); const v = /v(\d+\.\d+\.\d+)/.exec(q.url)[1], b = Buffer.from(exe(v)); if (bad) b[5] ^= 1; r.end(b); });
   const { spawn } = require('child_process'); const p = spawn(process.env.ELECTRON || require('electron'), ['--no-sandbox', '--user-data-dir=' + path.join(H.TMP, 'ud'), dir], { env: Object.assign({}, H.env, { STAGEWALL_TEST_RELEASES: `http://127.0.0.1:${port}/list` }), stdio: 'ignore' });
   const ended = await Promise.race([new Promise((r) => p.on('exit', () => r(true))), H.wait(60000)]); if (!ended) p.kill('SIGKILL');
   const S = {}; let c = null; for (const l of fs.readFileSync(out, 'utf8').trim().split('\n').map((x) => JSON.parse(x))) { if (l.step) c = S[l.step] = []; else (c || []).push(l); }
@@ -38,6 +38,7 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex'), exe = (v
   ok('and the menu says why not', /Not during a show/.test(asks('from the menu during a show')[0]?.ask) && /playing on this computer/.test(asks('from the menu during a show')[0]?.detail));
   ok('going back isn\'t possible then either', /Not during a show/.test(asks('back during a show')[0]?.ask));
   ok('it offers the new version, and Later is respected', /1\.6\.0 is available/.test(asks('later')[0]?.ask) && !asks('put off: not asked again').length);
+  ok('it says that Go Back undoes it only when an earlier version is there', /Go Back to a Previous Version undoes it\./.test(asks('later')[0]?.detail) && /You choose when it is installed\.$/.test(asks('when I close')[0]?.detail), [asks('later')[0], asks('when I close')[0]]);
   ok('a damaged download is thrown away', /damaged/.test(asks('damaged')[1]?.detail) && !g('damaged', 'open').length, S.damaged);
   ok('a show started during the download: no Install Now', asks('download, then a show starts')[1] && !asks('download, then a show starts')[1].buttons.includes('Install Now') && !g('download, then a show starts', 'open').length, S['download, then a show starts']);
   ok('Install Now: the project is saved and kept first, then the installer opens and StageWall closes', g('install now', 'saved')[0]?.[0] === 'before 1.6.0' && /1\.6\.0\.exe$/.test(g('install now', 'open')[0] || ''), S['install now']);
