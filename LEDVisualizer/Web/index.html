@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-os3gGYIc99siqtdpYtYFYOpShJ3dY7F9BYOEkJBxfrs='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-fnByGmG8rsnSQzzRLBD6KS3ZzDt+xO9erTWuAICY8ME='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -866,12 +866,12 @@ function aoUnoverlap(R,keepIn){
     if(!moved)break}
 }
 function aoCompLayout(){
-  const boxes=new Map(),up=[],flat=[];let k=0;
+  const boxes=new Map(),up=[],flat=[];let kx=0,ky=0; // (pixels per metre, each way by itself: a panel of 500 × 1000 mm at 2.6 mm has 192 × 385, which isn't the same in both)
   state.screens.forEach(s=>{const m=meshes.get(s.id);if(!m)return;wb.setFromObject(m);if(wb.isEmpty())return;
-    if(aoIsFlat(s))flat.push(s);else{up.push([s,wb.clone()]);k=Math.max(k,resW(s)/Math.max(.01,mW(s)),resH(s)/Math.max(.01,mH(s)))}});
+    if(aoIsFlat(s))flat.push(s);else{up.push([s,wb.clone()]);kx=Math.max(kx,resW(s)/Math.max(.01,mW(s)));ky=Math.max(ky,resH(s)/Math.max(.01,mH(s)))}});
   let x0=1e9,y1=-1e9;up.forEach(([,b])=>{x0=Math.min(x0,b.min.x);y1=Math.max(y1,b.max.y)});
   up.forEach(([s,b])=>{const w=resW(s),h=resH(s),cxm=(b.min.x+b.max.x)/2,cym=(b.min.y+b.max.y)/2;
-    boxes.set(s.id,{x:(cxm-x0)*k-w/2,y:(y1-cym)*k-h/2,w,h})});
+    boxes.set(s.id,{x:(cxm-x0)*kx-w/2,y:(y1-cym)*ky-h/2,w,h})});
   // a screen at real pixel size can be bigger than it looks from the front (curved, turned, or a
   // different pitch), so push overlapping screens apart, each pair along the side that needs the least move
   aoUnoverlap([...boxes.values()]);
@@ -1088,7 +1088,9 @@ function dxDraw(id,o,W,H){
       const L=P.tex.find(t=>t.fmt!==0x1)||P.tex[0],v=dxHit(r,at);if(!v)continue;const nx0=(v.x-at.x)/at.w*P.w,nx1=(v.x+v.w-at.x)/at.w*P.w,ny0=(v.y-at.y)/at.h*P.h,ny1=(v.y+v.h-at.y)/at.h*P.h;
       let I=L.parts.map((q,i)=>[q,i]).filter(([q])=>q.x<nx1&&q.x+q.w>nx0&&q.y<ny1&&q.y+q.h>ny0);const one=I.find(([q])=>q.x<=nx0&&q.y<=ny0&&Math.min(P.w,q.x+q.w)>=nx1-1e-3&&Math.min(P.h,q.y+q.h)>=ny1-1e-3);if(one)I=[one];
       for(const [q,i] of I){const e=dxTex(X,P,q,i);if(!e)return false;const w=Math.min(q.w,P.w-q.x),h=Math.min(q.h,P.h-q.y),X0=at.x+q.x/P.w*at.w,X1=at.x+(q.x+w)/P.w*at.w,Y0=at.y+q.y/P.h*at.h,Y1=at.y+(q.y+h)/P.h*at.h;
-        gl.uniform1i(U.k,e.k);gl.uniform4f(U.d,ax(X0)/W,ay(Y0)/H,ax(X1)/W,ay(Y1)/H);gl.uniform4f(U.u,0,0,w/q.w,h/q.h);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}}
+        gl.uniform1i(U.k,e.k);// (a hair larger than it is: an edge in the middle of a pixel would leave that pixel to nobody, and black)
+        const a=ax(X0),b=ax(X1),c=ay(Y0),d=ay(Y1),hx=.02*Math.sign(b-a),hy=.02*Math.sign(d-c),u=hx/(b-a)*w/q.w,v=hy/(d-c)*h/q.h;
+        gl.uniform4f(U.d,(a-hx)/W,(c-hy)/H,(b+hx)/W,(d+hy)/H);gl.uniform4f(U.u,-u,-v,w/q.w+u,h/q.h+v);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}}
   for(const [k,e] of X.T)if(X.n-e.at>120){gl.deleteTexture(e.t);if(e.a)gl.deleteTexture(e.a);X.T.delete(k)}
   if(X.fl.length<8){const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(f)X.fl.push({f,t:performance.now()})}gl.flush();return true}
 /* ---------- only what changed ---------- */
@@ -3287,8 +3289,11 @@ function mcSend(c){ // what collectMedia() found, without the files that are hel
   const ix=new Map(),files=[];c.files.forEach((f,i)=>{if(!mcHeld(f)){ix.set(i,files.length);files.push(f)}});
   const m=o=>Object.fromEntries(Object.entries(o).filter(([,i])=>ix.has(i)).map(([k,i])=>[k,ix.get(i)]));
   return {files,man:{show:m(c.man.show),screens:m(c.man.screens),audio:m(c.man.audio),vaudio:m(c.man.vaudio||{}),models:c.man.models.map(x=>Object.assign({},x,{i:ix.get(x.i)}))}}}
+// can this .wav be played as it is (chromium/native/swwave.c says what can)? Packed ones and 64 bits are converted
+async function mcWave(f){try{const b=await hapReader(f).read(0,Math.min(f.size||65536,65536)),d=new DataView(b);for(let p=12;p+24<=b.byteLength;p+=8+d.getUint32(p+4,true)+(d.getUint32(p+4,true)&1)){if(d.getUint32(p)!==0x666d7420)continue;
+  let k=d.getUint16(p+8,true);const bits=d.getUint16(p+22,true);if(k===0xfffe&&p+34<=b.byteLength)k=d.getUint16(p+32,true);return k===1&&bits<=32||k===3&&bits===32||(k===6||k===7)&&bits===8}}catch(e){}return true}
 async function mcCheck(f){
-  const st={s:'check',p:0};MC.st.set(f,st);const track=[...audioMap.values()].some(a=>a.file===f),k=track?'audio':mcKind(f),x=mcExt(f);let ok=k==='model'||x==='wav'||x==='png'&&!await mcMoves(f)||dkIs(f);
+  const st={s:'check',p:0};MC.st.set(f,st);const track=[...audioMap.values()].some(a=>a.file===f),k=track?'audio':mcKind(f),x=mcExt(f);let ok=k==='model'||x==='wav'&&await mcWave(f)||x==='png'&&!await mcMoves(f)||dkIs(f);
   if(!ok&&x==='mov'&&!track)try{const i=await hapParse(hapReader(f));const c=i&&i.codec||'';ok=/^Hap/.test(c)&&!/^Hap[YM]/.test(c);st.q=/^Hap[YM]/.test(c)}catch(e){} // HAP and HAP Alpha are used as they are; HAP Q is converted
   st.kind=k==='audio'?'audio':k==='image'?'picture':'video';
   if(ok){const held=mcHeld(f);st.s='ok';if(held)netState();return} // ready as it is: display computers may have it now
@@ -3306,7 +3311,7 @@ const mcFmt=k=>k==='audio'?'WAV':k==='picture'?'PNG':'HAP';
 const mcSmall=f=>(mcOf(f)||{}).kind!=='video'||!ME.on&&f.size<4e7;
 async function mcNext(){
   const a=MC.q.findIndex(f=>mcOf(f).kind==='audio'),small=MC.q.findIndex(mcSmall),lane=!MC.run?'run':!MC.side&&small>=0?'side':!MC.third&&a>=0?'third':'';if(!MC.q.length||!lane)return;
-  if(netHolding()){clearTimeout(MC.later);MC.later=setTimeout(mcNext,1000);return} // lining up with display computers that are already playing comes first
+  if(netHolding()&&(netPlayersOnline().length||Date.now()-NET.bootAt<5000)){clearTimeout(MC.later);MC.later=setTimeout(mcNext,1000);return} // lining up with display computers that are already playing comes first (5 s: for them to be found)
   const [f]=MC.q.splice(a>=0?a:lane==='side'?small:0,1),st=mcOf(f),id='c'+Date.now().toString(36)+(++MC.n),J=MC[lane]={f,id,t0:Date.now()};st.s='conv';mcBar();if(lane!=='third')mcNext();
   let r=null;
   try{r=await mcConvert(f,st,id);if(r&&r.ok&&!J.stop)await mcSwap(f,mcFile(r,f,st))}catch(e){r={error:String(e&&e.message||e)}}
@@ -3436,7 +3441,7 @@ function mcBar(p){
     b.querySelector('[data-list]').onclick=e=>{const t=e.target.closest('[data-i]');if(!t)return;const f=MC.show[+t.dataset.i],J=[MC.run,MC.side,MC.third].find(x=>x&&x.f===f),i=MC.q.indexOf(f);
       if(J)mcStop(J);else if(i<0)return;else{MC.q.splice(i,1);if(t.dataset.up!=null)MC.q.unshift(f);else{Object.assign(mcOf(f),{s:'bad',err:'cancelled'});MC.total--}}mcBar()};
     document.body.appendChild(b)}
-  mcList(b);if(!J)return;const st=mcOf(J.f)||{};if(p!=null)st.p=p;const el=(Date.now()-J.t0)/1000,left=st.p>.03&&el>4?el/st.p-el:0,vid=st.kind==='video',big=MC.q.filter(f=>mcOf(f)?.kind==='video').reduce((n,f)=>n+(f.size||0),0),by=MC.took[1]+(vid?(J.f.size||0)*(st.p||0):0),all=left&&big&&by>1e6?(MC.took[0]/1000+(vid?el:0))/by*big:0;
+  mcList(b);b.querySelector('[data-c]').hidden=!J;if(!J){b.querySelector('[data-t]').textContent='Waiting for the display computers before converting…';return}const st=mcOf(J.f)||{};if(p!=null)st.p=p;const el=(Date.now()-J.t0)/1000,left=st.p>.03&&el>4?el/st.p-el:0,vid=st.kind==='video',big=MC.q.filter(f=>mcOf(f)?.kind==='video').reduce((n,f)=>n+(f.size||0),0),by=MC.took[1]+(vid?(J.f.size||0)*(st.p||0):0),all=left&&big&&by>1e6?(MC.took[0]/1000+(vid?el:0))/by*big:0;
   b.querySelector('[data-t]').textContent=`Converting ${MC.total>1?(MC.done+1)+' of '+MC.total+': ':''}${J.f.name} to ${mcFmt(st.kind)}${st.p?' · '+Math.round(st.p*100)+'%':'…'}${left>2?' · '+mcTime(left)+' left'+(all?', '+mcTime(left+all)+' for all files':''):''}${ME.hold?' · waiting for the show':ME.on?' · slower while the show plays':''}`;
   b.querySelector('i').style.width=((st.p||0)*100).toFixed(1)+'%';
 }
