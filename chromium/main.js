@@ -78,6 +78,9 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
 // a computer without a working graphics card still draws the 3D view, slowly and with a warning; Chromium 137 and
 // later only do that when asked. The page is the app's own, so nothing from the web is drawn this way
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+// after the graphics card crashed twice, Chromium refuses WebGL for two minutes, against pages from the web that crash it
+// on purpose; here it would only leave the stage view dead and HAP at a low resolution
+app.disableDomainBlockingFor3DAPIs();
 // keep drawing and playing when a window is covered (a display computer's own window sits behind its
 // full-screen outputs): no occlusion detection, no backgrounding of covered windows or their timers
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns');
