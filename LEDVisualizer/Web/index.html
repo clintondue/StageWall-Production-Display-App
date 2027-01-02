@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-NoRny11K2e4pVywrUW0HV9MIX0+vMUnLFstkeXwL44g='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-kpyKY/RJdOfLYmCVnDIqXMK5aRt9MJx5uDDuAZ2kKKc='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -924,15 +924,20 @@ function triDraw(src,s3,d3,e,G){
   if(x1>x0&&y1>y0)cx_.drawImage(src,x0,y0,x1-x0,y1-y0,x0,y0,x1-x0,y1-y0);
   cx_.restore();
 }
+// Where the corners of a slice are painted, so that two slices side by side show no dark line between them: an edge in the
+// middle of a pixel is half black in both. Upright: on whole pixels. Others: half a pixel larger, over the neighbour's edge
+function aoEdge(g,q){const m=g.getTransform();
+  if([0,1].some(a=>Math.abs(q[0][a]-q[1][a])+Math.abs(q[3][a]-q[2][a])+Math.abs(q[0][1-a]-q[3][1-a])+Math.abs(q[1][1-a]-q[2][1-a])<.01))return q.map(([x,y])=>[(Math.round(x*m.a+m.e)-m.e)/m.a,(Math.round(y*m.d+m.f)-m.f)/m.d]);
+  const cx=(q[0][0]+q[1][0]+q[2][0]+q[3][0])/4,cy=(q[0][1]+q[1][1]+q[2][1]+q[3][1])/4;return q.map(([x,y])=>[x+Math.sign(x-cx)*.5/m.a,y+Math.sign(y-cy)*.5/m.d])}
 // put a finished slice image onto its quad: one affine draw, or a fine mesh when corner-pinned
-function aoWarp(src,q,pinned,G,ee){
-  const g=G||cx,sw=src.width,sh=src.height;
+function aoWarp(src,q,pinned){
+  const g=cx,sw=src.width,sh=src.height;q=aoEdge(g,q);
   if(!pinned){const m=aff([[0,0],[sw,0],[0,sh]],[q[0],q[1],q[3]]);if(!m)return;
     g.save();g.beginPath();q.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.clip();g.transform(...m);g.drawImage(src,0,0);g.restore();return}
-  const H=sq2q(q),N=12,P=[],Q=[],e=ee??.7/S;
+  const H=sq2q(q),N=12,P=[],Q=[],e=1.5/S;
   for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){P.push(H(i/N,j/N));Q.push([i/N*sw,j/N*sh])}
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k0=j*(N+1)+i,k1=k0+1,k2=k0+N+2,k3=k0+N+1;
-    triDraw(src,[Q[k0],Q[k1],Q[k2]],[P[k0],P[k1],P[k2]],e,G);triDraw(src,[Q[k0],Q[k2],Q[k3]],[P[k0],P[k2],P[k3]],e,G)}
+    triDraw(src,[Q[k0],Q[k1],Q[k2]],[P[k0],P[k1],P[k2]],e);triDraw(src,[Q[k0],Q[k2],Q[k3]],[P[k0],P[k2],P[k3]],e)}
 }
 // The composition is the stage seen from the front: the show content spans across the LED screens
 // (as Span across screens does), and a screen playing its own content shows it in its place.
@@ -1133,7 +1138,9 @@ function aoColor(sl,sc){const a=sl.col,b=sc.col,m=k=>a[k]*b[k]/100;return {op:m(
 function aoBlit(t,tw,th,sl){
   const C=state.comp,x0=sl.ix,y0=sl.iy,x1=sl.ix+sl.iw,y1=sl.iy+sl.ih,ax=Math.max(0,x0),ay=Math.max(0,y0),bx=Math.min(C.w,x1),by=Math.min(C.h,y1);
   if(bx<=ax||by<=ay)return;
-  t.drawImage(cmp,(ax-CMPX)*KC,(ay-CMPY)*KC,(bx-ax)*KC,(by-ay)*KC,(ax-x0)/sl.iw*tw,(ay-y0)/sl.ih*th,(bx-ax)/sl.iw*tw,(by-ay)/sl.ih*th);
+  // (whole pixels of the composition only: when it is drawn smaller, the pixel at a screen's edge is partly what is beside the screen)
+  const up=v=>Math.ceil(v-1e-4),dn=v=>Math.floor(v+1e-4),l=up((ax-CMPX)*KC),p=up((ay-CMPY)*KC),w=Math.max(1,dn((bx-CMPX)*KC)-l),h=Math.max(1,dn((by-CMPY)*KC)-p);
+  t.drawImage(cmp,l,p,w,h,(ax-x0)/sl.iw*tw,(ay-y0)/sl.ih*th,(bx-ax)/sl.iw*tw,(by-ay)/sl.ih*th);
 }
 function drawSlice(sl,sc){
   let tw=Math.max(1,Math.round(sl.w*S)),th=Math.max(1,Math.round(sl.h*S));
@@ -1143,7 +1150,7 @@ function drawSlice(sl,sc){
   // Direct path: a slice with no colour change, mask, soft edge or corner pins is drawn straight from the
   // composition onto the output (one copy instead of two, and no picture of its own in memory)
   if(!sl.pin.some(v=>v)&&!(sl.mask.on&&sl.mask.pts.length>=3)&&!sl.soft.on&&col.br===100&&col.ct===100&&col.r>=100&&col.g>=100&&col.b>=100){
-    const q=quad(sl),m=aff([[0,0],[tw,0],[0,th]],[q[0],q[1],q[3]]);if(!m)return;aoTmp.delete(sl.id);
+    const q=aoEdge(cx,quad(sl)),m=aff([[0,0],[tw,0],[0,th]],[q[0],q[1],q[3]]);if(!m)return;aoTmp.delete(sl.id);
     cx.save();cx.beginPath();q.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();cx.clip();cx.transform(...m);
     cx.translate(sl.fh?tw:0,sl.fv?th:0);cx.scale(sl.fh?-1:1,sl.fv?-1:1);cx.globalAlpha=Math.max(0,Math.min(1,col.op/100));
     aoBlit(cx,tw,th,sl);cx.restore();return;
@@ -6293,9 +6300,7 @@ function aoPaint(){
   g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#0b0d12';g.fillRect(0,0,r.width,r.height);
   const [x0,y0]=toS(0,0),ww=Wd.w*v.k,hh=Wd.h*v.k;g.fillStyle='#000';g.fillRect(x0,y0,ww,hh);g.imageSmoothingEnabled=true;
   if(AO.tab==='in')g.drawImage(cmp,x0,y0,ww,hh);
-  else{g.save();g.beginPath();g.rect(x0,y0,ww,hh);g.clip();
-    sc.slices.forEach(s=>{const t=aoTmp.get(s.id);if(!t||!(s.iw>0))return;g.globalAlpha=(s.on?1:.35)*Math.max(0,Math.min(1,aoColor(s,sc).op/100))*(sc.on?1:.5);
-      aoWarp(t.canvas,quad(s).map(c=>toS(c[0],c[1])),s.pin.some(x=>x),g,1.4);g.globalAlpha=1});g.restore()}
+  else{const o=aoOff.get(sc.id);if(o&&ocv.width>1)g.drawImage(ocv,0,o.y*OS,sc.w*OS,sc.h*OS,x0,y0,ww,hh)} // the output as it is
   g.strokeStyle='#3a4254';g.lineWidth=1;g.strokeRect(x0-.5,y0-.5,ww+1,hh+1);
   g.font='500 11px Inter,sans-serif';g.fillStyle='#8a93a6';g.textBaseline='bottom';
   g.fillText(AO.tab==='in'?`Composition ${Wd.w}×${Wd.h}`:`${sc.name} ${sc.w}×${sc.h}${sc.on?'':' · disabled'}`,x0,y0-6);
