@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-P0FkM9ETNBhx2ttT1/qq5RgUKwJ9krjVcWq3HXnFmf0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-1bbhFDEns9vzYZMs9zWjy2jL6WVUs8Bu+l8wGNW1AV8='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -422,7 +422,8 @@ const byId=id=>state.screens.find(s=>s.id===id);
 /* ---------- the stage in 3D: Ash View (ash.js) ---------- */
 const vp=$('vp');
 // Some Macs hand out a WebGL context that is already lost, especially right at startup.
-// Try WebGL 2, then WebGL 1, then without antialiasing; if all fail, reload and try again.
+// Try WebGL 2, then WebGL 1, then without antialiasing; if a context was lost, reload and try again.
+// Where there is no WebGL at all (Safari in Lockdown Mode), Ash View draws without it.
 function makeRenderer(){
   const tries=[['webgl2',true],['webgl',true],['webgl',false],['experimental-webgl',false]],why=[];
   for(const [kind,aa] of tries){
@@ -435,23 +436,22 @@ function makeRenderer(){
     }catch(e){why.push(kind+': '+(e&&e.message||e))}
   }
   const n=+((location.hash.match(/glretry=(\d)/)||[])[1]||0);
-  if(n<3){location.hash='glretry='+(n+1);setTimeout(()=>location.reload(),700*(n+1));
+  if(n<3&&why.some(w=>!/not available$/.test(w))){location.hash='glretry='+(n+1);setTimeout(()=>location.reload(),700*(n+1));
     window.__ledvizSay&&__ledvizSay('Starting the 3D engine, try '+(n+2)+' of 4…');throw new Error('retrying WebGL')}
-  window.__ledvizSay&&__ledvizSay('WebGL (3D graphics) could not start on this computer.\n'+why.join('\n'));
-  throw new Error('WebGL unavailable');
+  console.warn('no WebGL, Ash View draws without it: '+why.join('; '));return new ASH.PlainRenderer({canvas:document.createElement('canvas')});
 }
 const renderer=makeRenderer();
 // which graphics chip draws the 3D view; warn when there is no graphics acceleration at all
-const GPU_NAME=(()=>{try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''}catch(e){return ''}})();
+const PLAIN=renderer instanceof ASH.PlainRenderer,GPU_NAME=PLAIN?'none (no WebGL)':(()=>{try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''}catch(e){return ''}})();
 // after a crash, StageWall Production offers the crash report (a bar, not a dialog: the show may have to go on at once)
 setTimeout(async()=>{const C=window.stagewall&&window.stagewall.crash;if(NETP||!C)return;let why='';try{why=await C.last()}catch(e){}if(!why)return;
   const b=document.createElement('div');b.id='crash-note';b.setAttribute('role','status');
   b.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;width:max-content;max-width:min(680px,92vw);display:flex;gap:12px;align-items:center;background:var(--pn);border:1px solid var(--ln);color:var(--tx,#e8ebf2);padding:10px 12px 10px 16px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
   b.innerHTML=`<span>${why==='page'?'<b>StageWall had a crash and started this window again.</b>':'<b>StageWall didn\'t close normally last time.</b>'} A crash report helps us fix it. It's saved on this computer for you to send.</span><button class="pri" data-a="s" style="white-space:nowrap;flex:none">Save Crash Report</button><button data-a="x" style="flex:none" aria-label="Close">✕</button>`;
   b.querySelector('[data-a=x]').onclick=()=>b.remove();b.querySelector('[data-a=s]').onclick=async()=>{const r=await C.save();if(r&&r.ok)b.remove()};document.body.appendChild(b)},4000);
-setTimeout(()=>{if(NETP||!/SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(GPU_NAME))return;const b=document.createElement('div');b.id='gpu-warn';
+setTimeout(()=>{if(NETP||!PLAIN&&!/SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(GPU_NAME))return;const b=document.createElement('div');b.id='gpu-warn';
   b.style.cssText='position:relative;pointer-events:auto;background:#3a1e12;border:1px solid #c8642a;color:#ffd9c2;padding:10px 38px 10px 14px;border-radius:10px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0008';
-  b.innerHTML='<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
+  b.innerHTML=(PLAIN?'<b>Simpler 3D view.</b> 3D graphics (WebGL) are off on this computer, so Ash View draws the stage without them. On a Mac this is often Lockdown Mode (System Settings → Privacy &amp; Security).':'<b>Running without the graphics card.</b> StageWall is drawing in software, so playback will be slow. Update the graphics driver, and on a laptop with two graphics chips set StageWall to <b>High performance</b> in Windows Settings → System → Display → Graphics. Help → Graphics Info shows the details.')+'<button aria-label="Close" style="position:absolute;right:8px;top:6px;background:none;border:0;color:inherit;font-size:16px;cursor:pointer">✕</button>';
   b.querySelector('button').onclick=()=>b.remove();$('msgs').prepend(b)},1500);
 if(/glretry=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
 renderer.domElement.addEventListener('webglcontextlost',e=>e.preventDefault());
@@ -3014,8 +3014,29 @@ function hapBusy(){
 const hapKind=t=>t.fmt===0xF?'ycocg':t.fmt===0xB?'rgb':t.fmt===0x1?'alpha':'rgba';
 function hapUp(G,t,unit,fmt,q){const gl=G.gl,f=HAPFMT[fmt];if(!f)throw new Error('HAP texture format '+fmt+' isn\'t supported');const ex=G.ext[f[0]];if(!ex)throw new Error('This computer\'s graphics can\'t show this kind of HAP');
   gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.compressedTexImage2D(gl.TEXTURE_2D,0,ex[f[1]],q.w,q.h,0,q.data)}
+// without WebGL: the same pictures, unpacked here. Too slow for the full size? Then half or a quarter of it
+const hapCan=f=>hapGL()?!!HAPFMT[f]:[0xB,0xE,0xF,0x1].includes(f);
+function hapPlain(P,texs){
+  const t0=performance.now(),main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main),st=P.step||1,W=Math.ceil(P.w/st),H=Math.ceil(P.h/st),c=HAP.pcv||(HAP.pcv=document.createElement('canvas')),g=c.getContext('2d');
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H}const im=g.createImageData(W,H),D=im.data,col=new Uint8Array(16),A=new Uint8Array(8),off=st>>1;
+  const each=(q,size,f)=>{for(let by=0,o=0;by<q.h;by+=4)for(let bx=0;bx<q.w;bx+=4,o+=size)f(q.data,o,q.x+bx,q.y+by)},
+    put=(x,y,f)=>{for(let j=off;j<4;j+=st)for(let i=off;i<4;i+=st){const X=(x+i-off)/st,Y=(y+j-off)/st;if(X<W&&Y<H)f((Y*W+X)*4,j*4+i)}},
+    alpha=(d,o,x,y,k)=>{const a=d[o],b=d[o+1];A[0]=a;A[1]=b;if(a>b)for(let i=1;i<7;i++)A[i+1]=((7-i)*a+i*b)/7;else{for(let i=1;i<5;i++)A[i+1]=((5-i)*a+i*b)/5;A[6]=0;A[7]=255}
+      const lo=d[o+2]|d[o+3]<<8|d[o+4]<<16,hi=d[o+5]|d[o+6]<<8|d[o+7]<<16;put(x,y,(p,i)=>{const v=A[(i<8?lo>>i*3:hi>>(i-8)*3)&7];if(k===4)D[p]=D[p+1]=D[p+2]=v,D[p+3]=255;else D[p+k]=v})},
+    color=(d,o,x,y,one,ycc)=>{const a=d[o]|d[o+1]<<8,b=d[o+2]|d[o+3]<<8;for(const [v,k] of [[a,0],[b,4]]){const r=v>>11,e=v>>5&63,l=v&31;col[k]=r<<3|r>>2;col[k+1]=e<<2|e>>4;col[k+2]=l<<3|l>>2}
+      const four=!one||a>b;for(let k=0;k<3;k++){const u=col[k],v=col[4+k];col[8+k]=four?(2*u+v)/3:(u+v)/2;col[12+k]=four?(u+2*v)/3:0}
+      const B=d[o+4]|d[o+5]<<8|d[o+6]<<16|d[o+7]<<24;put(x,y,(p,i)=>{const k=(B>>>i*2&3)*4;if(ycc){const Y=D[p+3],s=col[k+2]/8+1,co=(col[k]-128)/s,cg=(col[k+1]-128)/s;D[p]=Y+co-cg;D[p+1]=Y+cg;D[p+2]=Y-co-cg;D[p+3]=255}else{D[p]=col[k];D[p+1]=col[k+1];D[p+2]=col[k+2];if(one)D[p+3]=255}})};
+  // a quarter of the size, plain HAP: one dot of each block, in one go (JavaScript is slow in Lockdown Mode)
+  if(st===4&&main.fmt===0xB){const px=new Uint32Array(D.buffer);for(const {data:d,w,h,x,y} of main.parts)for(let by=0,o=0;by<h;by+=4){let t=((y+by)/4)*W+x/4;const end=y+by<P.h?t+Math.min(w/4,W-x/4):t;for(let bx=0;bx<w;bx+=4,o+=8,t++){if(t>=end)continue;
+    const a=d[o]|d[o+1]<<8,b=d[o+2]|d[o+3]<<8,i=d[o+6]>>4&3,k=i<2?i*3:a>b?i-1:i===2?1.5:-1;if(k<0){px[t]=0xff000000;continue}const j=3-k;
+    px[t]=0xff000000|((a&31)*j+(b&31)*k)*2.742<<16|((a>>5&63)*j+(b>>5&63)*k)*1.349<<8|((a>>11)*j+(b>>11)*k)*2.742}}}
+  else for(const q of main.parts)if(main.fmt===0xB)each(q,8,(d,o,x,y)=>color(d,o,x,y,true));else if(main.fmt===0x1)each(q,8,(d,o,x,y)=>alpha(d,o,x,y,4));else each(q,16,(d,o,x,y)=>{alpha(d,o,x,y,3);color(d,o+8,x,y,false,main.fmt===0xF)});
+  if(al)for(const q of al.parts)each(q,8,(d,o,x,y)=>alpha(d,o,x,y,3));
+  g.putImageData(im,0,0);P.g.clearRect(0,0,P.w,P.h);P.g.drawImage(c,0,0,W,H,0,0,W*st,H*st);const t=performance.now()-t0;if(t>24&&st<4)P.step=st*2;else if(t<4&&st>1)P.step=st/2;
+}
 // draw one decoded frame into the player's own canvas
 function hapShow(P,texs){
+  if(!hapGL()){hapPlain(P,texs);return}
   const G=hapFor(P.w,P.h),gl=G&&G.gl;if(!gl)throw new Error('This computer\'s graphics can\'t show HAP textures');
   gl.clearColor(0,0,0,0);gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,G.cv.width,G.cv.height);gl.clear(gl.COLOR_BUFFER_BIT);
   const main=texs.find(t=>t.fmt!==0x1)||texs[0],al=texs.find(t=>t.fmt===0x1&&t!==main),k=hapKind(main),p=G.prog[k];gl.useProgram(p);
@@ -3133,7 +3154,7 @@ class HapPlayer{
     let best=-1,bd=1e9;for(const k of this.cache.keys()){const d=back(k);if(d<n/2&&d<bd){bd=d;best=k}}
     if(best>=0&&(best!==this.shown||this.redo)&&(this.redo||this.shown<0||back(this.shown)>=n/2||back(best)<back(this.shown)||this.seekingFlag||!this.playing)&&
       (!hapBusy()||this.shown<0||this.seekingFlag&&performance.now()-this.seekAt>300)){ // a video's first frame isn't kept waiting by the ones that play
-      this.tex=this.cache.get(best);this.stale=true;this.no++;this.redo=false;if(!hapGL()||!HAPFMT[this.tex[0].fmt]){this.fail(new Error('This computer\'s graphics can\'t show HAP textures'));return}
+      this.tex=this.cache.get(best);this.stale=true;this.no++;this.redo=false;if(!this.tex.every(t=>hapCan(t.fmt))){this.fail(new Error('This computer\'s graphics can\'t show HAP textures'));return}
       if(this.playing&&this.shown>=0){const gap=(best-this.shown+n)%n;if(gap>1&&gap<n/2)this.dropped+=gap-1}
       this.shown=best;this.total++;
       if(this.ready<4){this.ready=4;this.v.dispatchEvent(new Event('loadeddata'));this.v.dispatchEvent(new Event('canplay'))}
@@ -3154,7 +3175,6 @@ function hapMaybe(v,src,name,type){
     let P0=null,info=null;
     for(let k=0;k<10;k++){try{P0=hapReader(src);info=await hapParse(P0);if(info)break}catch(e){}await new Promise(r=>setTimeout(r,1000))}
     if(!info||!/^Hap/.test(info.codec||''))return;
-    if(!hapGL()){if(typeof toast==='function')toast((name||'This video')+' is HAP, but this computer\'s graphics can\'t show HAP.');return}
     try{v.removeAttribute('src');HTMLMediaElement.prototype.load.call(v)}catch(e){}
     const P=new HapPlayer(v,src,name);P.rd=P0;await P.open(info);
     if(typeof syncVideos==='function')syncVideos(); // plays it if it's on a playing screen
