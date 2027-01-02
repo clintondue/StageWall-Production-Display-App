@@ -35,6 +35,7 @@ node tests/run.js --app    # also StageWall Production + StageWall Display runni
 | `app/cable.test.js` | A pulled network cable: the display plays on by itself, both sides notice, and they find each other again |
 | `app/wave.test.js` | The waveform of a long sound is drawn without loading the whole file: hours of sound cost next to no memory |
 | `app/deck.test.js` | A PowerPoint file with gigabytes of video: the videos stay in the file, each becomes HAP and each sound WAV, and memory stays low. It opens, and its first video runs on the slide |
+| `app/wavkinds.test.js` | A sound added right after the start is converted soon, without a display computer. Packed and 64-bit .wav files are converted; usual ones are left as they are |
 | `app/swwave.test.js` | The WAV reader that stands in the place of FFmpeg, in the real Electron: every kind of .wav, and files it has to refuse. Run it first when Electron gets a new version |
 | `app/own.test.js` | The same in the real app; stopping it, a show that starts meanwhile, and the list of what couldn't be read |
 | `app/slides.test.js` | SlideWall (StageWall's own slide renderer) in the real app: shapes, tables, right-to-left text, things that move alone; what it can't read is left out and named |

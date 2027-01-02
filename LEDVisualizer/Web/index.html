@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-ixxgiLfuOBT2mxaiWxIFa9We3+oAQ6VYSow/c4S2Meo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-d/TiXlZJanHWyQF8qW5FCXYWFvr0GuqKfBXsM/fxlx4=' 'sha256-1TVxi8xw5vltkI5i0GgeI9GKT5bjUNBT5avuPVT7Jd0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob: file:; media-src * data: blob: file: mediastream:; connect-src * data: blob: file:; base-uri 'self' file:; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StageWall Production</title>
 <meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them, and map the content to outputs in the Wall Patch window: several output screens with their own devices and resolutions, a composition of every LED screen at its real pixel size, free slices with slice selection, output transformation, corner pin, masks, soft edge and colour, and presets. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
@@ -3218,8 +3218,11 @@ function mcSend(c){ // what collectMedia() found, without the files that are hel
   const ix=new Map(),files=[];c.files.forEach((f,i)=>{if(!mcHeld(f)){ix.set(i,files.length);files.push(f)}});
   const m=o=>Object.fromEntries(Object.entries(o).filter(([,i])=>ix.has(i)).map(([k,i])=>[k,ix.get(i)]));
   return {files,man:{show:m(c.man.show),screens:m(c.man.screens),audio:m(c.man.audio),vaudio:m(c.man.vaudio||{}),models:c.man.models.map(x=>Object.assign({},x,{i:ix.get(x.i)}))}}}
+// can this .wav be played as it is (chromium/native/swwave.c says what can)? Packed ones and 64 bits are converted
+async function mcWave(f){try{const b=await hapReader(f).read(0,Math.min(f.size||65536,65536)),d=new DataView(b);for(let p=12;p+24<=b.byteLength;p+=8+d.getUint32(p+4,true)+(d.getUint32(p+4,true)&1)){if(d.getUint32(p)!==0x666d7420)continue;
+  let k=d.getUint16(p+8,true);const bits=d.getUint16(p+22,true);if(k===0xfffe&&p+34<=b.byteLength)k=d.getUint16(p+32,true);return k===1&&bits<=32||k===3&&bits===32||(k===6||k===7)&&bits===8}}catch(e){}return true}
 async function mcCheck(f){
-  const st={s:'check',p:0};MC.st.set(f,st);const track=[...audioMap.values()].some(a=>a.file===f),k=track?'audio':mcKind(f),x=mcExt(f);let ok=k==='model'||x==='wav'||x==='png'&&!await mcMoves(f)||dkIs(f);
+  const st={s:'check',p:0};MC.st.set(f,st);const track=[...audioMap.values()].some(a=>a.file===f),k=track?'audio':mcKind(f),x=mcExt(f);let ok=k==='model'||x==='wav'&&await mcWave(f)||x==='png'&&!await mcMoves(f)||dkIs(f);
   if(!ok&&x==='mov'&&!track)try{const i=await hapParse(hapReader(f));const c=i&&i.codec||'';ok=/^Hap/.test(c)&&!/^Hap[YM]/.test(c);st.q=/^Hap[YM]/.test(c)}catch(e){} // HAP and HAP Alpha are used as they are; HAP Q is converted
   st.kind=k==='audio'?'audio':k==='image'?'picture':'video';
   if(ok){const held=mcHeld(f);st.s='ok';if(held)netState();return} // ready as it is: display computers may have it now
@@ -3236,7 +3239,7 @@ const mcFmt=k=>k==='audio'?'WAV':k==='picture'?'PNG':'HAP';
 // one file at a time; a sound goes first, also next to a video (MC.side), as it takes seconds and the displays wait for it
 async function mcNext(){
   const a=MC.q.findIndex(f=>mcOf(f).kind==='audio');if(!MC.q.length||MC.run&&(MC.side||a<0))return;
-  if(netHolding()){clearTimeout(MC.later);MC.later=setTimeout(mcNext,1000);return} // lining up with display computers that are already playing comes first
+  if(netHolding()&&(netPlayersOnline().length||Date.now()-NET.bootAt<5000)){clearTimeout(MC.later);MC.later=setTimeout(mcNext,1000);return} // lining up with display computers that are already playing comes first (5 s: for them to be found)
   const f=MC.q.splice(Math.max(0,a),1)[0],st=mcOf(f),id='c'+Date.now().toString(36)+(++MC.n),J={f,id,t0:Date.now()};if(MC.run)MC.side=J;else MC.run=J;st.s='conv';mcBar();if(MC.q.length)mcNext();
   let r=null;
   try{r=await mcConvert(f,st,id);if(r&&r.ok&&!J.stop)await mcSwap(f,mcFile(r,f,st))}catch(e){r={error:String(e&&e.message||e)}}
@@ -3354,7 +3357,7 @@ function mcBar(p){
   if(!b){b=document.createElement('div');b.id='mcbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;max-width:min(620px,92vw);padding:9px 12px 9px 14px;border-radius:10px;background:#171c27;border:1px solid #2f3850;color:#e8ecf5;font:13px Inter,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45)';
     b.innerHTML='<div style="min-width:0;flex:1"><div data-t style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div style="height:5px;margin-top:6px;border-radius:3px;background:#2a3245;overflow:hidden"><i style="display:block;height:100%;width:0;background:#21c7a8"></i></div></div><button data-c>Cancel</button>';
     b.querySelector('[data-c]').onclick=()=>{const J=MC.run;if(J){J.stop=J.user=true;window.stagewall.convert.cancel(J.id)}};document.body.appendChild(b)}
-  if(!J)return;const st=mcOf(J.f)||{};if(p!=null)st.p=p;const el=(Date.now()-J.t0)/1000,left=st.p>.03&&el>4?el/st.p-el:0;
+  b.querySelector('[data-c]').hidden=!J;if(!J){b.querySelector('[data-t]').textContent='Waiting for the display computers before converting…';return}const st=mcOf(J.f)||{};if(p!=null)st.p=p;const el=(Date.now()-J.t0)/1000,left=st.p>.03&&el>4?el/st.p-el:0;
   b.querySelector('[data-t]').textContent=`Converting ${MC.total>1?(MC.done+1)+' of '+MC.total+': ':''}${J.f.name} to ${mcFmt(st.kind)}${st.p?' · '+Math.round(st.p*100)+'%':'…'}${left>2?' · '+(left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min')+' left':''}${ME.hold?' · waiting for the show':ME.on?' · slower while the show plays':''}`;
   b.querySelector('i').style.width=((st.p||0)*100).toFixed(1)+'%';
 }
